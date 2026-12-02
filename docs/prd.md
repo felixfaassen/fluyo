@@ -1,23 +1,39 @@
 # Fluyo: product requirements
 
-Fluyo is a lean, self-hosted office environment for small and mid-size businesses: mail,
-calendar, drive, documents and meetings, with one API, CLI, terminal UI and MCP server
-underneath, so people and AI agents work through the same surface.
+Fluyo is a highly opinionated take on how an AI-native, lean office application should work:
+mail, calendar, drive, documents and meetings in one self-hosted product, with one API, CLI,
+terminal UI and MCP server underneath, so people and AI agents work through the same surface.
 
 ## Problem
 
-A 25-person consultancy runs on Microsoft 365. The suite is American-hosted, bloated and full of
-friction, while the core needs are simple. Typical pain:
+Office suites grew by accumulation. Every organisation needs the same simple core (mail, a
+calendar, shared files, documents, a call), and the suites that provide it carry decades of
+features, settings and overlapping concepts on top. Three things follow:
+
+- **Friction.** Simple tasks pass through complex products. People spend attention on the tool
+  that belongs to their work.
+- **Closed to agents.** The suites were built for people clicking in windows. An AI agent gets a
+  patchwork of APIs, each with its own model of identity and permissions.
+- **Dependence.** The data of an organisation lives with a provider it cannot replace, in
+  formats and protocols it does not control.
+
+Fluyo answers with opinions in place of options: one way to triage mail, one folder tree, one
+surface for people and agents, open protocols throughout, and nothing that fails to earn its
+place.
+
+### An illustration
+
+A 25-person consultancy on Microsoft 365 shows the pattern:
 
 - Users cannot tell personal OneDrive files from shares on the tenant.
 - Each function has its own heavy mobile app.
-- Automating anything means fighting Entra ID and several unrelated APIs.
+- Automating anything means working through Entra ID and several unrelated APIs.
 - Agents have no clean way in: mail, files and calendar lack a shared CLI or MCP surface.
 
-Existing alternatives each cover part of the need. mailbox.org matches the philosophy (clean,
-efficient, European, open-source based) and its API stops at account provisioning. HEY shows what
-a modern, getting-things-done mail experience feels like and is closed and hosted. Nextcloud and
-openDesk are complete and heavy. See [research](research/2026-12-building-blocks.md).
+The alternatives each cover a part. mailbox.org has the philosophy (clean, efficient, European,
+open-source based) and its API stops at account provisioning. HEY shows what a modern,
+getting-things-done mail experience feels like and is closed and hosted. Nextcloud and openDesk
+are complete and heavy. See [research](research/2026-12-building-blocks.md).
 
 ## Users
 
