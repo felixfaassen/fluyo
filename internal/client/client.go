@@ -24,11 +24,17 @@ var ErrUnauthorized = errors.New("access token rejected")
 
 // Error is an API error other than 401, with a message for people.
 type Error struct {
-	Status int
-	msg    string
+	Status    int
+	RequestID string // from the Fluyo-Request-Id header; finds the request in the server and audit logs
+	msg       string
 }
 
-func (e *Error) Error() string { return e.msg }
+func (e *Error) Error() string {
+	if e.RequestID == "" {
+		return e.msg
+	}
+	return e.msg + " (request " + e.RequestID + ")"
+}
 
 // Client calls one Fluyo API.
 type Client struct {
@@ -208,7 +214,7 @@ func (c *Client) do(ctx context.Context, op, id, method, path string, in, out an
 		return nil, err
 	}
 	if resp.StatusCode >= 300 {
-		return nil, c.apiError(resp.StatusCode, raw, op, id)
+		return nil, c.apiError(resp.StatusCode, resp.Header.Get("Fluyo-Request-Id"), raw, op, id)
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -218,7 +224,7 @@ func (c *Client) do(ctx context.Context, op, id, method, path string, in, out an
 	return raw, nil
 }
 
-func (c *Client) apiError(status int, raw []byte, op, id string) error {
+func (c *Client) apiError(status int, rid string, raw []byte, op, id string) error {
 	var p struct {
 		Detail string
 		Errors []struct{ Message, Location string }
@@ -232,9 +238,9 @@ func (c *Client) apiError(status int, raw []byte, op, id string) error {
 		if agent == "" {
 			agent = c.Name
 		}
-		return &Error{status, fmt.Sprintf("agent %s may not %s", agent, op)}
+		return &Error{status, rid, fmt.Sprintf("agent %s may not %s", agent, op)}
 	case status == http.StatusNotFound && id != "":
-		return &Error{status, "no message " + id}
+		return &Error{status, rid, "no message " + id}
 	}
 	msg := p.Detail
 	if msg == "" {
@@ -243,7 +249,7 @@ func (c *Client) apiError(status int, raw []byte, op, id string) error {
 	for _, e := range p.Errors {
 		msg += "; " + strings.TrimPrefix(e.Location+": ", ": ") + e.Message
 	}
-	return &Error{status, fmt.Sprintf("%s (HTTP %d)", msg, status)}
+	return &Error{status, rid, fmt.Sprintf("%s (HTTP %d)", msg, status)}
 }
 
 // oneLine folds whitespace, so a multi-line instruction stays a valid header value.

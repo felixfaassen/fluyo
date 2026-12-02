@@ -41,7 +41,7 @@ Commands:
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
-  tui                           terminal UI (not implemented yet)
+  tui [--api URL]               triage mail from the keyboard in a terminal UI
 `
 
 // errLogin means the user has to run `fluyo login` (again).
@@ -120,8 +120,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 	case "mcp":
 		err = a.mcp(ctx, args[1:])
 	case "tui":
-		_, _ = fmt.Fprintf(a.errOut, "fluyo %s: not implemented yet\n", args[0])
-		return 2
+		err = a.tui(ctx, args[1:])
 	case "help", "-h", "--help":
 		banner(a.out, a.tty)
 		_, _ = fmt.Fprint(a.out, usage)

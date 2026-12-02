@@ -63,6 +63,7 @@ func auditor(api huma.API, c Config) func(huma.Context, func(huma.Context)) {
 		e := audit.Entry{
 			Time: time.Now().UTC(), Actor: id.User, ClientID: id.ClientID, Operation: op,
 			Client: ctx.Header(HeaderClient), Instruction: ctx.Header(HeaderInstruction),
+			RequestID: requestID(ctx.Context()),
 		}
 		for _, p := range []string{"id", "name"} {
 			if v := ctx.Param(p); v != "" {

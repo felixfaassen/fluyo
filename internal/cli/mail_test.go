@@ -241,8 +241,8 @@ func TestMailErrors(t *testing.T) {
 			t.Errorf("%v: exit %d, %q; want exit %d with %q", args, got, h.err.String(), code, want)
 		}
 	}
-	check(1, "fluyo: no message nope\n", "read", "nope")
-	check(1, "decision", "decide", "news@fluyo.test", "maybe") // the API's 422 detail names the field
+	check(1, "fluyo: no message nope (request ", "read", "nope") // the API's request id ends the error
+	check(1, "decision", "decide", "news@fluyo.test", "maybe")   // the API's 422 detail names the field
 	check(2, "Usage: fluyo mail read <id>", "read")
 	check(2, "--to and --subject are required", "send", "--subject", "x", "--body", "y")
 	check(2, "unknown verb", "delete", "x")

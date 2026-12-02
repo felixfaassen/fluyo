@@ -159,6 +159,10 @@
             "description": "Hash of the previous entry; empty for the first",
             "type": "string"
           },
+          "request_id": {
+            "description": "Id of the request, as in its Fluyo-Request-Id response header and the server log; empty in entries written before it was recorded",
+            "type": "string"
+          },
           "status": {
             "description": "HTTP status of the outcome",
             "format": "int64",
@@ -191,24 +195,7 @@
         ],
         "type": "object"
       },
-      "ErrorDetail": {
-        "additionalProperties": false,
-        "properties": {
-          "location": {
-            "description": "Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'",
-            "type": "string"
-          },
-          "message": {
-            "description": "Error message text",
-            "type": "string"
-          },
-          "value": {
-            "description": "The value at the given location"
-          }
-        },
-        "type": "object"
-      },
-      "ErrorModel": {
+      "Error": {
         "additionalProperties": false,
         "properties": {
           "detail": {
@@ -236,6 +223,10 @@
             "format": "uri",
             "type": "string"
           },
+          "request_id": {
+            "description": "Id of the request, as in the Fluyo-Request-Id header; name it when reporting a problem, it finds the request in the server log and the audit log",
+            "type": "string"
+          },
           "status": {
             "description": "HTTP status code",
             "examples": [
@@ -259,6 +250,23 @@
             ],
             "format": "uri",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "description": "Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'",
+            "type": "string"
+          },
+          "message": {
+            "description": "Error message text",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value at the given location"
           }
         },
         "type": "object"
@@ -629,7 +637,7 @@
     }
   },
   "info": {
-    "description": "Mail for the Fluyo CLI, TUI, MCP server and web UI. Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains.\n\nEvery operation is written to the caller's audit log (`GET /api/v1/audit`). Clients may send:\n\n- `Fluyo-Client`: `cli`, `mcp`, `web` or `api` (the default).\n- `Fluyo-Agent`: the agent acting. An agent acts for a person with a token issued to its own OIDC client, which the person bound to it with `PUT /api/v1/agents/{name}`; the header must name that agent.\n- `Fluyo-Instruction`: the instruction behind the action, at most 1000 characters.",
+    "description": "Mail for the Fluyo CLI, TUI, MCP server and web UI. Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains.\n\nEvery operation is written to the caller's audit log (`GET /api/v1/audit`). Clients may send:\n\n- `Fluyo-Client`: `cli`, `mcp`, `web` or `api` (the default).\n- `Fluyo-Agent`: the agent acting. An agent acts for a person with a token issued to its own OIDC client, which the person bound to it with `PUT /api/v1/agents/{name}`; the header must name that agent.\n- `Fluyo-Instruction`: the instruction behind the action, at most 1000 characters.\n\nEvery response carries a `Fluyo-Request-Id` header; an error body repeats it as `request_id`. The server log and the audit entry name the same id.",
     "title": "Fluyo API",
     "version": "1.0.0"
   },
@@ -653,7 +661,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -690,7 +698,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -743,7 +751,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -848,7 +856,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -889,7 +897,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -933,7 +941,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -971,7 +979,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -1007,7 +1015,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -1062,7 +1070,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -1100,7 +1108,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -1136,7 +1144,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -1209,7 +1217,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -1244,7 +1252,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -1279,7 +1287,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -1357,7 +1365,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -1389,7 +1397,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },
@@ -1428,7 +1436,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             },

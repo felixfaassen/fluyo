@@ -19,7 +19,7 @@ Commands:
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
-  tui                           terminal UI (not implemented yet)
+  tui [--api URL]               triage mail from the keyboard in a terminal UI
 ```
 
 ## fluyo login
@@ -452,4 +452,14 @@ Usage: fluyo mcp proxy [flags]
 Flags:
   -tool string
     	AI tool: claude-code, claude-desktop, cursor, codex-cli, vs-code
+```
+
+## fluyo tui
+
+```
+Usage: fluyo tui [flags]
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
 ```
