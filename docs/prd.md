@@ -1,0 +1,171 @@
+# Fluyo: product requirements
+
+Fluyo is a lean, self-hosted office environment for small and mid-size businesses: mail,
+calendar, drive, documents and meetings, with one API, CLI, terminal UI and MCP server
+underneath, so people and AI agents work through the same surface.
+
+## Problem
+
+A 25-person consultancy runs on Microsoft 365. The suite is American-hosted, bloated and full of
+friction, while the core needs are simple. Typical pain:
+
+- Users cannot tell personal OneDrive files from shares on the tenant.
+- Each function has its own heavy mobile app.
+- Automating anything means fighting Entra ID and several unrelated APIs.
+- Agents have no clean way in: mail, files and calendar lack a shared CLI or MCP surface.
+
+Existing alternatives each cover part of the need. mailbox.org matches the philosophy (clean,
+efficient, European, open-source based) and its API stops at account provisioning. HEY shows what
+a modern, getting-things-done mail experience feels like and is closed and hosted. Nextcloud and
+openDesk are complete and heavy. See [research](research/2026-12-building-blocks.md).
+
+## Users
+
+| User | Needs |
+| --- | --- |
+| **Consultant or entrepreneur** working for several clients | Reach the right mail, file or deck in seconds, from a browser or phone |
+| **Agent** acting for that person (Claude or another model) | The same capabilities through CLI and MCP, with clear rules on what it may do unasked |
+| **Admin** of a 5–250 person organisation | Provision people, shares and signatures centrally; offboard cleanly; show evidence for ISO 27001 |
+
+The first user is Felix, alone, on a test domain beside Microsoft 365. Rebrave follows once the
+product holds up in daily use.
+
+## Principles
+
+1. **Lean.** Cover the 90% of daily work with low friction and high speed. A feature that serves
+   the remaining 10% stays out.
+2. **Agent-native.** Every capability exists in the API first; the web UI, CLI, TUI and MCP server
+   are four views on that API.
+3. **Open standards.** IMAP, JMAP, SMTP, CalDAV, CardDAV, WebDAV, OIDC, WOPI. Outlook, Thunderbird
+   and the native iOS and Android clients work without a Fluyo client.
+4. **Browser first.** A user with a browser has the full product; installing anything is optional.
+5. **Central control.** Shares, signatures and access are managed in one place; removing access
+   takes effect everywhere.
+6. **Compose, then build.** Proven open-source servers run unmodified; Fluyo is the layer on top.
+7. **European and self-hostable.** One Kubernetes deployment on any provider.
+8. **Releases on our own schedule.** A Fluyo release is one version number that fixes the exact
+   version of every composed server. An upstream change reaches users when Fluyo chooses to
+   adopt it.
+9. **Any model, any provider.** Every AI feature works with the model the instance owner
+   configures: a hosted provider, a European one, or a model running on their own hardware.
+
+## Requirements
+
+Priority: **M** = MVP (first daily use by one person), **S** = needed for the Rebrave pilot,
+**L** = later.
+
+### Platform
+
+| ID | Requirement | Prio |
+| --- | --- | --- |
+| P1 | Deploys on Kubernetes with one command; runs locally on Rancher Desktop | M |
+| P2 | One documented API covering every module | M |
+| P3 | `fluyo` CLI with the same capabilities as the API, JSON output for scripting | M |
+| P4 | Terminal UI for mail triage; other modules follow | M |
+| P5 | Built-in MCP server, switched on per instance and per user, usable from Claude and other AI tools | M |
+| P6 | Single sign-on over OIDC for every component, with 2FA | M |
+| P7 | Append-only audit log of every action taken through API, CLI, MCP and web UI | M |
+| P8 | One mobile app (PWA first) for mail, calendar, files and chat | S |
+| P9 | Cutting a release is one command: version, changelog, binary, images and deployment manifests | M |
+| P10 | Upgrading an instance to a new Fluyo release is one command, with a documented way back | M |
+| P11 | Each composed server sits behind a standard protocol and a contract test suite, so its version can be raised or the server replaced without touching the rest | M |
+| P12 | AI features are provider-agnostic: the model endpoint is configuration, hosted and self-hosted models both work, and switching provider needs no code change | M |
+| P13 | Fluyo runs fully with AI switched off | M |
+| P14 | The CLI discovers what is already there and configures itself: the instance from a mail address, the Kubernetes context, installed AI tools and local model runners. Flags and config override every discovered value | M |
+
+### Mail
+
+| ID | Requirement | Prio |
+| --- | --- | --- |
+| M1 | Send and receive on a custom domain with SPF, DKIM, DMARC, spam filtering | M |
+| M2 | Screening: first-time senders wait for a yes or no | M |
+| M3 | Three streams: important mail, newsletters (feed), receipts and transactional mail (paper trail) | M |
+| M4 | Reply later, set aside, and bring back on a chosen date | M |
+| M5 | Files view: every attachment ever received, filter by type (images, PDFs, documents), searchable | M |
+| M6 | Fast full-text search across mail and attachments | M |
+| M7 | Signatures managed centrally by the admin | M |
+| M8 | The triage state is visible in standard mail clients as folders | M |
+| M9 | Smart views: invoices and receipts, decisions, requests for action, without hand-written filters | S |
+| M10 | Shared mailboxes and group addresses (sales@, info@) | S |
+| M11 | Folders remain available for those who want them | S |
+
+### Calendar and contacts
+
+| ID | Requirement | Prio |
+| --- | --- | --- |
+| C1 | Personal and shared calendars, synced over CalDAV; contacts over CardDAV | S |
+| C2 | Plan a meeting with colleagues using free/busy | S |
+| C3 | Invitations work with Outlook, Google and Apple recipients | S |
+| C4 | Every event can carry a meeting link created in one click | S |
+
+### Drive
+
+| ID | Requirement | Prio |
+| --- | --- | --- |
+| D1 | Each person has one personal drive | S |
+| D2 | Shares are folders owned and managed centrally; membership decides access, and removing a member removes access everywhere | S |
+| D3 | The user sees one tree: "my drive" and "shares I belong to" | S |
+| D4 | Full use in the browser | S |
+| D5 | Desktop sync with on-demand files, so a laptop holds only what is in use | S |
+| D6 | WebDAV access for any standard client | S |
+| D7 | Tags and metadata on files and folders through the API (for example ISO 27001 classification), with rules that act on tags | S |
+| D8 | Ingestion hooks: a pipeline subscribes to a folder and receives changes for embedding and RAG | S |
+| D9 | Share a file or folder with an external person through a link | S |
+
+### Documents
+
+| ID | Requirement | Prio |
+| --- | --- | --- |
+| O1 | View and edit .docx, .xlsx and .pptx in the browser, with several people at once | S |
+| O2 | Open and save the same files from desktop Word, Excel and PowerPoint | S |
+
+### Meet and chat
+
+| ID | Requirement | Prio |
+| --- | --- | --- |
+| V1 | Start a call from a link, in the browser, with video and screen sharing | S |
+| V2 | Call a colleague directly | L |
+| V3 | Chat between colleagues, one to one and in groups | L |
+
+### Admin and compliance
+
+| ID | Requirement | Prio |
+| --- | --- | --- |
+| A1 | Management console for people, groups, domains, shares, signatures | S |
+| A2 | Every admin action also available in CLI and API for automation | S |
+| A3 | Offboarding: archive a leaver's mailbox and drive, then revoke all access in one action | S |
+| A4 | Retention rules per mailbox and share | L |
+| A5 | Audit log export, and a mapping of Fluyo controls to ISO 27001 Annex A | S |
+| A6 | Backup and restore of the whole instance | S |
+
+### Assistant
+
+| ID | Requirement | Prio |
+| --- | --- | --- |
+| I1 | A personal assistant that keeps mail and calendar in order, connected to a model the user chooses | L |
+| I2 | Plain-language instructions for how the assistant should work | L |
+| I3 | Per kind of action, the user chooses: do it, or ask first | L |
+| I4 | Everything the assistant does appears in the audit log | L |
+
+## Out of scope
+
+- A new office editor, mail server, sync engine or video stack: existing open-source servers
+  provide these.
+- Project management, ticketing and wikis: other tools cover them.
+- Feature parity with Microsoft 365.
+- Multi-tenant hosting for third parties in the first release.
+- Importing years of old mail before the Rebrave rollout.
+
+## Success criteria
+
+| Stage | Evidence |
+| --- | --- |
+| MVP | Felix handles all mail on the test domain through Fluyo for two weeks; an agent triages the inbox through MCP |
+| Pilot-ready | A new colleague is provisioned with one CLI command and works a full day from a browser |
+| Rollout | Rebrave cancels its Microsoft 365 subscription |
+| Open source | A stranger deploys Fluyo on their own cluster from the README in under an hour |
+
+## License
+
+Fluyo's own code is AGPL-3.0. Each composed server keeps its own license and runs unmodified as a
+separate service. See [architecture](architecture.md#licensing-rule).
