@@ -250,7 +250,7 @@ func TestStubsAndUsage(t *testing.T) {
 func TestConnectTo(t *testing.T) {
 	f := newFake(t)
 	addr := strings.TrimPrefix(f.srv.URL, "http://")
-	hc, err := httpClient("mail.fluyo.test:80:"+addr, false)
+	hc, err := httpClient([]string{"mail.fluyo.test:80:" + addr}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestConnectTo(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("status %d", resp.StatusCode)
 	}
-	if _, err := httpClient("bad", false); err == nil {
+	if _, err := httpClient([]string{"bad"}, false); err == nil {
 		t.Error("malformed --connect-to accepted")
 	}
 }
