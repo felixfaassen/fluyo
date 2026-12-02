@@ -1,10 +1,10 @@
-.PHONY: check vet lint test build api image
+.PHONY: check vet lint test terms build api image
 
 VERSION ?= dev
 OUT ?= fluyo
 ARCH ?= $(shell go env GOARCH)
 
-check: vet lint test
+check: vet lint test terms
 
 # The contract tag brings contract/ into vet and lint; its tests run only against an instance.
 vet:
@@ -15,6 +15,10 @@ lint:
 
 test:
 	go test ./...
+
+# Fluyo names its streams itself; the script holds the list of names it does not use.
+terms:
+	sh scripts/check-terms.sh
 
 # Regenerates docs/api/openapi.json from the handlers; `make test` fails while it is stale.
 api:

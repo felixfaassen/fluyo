@@ -25,10 +25,10 @@ type Mailer interface {
 	Search(ctx context.Context, q string, p mail.Page) ([]mail.Summary, error)
 	Send(ctx context.Context, d mail.Draft) (string, error)
 	Reply(ctx context.Context, id string, d mail.Draft) (string, error)
-	Screen(ctx context.Context, sender string, d mail.Decision) error
+	Decide(ctx context.Context, sender string, d mail.Decision) error
 	MoveToStream(ctx context.Context, sender string, s mail.Stream) error
-	ReplyLater(ctx context.Context, id string, on bool) error
-	SetAside(ctx context.Context, id string, on bool) error
+	ToReply(ctx context.Context, id string, on bool) error
+	Keep(ctx context.Context, id string, on bool) error
 }
 
 // Opener returns the mail of the user who owns the access token.
@@ -139,7 +139,7 @@ func register(api huma.API, open Opener) {
 		OperationID: "list-stream", Method: http.MethodGet, Path: prefix + "/streams/{stream}",
 		Summary: "List a stream", Tags: []string{"Mail"},
 	}, func(ctx context.Context, in *struct {
-		Stream string `path:"stream" enum:"imbox,screener,feed,papertrail,replylater,setaside" doc:"Triage stream"`
+		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep" doc:"Triage stream"`
 		PageParams
 	}) (*listOutput, error) {
 		return list(m(ctx).List(ctx, mail.Stream(in.Stream), in.page()))
@@ -190,8 +190,8 @@ func register(api huma.API, open Opener) {
 		path, name string
 		set        func(Mailer) func(context.Context, string, bool) error
 	}{
-		{"reply-later", "Reply Later", func(x Mailer) func(context.Context, string, bool) error { return x.ReplyLater }},
-		{"set-aside", "Set Aside", func(x Mailer) func(context.Context, string, bool) error { return x.SetAside }},
+		{"to-reply", "To reply", func(x Mailer) func(context.Context, string, bool) error { return x.ToReply }},
+		{"keep", "Keep", func(x Mailer) func(context.Context, string, bool) error { return x.Keep }},
 	} {
 		for _, on := range []bool{true, false} {
 			method, verb := http.MethodPut, "Add a message to "
@@ -209,28 +209,28 @@ func register(api huma.API, open Opener) {
 	}
 
 	huma.Register(api, huma.Operation{
-		OperationID: "screen-sender", Method: http.MethodPost, Path: prefix + "/senders/screen", DefaultStatus: http.StatusNoContent,
-		Summary: "Decide on a sender waiting in the Screener", Tags: []string{"Triage"},
-		Description: "Files the sender's next mail on delivery and moves the mail waiting in the Screener: " +
-			"in to the Imbox, out to the trash, feed to the Feed, papertrail to the Paper Trail.",
+		OperationID: "decide-sender", Method: http.MethodPost, Path: prefix + "/senders/decide", DefaultStatus: http.StatusNoContent,
+		Summary: "Decide on a sender waiting in New senders", Tags: []string{"Triage"},
+		Description: "Files the sender's next mail on delivery and moves the mail waiting in New senders: " +
+			"in to the Inbox, updates to Updates, receipts to Receipts, block to the trash.",
 	}, func(ctx context.Context, in *struct {
 		Body struct {
 			Sender   string `json:"sender" format:"email" maxLength:"320" doc:"Sender address"`
-			Decision string `json:"decision" enum:"in,out,feed,papertrail"`
+			Decision string `json:"decision" enum:"in,updates,receipts,block"`
 		}
 	}) (*struct{}, error) {
 		target(ctx, in.Body.Sender)
-		return nil, apiErr(m(ctx).Screen(ctx, in.Body.Sender, mail.Decision(in.Body.Decision)))
+		return nil, apiErr(m(ctx).Decide(ctx, in.Body.Sender, mail.Decision(in.Body.Decision)))
 	})
 
 	huma.Register(api, huma.Operation{
 		OperationID: "move-sender", Method: http.MethodPost, Path: prefix + "/senders/stream", DefaultStatus: http.StatusNoContent,
 		Summary: "Change the stream a sender's mail goes to", Tags: []string{"Triage"},
-		Description: "Applies to new mail and to the sender's mail already in a stream or the Screener.",
+		Description: "Applies to new mail and to the sender's mail already in a stream or New senders.",
 	}, func(ctx context.Context, in *struct {
 		Body struct {
 			Sender string `json:"sender" format:"email" maxLength:"320" doc:"Sender address"`
-			Stream string `json:"stream" enum:"imbox,feed,papertrail"`
+			Stream string `json:"stream" enum:"inbox,updates,receipts"`
 		}
 	}) (*struct{}, error) {
 		target(ctx, in.Body.Sender)

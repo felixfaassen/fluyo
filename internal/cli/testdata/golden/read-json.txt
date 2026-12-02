@@ -39,6 +39,6 @@
     }
   ],
   "streams": [
-    "imbox"
+    "inbox"
   ]
 }

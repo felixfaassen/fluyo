@@ -80,9 +80,9 @@ func (c *Client) Reply(ctx context.Context, id string, d mail.Draft) (string, []
 	return out.ID, raw, err
 }
 
-// Screen decides on a sender waiting in the Screener.
-func (c *Client) Screen(ctx context.Context, sender string, d mail.Decision) error {
-	_, err := c.do(ctx, "screen-sender", "", http.MethodPost, "/mail/senders/screen", map[string]string{"sender": sender, "decision": string(d)}, nil)
+// Decide decides on a sender waiting in New senders.
+func (c *Client) Decide(ctx context.Context, sender string, d mail.Decision) error {
+	_, err := c.do(ctx, "decide-sender", "", http.MethodPost, "/mail/senders/decide", map[string]string{"sender": sender, "decision": string(d)}, nil)
 	return err
 }
 
@@ -92,14 +92,14 @@ func (c *Client) MoveToStream(ctx context.Context, sender string, s mail.Stream)
 	return err
 }
 
-// ReplyLater adds message id to Reply Later, or takes it out when on is false.
-func (c *Client) ReplyLater(ctx context.Context, id string, on bool) error {
-	return c.mark(ctx, "reply-later", id, on)
+// ToReply adds message id to To reply, or takes it out when on is false.
+func (c *Client) ToReply(ctx context.Context, id string, on bool) error {
+	return c.mark(ctx, "to-reply", id, on)
 }
 
-// SetAside adds message id to Set Aside, or takes it out when on is false.
-func (c *Client) SetAside(ctx context.Context, id string, on bool) error {
-	return c.mark(ctx, "set-aside", id, on)
+// Keep adds message id to Keep, or takes it out when on is false.
+func (c *Client) Keep(ctx context.Context, id string, on bool) error {
+	return c.mark(ctx, "keep", id, on)
 }
 
 func (c *Client) mark(ctx context.Context, name, id string, on bool) error {

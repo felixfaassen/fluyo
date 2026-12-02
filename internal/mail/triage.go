@@ -12,19 +12,19 @@ import (
 	"github.com/felixfaassen/fluyo/internal/jmap"
 )
 
-// Decision is the answer to a first-time sender waiting in the Screener.
+// Decision is the answer to a first-time sender waiting in New senders.
 type Decision string
 
 // The decisions.
 const (
-	ScreenIn         Decision = "in"         // to the Imbox
-	ScreenOut        Decision = "out"        // to the trash, now and on every next delivery
-	ScreenFeed       Decision = "feed"       // to the Feed
-	ScreenPaperTrail Decision = "papertrail" // to the Paper Trail
+	DecideIn       Decision = "in"       // to the Inbox
+	DecideBlock    Decision = "block"    // to the trash, now and on every next delivery
+	DecideUpdates  Decision = "updates"  // to Updates
+	DecideReceipts Decision = "receipts" // to Receipts
 )
 
 // Decisions lists every decision.
-var Decisions = []Decision{ScreenIn, ScreenOut, ScreenFeed, ScreenPaperTrail}
+var Decisions = []Decision{DecideIn, DecideBlock, DecideUpdates, DecideReceipts}
 
 // scriptName is the Sieve script holding the sender lists; managedScript is Stalwart's own,
 // which it creates and activates the first time a user turns on a vacation response.
@@ -34,25 +34,25 @@ const (
 	stateMarker   = "# fluyo-state: "
 )
 
-// senders is the screening state kept in the Sieve script; each list holds lower-case addresses.
+// senders is the sender decisions kept in the Sieve script; each list holds lower-case addresses.
 type senders struct {
-	In         []string `json:"in"`
-	Out        []string `json:"out"`
-	Feed       []string `json:"feed"`
-	PaperTrail []string `json:"papertrail"`
+	In       []string `json:"in"`
+	Block    []string `json:"block"`
+	Updates  []string `json:"updates"`
+	Receipts []string `json:"receipts"`
 }
 
 // list returns the list a decision writes to.
 func (s *senders) list(d Decision) *[]string {
 	switch d {
-	case ScreenIn:
+	case DecideIn:
 		return &s.In
-	case ScreenOut:
-		return &s.Out
-	case ScreenFeed:
-		return &s.Feed
-	case ScreenPaperTrail:
-		return &s.PaperTrail
+	case DecideBlock:
+		return &s.Block
+	case DecideUpdates:
+		return &s.Updates
+	case DecideReceipts:
+		return &s.Receipts
 	}
 	return nil
 }
@@ -255,15 +255,15 @@ func render(st senders, boxes, names map[string]string) string {
 	for _, r := range []struct {
 		list []string
 		box  string
-	}{{st.Out, roleTrash}, {st.Feed, mailboxOf[Feed]}, {st.PaperTrail, mailboxOf[PaperTrail]}} {
+	}{{st.Block, roleTrash}, {st.Updates, mailboxOf[Updates]}, {st.Receipts, mailboxOf[Receipts]}} {
 		if len(r.list) > 0 {
 			fmt.Fprintf(&b, "if address :all :is \"from\" %s { %s }\r\n", quoteList(r.list), into(r.box))
 		}
 	}
 	if len(st.In) > 0 {
-		fmt.Fprintf(&b, "if not address :all :is \"from\" %s { %s }\r\n", quoteList(st.In), into(mailboxOf[Screener]))
+		fmt.Fprintf(&b, "if not address :all :is \"from\" %s { %s }\r\n", quoteList(st.In), into(mailboxOf[NewSenders]))
 	} else {
-		b.WriteString(into(mailboxOf[Screener]) + "\r\n")
+		b.WriteString(into(mailboxOf[NewSenders]) + "\r\n")
 	}
 	// Stalwart keeps the vacation response in its own script; only one script can be active.
 	b.WriteString(`include :personal :optional "` + managedScript + `";` + "\r\n")
@@ -291,25 +291,25 @@ func sender(s string) (string, error) {
 	return strings.ToLower(a.Address), nil
 }
 
-// Screen records the decision for a sender and moves that sender's mail out of the Screener.
-func (m *Mail) Screen(ctx context.Context, from string, d Decision) error {
-	target := map[Decision]string{ScreenIn: roleInbox, ScreenOut: roleTrash,
-		ScreenFeed: mailboxOf[Feed], ScreenPaperTrail: mailboxOf[PaperTrail]}[d]
+// Decide records the decision for a sender and moves that sender's mail out of New senders.
+func (m *Mail) Decide(ctx context.Context, from string, d Decision) error {
+	target := map[Decision]string{DecideIn: roleInbox, DecideBlock: roleTrash,
+		DecideUpdates: mailboxOf[Updates], DecideReceipts: mailboxOf[Receipts]}[d]
 	if target == "" {
 		return fmt.Errorf("%w: unknown decision %q", ErrInvalid, d)
 	}
-	return m.refile(ctx, from, d, target, []string{mailboxOf[Screener]})
+	return m.refile(ctx, from, d, target, []string{mailboxOf[NewSenders]})
 }
 
-// MoveToStream sends a sender's mail to the Imbox, Feed or Paper Trail from now on, and moves the
-// mail already filed in a stream or the Screener there too.
+// MoveToStream sends a sender's mail to the Inbox, Updates or Receipts from now on, and moves the
+// mail already filed in a stream or New senders there too.
 func (m *Mail) MoveToStream(ctx context.Context, from string, s Stream) error {
-	d := map[Stream]Decision{Imbox: ScreenIn, Feed: ScreenFeed, PaperTrail: ScreenPaperTrail}[s]
+	d := map[Stream]Decision{Inbox: DecideIn, Updates: DecideUpdates, Receipts: DecideReceipts}[s]
 	if d == "" {
-		return fmt.Errorf("%w: a sender moves to imbox, feed or papertrail", ErrInvalid)
+		return fmt.Errorf("%w: a sender moves to inbox, updates or receipts", ErrInvalid)
 	}
 	return m.refile(ctx, from, d, mailboxOf[s],
-		[]string{roleInbox, mailboxOf[Screener], mailboxOf[Feed], mailboxOf[PaperTrail]})
+		[]string{roleInbox, mailboxOf[NewSenders], mailboxOf[Updates], mailboxOf[Receipts]})
 }
 
 func (m *Mail) refile(ctx context.Context, from string, d Decision, target string, sources []string) error {
@@ -338,8 +338,8 @@ func (m *Mail) refile(ctx context.Context, from string, d Decision, target strin
 // batch bounds the ids per query, get and set call.
 const batch = 256
 
-// move puts every message from addr that sits in one of sources into target instead. Reply Later
-// and Set Aside memberships stay.
+// move puts every message from addr that sits in one of sources into target instead. To reply
+// and Keep memberships stay.
 func (m *Mail) move(ctx context.Context, addr, target string, sources []string) error {
 	in := make([]any, len(sources))
 	for i, k := range sources {

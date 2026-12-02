@@ -112,9 +112,9 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 | ID | Requirement | Prio |
 | --- | --- | --- |
 | M1 | Send and receive on a custom domain with SPF, DKIM, DMARC, spam filtering | M |
-| M2 | Screening: first-time senders wait for a yes or no | M |
-| M3 | Three streams: important mail, newsletters (feed), receipts and transactional mail (paper trail) | M |
-| M4 | Reply later, set aside, and bring back on a chosen date | M |
+| M2 | New senders: first-time senders wait for a decision | M |
+| M3 | Three streams: important mail (Inbox), newsletters (Updates), receipts and transactional mail (Receipts) | M |
+| M4 | To reply, Keep, and Remind me on a chosen date | M |
 | M5 | Files view: every attachment ever received, filter by type (images, PDFs, documents), searchable | M |
 | M6 | Fast full-text search across mail and attachments | M |
 | M7 | Signatures managed centrally by the admin | M |

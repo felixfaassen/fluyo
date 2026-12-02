@@ -117,20 +117,20 @@ func (s *stubMail) Reply(_ context.Context, id string, d mail.Draft) (string, er
 	return "sent-2", s.record("Reply " + id + " " + mustJSON(d))
 }
 
-func (s *stubMail) Screen(_ context.Context, sender string, d mail.Decision) error {
-	return s.record("Screen " + sender + " " + string(d))
+func (s *stubMail) Decide(_ context.Context, sender string, d mail.Decision) error {
+	return s.record("Decide " + sender + " " + string(d))
 }
 
 func (s *stubMail) MoveToStream(_ context.Context, sender string, st mail.Stream) error {
 	return s.record("MoveToStream " + sender + " " + string(st))
 }
 
-func (s *stubMail) ReplyLater(_ context.Context, id string, on bool) error {
-	return s.record(fmt.Sprintf("ReplyLater %s %t", id, on))
+func (s *stubMail) ToReply(_ context.Context, id string, on bool) error {
+	return s.record(fmt.Sprintf("ToReply %s %t", id, on))
 }
 
-func (s *stubMail) SetAside(_ context.Context, id string, on bool) error {
-	return s.record(fmt.Sprintf("SetAside %s %t", id, on))
+func (s *stubMail) Keep(_ context.Context, id string, on bool) error {
+	return s.record(fmt.Sprintf("Keep %s %t", id, on))
 }
 
 // loggedIn logs in against the fake and stores its URL as the API.
@@ -165,8 +165,8 @@ func TestMailVerbs(t *testing.T) {
 		stdin  string
 		op     string
 	}{
-		{"list", []string{"list"}, "", "List imbox 0 20"},
-		{"list-json", []string{"list", "--stream", "screener", "--limit", "5", "--offset", "2", "--json"}, "", "List screener 2 5"},
+		{"list", []string{"list"}, "", "List inbox 0 20"},
+		{"list-json", []string{"list", "--stream", "newsenders", "--limit", "5", "--offset", "2", "--json"}, "", "List newsenders 2 5"},
 		{"read", []string{"read", "eaaaaab"}, "", "Read eaaaaab"},
 		{"read-json", []string{"read", "--json", "eaaaaab"}, "", "Read eaaaaab"},
 		{"search", []string{"search", "spike", "--limit", "2"}, "", "Search spike 0 2"},
@@ -176,13 +176,13 @@ func TestMailVerbs(t *testing.T) {
 		{"send-json", []string{"send", "--json", "--to", "alice@fluyo.test", "--subject", "Hi"}, "From stdin\n",
 			`Send {"to":[{"name":"","email":"alice@fluyo.test"}],"subject":"Hi","text":"From stdin\n"}`},
 		{"reply", []string{"reply", "eaaaaab", "--body-file", body}, "", `Reply eaaaaab {"text":"From a file\n"}`},
-		{"screen", []string{"screen", "news@fluyo.test", "feed"}, "", "Screen news@fluyo.test feed"},
-		{"screen-json", []string{"screen", "--json", "news@fluyo.test", "out"}, "", "Screen news@fluyo.test out"},
-		{"stream", []string{"stream", "news@fluyo.test", "papertrail"}, "", "MoveToStream news@fluyo.test papertrail"},
-		{"reply-later", []string{"reply-later", "eaaaaab"}, "", "ReplyLater eaaaaab true"},
-		{"reply-later-off", []string{"reply-later", "eaaaaab", "--off"}, "", "ReplyLater eaaaaab false"},
-		{"set-aside", []string{"set-aside", "eaaaaab"}, "", "SetAside eaaaaab true"},
-		{"set-aside-off-json", []string{"set-aside", "eaaaaab", "--off", "--json"}, "", "SetAside eaaaaab false"},
+		{"decide", []string{"decide", "news@fluyo.test", "updates"}, "", "Decide news@fluyo.test updates"},
+		{"decide-json", []string{"decide", "--json", "news@fluyo.test", "block"}, "", "Decide news@fluyo.test block"},
+		{"stream", []string{"stream", "news@fluyo.test", "receipts"}, "", "MoveToStream news@fluyo.test receipts"},
+		{"to-reply", []string{"to-reply", "eaaaaab"}, "", "ToReply eaaaaab true"},
+		{"to-reply-off", []string{"to-reply", "eaaaaab", "--off"}, "", "ToReply eaaaaab false"},
+		{"keep", []string{"keep", "eaaaaab"}, "", "Keep eaaaaab true"},
+		{"keep-off-json", []string{"keep", "eaaaaab", "--off", "--json"}, "", "Keep eaaaaab false"},
 	} {
 		t.Run(tc.golden, func(t *testing.T) {
 			f.op, f.header = "", nil
@@ -231,7 +231,7 @@ func TestMailErrors(t *testing.T) {
 		}
 	}
 	check(1, "fluyo: no message nope\n", "read", "nope")
-	check(1, "decision", "screen", "news@fluyo.test", "maybe") // the API's 422 detail names the field
+	check(1, "decision", "decide", "news@fluyo.test", "maybe") // the API's 422 detail names the field
 	check(2, "Usage: fluyo mail read <id>", "read")
 	check(2, "--to and --subject are required", "send", "--subject", "x", "--body", "y")
 	check(2, "unknown verb", "delete", "x")

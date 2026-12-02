@@ -65,7 +65,7 @@ func TestAPIAudit(t *testing.T) {
 	call(t, bobTok, nil, "PUT", "/api/v1/agents/triager",
 		map[string]any{"allow": []string{"list-stream", "read-message"}, "client": triagerClient}, 200, nil)
 	asTriager := map[string]string{"Fluyo-Agent": "triager", "Fluyo-Client": "mcp", "Fluyo-Instruction": "sort my mail"}
-	call(t, triagerTok, asTriager, "GET", "/api/v1/mail/streams/imbox", nil, 200, nil)
+	call(t, triagerTok, asTriager, "GET", "/api/v1/mail/streams/inbox", nil, 200, nil)
 	call(t, triagerTok, asTriager, "POST", "/api/v1/mail/messages",
 		map[string]any{"to": []any{map[string]string{"email": bobAddr}}, "subject": "no", "text": "no"}, 403, nil)
 	e = newest(t, bobTok, "agent=triager&operation=send-message")

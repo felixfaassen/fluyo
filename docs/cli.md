@@ -32,14 +32,14 @@ to the mail server directly.
 
 | Verb | API operation |
 | --- | --- |
-| `list [--stream S] [--limit N] [--offset N]` | `list-stream`; `S` is `imbox` (default), `screener`, `feed`, `papertrail`, `replylater` or `setaside` |
+| `list [--stream S] [--limit N] [--offset N]` | `list-stream`; `S` is `inbox` (default), `newsenders`, `updates`, `receipts`, `toreply` or `keep` |
 | `read <id>` | `read-message`: headers, text body, attachment names and sizes |
 | `search <text> [--limit N] [--offset N]` | `search` |
 | `send --to <addr>... [--cc <addr>...] --subject <s> [--body <text> \| --body-file <path>]` | `send-message`. Repeat `--to` and `--cc` or separate addresses with commas; `"Name <addr>"` works. Without `--body` or `--body-file` the body comes from stdin |
 | `reply <id> [--body <text> \| --body-file <path>]` | `reply`, to the original's Reply-To or From |
-| `screen <sender> in\|out\|feed\|papertrail` | `screen-sender` |
-| `stream <sender> imbox\|feed\|papertrail` | `move-sender` |
-| `reply-later <id> [--off]`, `set-aside <id> [--off]` | `put-…` adds the message, `delete-…` with `--off` takes it out |
+| `decide <sender> in\|updates\|receipts\|block` | `decide-sender` |
+| `stream <sender> inbox\|updates\|receipts` | `move-sender` |
+| `to-reply <id> [--off]`, `keep <id> [--off]` | `put-…` adds the message, `delete-…` with `--off` takes it out |
 
 - **Where the API is:** `--api <url>` on any verb, else the config key `api`, the origin of
   `fluyo serve` (for example `http://127.0.0.1:8080`). With neither set the verb stops and names
@@ -81,8 +81,9 @@ to the mail server directly.
 - **Errors:** `application/problem+json` with a short `detail`: 400 bad input, 401, 404 unknown
   message, 422 invalid parameters, 502 the mail server failed. Mail server messages are never
   passed through.
-- **Triage** lives in Stalwart: the folders Screener, Feed, Paper Trail, Reply Later and Set Aside,
-  and a Sieve script `fluyo` holding the screening decisions, which files new mail on delivery.
+- **Triage** lives in Stalwart: the folders New senders, Updates, Receipts, To reply and Keep
+  beside the Inbox, and a Sieve script `fluyo` holding the sender decisions, which files new mail
+  on delivery.
   Every IMAP or JMAP client sees the result as folders.
 
 Against the local instance (see [Deploy](deploy.md)), which already runs the API on

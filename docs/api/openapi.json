@@ -41,6 +41,31 @@
         ],
         "type": "object"
       },
+      "Decide-senderRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "in",
+              "updates",
+              "receipts",
+              "block"
+            ],
+            "type": "string"
+          },
+          "sender": {
+            "description": "Sender address",
+            "format": "email",
+            "maxLength": 320,
+            "type": "string"
+          }
+        },
+        "required": [
+          "sender",
+          "decision"
+        ],
+        "type": "object"
+      },
       "Draft": {
         "additionalProperties": false,
         "properties": {
@@ -452,9 +477,9 @@
           },
           "stream": {
             "enum": [
-              "imbox",
-              "feed",
-              "papertrail"
+              "inbox",
+              "updates",
+              "receipts"
             ],
             "type": "string"
           }
@@ -489,31 +514,6 @@
         "required": [
           "allow",
           "client"
-        ],
-        "type": "object"
-      },
-      "Screen-senderRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "decision": {
-            "enum": [
-              "in",
-              "out",
-              "feed",
-              "papertrail"
-            ],
-            "type": "string"
-          },
-          "sender": {
-            "description": "Sender address",
-            "format": "email",
-            "maxLength": 320,
-            "type": "string"
-          }
-        },
-        "required": [
-          "sender",
-          "decision"
         ],
         "type": "object"
       },
@@ -887,6 +887,80 @@
         ]
       }
     },
+    "/api/v1/mail/messages/{id}/keep": {
+      "delete": {
+        "description": "The message stays in its stream.",
+        "operationId": "delete-keep",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a message out of Keep",
+        "tags": [
+          "Triage"
+        ]
+      },
+      "put": {
+        "description": "The message stays in its stream.",
+        "operationId": "put-keep",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add a message to Keep",
+        "tags": [
+          "Triage"
+        ]
+      }
+    },
     "/api/v1/mail/messages/{id}/reply": {
       "post": {
         "description": "To defaults to the original's Reply-To or From, Subject to Re: and the original subject.",
@@ -942,10 +1016,10 @@
         ]
       }
     },
-    "/api/v1/mail/messages/{id}/reply-later": {
+    "/api/v1/mail/messages/{id}/to-reply": {
       "delete": {
         "description": "The message stays in its stream.",
-        "operationId": "delete-reply-later",
+        "operationId": "delete-to-reply",
         "parameters": [
           {
             "description": "Message id",
@@ -974,14 +1048,14 @@
             "description": "Error"
           }
         },
-        "summary": "Take a message out of Reply Later",
+        "summary": "Take a message out of To reply",
         "tags": [
           "Triage"
         ]
       },
       "put": {
         "description": "The message stays in its stream.",
-        "operationId": "put-reply-later",
+        "operationId": "put-to-reply",
         "parameters": [
           {
             "description": "Message id",
@@ -1010,81 +1084,7 @@
             "description": "Error"
           }
         },
-        "summary": "Add a message to Reply Later",
-        "tags": [
-          "Triage"
-        ]
-      }
-    },
-    "/api/v1/mail/messages/{id}/set-aside": {
-      "delete": {
-        "description": "The message stays in its stream.",
-        "operationId": "delete-set-aside",
-        "parameters": [
-          {
-            "description": "Message id",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "Message id",
-              "maxLength": 255,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Take a message out of Set Aside",
-        "tags": [
-          "Triage"
-        ]
-      },
-      "put": {
-        "description": "The message stays in its stream.",
-        "operationId": "put-set-aside",
-        "parameters": [
-          {
-            "description": "Message id",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "Message id",
-              "maxLength": 255,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Add a message to Set Aside",
+        "summary": "Add a message to To reply",
         "tags": [
           "Triage"
         ]
@@ -1163,15 +1163,15 @@
         ]
       }
     },
-    "/api/v1/mail/senders/screen": {
+    "/api/v1/mail/senders/decide": {
       "post": {
-        "description": "Files the sender's next mail on delivery and moves the mail waiting in the Screener: in to the Imbox, out to the trash, feed to the Feed, papertrail to the Paper Trail.",
-        "operationId": "screen-sender",
+        "description": "Files the sender's next mail on delivery and moves the mail waiting in New senders: in to the Inbox, updates to Updates, receipts to Receipts, block to the trash.",
+        "operationId": "decide-sender",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Screen-senderRequest"
+                "$ref": "#/components/schemas/Decide-senderRequest"
               }
             }
           },
@@ -1192,7 +1192,7 @@
             "description": "Error"
           }
         },
-        "summary": "Decide on a sender waiting in the Screener",
+        "summary": "Decide on a sender waiting in New senders",
         "tags": [
           "Triage"
         ]
@@ -1200,7 +1200,7 @@
     },
     "/api/v1/mail/senders/stream": {
       "post": {
-        "description": "Applies to new mail and to the sender's mail already in a stream or the Screener.",
+        "description": "Applies to new mail and to the sender's mail already in a stream or New senders.",
         "operationId": "move-sender",
         "requestBody": {
           "content": {
@@ -1245,12 +1245,12 @@
             "schema": {
               "description": "Triage stream",
               "enum": [
-                "imbox",
-                "screener",
-                "feed",
-                "papertrail",
-                "replylater",
-                "setaside"
+                "inbox",
+                "newsenders",
+                "updates",
+                "receipts",
+                "toreply",
+                "keep"
               ],
               "type": "string"
             }

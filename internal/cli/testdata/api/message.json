@@ -8,5 +8,5 @@
   "messageId": ["m1@fluyo.test"], "inReplyTo": [], "references": [],
   "text": "Hello Bob,\n\nthe report is attached.\n",
   "attachments": [{"blobId": "b1", "name": "report.pdf", "type": "application/pdf", "size": 12345}],
-  "streams": ["imbox"]
+  "streams": ["inbox"]
 }

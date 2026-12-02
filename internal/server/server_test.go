@@ -65,8 +65,8 @@ func (f *fake) Reply(_ context.Context, id string, d mail.Draft) (string, error)
 	return "new", f.err
 }
 
-func (f *fake) Screen(_ context.Context, s string, d mail.Decision) error {
-	f.calls = append(f.calls, fmt.Sprintf("Screen %s %s", s, d))
+func (f *fake) Decide(_ context.Context, s string, d mail.Decision) error {
+	f.calls = append(f.calls, fmt.Sprintf("Decide %s %s", s, d))
 	return f.err
 }
 
@@ -75,13 +75,13 @@ func (f *fake) MoveToStream(_ context.Context, s string, st mail.Stream) error {
 	return f.err
 }
 
-func (f *fake) ReplyLater(_ context.Context, id string, on bool) error {
-	f.calls = append(f.calls, fmt.Sprintf("ReplyLater %s %v", id, on))
+func (f *fake) ToReply(_ context.Context, id string, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("ToReply %s %v", id, on))
 	return f.err
 }
 
-func (f *fake) SetAside(_ context.Context, id string, on bool) error {
-	f.calls = append(f.calls, fmt.Sprintf("SetAside %s %v", id, on))
+func (f *fake) Keep(_ context.Context, id string, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("Keep %s %v", id, on))
 	return f.err
 }
 
@@ -143,18 +143,18 @@ func TestRoutes(t *testing.T) {
 		status             int
 		call               string
 	}{
-		{"GET", "/api/v1/mail/streams/feed", "", 200, "List feed 0 20"},
-		{"GET", "/api/v1/mail/streams/imbox?offset=40&limit=2", "", 200, "List imbox 40 2"},
+		{"GET", "/api/v1/mail/streams/updates", "", 200, "List updates 0 20"},
+		{"GET", "/api/v1/mail/streams/inbox?offset=40&limit=2", "", 200, "List inbox 40 2"},
 		{"GET", "/api/v1/mail/search?q=invoice&limit=5", "", 200, "Search invoice 0 5"},
 		{"GET", "/api/v1/mail/messages/m1", "", 200, "Read m1"},
 		{"POST", "/api/v1/mail/messages", `{"to":[{"email":"a@x.test"}],"subject":"hi","text":"x"}`, 201, "Send a@x.test"},
 		{"POST", "/api/v1/mail/messages/m1/reply", `{"text":"ok"}`, 201, "Reply m1 ok"},
-		{"PUT", "/api/v1/mail/messages/m1/reply-later", "", 204, "ReplyLater m1 true"},
-		{"DELETE", "/api/v1/mail/messages/m1/reply-later", "", 204, "ReplyLater m1 false"},
-		{"PUT", "/api/v1/mail/messages/m1/set-aside", "", 204, "SetAside m1 true"},
-		{"DELETE", "/api/v1/mail/messages/m1/set-aside", "", 204, "SetAside m1 false"},
-		{"POST", "/api/v1/mail/senders/screen", `{"sender":"a@x.test","decision":"feed"}`, 204, "Screen a@x.test feed"},
-		{"POST", "/api/v1/mail/senders/stream", `{"sender":"a@x.test","stream":"imbox"}`, 204, "MoveToStream a@x.test imbox"},
+		{"PUT", "/api/v1/mail/messages/m1/to-reply", "", 204, "ToReply m1 true"},
+		{"DELETE", "/api/v1/mail/messages/m1/to-reply", "", 204, "ToReply m1 false"},
+		{"PUT", "/api/v1/mail/messages/m1/keep", "", 204, "Keep m1 true"},
+		{"DELETE", "/api/v1/mail/messages/m1/keep", "", 204, "Keep m1 false"},
+		{"POST", "/api/v1/mail/senders/decide", `{"sender":"a@x.test","decision":"updates"}`, 204, "Decide a@x.test updates"},
+		{"POST", "/api/v1/mail/senders/stream", `{"sender":"a@x.test","stream":"inbox"}`, 204, "MoveToStream a@x.test inbox"},
 	} {
 		t.Run(c.method+" "+c.path, func(t *testing.T) {
 			f := &fake{}
@@ -167,7 +167,7 @@ func TestRoutes(t *testing.T) {
 }
 
 func TestPagination(t *testing.T) {
-	rec := serve(t, &fake{}, "GET", "/api/v1/mail/streams/imbox?offset=10&limit=2", "tok", "")
+	rec := serve(t, &fake{}, "GET", "/api/v1/mail/streams/inbox?offset=10&limit=2", "tok", "")
 	var out struct{ Items []mail.Summary }
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out.Items) != 2 || out.Items[0].ID != "10" {
 		t.Fatalf("page: %v %s", err, rec.Body)
@@ -179,7 +179,7 @@ func TestPagination(t *testing.T) {
 	}
 	for _, q := range []string{"limit=0", "limit=101", "offset=-1", "limit=x"} {
 		f := &fake{}
-		if rec := serve(t, f, "GET", "/api/v1/mail/streams/imbox?"+q, "tok", ""); rec.Code != 422 || len(f.calls) != 0 {
+		if rec := serve(t, f, "GET", "/api/v1/mail/streams/inbox?"+q, "tok", ""); rec.Code != 422 || len(f.calls) != 0 {
 			t.Errorf("%s: status %d calls %v, want 422 and no call", q, rec.Code, f.calls)
 		}
 	}
@@ -190,11 +190,11 @@ func TestPagination(t *testing.T) {
 
 func TestAuth(t *testing.T) {
 	f := &fake{}
-	rec := serve(t, f, "GET", "/api/v1/mail/streams/imbox", "", "")
+	rec := serve(t, f, "GET", "/api/v1/mail/streams/inbox", "", "")
 	if rec.Code != 401 || len(f.calls) != 0 || rec.Header().Get("WWW-Authenticate") != "Bearer" || !isJSON(rec) {
 		t.Fatalf("no token: %d %v %s", rec.Code, f.calls, rec.Body)
 	}
-	rec = serve(t, &fake{err: jmap.ErrUnauthorized}, "GET", "/api/v1/mail/streams/imbox", "expired", "")
+	rec = serve(t, &fake{err: jmap.ErrUnauthorized}, "GET", "/api/v1/mail/streams/inbox", "expired", "")
 	if rec.Code != 401 || !strings.Contains(rec.Body.String(), "access token rejected") {
 		t.Fatalf("rejected token: %d %s", rec.Code, rec.Body)
 	}

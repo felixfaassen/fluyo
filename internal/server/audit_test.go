@@ -37,7 +37,7 @@ func TestEveryOperationWritesOneEntry(t *testing.T) {
 			if op == nil {
 				continue
 			}
-			url := strings.NewReplacer("{stream}", "imbox", "{id}", "m1", "{name}", "triager").Replace(path)
+			url := strings.NewReplacer("{stream}", "inbox", "{id}", "m1", "{name}", "triager").Replace(path)
 			body := ""
 			if method == http.MethodPost || method == http.MethodPut {
 				body = "{}" // an invalid body still passes the middleware, once
@@ -57,18 +57,18 @@ func TestEveryOperationWritesOneEntry(t *testing.T) {
 
 func TestEntryFields(t *testing.T) {
 	c := config(t, &fake{})
-	rec := call(c, "POST", "/api/v1/mail/senders/screen", "tok", `{"sender":"a@x.test","decision":"feed"}`,
-		map[string]string{HeaderClient: "mcp", HeaderInstruction: "screen the newsletter"})
+	rec := call(c, "POST", "/api/v1/mail/senders/decide", "tok", `{"sender":"a@x.test","decision":"updates"}`,
+		map[string]string{HeaderClient: "mcp", HeaderInstruction: "file the newsletter under updates"})
 	if rec.Code != 204 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	call(c, "POST", "/api/v1/mail/messages", "tok", `{"to":[{"email":"a@x.test"}],"subject":"hi","text":"x"}`, nil)
 	all := entries(t, c)
-	screen, send := all[1], all[0]
-	if screen.Client != "mcp" || screen.Instruction != "screen the newsletter" || screen.Operation != "screen-sender" ||
-		screen.Status != 204 || screen.ClientID != "cli-client" || strings.Join(screen.Targets, ",") != "a@x.test" ||
-		screen.Agent != "" || screen.OnBehalfOf != "" {
-		t.Errorf("screen entry: %+v", screen)
+	decide, send := all[1], all[0]
+	if decide.Client != "mcp" || decide.Instruction != "file the newsletter under updates" || decide.Operation != "decide-sender" ||
+		decide.Status != 204 || decide.ClientID != "cli-client" || strings.Join(decide.Targets, ",") != "a@x.test" ||
+		decide.Agent != "" || decide.OnBehalfOf != "" {
+		t.Errorf("decide entry: %+v", decide)
 	}
 	if send.Client != "api" || strings.Join(send.Targets, ",") != "new" || send.Status != 201 {
 		t.Errorf("send entry: %+v", send)
@@ -116,11 +116,11 @@ func TestAgentGrants(t *testing.T) {
 		status                          int
 		agent                           string
 	}{
-		{"allowed", "GET", "/api/v1/mail/streams/imbox", "agent", "", agent, 200, "triager"},
+		{"allowed", "GET", "/api/v1/mail/streams/inbox", "agent", "", agent, 200, "triager"},
 		{"no header: the client still makes it the agent", "GET", "/api/v1/mail/messages/m1", "agent", "", nil, 200, "triager"},
 		{"not granted", "POST", "/api/v1/mail/messages", "agent", `{"to":[{"email":"a@x.test"}],"subject":"s","text":"t"}`, agent, 403, "triager"},
-		{"header names another agent", "GET", "/api/v1/mail/streams/imbox", "agent", "", map[string]string{HeaderAgent: "other"}, 403, "triager"},
-		{"header on a token of another client", "GET", "/api/v1/mail/streams/imbox", "tok", "", agent, 403, "triager"},
+		{"header names another agent", "GET", "/api/v1/mail/streams/inbox", "agent", "", map[string]string{HeaderAgent: "other"}, 403, "triager"},
+		{"header on a token of another client", "GET", "/api/v1/mail/streams/inbox", "tok", "", agent, 403, "triager"},
 		{"the agent cannot widen its grant", "PUT", "/api/v1/agents/triager", "agent", `{"allow":["send-message"],"client":"agent-client"}`, nil, 403, "triager"},
 		{"the person acts without limits", "POST", "/api/v1/mail/messages", "tok", `{"to":[{"email":"a@x.test"}],"subject":"s","text":"t"}`, nil, 201, ""},
 	} {
@@ -144,14 +144,14 @@ func TestAgentGrants(t *testing.T) {
 	if code := call(c, "DELETE", "/api/v1/agents/triager", "tok", "", nil).Code; code != 204 {
 		t.Fatalf("revoke: %d", code)
 	}
-	if code := call(c, "GET", "/api/v1/mail/streams/imbox", "agent", "", agent).Code; code != 403 {
+	if code := call(c, "GET", "/api/v1/mail/streams/inbox", "agent", "", agent).Code; code != 403 {
 		t.Fatalf("after revoke: %d", code)
 	}
 }
 
 func TestReadAudit(t *testing.T) {
 	c := config(t, &fake{})
-	call(c, "GET", "/api/v1/mail/streams/imbox", "tok", "", nil)
+	call(c, "GET", "/api/v1/mail/streams/inbox", "tok", "", nil)
 	call(c, "GET", "/api/v1/mail/messages/m1", "tok", "", nil)
 	call(c, "GET", "/api/v1/mail/messages/m1", "alice", "", nil)
 	read := func(token, query string) []audit.Entry {
@@ -203,14 +203,14 @@ func TestAppendFailure(t *testing.T) {
 	f := &fake{}
 	c := config(t, f)
 	_ = c.Log.Close() // the next append fails
-	if rec := call(c, "GET", "/api/v1/mail/streams/imbox", "tok", "", nil); rec.Code != 200 {
+	if rec := call(c, "GET", "/api/v1/mail/streams/inbox", "tok", "", nil); rec.Code != 200 {
 		t.Fatalf("first request: %d", rec.Code)
 	}
 	if c.Log.Err() == nil {
 		t.Fatal("the failed append was not noticed")
 	}
 	f.calls = nil
-	if rec := call(c, "GET", "/api/v1/mail/streams/imbox", "tok", "", nil); rec.Code != 503 || len(f.calls) != 0 {
+	if rec := call(c, "GET", "/api/v1/mail/streams/inbox", "tok", "", nil); rec.Code != 503 || len(f.calls) != 0 {
 		t.Fatalf("after the failure: %d %v", rec.Code, f.calls)
 	}
 	mux, _ := New(c)

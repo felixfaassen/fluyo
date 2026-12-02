@@ -4,7 +4,7 @@ Cc:      carol@fluyo.test
 Date:    2026-12-02 15:55
 Subject: spike message 1
 Id:      eaaaaab
-Streams: imbox
+Streams: inbox
 
 Hello Bob,
 
