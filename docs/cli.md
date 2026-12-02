@@ -7,9 +7,11 @@
 
 | Command | What it does |
 | --- | --- |
-| `fluyo login --server <url>` | Signs in with the OIDC device flow: prints the link and code, opens the browser, waits for approval, stores the tokens in the operating system keychain |
+| `fluyo login <address>` | Finds the instance for a mail address (see [Discovery](#discovery)), then signs in like `--server` |
+| `fluyo login --server <url>` | Skips discovery and signs in with the OIDC device flow: prints the link and code, opens the browser, waits for approval, stores the tokens in the operating system keychain |
 | `fluyo logout` | Revokes the grant at the server's revocation endpoint, then deletes the keychain entry |
 | `fluyo mail list [--limit N] [--json]` | Newest messages in the inbox: unread mark (`*`), date, sender, subject. `--json` prints an array of `{id, receivedAt, from: {name, email}, subject, unread}` |
+| `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo serve`, `fluyo tui` | Not implemented yet; exit 2 |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error or not implemented.
@@ -25,6 +27,48 @@ Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error or n
   revocation deletes the whole grant, access token included. When revocation fails, the token
   stays in the keychain so a retry can still revoke it.
 
+## Discovery
+
+`fluyo login bob@example.com` takes the domain of the address and tries, in this order:
+
+1. DNS SRV `_jmap._tcp.example.com` (RFC 8620): the target host and port.
+2. `https://example.com/.well-known/jmap`, then `https://mail.example.com/.well-known/jmap`. A
+   redirect, 200 or 401 is a hit; the server is the origin of the session URL the redirect names,
+   so a server on another port is found too.
+3. The OIDC issuer at `<server>/.well-known/openid-configuration`.
+
+The first hit wins. Login prints every source it tried and what each gave. When nothing answers,
+it names the domain and the sources and asks for `--server`. The address is not passed as a login
+hint: the device flow (RFC 8628) defines none.
+
+## Doctor
+
+`fluyo doctor` reads, it never changes another tool's configuration. Four sections, each line
+`ok`, `missing` or `problem`, one line of detail, and the fixing command when there is one:
+
+| Section | Checks |
+| --- | --- |
+| Instance | config file, server reachable (`/.well-known/jmap`), OIDC discovery, logged in (token present and its expiry; never the token) |
+| Cluster | `kubectl` on the `PATH`, the current context, the distribution guessed from the context and the first node (Rancher Desktop, kind, k3s, a cloud provider, unknown), namespace `fluyo`. kubectl runs read-only calls with its cache in a temporary directory |
+| AI tools | Claude Code (`~/.claude.json`), Claude Desktop, Cursor (`~/.cursor/mcp.json`), Codex CLI (`~/.codex/config.toml`), VS Code (`Code/User/mcp.json`), under `~/Library/Application Support` on macOS and `~/.config` on Linux; whether a `fluyo` MCP server is registered |
+| Model runners | Ollama (`/api/tags`), LM Studio (`/v1/models`) with a 500 ms timeout each; whether `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are set (presence only) |
+
+`--json` prints an array of `{section, name, status, detail, fix}`. Exit code 0 when every
+Instance line is `ok`, 1 otherwise; the other sections only inform.
+
+### Overrides
+
+Each discovered value can be set by a flag on `doctor` or a key in the config file; the flag wins.
+
+| Flag | Config key | Default |
+| --- | --- | --- |
+| `--server <url>` | `server` | the server of the last login |
+| `--context <name>` | `kube_context` | kubectl's current context |
+| `--ollama-url <url>` | `ollama_url` | `http://127.0.0.1:11434` |
+| `--lmstudio-url <url>` | `lmstudio_url` | `http://127.0.0.1:1234` |
+
+`fluyo login --server <url>` skips instance discovery.
+
 ## Where things are stored
 
 | What | Where |
@@ -34,7 +78,7 @@ Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error or n
 
 ## Development only
 
-Two hidden global flags reach a test server whose host name does not resolve, such as the
+Two hidden global flags, which also apply to discovery, reach a test server whose host name does not resolve, such as the
 Stalwart spike instance. They go before the command:
 
 ```sh
@@ -42,5 +86,6 @@ fluyo --connect-to mail.fluyo.test:443:127.0.0.1:30443 --insecure login --server
 ```
 
 - `--connect-to HOST:PORT:ADDR:PORT` sends connections for `HOST:PORT` to `ADDR:PORT`, like
-  curl's option. URLs, TLS names and the server's advertised endpoints stay unchanged.
+  curl's option. Repeat it for more than one route, for example to let `login bob@fluyo.test`
+  probe `mail.fluyo.test:443` and then reach the advertised `mail.fluyo.test:31443`. URLs, TLS names and the server's advertised endpoints stay unchanged.
 - `--insecure` skips TLS certificate verification and prints a warning on every run.
