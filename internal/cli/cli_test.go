@@ -112,7 +112,7 @@ func (f *fakeStalwart) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = w.Write(f.fixture("session.json"))
 	default:
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" {
 			f.header = r.Header.Clone()
 			f.api.ServeHTTP(w, r)
 			return

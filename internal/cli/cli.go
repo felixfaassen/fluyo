@@ -20,6 +20,7 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/felixfaassen/fluyo/internal/config"
+	"github.com/felixfaassen/fluyo/internal/mcp"
 	"github.com/felixfaassen/fluyo/internal/oidc"
 	apiserver "github.com/felixfaassen/fluyo/internal/server"
 )
@@ -36,9 +37,10 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR]  run the Fluyo HTTP API
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off]  run the Fluyo HTTP API and MCP server
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
+  mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
   tui                           terminal UI (not implemented yet)
 `
 
@@ -107,6 +109,8 @@ func (a *app) run(ctx context.Context, args []string) int {
 		err = a.audit(ctx, args[1:])
 	case "agent":
 		err = a.agent(ctx, args[1:])
+	case "mcp":
+		err = a.mcp(ctx, args[1:])
 	case "tui":
 		_, _ = fmt.Fprintf(a.errOut, "fluyo %s: not implemented yet\n", args[0])
 		return 2
@@ -179,22 +183,7 @@ func (a *app) login(ctx context.Context, args []string) error {
 		}
 	}
 	// shortcut: a client deleted on the server fails here with invalid_client; re-register on that error when it happens in practice.
-	d, err := oc.StartDevice(ctx)
-	if err != nil {
-		return err
-	}
-	link := d.VerificationURIComplete
-	if link == "" {
-		link = d.VerificationURI
-	}
-	_, _ = fmt.Fprintf(a.out, "Open %s\nand enter the code %s\n\nWaiting for approval…\n", link, d.UserCode)
-	a.openBrowser(link)
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(d.ExpiresIn)*time.Second)
-	defer cancel()
-	tok, err := oc.PollDevice(ctx, d)
-	if errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("the code expired before it was approved; run `fluyo login` again")
-	}
+	tok, err := a.deviceFlow(ctx, oc)
 	if err != nil {
 		return err
 	}
@@ -207,6 +196,27 @@ func (a *app) login(ctx context.Context, args []string) error {
 	}
 	_, _ = fmt.Fprintf(a.out, "Logged in to %s\n", s)
 	return nil
+}
+
+// deviceFlow shows the user the code to approve and waits for the token.
+func (a *app) deviceFlow(ctx context.Context, oc *oidc.Client) (oidc.Token, error) {
+	d, err := oc.StartDevice(ctx)
+	if err != nil {
+		return oidc.Token{}, err
+	}
+	link := d.VerificationURIComplete
+	if link == "" {
+		link = d.VerificationURI
+	}
+	_, _ = fmt.Fprintf(a.out, "Open %s\nand enter the code %s\n\nWaiting for approval…\n", link, d.UserCode)
+	a.openBrowser(link)
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(d.ExpiresIn)*time.Second)
+	defer cancel()
+	tok, err := oc.PollDevice(ctx, d)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return tok, errors.New("the code expired before it was approved; run the command again")
+	}
+	return tok, err
 }
 
 func (a *app) logout(ctx context.Context) error {
@@ -239,8 +249,13 @@ func (a *app) serve(args []string) error {
 	fs.SetOutput(a.errOut)
 	listen := fs.String("listen", "127.0.0.1:8080", "address to listen on")
 	server := fs.String("server", "", "Stalwart URL (default: the server of the last `fluyo login`)")
-	data := fs.String("data", "", "directory of the audit log and agent grants (default: the config directory)")
+	data := fs.String("data", "", "directory of the audit log, agent grants and settings (default: the config directory)")
+	mcpMode := fs.String("mcp", "on", "serve MCP at /mcp: on or off")
 	if err := fs.Parse(args); err != nil {
+		return errUsage
+	}
+	if *mcpMode != "on" && *mcpMode != "off" {
+		_, _ = fmt.Fprintln(a.errOut, "fluyo serve: --mcp is on or off")
 		return errUsage
 	}
 	s := strings.TrimRight(*server, "/")
@@ -259,12 +274,23 @@ func (a *app) serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	mux, _ := apiserver.New(c)
+	mux, api := apiserver.New(c)
+	if *mcpMode == "on" {
+		h, err := mcp.Handler(mcp.Config{API: api, Handler: mux, Who: c.Who, Enabled: c.MCPEnabled, Version: Version})
+		if err != nil {
+			return err
+		}
+		mux.Handle("/mcp", h)
+	} else {
+		mux.HandleFunc("/mcp", func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "MCP is switched off on this instance", http.StatusNotFound)
+		})
+	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(a.out, "Serving the Fluyo API for %s on http://%s/api/v1/ (spec: /api/v1/openapi.json)\n", s, ln.Addr())
+	_, _ = fmt.Fprintf(a.out, "Serving the Fluyo API for %s on http://%s/api/v1/ (spec: /api/v1/openapi.json, MCP: /mcp %s)\n", s, ln.Addr(), *mcpMode)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	return srv.Serve(ln)
 }

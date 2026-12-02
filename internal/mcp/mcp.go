@@ -161,9 +161,7 @@ func build(api huma.API) ([]def, error) {
 					props[k] = v
 					x.body[k] = true
 				}
-				for _, r := range asList(body["required"]) {
-					required = append(required, r)
-				}
+				required = append(required, asList(body["required"])...)
 			}
 			byID[x.id] = x
 			schemas[x.id] = map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}

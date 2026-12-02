@@ -36,7 +36,12 @@ func (a *app) serveConfig(server, data string) (apiserver.Config, error) {
 	if err != nil {
 		return apiserver.Config{}, err
 	}
+	settings, err := audit.OpenSettings(filepath.Join(data, "settings.json"))
+	if err != nil {
+		return apiserver.Config{}, err
+	}
 	return apiserver.Config{
+		Settings: settings,
 		Open: func(tok string) apiserver.Mailer {
 			return mail.New(&jmap.Client{HTTP: a.http, Server: server, Token: tok})
 		},

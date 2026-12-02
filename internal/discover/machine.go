@@ -18,6 +18,11 @@ type Tool struct {
 	Path       string // the config file looked for
 	Present    bool
 	Registered bool // a "fluyo" MCP server is registered
+	// Where `fluyo mcp install` writes: the top-level JSON key holding the MCP servers, or
+	// [mcp_servers] in TOML; Typed tools want "type": "stdio" in the entry.
+	Servers string
+	TOML    bool
+	Typed   bool
 }
 
 // toolSpec says where a tool keeps its MCP servers: in JSON under one of keys (a path of object
@@ -29,6 +34,7 @@ type toolSpec struct {
 	keys  [][]string
 	toml  bool
 	byDir bool
+	typed bool
 }
 
 func appSupport(home, goos string) string {
@@ -41,7 +47,7 @@ func appSupport(home, goos string) string {
 // shortcut: only macOS and Linux default paths; add Windows and XDG_CONFIG_HOME when someone needs them.
 var tools = []toolSpec{
 	{name: "Claude Code", path: func(h, _ string) string { return filepath.Join(h, ".claude.json") },
-		keys: [][]string{{"mcpServers", "fluyo"}, {"projects", "*", "mcpServers", "fluyo"}}},
+		keys: [][]string{{"mcpServers", "fluyo"}, {"projects", "*", "mcpServers", "fluyo"}}, typed: true},
 	{name: "Claude Desktop", path: func(h, g string) string {
 		return filepath.Join(appSupport(h, g), "Claude", "claude_desktop_config.json")
 	},
@@ -50,14 +56,17 @@ var tools = []toolSpec{
 		keys: [][]string{{"mcpServers", "fluyo"}}, byDir: true},
 	{name: "Codex CLI", path: func(h, _ string) string { return filepath.Join(h, ".codex", "config.toml") }, toml: true, byDir: true},
 	{name: "VS Code", path: func(h, g string) string { return filepath.Join(appSupport(h, g), "Code", "User", "mcp.json") },
-		keys: [][]string{{"servers", "fluyo"}}, byDir: true},
+		keys: [][]string{{"servers", "fluyo"}}, byDir: true, typed: true},
 }
 
 // AITools reports each known AI tool under home. It reads the config files and never writes.
 func AITools(home, goos string) []Tool {
 	out := make([]Tool, 0, len(tools))
 	for _, s := range tools {
-		t := Tool{Name: s.name, Path: s.path(home, goos)}
+		t := Tool{Name: s.name, Path: s.path(home, goos), TOML: s.toml, Typed: s.typed}
+		if !s.toml {
+			t.Servers = s.keys[0][0]
+		}
 		if s.byDir {
 			_, err := os.Stat(filepath.Dir(t.Path))
 			t.Present = err == nil
