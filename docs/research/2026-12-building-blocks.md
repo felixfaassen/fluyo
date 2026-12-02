@@ -76,6 +76,55 @@ Sources: <https://github.com/stalwartlabs/stalwart>, <https://stalw.art/docs/>,
 | Seafile, Pydio Cells | AGPL-3.0 | Open-core or low momentum |
 | Stalwart file storage | AGPL-3.0 | WebDAV and JMAP files in the mail server; no sync client or spaces UI |
 
+### Drive follow-up: spaces only, open mount, API
+
+A second survey checked the drive against five requirements: spaces only, on-demand streaming,
+an open-protocol mount on every desktop OS, an API with versions, tags and search, and speed.
+
+**OpenCloud**
+
+- The "User Light" role has no personal space and can be a member of spaces; it cannot share
+  with users or groups directly (<https://docs.opencloud.eu/docs/user/roles/user-roles>).
+- Desktop client 5.0.0 (2 December 2026): on-demand files on Windows only. The macOS File
+  Provider issue sits in the backlog; Linux has none
+  (<https://github.com/opencloud-eu/desktop/releases>).
+- Search: KQL over `name`, `title`, `content`, `tag`, `mediatype`, `path`; Bleve by default,
+  Tika for full text; the search service runs as a single instance
+  (<https://docs.opencloud.eu/docs/dev/server/services/search/information>).
+- PosixFS, the default since 2.0.0, keeps a plain directory tree with metadata in xattrs
+  (<https://docs.opencloud.eu/docs/admin/configuration/storage/storage-posix>).
+- Official MCP server, Apache-2.0, labelled "Lab", 57 tools
+  (<https://github.com/opencloud-eu/opencloud-mcp>).
+- Licenses: server Apache-2.0, web AGPL-3.0, desktop GPL-2.0, iOS GPL-3.0.
+- Each space is its own WebDAV root; one drive for all spaces needs rclone's `combine` backend.
+
+**rclone** (MIT, <https://rclone.org/commands/rclone_mount/>)
+
+- Linux: FUSE. macOS: `nfsmount`, a local NFS server mounted by the OS, no kernel extension;
+  still marked experimental. Windows: WinFsp.
+- `--vfs-cache-mode full` keeps sparse cache files and fetches only the byte ranges read;
+  uploads start after close plus a write-back delay (5 s by default).
+- No multi-user locking: the last save wins. Forum threads report Office files opening read-only
+  when rclone runs as a Windows service, and files vanishing after Office's save-by-rename on
+  some backends.
+- WebDAV vendor `infinitescale` (chunked TUS upload) is the closest match for OpenCloud.
+- Embeddable as Go packages; the internal API is unversioned.
+
+**Operating-system WebDAV mounts.** Windows' WebClient service is deprecated and off by default;
+macOS Finder and Linux davfs2 work with a slow reputation.
+
+**Alternatives**
+
+| Project | Finding |
+| --- | --- |
+| Seafile + SeaDrive | Native virtual drive on Windows, macOS and Linux. Pro costs about €44 per user per year; full-text search and blocking personal libraries need Pro. Own block store |
+| SeaweedFS | Apache-2.0 storage layer with S3 (versioning, tagging), WebDAV and FUSE; no spaces or sharing UI |
+| JuiceFS | Apache-2.0 POSIX filesystem; no version or tag API |
+| S3 servers | MinIO community edition archived in February 2026; Garage has no object versioning; RustFS 1.0 (Apache-2.0) needs four disks for versioning |
+
+**Mobile.** OpenCloud has iOS and Android apps. On Android, DAVx5 exposes any WebDAV server to
+the system file picker. The iOS Files app has no built-in WebDAV.
+
 ## Documents
 
 | Project | License | Notes |
@@ -129,7 +178,10 @@ provider and keeps Keycloak and Kanidm as the fallback.
 - Stalwart: team size, compliance add-on price, exact JMAP method names for admin objects,
   whether per-account export exists in 1.x, the image name and a chart repository URL.
 - OpenCloud: whether the production Helm charts are public, macOS on-demand plans, WOPI
-  configuration details.
+  configuration details, the exact version and tag endpoints, version retention, whether rclone's
+  `infinitescale` mode works against it, whether the iOS app integrates with the Files app.
+- Office editing on an rclone mount: forum reports only, no own test.
+- Redistribution terms of WinFsp.
 - mailbox.org: which office editor and XMPP server it runs, the API wire protocol.
 - Fidelity of .docx and .pptx in Collabora and ONLYOFFICE: from general knowledge, no benchmark.
 - Resource footprints, apart from openDesk: estimates.
