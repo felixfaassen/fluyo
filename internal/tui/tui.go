@@ -39,6 +39,8 @@ type API interface {
 const pageSize = 50
 
 // Run shows the TUI until the user quits; who is shown top right.
+// shortcut: Bubble Tea v1 asks the terminal for its background colour at init, so every fluyo
+// command at a terminal waits for the answer (up to 5 s where none comes); Bubble Tea v2 drops that query, move to it when a terminal like that turns up.
 func Run(ctx context.Context, api API, who string) error {
 	if os.Getenv("NO_COLOR") != "" {
 		lipgloss.SetColorProfile(termenv.Ascii)
