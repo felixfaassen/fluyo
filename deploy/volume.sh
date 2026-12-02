@@ -42,7 +42,9 @@ k run "$pod" --restart=Never --image "$image" --overrides "$overrides" >/dev/nul
 k wait --for=condition=Ready "pod/$pod" --timeout=120s >/dev/null
 
 if [ "$action" = backup ]; then
-  k exec "$pod" -- tar -C /data -cf - . >"$file"
+  # A failed copy must not leave a file that looks like a backup.
+  k exec "$pod" -- tar -C /data -cf - . >"$file.partial" || { rm -f "$file.partial"; die "backup failed; $file not written"; }
+  mv "$file.partial" "$file"
   printf 'backed up: %s (%s bytes)\n' "$file" "$(wc -c <"$file" | tr -d ' ')"
 else
   k exec "$pod" -- find /data -mindepth 1 -delete
