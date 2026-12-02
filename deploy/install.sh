@@ -136,7 +136,7 @@ k get configmap fluyo-steps >/dev/null 2>&1 || k create configmap fluyo-steps >/
 once() { # once KEY COMMAND...: runs COMMAND unless KEY is recorded as done
   key=$1
   shift
-  if [ "$(k get configmap fluyo-steps -o "jsonpath={.data.$key}")" = done ]; then
+  if [ "$(k get configmap fluyo-steps -o "jsonpath={.data.$key}")" = "done" ]; then
     printf 'unchanged: step %s\n' "$key"
   else
     "$@" >/dev/null
