@@ -15,11 +15,16 @@ build; see [Releases](release.md)); run the checks with `make check`
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
 | `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
-| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log and agent grants in `DIR` (default: the config directory). See [The HTTP API](#the-http-api) |
+| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants and settings in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
 | `fluyo audit [--since T] [--until T] [--agent A] [--operation OP] [--limit N] [--json] [--api URL]` | Your audit log, newest first: time, actor, agent, the person it acted for, client, operation, status, targets, instruction. `T` is RFC 3339. `--json` prints the API's entries. See [Audit and agents](#audit-and-agents) |
 | `fluyo agent grant <name> --allow <op,...> --client <id> [--api URL]` | Lets agent `<name>` call the listed operation ids for you, with tokens issued to OIDC client `<id>`. Replaces an earlier grant of that name |
 | `fluyo agent list [--json] [--api URL]` | Your agents and what each may do |
 | `fluyo agent revoke <name> [--api URL]` | Removes the grant; the agent's next call is refused |
+| `fluyo mcp install [--tool T] [--yes]` | Registers Fluyo in each AI tool found on this machine (or only `T`); see [MCP](#mcp) |
+| `fluyo mcp uninstall [--tool T] [--yes]` | Removes that entry again |
+| `fluyo mcp login --tool T` | Signs AI tool `T` in with the device flow, under a client registration of its own |
+| `fluyo mcp enable \| disable \| status [--api URL]` | Lets AI tools use your mail through MCP, stops them, or shows which it is |
+| `fluyo mcp proxy --tool T` | The stdio bridge an AI tool starts; not for people |
 | `fluyo tui` | Not implemented yet; exit 2 |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error or not implemented.
@@ -147,6 +152,50 @@ or a person acted for.
 **Where the API is:** config key `api` or flag `--api <url>`; the local instance serves it on
 `http://127.0.0.1:31880`.
 
+## MCP
+
+`fluyo serve` serves the Mail and Triage operations of the API as MCP tools at `/mcp`
+(Streamable HTTP, stateless, built with the official Go SDK). Each tool is named after its
+operation: `list_stream`, `search`, `read_message`, `send_message`, `reply`, `decide_sender`,
+`move_sender`, and `to_reply` and `keep` with an `on` flag (default true; false takes the message
+off the pile). Their input schemas come from the OpenAPI document, so they take the API's names,
+enums and limits.
+
+- **One path for every client.** A tool call is an in-process request to the API with the
+  caller's token and `Fluyo-Client: mcp`, so it is authenticated, checked against agent grants and
+  written to the audit log exactly like a CLI call: one entry per call, under the operation id.
+- **Errors are instructions.** A failed call returns a tool result with `isError: true` and one or
+  two sentences telling the model what to do next, for example "No message with id X. Call
+  list_stream or search first and use an id from its result." The model never sees a Go error,
+  Stalwart's text or an HTTP body. A failure the user has to know about names a request id; the
+  server log holds the detail under that id.
+- **On and off.** An administrator switches MCP off for the whole instance with
+  `fluyo serve --mcp=off` (in the cluster, the `--mcp` argument in `deploy/fluyo/fluyo.yaml`);
+  `/mcp` then answers 404. Each person switches it on for themselves with `fluyo mcp enable`
+  (`PUT /api/v1/settings/mcp {"enabled": true}`); it is off by default. While it is off, `/mcp`
+  answers 403 for that person and lists no tools.
+
+**Connecting an AI tool.** The tool starts `fluyo mcp proxy --tool <tool>`, which forwards each
+MCP message from its stdin to `/mcp` of the API in config key `api`. The proxy signs in under a
+client registration of its own, named `Fluyo MCP (<tool>)`, so its client id identifies the tool
+and `fluyo agent grant` limits what it may do:
+
+```sh
+fluyo mcp install            # shows the change per file, asks, keeps a .bak of each file
+fluyo mcp login --tool claude-code
+fluyo mcp enable
+fluyo agent grant claude-code --client <id printed by mcp login> \
+  --allow list-stream,search,read-message,put-to-reply,delete-to-reply,put-keep,delete-keep,decide-sender,move-sender
+```
+
+`fluyo mcp install` writes a `fluyo` entry for the proxy into each tool's own config file (the
+files `fluyo doctor` lists) and leaves every other byte of the file as it was; `fluyo mcp
+uninstall` removes only that entry. Without a grant, the tool acts as you with every operation.
+
+A remote MCP server with OAuth, which an AI tool signs in to on its own, needs `/mcp` under
+Stalwart's own origin: Stalwart accepts only its own URL as the token's `resource`. One ingress
+with path routing (issue #19) makes that possible.
+
 ## Discovery
 
 `fluyo login bob@example.com` takes the domain of the address and tries, in this order:
@@ -194,9 +243,9 @@ Each discovered value can be set by a flag on `doctor` or a key in the config fi
 
 | What | Where |
 | --- | --- |
-| Access and refresh token | OS keychain, service `fluyo`, account = server URL |
-| Server URL, client ids and the API URL (`api`) | `<user config dir>/fluyo/config.json` (macOS: `~/Library/Application Support/fluyo/config.json`); `FLUYO_CONFIG` overrides the path |
-| Audit log and agent grants of `fluyo serve` | `audit.jsonl` and `grants.json` in `--data` (default: the config file's directory); in the cluster, volume `fluyo-data` |
+| Access and refresh token | OS keychain, service `fluyo`, account = server URL; an AI tool's proxy uses account `<server URL> mcp <tool>` |
+| Server URL, client ids (the CLI's and each AI tool's) and the API URL (`api`) | `<user config dir>/fluyo/config.json` (macOS: `~/Library/Application Support/fluyo/config.json`); `FLUYO_CONFIG` overrides the path |
+| Audit log, agent grants and settings of `fluyo serve` | `audit.jsonl`, `grants.json` and `settings.json` in `--data` (default: the config file's directory); in the cluster, volume `fluyo-data` |
 
 ## Development only
 
