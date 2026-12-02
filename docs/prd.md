@@ -102,15 +102,19 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 
 | ID | Requirement | Prio |
 | --- | --- | --- |
-| D1 | Each person has one personal drive | S |
-| D2 | Shares are folders owned and managed centrally; membership decides access, and removing a member removes access everywhere | S |
-| D3 | The user sees one tree: "my drive" and "shares I belong to" | S |
+| D1 | One kind of storage: the space. A space is a folder tree owned by the organisation, with members and roles. A private working area is a space with one member | S |
+| D2 | Membership decides access; removing a member removes access everywhere, and a space outlives the people in it | S |
+| D3 | The user sees one list: the spaces they belong to | S |
 | D4 | Full use in the browser | S |
-| D5 | Desktop sync with on-demand files, so a laptop holds only what is in use | S |
-| D6 | WebDAV access for any standard client | S |
-| D7 | Tags and metadata on files and folders through the API (for example ISO 27001 classification), with rules that act on tags | S |
-| D8 | Ingestion hooks: a pipeline subscribes to a folder and receives changes for embedding and RAG | S |
-| D9 | Share a file or folder with an external person through a link | S |
+| D5 | Mount as a normal drive on Linux, macOS and Windows over an open protocol, using a small open-source client or the operating system's own | S |
+| D6 | Files stream on demand with a local cache, so desktop programs open them directly and a laptop holds only what is in use | S |
+| D7 | Optional native app per platform (macOS, Windows, Linux, iOS, Android) for file-manager integration; the mount in D5 always remains available | S |
+| D8 | Every change keeps a version; list and restore versions in web, CLI and API | S |
+| D9 | Tags, metadata and classification on files and folders through the API (for example ISO 27001 classification), with rules that act on tags | S |
+| D10 | Fast search over names, content, tags and metadata, plus a change feed, so an agent finds and follows files without crawling the tree | S |
+| D11 | Speed targets, to confirm in the drive spike: a 10,000-item folder lists within a second, a search answers within 200 ms, a file opened from the mount starts within a second | S |
+| D12 | Ingestion hooks: a pipeline subscribes to a space or folder and receives changes for embedding and RAG | S |
+| D13 | Share a file or folder with an external person through a link | S |
 
 ### Documents
 
