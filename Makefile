@@ -1,4 +1,4 @@
-.PHONY: check vet lint test terms build api image
+.PHONY: check vet lint test terms build api docs image
 
 VERSION ?= dev
 OUT ?= fluyo
@@ -23,6 +23,12 @@ terms:
 # Regenerates docs/api/openapi.json from the handlers; `make test` fails while it is stale.
 api:
 	go test ./internal/server -run TestOpenAPIUpToDate -update
+
+# Regenerates every generated doc: the API spec, docs/mcp.md and docs/cli-reference.md. `make test`
+# fails while one is stale.
+docs: api
+	go test ./internal/mcp -run TestDocUpToDate -update
+	go test ./internal/cli -run TestCLIReferenceUpToDate -update
 
 # The release build: static and stripped, with the version stamped in. GOOS and GOARCH pick the target.
 build:

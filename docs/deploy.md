@@ -81,8 +81,11 @@ What the install sets up:
   session names Stalwart by its public URL, which does not resolve inside the cluster, so the API
   sends that host and port to the Stalwart Service (`fluyo --connect-to`).
 - **The Fluyo API:** Deployment `fluyo` (one replica, `Recreate`, as one process writes the
-  audit log), volume `fluyo-data` for the audit log and the agent grants, NodePort 31880, probes
-  on `/healthz`. See [Audit and agents](cli.md#audit-and-agents).
+  audit log), volume `fluyo-data` for the audit log, the agent grants and each person's settings,
+  NodePort 31880, probes on `/healthz`. It serves MCP for AI tools at
+  `http://127.0.0.1:31880/mcp`; `--mcp=off` in [`deploy/fluyo/fluyo.yaml`](../deploy/fluyo/fluyo.yaml)
+  switches that off for everyone. See [Audit and agents](cli.md#audit-and-agents) and
+  [MCP](cli.md#mcp).
 - **Domain** `<domain>` with automatic DKIM management, **hostname** `<hostname>` as the server's
   default host name, and a **console log tracer** in place of the default log file, so
   `kubectl --context rancher-desktop -n fluyo logs deploy/stalwart` shows the server log.

@@ -1,0 +1,28 @@
+# Fluyo documentation
+
+One line per document. Files marked *generated* come from the code: `make docs` rewrites them and
+`make test` fails while one is stale, so change the code and regenerate instead of editing them.
+
+## For users
+
+- [The fluyo CLI](cli.md): the commands, signing in, mail, audit and agents, MCP, discovery and doctor.
+- [CLI reference](cli-reference.md) (*generated*): the `--help` text of every command and verb.
+- [MCP tools](mcp.md) (*generated*): each tool an AI tool can call, with its arguments.
+- [Mail streams](cli.md#mail): Inbox, New senders, Updates, Receipts, To reply and Keep, and the
+  verbs that move mail between them.
+
+## For admins
+
+- [Deploy](deploy.md): install a local instance, smoke test, back up and restore, uninstall.
+- [Upgrade](deploy.md#upgrade): move an instance to another release, or back.
+- [Releases](release.md): cut a release, install one, and what CI checks.
+
+## For developers
+
+- [Architecture](architecture.md): the engines, the Fluyo layer, the drive and the licensing rule.
+- [API spec](api/openapi.json) (*generated*): the OpenAPI 3.1 document of `fluyo serve`.
+- [Contract tests](release.md#what-ci-guards): the tests in `contract/` against a running
+  instance, and when CI runs them.
+- [PRD](prd.md): what Fluyo is for and what it must do.
+- [Roadmap](roadmap.md): the order in which it gets built.
+- [Research](research/): the building-block research and the Stalwart spike.
