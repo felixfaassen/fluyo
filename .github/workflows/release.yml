@@ -1,11 +1,12 @@
 name: release
 
-# Builds fluyo for every supported platform on a pushed v* tag, attaches the binaries and
-# SHA256SUMS to the GitHub release (`sofa release` creates it; a bare tag gets one here), and
-# pushes the API image ghcr.io/felixfaassen/fluyo:<tag> built from the Linux binaries.
+# Builds fluyo for every supported platform on a pushed release tag (X.Y.Z as `sofa release`
+# creates it, or vX.Y.Z), attaches the binaries and SHA256SUMS to the GitHub release (`sofa
+# release` creates it; a bare tag gets one here), and pushes the API image
+# ghcr.io/felixfaassen/fluyo:<tag> built from the Linux binaries.
 on:
   push:
-    tags: ["v*"]
+    tags: ["[0-9]*.[0-9]*.[0-9]*", "v*"]
 
 permissions:
   contents: write
