@@ -129,4 +129,23 @@ if recovery_set; then
   wait_ready
 fi
 logged_in "$TMP/stalwart-admin.netrc" admin || die "admin cannot log in after removing the recovery admin"
+
+# 10. Manual steps from the engine release notes, each run once per instance; ConfigMap
+# fluyo-steps records the done ones. A fresh server would not need them, and they do no harm there.
+k get configmap fluyo-steps >/dev/null 2>&1 || k create configmap fluyo-steps >/dev/null
+once() { # once KEY COMMAND...: runs COMMAND unless KEY is recorded as done
+  key=$1
+  shift
+  if [ "$(k get configmap fluyo-steps -o "jsonpath={.data.$key}")" = done ]; then
+    printf 'unchanged: step %s\n' "$key"
+  else
+    "$@" >/dev/null
+    k patch configmap fluyo-steps --type merge -p "{\"data\":{\"$key\":\"done\"}}" >/dev/null
+    printf 'done: step %s\n' "$key"
+  fi
+}
+# Stalwart v1.2.2: update the spam filter rules (the task fetches them from GitHub).
+once stalwart-v1-2-2-spam-rules jmap "$TMP/stalwart-admin.netrc" \
+  '[["x:Task/set",{"create":{"t":{"@type":"SpamFilterMaintenance","maintenanceType":"updateRules"}}},"0"]]'
+
 printf 'ready: %s (admin password: secret/stalwart-admin in namespace %s)\n' "$PUBLIC_URL" "$NS"
