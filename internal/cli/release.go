@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,14 @@ import (
 // -ldflags "-X github.com/felixfaassen/fluyo/internal/cli.Version=v0.1.0".
 var Version = "dev"
 
+// devImage is the API image in deploy/fluyo/fluyo.yaml; each build pins it to its own Version, so
+// `fluyo upgrade` raises the API together with the engines.
+const devImage = "ghcr.io/felixfaassen/fluyo:dev"
+
+func pin(b []byte) []byte {
+	return bytes.ReplaceAll(b, []byte(devImage), []byte("ghcr.io/felixfaassen/fluyo:"+Version))
+}
+
 // engine is one image an embedded manifest pins; Name is its directory in deploy/.
 type engine struct {
 	Name  string `json:"name"`
@@ -39,7 +48,7 @@ func engines() ([]engine, error) {
 		if err != nil {
 			return err
 		}
-		for _, l := range strings.Split(string(b), "\n") {
+		for _, l := range strings.Split(string(pin(b)), "\n") {
 			if img, ok := strings.CutPrefix(strings.TrimSpace(l), "image: "); ok {
 				out = append(out, engine{Name: path.Dir(p), Image: strings.TrimSpace(img)})
 			}
@@ -130,6 +139,14 @@ func (a *app) upgrade(ctx context.Context, args []string) error {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	if err := os.CopyFS(dir, deploy.Files); err != nil {
+		return err
+	}
+	const api = "fluyo/fluyo.yaml"
+	b, err := deploy.Files.ReadFile(api)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, api), pin(b), 0o600); err != nil {
 		return err
 	}
 	for _, script := range []string{"install.sh", "smoke-test.sh"} {

@@ -9,6 +9,9 @@ HTTPS_PORT=31443
 SUBMISSIONS_PORT=31465
 IMAPS_PORT=31993
 API="http://127.0.0.1:$HTTP_PORT"
+# The Fluyo API from deploy/fluyo/fluyo.yaml.
+FLUYO_PORT=31880
+FLUYO_API="http://127.0.0.1:$FLUYO_PORT"
 
 CONTEXT=${FLUYO_CONTEXT:-rancher-desktop}
 DOMAIN=${FLUYO_DOMAIN:-fluyo.test}
@@ -89,6 +92,17 @@ jmap() {
       "\(.value.type) \(.value.properties // [] | join(","))") end')
   [ -z "$errs" ] || die "JMAP error: $errs"
   printf '%s' "$out"
+}
+
+# Waits for the Fluyo API to roll out and answer /healthz.
+wait_fluyo() {
+  k rollout status deploy/fluyo --timeout=300s >/dev/null
+  i=0
+  until curl -fsS -o /dev/null "$FLUYO_API/healthz" 2>/dev/null; do
+    i=$((i + 1))
+    [ "$i" -lt 30 ] || die "Fluyo API not ready on $FLUYO_API; see: kubectl --context $CONTEXT -n $NS logs deploy/fluyo"
+    sleep 2
+  done
 }
 
 wait_ready() {

@@ -1,0 +1,75 @@
+# The Fluyo API (`fluyo serve`), single replica, with the audit log and agent grants on its own
+# volume. The namespace comes from deploy/kustomization.yaml. deploy/install.sh creates the
+# ConfigMap `fluyo-instance`; ConfigMap `stalwart-instance` gives the public URL. See docs/deploy.md.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fluyo-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fluyo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # one process writes the audit log
+  selector:
+    matchLabels: {app: fluyo}
+  template:
+    metadata:
+      labels: {app: fluyo}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: fluyo
+          # Tag dev in the source; `fluyo upgrade` pins it to the binary's own version.
+          image: ghcr.io/felixfaassen/fluyo:dev
+          envFrom:
+            - configMapRef: {name: stalwart-instance}
+            - configMapRef: {name: fluyo-instance}
+          # The JMAP session names Stalwart by its public URL, which does not resolve in the
+          # cluster: --connect-to sends that host:port to the Service.
+          # shortcut: --insecure accepts Stalwart's self-signed certificate; drop it when the instance gets real TLS.
+          args:
+            - --connect-to=$(FLUYO_CONNECT)
+            - --insecure
+            - serve
+            - --listen=:8080
+            - --server=$(STALWART_PUBLIC_URL)
+            - --data=/var/lib/fluyo
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/fluyo}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: fluyo-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fluyo
+spec:
+  type: NodePort
+  selector: {app: fluyo}
+  ports:
+    - {name: http, port: 8080, targetPort: http, nodePort: 31880}

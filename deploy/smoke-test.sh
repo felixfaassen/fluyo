@@ -1,5 +1,5 @@
 #!/bin/sh
-# Proves a local Fluyo instance works: SMTP in, IMAP and JMAP out, OIDC discovery.
+# Proves a local Fluyo instance works: SMTP in, IMAP and JMAP out, OIDC discovery, the Fluyo API.
 # Prints one line per check; exits 0 only when every check passes. Runbook: docs/deploy.md.
 set -eu
 # shellcheck source=deploy/common.sh
@@ -79,6 +79,14 @@ oidc_ok() {
     jq -e --arg u "$PUBLIC_URL" '(.issuer | rtrimstr("/")) == $u and (.jwks_uri | startswith($u))'
 }
 check "OIDC discovery at $PUBLIC_URL" oidc_ok
+
+# The API answers: healthy, serves its spec, and refuses a request without a token.
+api_ok() {
+  curl -fsS "$FLUYO_API/healthz" &&
+    curl -fsS "$FLUYO_API/api/v1/openapi.json" | jq -e '.paths["/api/v1/audit"]' >/dev/null &&
+    [ "$(curl -sS -o /dev/null -w '%{http_code}' "$FLUYO_API/api/v1/audit")" = 401 ]
+}
+check "Fluyo API on port $FLUYO_PORT" api_ok
 
 [ "$fails" -eq 0 ] || { printf '%s check(s) failed\n' "$fails"; exit 1; }
 printf 'all checks passed\n'
