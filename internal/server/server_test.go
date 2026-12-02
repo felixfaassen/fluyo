@@ -224,6 +224,41 @@ func TestErrorMapping(t *testing.T) {
 	}
 }
 
+// TestRequestID: every response names its request id in the header; an error body and the audit
+// entry name the same one, and an id set by an in-process caller is kept.
+func TestRequestID(t *testing.T) {
+	c := config(t, &fake{err: errors.New("dial tcp: connection refused")})
+	rec := call(c, "GET", "/api/v1/mail/messages/m1", "tok", "", nil)
+	id := rec.Header().Get(HeaderRequestID)
+	var body struct {
+		RequestID string `json:"request_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(id) != 12 || body.RequestID != id {
+		t.Fatalf("502: header %q, body %s", id, rec.Body)
+	}
+	entries, err := c.Log.Entries(func(audit.Entry) bool { return true })
+	if err != nil || len(entries) != 1 || entries[0].RequestID != id {
+		t.Fatalf("audit entry %+v, %v; want request id %s", entries, err, id)
+	}
+	// Errors written before the handler (no token) and successes carry an id too, a new one each time.
+	rec = call(c, "GET", "/api/v1/mail/messages/m1", "", "", nil)
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 401 || body.RequestID == "" ||
+		body.RequestID != rec.Header().Get(HeaderRequestID) || body.RequestID == id {
+		t.Errorf("401: header %q, body %s", rec.Header().Get(HeaderRequestID), rec.Body)
+	}
+	if rec := call(config(t, &fake{}), "GET", "/api/v1/mail/messages/m1", "tok", "", nil); rec.Header().Get(HeaderRequestID) == "" {
+		t.Error("200 without a request id")
+	}
+	mux, _ := New(c)
+	req := httptest.NewRequestWithContext(WithRequestID(context.Background(), "mcp123"), "GET", "/api/v1/mail/messages/m1", nil)
+	req.Header.Set("Authorization", "Bearer tok")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Header().Get(HeaderRequestID) != "mcp123" || !strings.Contains(rec.Body.String(), `"request_id":"mcp123"`) {
+		t.Errorf("in-process id not kept: %q %s", rec.Header().Get(HeaderRequestID), rec.Body)
+	}
+}
+
 func isJSON(rec *httptest.ResponseRecorder) bool {
 	return json.Valid(rec.Body.Bytes()) && strings.Contains(rec.Header().Get("Content-Type"), "json")
 }

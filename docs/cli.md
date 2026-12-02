@@ -64,7 +64,8 @@ to the mail server directly.
   `FLUYO_AGENT` and `FLUYO_INSTRUCTION` when set. Whitespace in them, newlines included, folds to
   single spaces.
 - **Errors:** 401 asks for `fluyo login`, 403 says `agent <name> may not <operation>`, 404 says
-  `no message <id>`; other errors print the API's detail.
+  `no message <id>`; other errors print the API's detail. Each ends with `(request <id>)`, the
+  id the server log and the audit log hold for that request.
 - **Help:** `fluyo mail --help` lists the verbs; `fluyo mail <verb> --help` shows its flags and an
   example.
 
@@ -96,8 +97,7 @@ It needs a terminal and a `fluyo login`.
   (`list-stream`, six calls); a count of `50+` means there are more. Moving through the list shows
   the preview and reads nothing; `↵` reads the whole message.
 - **Text:** the text body; a message with only an HTML body shows it as plain text.
-- **Errors** show in the status bar with the API's message and HTTP status. The API returns no
-  request id to clients yet, so none is shown.
+- **Errors** show in the status bar with the API's message, HTTP status and request id.
 - **Colour:** the design system's accent for the selection and the active stream, coloured labels
   for To reply and Keep. `NO_COLOR` turns colour off; the labels then show as `[To reply]` and
   `[Keep]`.
@@ -127,6 +127,10 @@ It needs a terminal and a `fluyo login`.
 - **Errors:** `application/problem+json` with a short `detail`: 400 bad input, 401, 404 unknown
   message, 422 invalid parameters, 502 the mail server failed. Mail server messages are never
   passed through.
+- **Request id:** every response carries a `Fluyo-Request-Id` header, and an error body repeats it
+  as `request_id`. The server log and the audit entry (`request_id`) name the same id, so the id a
+  user reports finds the request. `fluyo mail`, `fluyo tui` and the other API commands end an
+  error message with `(request <id>)`; an MCP tool call keeps the id it names in its error.
 - **Triage** lives in Stalwart: the folders New senders, Updates, Receipts, To reply and Keep
   beside the Inbox, and a Sieve script `fluyo` holding the sender decisions, which files new mail
   on delivery.
@@ -146,8 +150,8 @@ token itself as credential) and keeps the answer until the token expires.
 
 Every operation through the API writes one entry to an append-only log, after the handler, with
 its outcome: time, actor (the account of the token), agent and the person it acted for, client,
-OIDC client id, operation id, targets (message ids, sender addresses), the instruction and the
-HTTP status. Refusals are entries too. Message bodies, subjects, tokens and attachments never are.
+OIDC client id, operation id, targets (message ids, sender addresses), the instruction, the
+HTTP status and the request id (entries from before it was recorded have none). Refusals are entries too. Message bodies, subjects, tokens and attachments never are.
 A request without a valid token has no actor and writes nothing.
 
 - **The file:** `audit.jsonl` in the data directory, one JSON object per line. Each entry holds the

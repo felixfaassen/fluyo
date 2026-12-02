@@ -5,6 +5,8 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -57,16 +59,24 @@ func New(c Config) (*http.ServeMux, huma.API) {
 		"- `Fluyo-Client`: `cli`, `mcp`, `web` or `api` (the default).\n" +
 		"- `Fluyo-Agent`: the agent acting. An agent acts for a person with a token issued to its own OIDC client, " +
 		"which the person bound to it with `PUT /api/v1/agents/{name}`; the header must name that agent.\n" +
-		"- `Fluyo-Instruction`: the instruction behind the action, at most 1000 characters."
+		"- `Fluyo-Instruction`: the instruction behind the action, at most 1000 characters.\n\n" +
+		"Every response carries a `Fluyo-Request-Id` header; an error body repeats it as `request_id`. " +
+		"The server log and the audit entry name the same id."
 	cfg.OpenAPIPath, cfg.DocsPath, cfg.SchemasPath = "/api/v1/openapi", "", ""
 	cfg.CreateHooks = nil // no $schema links in responses
 	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		"bearer": {Type: "http", Scheme: "bearer", Description: "Stalwart OIDC access token"},
 	}
 	cfg.Security = []map[string][]string{{"bearer": {}}}
+	cfg.Transformers = append(cfg.Transformers, func(ctx huma.Context, _ string, v any) (any, error) {
+		if e, ok := v.(*Error); ok {
+			e.RequestID = requestID(ctx.Context())
+		}
+		return v, nil
+	})
 	mux := http.NewServeMux()
 	api := humago.New(mux, cfg)
-	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+	api.UseMiddleware(withRequestID, func(ctx huma.Context, next func(huma.Context)) {
 		tok, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
 		if !ok || strings.TrimSpace(tok) == "" {
 			ctx.SetHeader("WWW-Authenticate", "Bearer")
@@ -245,9 +255,50 @@ func register(api huma.API, open Opener) {
 
 type requestIDKey struct{}
 
-// WithRequestID tags ctx with a request id, which the error log names for a failure while serving it.
+// HeaderRequestID is the response header that carries the request id.
+const HeaderRequestID = "Fluyo-Request-Id"
+
+// WithRequestID tags ctx with a request id. The API uses it for the request instead of a new one,
+// so an in-process caller (MCP) and the response, error body, server log and audit entry share it.
 func WithRequestID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, requestIDKey{}, id)
+}
+
+func requestID(ctx context.Context) string {
+	id, _ := ctx.Value(requestIDKey{}).(string)
+	return id
+}
+
+// newRequestID returns a fresh request id.
+func newRequestID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// withRequestID gives every request an id and sends it back in the Fluyo-Request-Id header.
+func withRequestID(ctx huma.Context, next func(huma.Context)) {
+	id := requestID(ctx.Context())
+	if id == "" {
+		id = newRequestID()
+		ctx = huma.WithValue(ctx, requestIDKey{}, id)
+	}
+	ctx.SetHeader(HeaderRequestID, id)
+	next(ctx)
+}
+
+// Error is the API's error body: huma's problem details plus the request id.
+type Error struct {
+	huma.ErrorModel
+	RequestID string `json:"request_id,omitempty" doc:"Id of the request, as in the Fluyo-Request-Id header; name it when reporting a problem, it finds the request in the server log and the audit log"`
+}
+
+func init() {
+	base := huma.NewError
+	huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
+		e := base(status, msg, errs...).(*huma.ErrorModel)
+		return &Error{ErrorModel: *e}
+	}
 }
 
 // apiErr maps errors to short typed API errors; a mail server's own message never reaches the caller.
@@ -262,8 +313,7 @@ func apiErr(ctx context.Context, err error) error {
 	case errors.Is(err, mail.ErrInvalid):
 		return huma.Error400BadRequest(err.Error())
 	default:
-		rid, _ := ctx.Value(requestIDKey{}).(string)
-		slog.Error("mail request failed", "err", err, "request_id", rid)
+		slog.Error("mail request failed", "err", err, "request_id", requestID(ctx))
 		return huma.Error502BadGateway("mail server error")
 	}
 }

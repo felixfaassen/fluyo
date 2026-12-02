@@ -2,6 +2,9 @@ package audit
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -113,5 +116,53 @@ func TestGrants(t *testing.T) {
 	}
 	if ok, err := g.Delete("bob", "triager"); !ok || err != nil || len(g.List("bob")) != 0 {
 		t.Fatalf("Delete: %v %v %v", ok, err, g.List("bob"))
+	}
+}
+
+// TestChainAcrossRequestID: a log written before entries had request_id still verifies, opens and
+// takes new entries that have one.
+func TestChainAcrossRequestID(t *testing.T) {
+	// The Entry of before request_id, field for field.
+	type oldEntry struct {
+		Time        time.Time `json:"time"`
+		Actor       string    `json:"actor"`
+		Agent       string    `json:"agent,omitempty"`
+		OnBehalfOf  string    `json:"onBehalfOf,omitempty"`
+		Client      string    `json:"client"`
+		ClientID    string    `json:"clientId,omitempty"`
+		Operation   string    `json:"operation"`
+		Targets     []string  `json:"targets,omitempty"`
+		Instruction string    `json:"instruction,omitempty"`
+		Status      int       `json:"status"`
+		Prev        string    `json:"prev"`
+		Hash        string    `json:"hash"`
+	}
+	var buf bytes.Buffer
+	prev := ""
+	for i := range 2 {
+		e := oldEntry{Time: time.Date(2026, 12, 1, 10, i, 0, 0, time.UTC), Actor: "bob@x.test", Client: "cli",
+			Operation: "list-stream", Status: 200, Prev: prev}
+		b, _ := json.Marshal(e)
+		s := sha256.Sum256(b)
+		e.Hash = hex.EncodeToString(s[:])
+		b, _ = json.Marshal(e)
+		buf.Write(append(b, '\n'))
+		prev = e.Hash
+	}
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Open(path)
+	if err != nil {
+		t.Fatalf("old log does not open: %v", err)
+	}
+	if err := l.Append(Entry{Time: time.Now(), Actor: "bob@x.test", Client: "cli", Operation: "reply", Status: 201, RequestID: "abc123"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+	b, _ := os.ReadFile(path) //nolint:gosec // test file
+	if err := Verify(bytes.NewReader(b)); err != nil || !strings.Contains(string(b), `"request_id":"abc123"`) {
+		t.Fatalf("verify: %v\n%s", err, b)
 	}
 }

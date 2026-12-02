@@ -261,9 +261,9 @@ func TestSearch(t *testing.T) {
 
 func TestErrorInStatusBar(t *testing.T) {
 	f := newFake()
-	f.err = errors.New("Stalwart is down (HTTP 502)")
+	f.err = &client.Error{Status: 502, RequestID: "a1b2c3d4e5f6"}
 	m := keys(t, start(t, f, 120), "t")
-	if !strings.Contains(m.View(), "Error: Stalwart is down (HTTP 502)") {
+	if !strings.Contains(m.View(), "(request a1b2c3d4e5f6)") {
 		t.Errorf("no error in the status bar:\n%s", m.View())
 	}
 	f.err = client.ErrUnauthorized

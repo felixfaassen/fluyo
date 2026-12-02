@@ -493,8 +493,7 @@ func addrs(s string) ([]jmap.Address, error) {
 	return out, nil
 }
 
-// errText is an error for the status bar.
-// shortcut: the API returns no request id to clients, so none is shown; add it when the API sends one.
+// errText is an error for the status bar; an API error ends with its request id.
 func errText(err error) string {
 	if errors.Is(err, client.ErrUnauthorized) {
 		return "Session expired: quit and run `fluyo login`"
