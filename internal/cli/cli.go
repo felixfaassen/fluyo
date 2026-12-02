@@ -30,9 +30,11 @@ const keyringService = "fluyo"
 const usage = `Usage: fluyo <command> [flags]
 
 Commands:
-  login --server <url>          sign in with the device flow
+  login <address>               find the instance for a mail address and sign in
+  login --server <url>          sign in to the given server with the device flow
   logout                        revoke the session and forget the token
   mail list [--limit N] [--json] newest messages in the inbox
+  doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
   serve                         run the Fluyo server (not implemented yet)
@@ -52,6 +54,7 @@ type app struct {
 	now         func() time.Time
 	sleep       func(context.Context, time.Duration) error
 	openBrowser func(string)
+	machine
 }
 
 // Run executes the command in args (without the program name) and returns the exit code.
@@ -60,12 +63,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	g.SetOutput(stderr)
 	g.Usage = func() { _, _ = fmt.Fprint(stderr, usage) }
 	// Development aids for a server whose name does not resolve; hidden from the usage text.
-	connectTo := g.String("connect-to", "", "")
+	var connectTo []string
+	g.Func("connect-to", "", func(v string) error { connectTo = append(connectTo, v); return nil })
 	insecure := g.Bool("insecure", false, "")
 	if err := g.Parse(args); err != nil {
 		return 2
 	}
-	hc, err := httpClient(*connectTo, *insecure)
+	hc, err := httpClient(connectTo, *insecure)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "fluyo:", err)
 		return 2
@@ -73,7 +77,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if *insecure {
 		_, _ = fmt.Fprintln(stderr, "WARNING: --insecure: TLS certificates are not verified (development only)")
 	}
-	a := &app{in: os.Stdin, out: stdout, errOut: stderr, http: hc, now: time.Now, sleep: oidc.SleepCtx, openBrowser: openBrowser}
+	a := &app{in: os.Stdin, out: stdout, errOut: stderr, http: hc, now: time.Now, sleep: oidc.SleepCtx, openBrowser: openBrowser, machine: realMachine()}
 	return a.run(context.Background(), g.Args())
 }
 
@@ -90,6 +94,8 @@ func (a *app) run(ctx context.Context, args []string) int {
 		err = a.logout(ctx)
 	case cmd == "mail list":
 		err = a.mailList(ctx, args[2:])
+	case args[0] == "doctor":
+		return a.doctor(ctx, args[1:])
 	case args[0] == "version":
 		err = a.version(args[1:])
 	case args[0] == "upgrade":
@@ -110,7 +116,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 	case errors.Is(err, errUsage):
 		return 2
 	case errors.Is(err, errLogin):
-		_, _ = fmt.Fprintln(a.errOut, "fluyo: not logged in or session expired; run `fluyo login --server <url>`")
+		_, _ = fmt.Fprintln(a.errOut, "fluyo: not logged in or session expired; run `fluyo login <address>`")
 		return 1
 	default:
 		_, _ = fmt.Fprintln(a.errOut, "fluyo:", err)
@@ -130,16 +136,25 @@ func (a *app) login(ctx context.Context, args []string) error {
 		return err
 	}
 	s := strings.TrimRight(*server, "/")
+	found := s == "" && fs.NArg() > 0
+	if found {
+		if s, err = a.find(ctx, fs.Arg(0)); err != nil {
+			return err
+		}
+	}
 	if s == "" {
 		s = cfg.Server
 	}
 	if !strings.HasPrefix(s, "https://") && !strings.HasPrefix(s, "http://") {
-		_, _ = fmt.Fprintln(a.errOut, "fluyo login: --server <url> is required, e.g. https://mail.example.com")
+		_, _ = fmt.Fprintln(a.errOut, "fluyo login: give a mail address or --server <url>, e.g. fluyo login bob@example.com")
 		return errUsage
 	}
 	p, err := oidc.Discover(ctx, a.http, s)
 	if err != nil {
 		return err
+	}
+	if found {
+		_, _ = fmt.Fprintf(a.out, "OIDC issuer %s\n\n", p.Issuer)
 	}
 	oc := a.oidc(p, cfg.Clients[s])
 	if oc.ClientID == "" {
@@ -329,18 +344,21 @@ func saveToken(server string, t oidc.Token) error {
 
 // httpClient builds the HTTP client, with the development-only overrides when given.
 // connectTo uses curl's syntax HOST:PORT:ADDR:PORT; TLS still checks the name HOST.
-func httpClient(connectTo string, insecure bool) (*http.Client, error) {
+func httpClient(connectTo []string, insecure bool) (*http.Client, error) {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	if connectTo != "" {
+	routes := map[string]string{}
+	for _, c := range connectTo {
 		// shortcut: no IPv6 literals in --connect-to; add bracket parsing if a dev setup needs it.
-		p := strings.Split(connectTo, ":")
+		p := strings.Split(c, ":")
 		if len(p) != 4 {
 			return nil, errors.New("--connect-to wants HOST:PORT:ADDR:PORT")
 		}
-		from, to := net.JoinHostPort(p[0], p[1]), net.JoinHostPort(p[2], p[3])
+		routes[net.JoinHostPort(p[0], p[1])] = net.JoinHostPort(p[2], p[3])
+	}
+	if len(routes) > 0 {
 		dial := tr.DialContext
 		tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if addr == from {
+			if to, ok := routes[addr]; ok {
 				addr = to
 			}
 			return dial(ctx, network, addr)

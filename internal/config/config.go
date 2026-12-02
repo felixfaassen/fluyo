@@ -15,6 +15,11 @@ type Config struct {
 	Server string `json:"server,omitempty"`
 	// Clients maps a server URL to the client id registered there.
 	Clients map[string]string `json:"clients,omitempty"`
+
+	// Overrides for what `fluyo doctor` discovers; empty means discover.
+	KubeContext string `json:"kube_context,omitempty"`
+	OllamaURL   string `json:"ollama_url,omitempty"`
+	LMStudioURL string `json:"lmstudio_url,omitempty"`
 }
 
 // Path returns the config file path; FLUYO_CONFIG overrides it.
