@@ -30,6 +30,11 @@ the release with their checksums:
 | `fluyo-darwin-arm64` | macOS, Apple silicon |
 | `SHA256SUMS` | checksums of the four |
 
+It also pushes the API image `ghcr.io/felixfaassen/fluyo:<tag>` for linux/amd64 and
+linux/arm64, built from the two Linux binaries by the [`Dockerfile`](../Dockerfile) (the binary
+alone, on `scratch`). The release's `deploy/fluyo/fluyo.yaml` runs that tag, so `fluyo upgrade`
+moves the API and the engines together.
+
 A tag pushed without a release gets an empty release from the workflow.
 
 ## Install a release
@@ -49,8 +54,8 @@ upgrade or install the instance with `./fluyo-darwin-arm64 upgrade` (see [Deploy
 | Workflow | When | What fails it |
 | --- | --- | --- |
 | `ci` | every pull request and push to `main` | `make check`; the linux/amd64 binary above `BINARY_BUDGET_BYTES` (25 MB) |
-| `contract` | pull requests touching `deploy/`, `contract/`, `internal/oidc/` or `internal/jmap/`; by hand | `fluyo upgrade` on a clean kind cluster; the contract tests; Stalwart's memory working set above `STALWART_MEMORY_BUDGET_MIB` (400 MiB) |
-| `release` | a pushed `v*` tag | a build or upload failure |
+| `contract` | pull requests touching `deploy/`, `contract/`, `internal/oidc/`, `internal/jmap/`, `internal/mail/`, `internal/server/`, `internal/audit/`, the `Dockerfile` or the `Makefile`; by hand | `fluyo upgrade` on a clean kind cluster with a locally built API image; the Stalwart and API contract tests; Stalwart's memory working set above `STALWART_MEMORY_BUDGET_MIB` (400 MiB) |
+| `release` | a pushed `v*` tag | a build, upload or image push failure |
 
 Each budget is one value in its workflow's `env:`. A failure names the budget and the measured
 value.

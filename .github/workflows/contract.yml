@@ -1,7 +1,8 @@
 name: contract
 
-# Installs Fluyo on a clean kind cluster with `fluyo upgrade`, then runs the Stalwart contract
-# tests and checks the memory budget. Runs on every change to what Fluyo uses of Stalwart.
+# Installs Fluyo on a clean kind cluster with `fluyo upgrade`, then runs the Stalwart and API
+# contract tests and checks the memory budget. Runs on every change to what Fluyo uses of
+# Stalwart and to the API that runs beside it.
 on:
   pull_request:
     paths:
@@ -10,6 +11,10 @@ on:
       - internal/oidc/**
       - internal/jmap/**
       - internal/mail/**
+      - internal/server/**
+      - internal/audit/**
+      - Dockerfile
+      - Makefile
       - .github/workflows/contract.yml
   workflow_dispatch:
 
@@ -37,6 +42,8 @@ jobs:
           cluster_name: fluyo
           config: contract/kind.yaml
       - run: make build
+      # A dev build runs the API image built here; install.sh loads it into kind.
+      - run: make image
       - name: Install on the clean cluster
         run: ./fluyo upgrade --yes --context kind-fluyo
       - name: Contract tests
@@ -61,6 +68,10 @@ jobs:
             echo "::error::budget STALWART_MEMORY_BUDGET_MIB exceeded: Stalwart uses $mib MiB, budget $STALWART_MEMORY_BUDGET_MIB MiB"
             exit 1
           fi
+      # shortcut: no memory budget for the API pod; its scratch image has no shell to read the cgroup with. Read it from the kind node when the API grows.
       - name: Stalwart log
         if: failure()
         run: kubectl --context kind-fluyo -n fluyo logs deploy/stalwart --tail=200
+      - name: Fluyo API log
+        if: failure()
+        run: kubectl --context kind-fluyo -n fluyo logs deploy/fluyo --tail=200

@@ -88,7 +88,12 @@ second copy of mail state. Bringing a message back on a date is the one feature 
 scheduler.
 
 **Audit from the first line.** Every action through API, CLI, MCP or web UI lands in one
-append-only log, including the actor (person or agent) and the instruction that caused it.
+append-only log, including the actor (person or agent) and the instruction that caused it. The
+log lives in `fluyo serve`, on a volume in the cluster next to Stalwart; CLI, MCP and web UI are
+clients of that API, so no path to Stalwart bypasses it. Each entry carries the hash of the one
+before it, so an edited or removed line shows. An agent acts for a person within the operations
+that person granted it, bound to the agent's own OIDC client, or under an account of its own.
+Details: [Audit and agents](cli.md#audit-and-agents).
 
 **Archiving and offboarding are built in the Fluyo layer.** Stalwart's own archiving, undelete and
 mailbox-access audit trail belong to its enterprise edition, which Fluyo cannot redistribute.

@@ -1,9 +1,9 @@
 # Deploy a local Fluyo instance
 
-One Fluyo instance runs in namespace `fluyo` on a local Kubernetes cluster. Today the instance is
-Stalwart (mail, calendars, contacts, OIDC); later services get their own directory next to
-[`deploy/stalwart/`](../deploy/stalwart/) and a line in
-[`deploy/kustomization.yaml`](../deploy/kustomization.yaml).
+One Fluyo instance runs in namespace `fluyo` on a local Kubernetes cluster: Stalwart (mail,
+calendars, contacts, OIDC) in [`deploy/stalwart/`](../deploy/stalwart/) and the Fluyo API
+(`fluyo serve`, with the audit log) in [`deploy/fluyo/`](../deploy/fluyo/). Later services get
+their own directory and a line in [`deploy/kustomization.yaml`](../deploy/kustomization.yaml).
 
 Run every command from the repository root in zsh.
 
@@ -11,7 +11,8 @@ Run every command from the repository root in zsh.
 
 - Rancher Desktop with Kubernetes enabled (context `rancher-desktop`). Rancher Desktop forwards
   NodePorts to `127.0.0.1` on the host.
-- `kubectl`, `curl`, `jq` and `openssl` on the `PATH`; `docker` only for `stalwart-cli`.
+- `kubectl`, `curl`, `jq` and `openssl` on the `PATH`; `docker` for a dev build's API image
+  (below) and for `stalwart-cli`.
 - These NodePorts free on the cluster:
 
   | Port on 127.0.0.1 | Service |
@@ -21,6 +22,7 @@ Run every command from the repository root in zsh.
   | 31025 | SMTP (inbound mail) |
   | 31465 | SMTP submission over TLS |
   | 31993 | IMAP over TLS |
+  | 31880 | Fluyo API (`http://127.0.0.1:31880/api/v1/`) |
 
 ## Install
 
@@ -40,9 +42,22 @@ It prints the engine images running now and the ones this release installs, asks
 sh deploy/install.sh
 ```
 
+**The API image.** A release binary installs `ghcr.io/felixfaassen/fluyo:<its version>`, which the
+release workflow pushes. A dev build (`go build`, or `make build` without `VERSION`) installs
+`ghcr.io/felixfaassen/fluyo:dev`, which you build on this machine first:
+
+```sh
+make image
+```
+
+`install.sh` then uses that local image: on Rancher Desktop it runs from the docker (or nerdctl
+`k8s.io`) image store directly; on a kind context the script runs `kind load docker-image`. Each
+install restarts the API with a dev image, so a rebuilt image takes effect.
+
 The script applies the manifests with `kubectl apply -k deploy/`, waits for the rollout and
 configures Stalwart through its JMAP admin API. It prints one line per resource or setting with
-`created`, `changed` or `unchanged`, and ends with `ready: https://mail.fluyo.test:31443 …`.
+`created`, `changed` or `unchanged`, and ends with
+`ready: https://mail.fluyo.test:31443, API http://127.0.0.1:31880 …`.
 Running it again changes nothing and exits 0.
 
 Flags, each with an environment variable as an alternative:
@@ -62,6 +77,12 @@ What the install sets up:
 - **Administrator:** a fresh Stalwart has no account. On the first run the script sets
   `STALWART_RECOVERY_ADMIN` from the recovery Secret, creates the account `admin` with the Admin
   role, and removes the variable again. The running Deployment has no recovery administrator.
+- **ConfigMap `fluyo-instance`:** `FLUYO_CONNECT=<hostname>:31443:stalwart:443`. The JMAP
+  session names Stalwart by its public URL, which does not resolve inside the cluster, so the API
+  sends that host and port to the Stalwart Service (`fluyo --connect-to`).
+- **The Fluyo API:** Deployment `fluyo` (one replica, `Recreate`, as one process writes the
+  audit log), volume `fluyo-data` for the audit log and the agent grants, NodePort 31880, probes
+  on `/healthz`. See [Audit and agents](cli.md#audit-and-agents).
 - **Domain** `<domain>` with automatic DKIM management, **hostname** `<hostname>` as the server's
   default host name, and a **console log tracer** in place of the default log file, so
   `kubectl --context rancher-desktop -n fluyo logs deploy/stalwart` shows the server log.
@@ -97,6 +118,7 @@ OK    SMTP submission on port 31465
 OK    IMAP on port 31993 reads the message
 OK    JMAP finds the message
 OK    OIDC discovery at https://mail.fluyo.test:31443
+OK    Fluyo API on port 31880
 all checks passed
 ```
 
@@ -132,7 +154,8 @@ its own `deploy/`. Upgrading is running the `fluyo` of the target release:
    applies the manifests, runs the manual steps the engine's release notes demand (each once per
    instance, recorded in ConfigMap `fluyo-steps`, printed as `done: step …`), and ends with the
    smoke test. The `Recreate` strategy stops the old Stalwart pod before the new one starts,
-   because RocksDB takes an exclusive lock; mail is unreachable for those seconds.
+   because RocksDB takes an exclusive lock; mail is unreachable for those seconds. The API image
+   carries the release's own version, so the API moves with it.
 4. Check the versions:
 
    ```sh

@@ -1,7 +1,8 @@
-.PHONY: check vet lint test build api
+.PHONY: check vet lint test build api image
 
 VERSION ?= dev
 OUT ?= fluyo
+ARCH ?= $(shell go env GOARCH)
 
 check: vet lint test
 
@@ -22,3 +23,9 @@ api:
 # The release build: static and stripped, with the version stamped in. GOOS and GOARCH pick the target.
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/felixfaassen/fluyo/internal/cli.Version=$(VERSION)" -o $(OUT) ./cmd/fluyo
+
+# The API image for this machine's architecture, tagged with VERSION; deploy/install.sh runs a dev
+# image from the local image store (docs/deploy.md).
+image:
+	$(MAKE) build GOOS=linux GOARCH=$(ARCH) OUT=dist/fluyo-linux-$(ARCH)
+	docker build --platform linux/$(ARCH) -t ghcr.io/felixfaassen/fluyo:$(VERSION) .

@@ -6,3 +6,4 @@ namespace: fluyo
 resources:
   - namespace.yaml
   - stalwart
+  - fluyo

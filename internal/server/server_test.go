@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
@@ -83,15 +85,52 @@ func (f *fake) SetAside(_ context.Context, id string, on bool) error {
 	return f.err
 }
 
+// config is an API over f with a fresh audit log; token "agent" is issued to client agent-client,
+// token "alice" belongs to alice@x.test, every other token to bob@x.test.
+func config(t *testing.T, f *fake) Config {
+	t.Helper()
+	dir := t.TempDir()
+	log, err := audit.Open(filepath.Join(dir, "audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	grants, err := audit.OpenGrants(filepath.Join(dir, "grants.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Config{
+		Open: func(tok string) Mailer { f.token = tok; return f },
+		Who: func(_ context.Context, tok string) (Identity, error) {
+			switch tok {
+			case "agent":
+				return Identity{User: "bob@x.test", ClientID: "agent-client"}, nil
+			case "alice":
+				return Identity{User: "alice@x.test", ClientID: "cli-client"}, nil
+			}
+			return Identity{User: "bob@x.test", ClientID: "cli-client"}, nil
+		},
+		Log: log, Grants: grants,
+	}
+}
+
 func serve(t *testing.T, f *fake, method, path, token, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	mux, _ := New(func(tok string) Mailer { f.token = tok; return f })
+	return call(config(t, f), method, path, token, body, nil)
+}
+
+// call sends one request with the headers in hdr.
+func call(c Config, method, path, token, body string, hdr map[string]string) *httptest.ResponseRecorder {
+	mux, _ := New(c)
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range hdr {
+		req.Header.Set(k, v)
 	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -192,7 +231,7 @@ func isJSON(rec *httptest.ResponseRecorder) bool {
 // TestOpenAPIUpToDate fails when docs/api/openapi.json differs from the spec the code generates.
 // Regenerate with: make api
 func TestOpenAPIUpToDate(t *testing.T) {
-	_, api := New(nil)
+	_, api := New(Config{})
 	b, err := json.MarshalIndent(api.OpenAPI(), "", "  ")
 	if err != nil {
 		t.Fatal(err)

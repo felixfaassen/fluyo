@@ -183,11 +183,15 @@ func (a *app) parseMail(v mailVerb, args []string) (*mailCmd, error) {
 
 // client returns an API client for the logged-in user.
 func (a *app) client(ctx context.Context, c *mailCmd) (*client.Client, error) {
+	return a.apiClient(ctx, *c.api)
+}
+
+// apiClient returns an API client for the logged-in user; api is the --api flag, empty for config key api.
+func (a *app) apiClient(ctx context.Context, api string) (*client.Client, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return nil, err
 	}
-	api := *c.api
 	if api == "" {
 		api = cfg.API
 	}

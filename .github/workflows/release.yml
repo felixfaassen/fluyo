@@ -1,14 +1,15 @@
 name: release
 
-# Builds fluyo for every supported platform on a pushed v* tag and attaches the binaries and
-# SHA256SUMS to the GitHub release (`sofa release` creates it; a bare tag gets one here).
-# shortcut: binaries only; container images join this workflow when `fluyo serve` ships.
+# Builds fluyo for every supported platform on a pushed v* tag, attaches the binaries and
+# SHA256SUMS to the GitHub release (`sofa release` creates it; a bare tag gets one here), and
+# pushes the API image ghcr.io/felixfaassen/fluyo:<tag> built from the Linux binaries.
 on:
   push:
     tags: ["v*"]
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   release:
@@ -35,3 +36,11 @@ jobs:
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes ""
           gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+      # The image holds only the static binary (Dockerfile), so no emulation is needed per platform.
+      - name: Push the API image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 -t "ghcr.io/felixfaassen/fluyo:$GITHUB_REF_NAME" --push .

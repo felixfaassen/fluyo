@@ -10,6 +10,19 @@ for tool in kubectl curl jq openssl; do
 done
 make_tmp
 
+# 0. A dev build runs the API image `make image` built on this machine: kind needs it loaded;
+# Rancher Desktop runs images from its own docker (or nerdctl k8s.io) store directly.
+IMAGE=$(sed -n 's/^ *image: *\(ghcr\.io\/felixfaassen\/fluyo:.*\)$/\1/p' "$(dirname "$0")/fluyo/fluyo.yaml")
+case $IMAGE in
+  *:dev)
+    case $CONTEXT in
+      kind-*) kind load docker-image "$IMAGE" --name "${CONTEXT#kind-}" ;;
+      *) docker image inspect "$IMAGE" >/dev/null 2>&1 || nerdctl -n k8s.io image inspect "$IMAGE" >/dev/null 2>&1 ||
+        die "dev build: image $IMAGE not found; run: make image" ;;
+    esac
+    ;;
+esac
+
 # 1. Manifests (Kustomize is built into kubectl).
 kubectl --context "$CONTEXT" apply -k "$(dirname "$0")"
 
@@ -30,6 +43,11 @@ cm=$(k create configmap stalwart-instance --from-literal=STALWART_PUBLIC_URL="$P
   --dry-run=client -o yaml | k apply -f -)
 printf '%s\n' "$cm"
 case $cm in *configured) k rollout restart deploy/stalwart ;; esac
+# The API reaches Stalwart's public host:port on the Service (see deploy/fluyo/fluyo.yaml).
+cm=$(k create configmap fluyo-instance --from-literal=FLUYO_CONNECT="$HOST:$HTTPS_PORT:stalwart:443" \
+  --dry-run=client -o yaml | k apply -f -)
+printf '%s\n' "$cm"
+case $cm in *configured) k rollout restart deploy/fluyo ;; esac
 wait_ready
 
 # 4. Credentials: the regular admin when it can log in, else the recovery admin (first run).
@@ -148,4 +166,8 @@ once() { # once KEY COMMAND...: runs COMMAND unless KEY is recorded as done
 once stalwart-v1-2-2-spam-rules jmap "$TMP/stalwart-admin.netrc" \
   '[["x:Task/set",{"create":{"t":{"@type":"SpamFilterMaintenance","maintenanceType":"updateRules"}}},"0"]]'
 
-printf 'ready: %s (admin password: secret/stalwart-admin in namespace %s)\n' "$PUBLIC_URL" "$NS"
+# 11. The Fluyo API. A dev image keeps its tag across rebuilds, so restart to run the latest one.
+case $IMAGE in *:dev) k rollout restart deploy/fluyo ;; esac
+wait_fluyo
+
+printf 'ready: %s, API %s (admin password: secret/stalwart-admin in namespace %s)\n' "$PUBLIC_URL" "$FLUYO_API" "$NS"
