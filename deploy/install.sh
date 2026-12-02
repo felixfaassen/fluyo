@@ -1,0 +1,132 @@
+#!/bin/sh
+# Installs or updates one local Fluyo instance in namespace fluyo; a second run changes nothing.
+# Usage and flags: sh deploy/install.sh --help. Runbook: docs/deploy.md.
+set -eu
+# shellcheck source=deploy/common.sh
+. "$(dirname "$0")/common.sh"
+parse_args "$@"
+for tool in kubectl curl jq openssl; do
+  command -v "$tool" >/dev/null || die "$tool is required"
+done
+make_tmp
+
+# 1. Manifests (Kustomize is built into kubectl).
+kubectl --context "$CONTEXT" apply -k "$(dirname "$0")"
+
+# 2. Secrets: generated once, never overwritten.
+ensure_secret stalwart-admin admin
+# The recovery admin only bootstraps the regular admin and is unset again below. Its key is the
+# env var name, value `recovery:<password>`, so `kubectl set env --from` can reference it.
+if k get secret stalwart-recovery >/dev/null 2>&1; then
+  printf 'unchanged: secret/stalwart-recovery\n'
+else
+  { printf 'recovery:'; openssl rand -hex 24 | tr -d '\n'; } >"$TMP/new.env"
+  k create secret generic stalwart-recovery --from-file=STALWART_RECOVERY_ADMIN="$TMP/new.env" >/dev/null
+  printf 'created: secret/stalwart-recovery\n'
+fi
+
+# 3. Instance settings read by the Deployment; a change restarts the pod.
+cm=$(k create configmap stalwart-instance --from-literal=STALWART_PUBLIC_URL="$PUBLIC_URL" \
+  --dry-run=client -o yaml | k apply -f -)
+printf '%s\n' "$cm"
+case $cm in *configured) k rollout restart deploy/stalwart ;; esac
+wait_ready
+
+# 4. Credentials: the regular admin when it can log in, else the recovery admin (first run).
+load_secret stalwart-admin
+k get secret stalwart-recovery -o 'jsonpath={.data.STALWART_RECOVERY_ADMIN}' | base64 -d | cut -d: -f2- >"$TMP/stalwart-recovery.pw"
+write_netrc stalwart-recovery recovery
+recovery_set() { k get deploy stalwart -o 'jsonpath={.spec.template.spec.containers[0].env[*].name}' | grep -q STALWART_RECOVERY_ADMIN; }
+if logged_in "$TMP/stalwart-admin.netrc" admin; then
+  AUTH=$TMP/stalwart-admin.netrc
+else
+  if ! recovery_set; then
+    k set env deploy/stalwart --from=secret/stalwart-recovery --keys=STALWART_RECOVERY_ADMIN
+    wait_ready
+  fi
+  logged_in "$TMP/stalwart-recovery.netrc" recovery || die "neither admin nor recovery admin can log in"
+  AUTH=$TMP/stalwart-recovery.netrc
+fi
+
+# 5. Domain with automatic DKIM management.
+# Two steps throughout: in `x=$(jmap … | jq …)` the pipeline would hide a failed jmap.
+r=$(jmap "$AUTH" '[["x:Domain/get",{"properties":["name","dkimManagement"]},"0"]]')
+dom=$(printf '%s' "$r" | jq -c --arg d "$DOMAIN" '.methodResponses[0][1].list[] | select(.name == $d)')
+if [ -z "$dom" ]; then
+  r=$(jmap "$AUTH" "$(jq -nc --arg d "$DOMAIN" \
+    '[["x:Domain/set",{"create":{"d":{"name":$d,"dkimManagement":{"@type":"Automatic"}}}},"0"]]')")
+  DOMAIN_ID=$(printf '%s' "$r" | jq -r '.methodResponses[0][1].created.d.id')
+  printf 'created: domain %s\n' "$DOMAIN"
+else
+  DOMAIN_ID=$(printf '%s' "$dom" | jq -r '.id')
+  if [ "$(printf '%s' "$dom" | jq -r '.dkimManagement["@type"]')" != Automatic ]; then
+    jmap "$AUTH" "$(jq -nc --arg id "$DOMAIN_ID" \
+      '[["x:Domain/set",{"update":{($id):{"dkimManagement":{"@type":"Automatic"}}}},"0"]]')" >/dev/null
+    printf 'changed: domain %s DKIM management\n' "$DOMAIN"
+  else
+    printf 'unchanged: domain %s\n' "$DOMAIN"
+  fi
+fi
+
+reload=no
+
+# 6. Server hostname and default domain.
+r=$(jmap "$AUTH" '[["x:SystemSettings/get",{"ids":["singleton"],"properties":["defaultHostname","defaultDomainId"]},"0"]]')
+cur=$(printf '%s' "$r" | jq -r '.methodResponses[0][1].list[0] | "\(.defaultHostname // "")/\(.defaultDomainId // "")"')
+if [ "$cur" = "$HOST/$DOMAIN_ID" ]; then
+  printf 'unchanged: hostname %s\n' "$HOST"
+else
+  jmap "$AUTH" "$(jq -nc --arg h "$HOST" --arg id "$DOMAIN_ID" \
+    '[["x:SystemSettings/set",{"update":{"singleton":{"defaultHostname":$h,"defaultDomainId":$id}}},"0"]]')" >/dev/null
+  printf 'changed: hostname %s\n' "$HOST"
+  reload=yes
+fi
+
+# 7. Log to standard output only, so kubectl logs shows it.
+r=$(jmap "$AUTH" '[["x:Tracer/get",{},"0"]]')
+tracers=$(printf '%s' "$r" | jq -c '.methodResponses[0][1].list')
+others=$(printf '%s' "$tracers" | jq -c '[.[] | select(.["@type"] != "Stdout") | .id]')
+stdout=$(printf '%s' "$tracers" | jq '[.[] | select(.["@type"] == "Stdout" and .enable)] | length')
+if [ "$stdout" -eq 0 ]; then
+  jmap "$AUTH" '[["x:Tracer/set",{"create":{"t":{"@type":"Stdout","level":"info","ansi":false,"enable":true}}},"0"]]' >/dev/null
+  printf 'created: tracer Stdout\n'
+  reload=yes
+fi
+if [ "$others" != "[]" ]; then
+  jmap "$AUTH" "[[\"x:Tracer/set\",{\"destroy\":$others},\"0\"]]" >/dev/null
+  printf 'removed: tracers %s\n' "$others"
+  reload=yes
+fi
+[ "$stdout" -eq 0 ] || [ "$others" != "[]" ] || printf 'unchanged: tracer Stdout\n'
+
+if [ "$reload" = yes ]; then
+  jmap "$AUTH" '[["x:Action/set",{"create":{"r":{"@type":"ReloadSettings"}}},"0"]]' >/dev/null
+  printf 'reloaded: settings\n'
+fi
+
+# 8. The regular admin (account `admin`, role Admin), password from Secret stalwart-admin.
+if [ "$AUTH" != "$TMP/stalwart-admin.netrc" ]; then
+  r=$(jmap "$AUTH" '[["x:Account/get",{"properties":["name"]},"0"]]')
+  admin_id=$(printf '%s' "$r" | jq -r '.methodResponses[0][1].list[] | select(.name == "admin") | .id')
+  if [ -z "$admin_id" ]; then
+    jmap "$AUTH" "$(jq -nc --arg d "$DOMAIN_ID" --rawfile pw "$TMP/stalwart-admin.pw" \
+      '[["x:Account/set",{"create":{"a":{"@type":"User","name":"admin","domainId":$d,"roles":{"@type":"Admin"},
+        "credentials":{"0":{"@type":"Password","secret":$pw}}}}},"0"]]')" >/dev/null
+    printf 'created: account admin\n'
+  else
+    # The account exists but its password differs from the Secret: the Secret wins.
+    jmap "$AUTH" "$(jq -nc --arg id "$admin_id" --rawfile pw "$TMP/stalwart-admin.pw" \
+      '[["x:Account/set",{"update":{($id):{"roles":{"@type":"Admin"},
+        "credentials":{"0":{"@type":"Password","secret":$pw}}}}},"0"]]')" >/dev/null
+    printf 'changed: account admin password from secret/stalwart-admin\n'
+  fi
+  logged_in "$TMP/stalwart-admin.netrc" admin || die "the new admin cannot log in; the recovery admin stays set"
+fi
+
+# 9. Unset the recovery admin once the regular admin works.
+if recovery_set; then
+  k set env deploy/stalwart STALWART_RECOVERY_ADMIN-
+  wait_ready
+fi
+logged_in "$TMP/stalwart-admin.netrc" admin || die "admin cannot log in after removing the recovery admin"
+printf 'ready: %s (admin password: secret/stalwart-admin in namespace %s)\n' "$PUBLIC_URL" "$NS"

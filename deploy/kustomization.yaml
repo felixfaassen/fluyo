@@ -1,0 +1,8 @@
+# One Fluyo instance: every service lives in namespace `fluyo`, one directory per service.
+# Apply with `sh deploy/install.sh`; it creates the Secrets and ConfigMap these manifests read.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fluyo
+resources:
+  - namespace.yaml
+  - stalwart
