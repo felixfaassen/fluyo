@@ -68,14 +68,14 @@ func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string) (s
 	e := map[string]any{
 		"mailboxIds": map[string]bool{m.boxes[roleDrafts]: true},
 		"keywords":   map[string]bool{"$draft": true, "$seen": true},
-		"from":       []jmap.Address{{Name: me.Name, Email: me.Email}},
-		"to":         d.To,
+		"from":       addrs([]jmap.Address{{Name: me.Name, Email: me.Email}}),
+		"to":         addrs(d.To),
 		"subject":    d.Subject,
 		"bodyValues": map[string]any{"t": map[string]string{"value": d.Text}},
 		"textBody":   []any{map[string]string{"partId": "t", "type": "text/plain"}},
 	}
 	if len(d.Cc) > 0 {
-		e["cc"] = d.Cc
+		e["cc"] = addrs(d.Cc)
 	}
 	if len(inReplyTo) > 0 {
 		e["inReplyTo"], e["references"] = inReplyTo, refs
@@ -107,6 +107,18 @@ func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string) (s
 		return "", err
 	}
 	return es.Created["e"].ID, nil
+}
+
+// addrs leaves out empty names, which the server would otherwise write as `"" <addr>`.
+func addrs(l []jmap.Address) []map[string]string {
+	out := make([]map[string]string, len(l))
+	for i, a := range l {
+		out[i] = map[string]string{"email": a.Email}
+		if a.Name != "" {
+			out[i]["name"] = a.Name
+		}
+	}
+	return out
 }
 
 func validDraft(d Draft) error {

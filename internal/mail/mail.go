@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -141,8 +142,16 @@ type email struct {
 	} `json:"attachments"`
 }
 
+// list turns JMAP's null for an absent header into an empty list, as the API schema promises.
+func list[T any](l []T) []T {
+	if l == nil {
+		return []T{}
+	}
+	return l
+}
+
 func (e email) summary() Summary {
-	return Summary{ID: e.ID, ThreadID: e.ThreadID, ReceivedAt: e.ReceivedAt, From: e.From,
+	return Summary{ID: e.ID, ThreadID: e.ThreadID, ReceivedAt: e.ReceivedAt, From: list(e.From),
 		Subject: e.Subject, Preview: e.Preview, Unread: !e.Keywords["$seen"]}
 }
 
@@ -203,13 +212,14 @@ func (m *Mail) Read(ctx context.Context, id string) (Message, error) {
 	if err := m.ensure(ctx); err != nil {
 		return Message{}, err
 	}
-	e, err := m.get(ctx, id, append(summaryProps, "to", "cc", "replyTo", "mailboxIds", "messageId",
-		"inReplyTo", "references", "textBody", "bodyValues", "attachments"))
+	e, err := m.get(ctx, id, slices.Concat(summaryProps, []string{"to", "cc", "replyTo", "mailboxIds", "messageId",
+		"inReplyTo", "references", "textBody", "bodyValues", "attachments"}))
 	if err != nil {
 		return Message{}, err
 	}
-	msg := Message{Summary: e.summary(), To: e.To, Cc: e.Cc, ReplyTo: e.ReplyTo, MessageID: e.MessageID,
-		InReplyTo: e.InReplyTo, References: e.References, Attachments: []Attachment{}, Streams: []Stream{}}
+	msg := Message{Summary: e.summary(), To: list(e.To), Cc: list(e.Cc), ReplyTo: list(e.ReplyTo),
+		MessageID: list(e.MessageID), InReplyTo: list(e.InReplyTo), References: list(e.References),
+		Attachments: []Attachment{}, Streams: []Stream{}}
 	var text []string
 	for _, p := range e.TextBody {
 		text = append(text, e.BodyValues[p.PartID].Value)
