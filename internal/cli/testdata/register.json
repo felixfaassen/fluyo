@@ -1,0 +1,1 @@
+{"client_id":"swc1.test-client","client_id_issued_at":1796229004,"redirect_uris":["http://127.0.0.1/callback"],"scope":"openid offline_access urn:ietf:params:oauth:scope:mail","response_types":["code"],"grant_types":["authorization_code","refresh_token","urn:ietf:params:oauth:grant-type:device_code"],"client_name":"fluyo CLI","token_endpoint_auth_method":"none"}
