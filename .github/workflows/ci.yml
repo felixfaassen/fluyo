@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Budget: size of the linux/amd64 release binary, in bytes (25 MB).
+  BINARY_BUDGET_BYTES: 25000000
+
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -21,3 +25,12 @@ jobs:
           version: v2.15.0
           install-only: true
       - run: make check
+      - name: Binary size budget
+        run: |
+          make build GOOS=linux GOARCH=amd64 OUT=fluyo-linux-amd64
+          size=$(stat -c %s fluyo-linux-amd64)
+          echo "fluyo linux/amd64: $size bytes (budget BINARY_BUDGET_BYTES=$BINARY_BUDGET_BYTES)"
+          if [ "$size" -gt "$BINARY_BUDGET_BYTES" ]; then
+            echo "::error::budget BINARY_BUDGET_BYTES exceeded: fluyo linux/amd64 is $size bytes, budget $BINARY_BUDGET_BYTES bytes"
+            exit 1
+          fi
