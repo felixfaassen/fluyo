@@ -1,0 +1,85 @@
+# Stalwart, single replica on RocksDB, for local clusters (Rancher Desktop k3s).
+# The recovery admin comes from the Secret `stalwart-admin` (key `recovery-admin`, value
+# `admin:<password>`), created outside this file; see docs/research/2026-12-stalwart-spike.md.
+# shortcut: the recovery admin stays set and is a full-access credential that skips 2FA; issue #4
+# creates a regular admin and removes the variable.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stalwart
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: stalwart-config
+  namespace: stalwart
+data:
+  # config.json holds only the data store; everything else lives in the store.
+  config.json: '{"@type":"RocksDb","path":"/var/lib/stalwart/"}'
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: stalwart-data
+  namespace: stalwart
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stalwart
+  namespace: stalwart
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # RocksDB takes an exclusive lock on its directory
+  selector:
+    matchLabels: {app: stalwart}
+  template:
+    metadata:
+      labels: {app: stalwart}
+    spec:
+      securityContext:
+        fsGroup: 2000
+      containers:
+        - name: stalwart
+          image: docker.io/stalwartlabs/stalwart:v1.2.2@sha256:7e81ee9912eb3b45eee2e5b75c3c85b316162fdb88257c22a891506d19e4ffa2
+          env:
+            - name: STALWART_RECOVERY_ADMIN
+              valueFrom:
+                secretKeyRef: {name: stalwart-admin, key: recovery-admin}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: https, containerPort: 443}
+            - {name: smtp, containerPort: 25}
+            - {name: submissions, containerPort: 465}
+            - {name: imaps, containerPort: 993}
+          readinessProbe:
+            httpGet: {path: /healthz/ready, port: http}
+          volumeMounts:
+            - {name: config, mountPath: /etc/stalwart}
+            - {name: data, mountPath: /var/lib/stalwart}
+      volumes:
+        - name: config
+          configMap: {name: stalwart-config}
+        - name: data
+          persistentVolumeClaim: {claimName: stalwart-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stalwart
+  namespace: stalwart
+spec:
+  type: NodePort
+  selector: {app: stalwart}
+  ports:
+    - {name: http, port: 8080, targetPort: http, nodePort: 30080}
+    - {name: https, port: 443, targetPort: https, nodePort: 30443}
+    - {name: smtp, port: 25, targetPort: smtp, nodePort: 30025}
+    - {name: submissions, port: 465, targetPort: submissions, nodePort: 30465}
+    - {name: imaps, port: 993, targetPort: imaps, nodePort: 30993}
