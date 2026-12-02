@@ -48,9 +48,15 @@ An existing project stays only when it passes all four tests:
 | Chat | **Later, built small if needed** | — | A full chat platform outweighs its use for 25 people |
 
 The engine choices rest on the [research](research/2026-12-building-blocks.md). Each stays a
-claim until the first spike in its milestone confirms it against running software. Open points:
-Stalwart's frequent releases with manual upgrade steps, its logout leaving tokens valid (fallback:
-Keycloak or Kanidm), and .pptx fidelity in Collabora (alternative: ONLYOFFICE).
+claim until the first spike in its milestone confirms it against running software. Stalwart is
+checked in the [Stalwart spike](research/2026-12-stalwart-spike.md). Open point: .pptx fidelity
+in Collabora (alternative: ONLYOFFICE).
+
+**Login is Stalwart's built-in OIDC provider.** One account signs in to the web UI, the CLI and
+OAuth-capable mail apps. Its end-session endpoint revokes nothing, so Fluyo revokes the grant at
+`/auth/revoke` on every sign-out, and the admin signs a person out everywhere by deleting their
+OAuth grants. Keycloak or Kanidm come in when an instance needs federation with another identity
+provider or SCIM.
 
 ## The Fluyo layer
 
@@ -86,7 +92,9 @@ append-only log, including the actor (person or agent) and the instruction that 
 
 **Archiving and offboarding are built in the Fluyo layer.** Stalwart's own archiving, undelete and
 mailbox-access audit trail belong to its enterprise edition, which Fluyo cannot redistribute.
-Fluyo exports a leaver's mailbox over JMAP into an archive folder on the drive.
+Fluyo exports a leaver's mailbox over JMAP into an archive folder on the drive. Stalwart's
+separate tool Vandelay writes the same kind of per-account archive (one SQLite file) and serves
+as the reference.
 
 **Deployment.** `deploy/` holds the Kubernetes manifests for the whole instance, pinned to exact
 engine versions. Rancher Desktop is the first target; any EU provider follows.
@@ -196,7 +204,7 @@ AI enters Fluyo in two directions, and both are provider-agnostic.
 | Risk | Response |
 | --- | --- |
 | The drive holds the organisation's files, and Fluyo writes it itself | Files stay plain files on disk; versions and a tested backup and restore exist before the first real document goes in; the drive spike includes a kill-during-write test |
-| Stalwart leans on a small team and ships breaking changes often | Pin versions; talk to it through standard protocols only, so the mail engine stays replaceable |
+| Stalwart leans on a small team and ships breaking changes often; patch releases can carry manual upgrade steps too | Pin versions by digest; talk to it through standard protocols only, so the mail engine stays replaceable; every bump lists the release notes' manual steps |
 | Desktop Office saves through temporary files and renames, which trips up mounts | The drive spike edits real Word and PowerPoint files from the mount on macOS, Windows and Linux, with two people on one file |
 | rclone's Go packages have no stable API | Pin the rclone version; the mount sits behind one small package with its own tests |
 | No native phone app for files at first | PWA first; the WebDAV endpoint works with existing apps |
