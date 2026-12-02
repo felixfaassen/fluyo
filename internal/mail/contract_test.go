@@ -243,7 +243,7 @@ func TestBcc(t *testing.T) {
 		retry(t, u.name+" receives the message", func() error {
 			res, err := u.m.Search(ctx, "check "+tag, mail.Page{Limit: 10})
 			if err != nil || len(res) == 0 {
-				return fmt.Errorf("not there (%v)", err)
+				return fmt.Errorf("not there (%w)", err)
 			}
 			id = res[0].ID
 			return nil
