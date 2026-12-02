@@ -25,7 +25,7 @@ openDesk are complete and heavy. See [research](research/2026-12-building-blocks
 | --- | --- |
 | **Consultant or entrepreneur** working for several clients | Reach the right mail, file or deck in seconds, from a browser or phone |
 | **Agent** acting for that person (Claude or another model) | The same capabilities through CLI and MCP, with clear rules on what it may do unasked |
-| **Admin** of a 5–250 person organisation | Provision people, shares and signatures centrally; offboard cleanly; show evidence for ISO 27001 |
+| **Admin** of a 5–250 person organisation | Provision people, folders and signatures centrally; offboard cleanly; show evidence for ISO 27001 |
 
 The first user is Felix, alone, on a test domain beside Microsoft 365. Rebrave follows once the
 product holds up in daily use.
@@ -39,12 +39,14 @@ product holds up in daily use.
 3. **Open standards.** IMAP, JMAP, SMTP, CalDAV, CardDAV, WebDAV, OIDC, WOPI. Outlook, Thunderbird
    and the native iOS and Android clients work without a Fluyo client.
 4. **Browser first.** A user with a browser has the full product; installing anything is optional.
-5. **Central control.** Shares, signatures and access are managed in one place; removing access
+5. **Central control.** Folders, signatures and access are managed in one place; removing access
    takes effect everywhere.
-6. **Compose, then build.** Proven open-source servers run unmodified; Fluyo is the layer on top.
+6. **Three engines, the rest is ours.** Mail, the office editor and video run on proven
+   open-source engines behind standard protocols. Everything a person or agent touches, the
+   drive included, is Fluyo code.
 7. **European and self-hostable.** One Kubernetes deployment on any provider.
 8. **Releases on our own schedule.** A Fluyo release is one version number that fixes the exact
-   version of every composed server. An upstream change reaches users when Fluyo chooses to
+   version of each engine. An upstream change reaches users when Fluyo chooses to
    adopt it.
 9. **Any model, any provider.** Every AI feature works with the model the instance owner
    configures: a hosted provider, a European one, or a model running on their own hardware.
@@ -68,7 +70,7 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 | P8 | One mobile app (PWA first) for mail, calendar, files and chat | S |
 | P9 | Cutting a release is one command: version, changelog, binary, images and deployment manifests | M |
 | P10 | Upgrading an instance to a new Fluyo release is one command, with a documented way back | M |
-| P11 | Each composed server sits behind a standard protocol and a contract test suite, so its version can be raised or the server replaced without touching the rest | M |
+| P11 | Each engine sits behind a standard protocol and a contract test suite, so its version can be raised or the engine replaced without touching the rest | M |
 | P12 | AI features are provider-agnostic: the model endpoint is configuration, hosted and self-hosted models both work, and switching provider needs no code change | M |
 | P13 | Fluyo runs fully with AI switched off | M |
 | P14 | The CLI discovers what is already there and configures itself: the instance from a mail address, the Kubernetes context, installed AI tools and local model runners. Flags and config override every discovered value | M |
@@ -102,19 +104,20 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 
 | ID | Requirement | Prio |
 | --- | --- | --- |
-| D1 | One kind of storage: the space. A space is a folder tree owned by the organisation, with members and roles. A private working area is a space with one member | S |
-| D2 | Membership decides access; removing a member removes access everywhere, and a space outlives the people in it | S |
-| D3 | The user sees one list: the spaces they belong to | S |
+| D1 | One drive with one folder tree for the whole organisation. The admin creates the top-level folders and links groups to them; access inherits downward | S |
+| D2 | Group membership decides access; removing someone from a group removes their access everywhere, and folders outlive the people who used them | S |
+| D3 | The user sees exactly the folders they may open, and creates subfolders freely inside them | S |
+| D14 | Each person has one folder of their own in the same tree. It belongs to the organisation and passes to the admin when the person leaves | S |
 | D4 | Full use in the browser | S |
-| D5 | Mount as a normal drive on Linux, macOS and Windows over an open protocol, using a small open-source client or the operating system's own | S |
+| D5 | Mount as a normal drive on Linux, macOS and Windows over WebDAV, with `fluyo drive mount` or the operating system's own client | S |
 | D6 | Files stream on demand with a local cache, so desktop programs open them directly and a laptop holds only what is in use | S |
 | D7 | Optional native app per platform (macOS, Windows, Linux, iOS, Android) for file-manager integration; the mount in D5 always remains available | S |
 | D8 | Every change keeps a version; list and restore versions in web, CLI and API | S |
 | D9 | Tags, metadata and classification on files and folders through the API (for example ISO 27001 classification), with rules that act on tags | S |
 | D10 | Fast search over names, content, tags and metadata, plus a change feed, so an agent finds and follows files without crawling the tree | S |
 | D11 | Speed targets, to confirm in the drive spike: a 10,000-item folder lists within a second, a search answers within 200 ms, a file opened from the mount starts within a second | S |
-| D12 | Ingestion hooks: a pipeline subscribes to a space or folder and receives changes for embedding and RAG | S |
-| D13 | Share a file or folder with an external person through a link | S |
+| D12 | Ingestion hooks: a pipeline subscribes to a folder and receives changes for embedding and RAG | S |
+| D13 | Share any file or folder with an external person through a link with an expiry date. The admin sets one policy for where links are allowed and how long they live; every link is in the audit log and can be withdrawn from one overview | S |
 
 ### Documents
 
@@ -135,7 +138,7 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 
 | ID | Requirement | Prio |
 | --- | --- | --- |
-| A1 | Management console for people, groups, domains, shares, signatures | S |
+| A1 | Management console for people, groups, domains, top-level folders, signatures | S |
 | A2 | Every admin action also available in CLI and API for automation | S |
 | A3 | Offboarding: archive a leaver's mailbox and drive, then revoke all access in one action | S |
 | A4 | Retention rules per mailbox and share | L |
@@ -153,8 +156,10 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 
 ## Out of scope
 
-- A new office editor, mail server, sync engine or video stack: existing open-source servers
-  provide these.
+- A new mail server, office editor or video engine: Stalwart, Collabora and LiveKit provide
+  these.
+- A sync client and a storage format of our own: the drive keeps plain files and speaks WebDAV.
+- Top-level folders created by users, and permission exceptions per file.
 - Project management, ticketing and wikis: other tools cover them.
 - Feature parity with Microsoft 365.
 - Multi-tenant hosting for third parties in the first release.
@@ -171,5 +176,5 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 
 ## License
 
-Fluyo's own code is AGPL-3.0. Each composed server keeps its own license and runs unmodified as a
+Fluyo's own code is AGPL-3.0. Each engine keeps its own license and runs unmodified as a
 separate service. See [architecture](architecture.md#licensing-rule).

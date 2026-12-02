@@ -5,6 +5,11 @@ claim from documentation or search results; nothing was deployed. The last secti
 stayed unconfirmed. The first spike of each milestone checks the claims it depends on against
 running software.
 
+This file records what was found. The decisions taken afterwards are in the
+[architecture](../architecture.md): three engines (Stalwart, Collabora, LiveKit), with the drive,
+the web UI and the meeting page built by Fluyo. OpenCloud, La Suite Meet and Zulip were
+considered and set aside.
+
 ## Reference products
 
 ### mailbox.org
