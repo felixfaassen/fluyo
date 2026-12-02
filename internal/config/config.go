@@ -13,10 +13,10 @@ import (
 type Config struct {
 	// Server is the server the last `fluyo login` signed in to.
 	Server string `json:"server,omitempty"`
-	// API is the base URL of the Fluyo API (`fluyo serve`), e.g. http://127.0.0.1:31880.
-	API string `json:"api,omitempty"`
 	// Clients maps a server URL to the client id registered there.
 	Clients map[string]string `json:"clients,omitempty"`
+	// API is the origin of the Fluyo API (`fluyo serve`) the mail commands call.
+	API string `json:"api,omitempty"`
 
 	// Overrides for what `fluyo doctor` discovers; empty means discover.
 	KubeContext string `json:"kube_context,omitempty"`

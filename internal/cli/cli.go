@@ -15,13 +15,11 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/zalando/go-keyring"
 
 	"github.com/felixfaassen/fluyo/internal/config"
-	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/oidc"
 	apiserver "github.com/felixfaassen/fluyo/internal/server"
 )
@@ -34,7 +32,7 @@ Commands:
   login <address>               find the instance for a mail address and sign in
   login --server <url>          sign in to the given server with the device flow
   logout                        revoke the session and forget the token
-  mail list [--limit N] [--json] newest messages in the inbox
+  mail <verb> [flags]           read, search, send and triage mail through the Fluyo API; see fluyo mail --help
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
@@ -90,33 +88,33 @@ func (a *app) run(ctx context.Context, args []string) int {
 		return 2
 	}
 	var err error
-	switch cmd := strings.Join(args[:min(2, len(args))], " "); {
-	case args[0] == "login":
+	switch args[0] {
+	case "login":
 		err = a.login(ctx, args[1:])
-	case args[0] == "logout":
+	case "logout":
 		err = a.logout(ctx)
-	case cmd == "mail list":
-		err = a.mailList(ctx, args[2:])
-	case args[0] == "doctor":
+	case "mail":
+		err = a.mail(ctx, args[1:])
+	case "doctor":
 		return a.doctor(ctx, args[1:])
-	case args[0] == "version":
+	case "version":
 		err = a.version(args[1:])
-	case args[0] == "upgrade":
+	case "upgrade":
 		err = a.upgrade(ctx, args[1:])
-	case args[0] == "serve":
+	case "serve":
 		err = a.serve(args[1:])
-	case args[0] == "audit":
+	case "audit":
 		err = a.audit(ctx, args[1:])
-	case args[0] == "agent":
+	case "agent":
 		err = a.agent(ctx, args[1:])
-	case args[0] == "tui":
+	case "tui":
 		_, _ = fmt.Fprintf(a.errOut, "fluyo %s: not implemented yet\n", args[0])
 		return 2
-	case args[0] == "help", args[0] == "-h", args[0] == "--help":
+	case "help", "-h", "--help":
 		_, _ = fmt.Fprint(a.out, usage)
 		return 0
 	default:
-		_, _ = fmt.Fprintf(a.errOut, "fluyo: unknown command %q\n\n%s", cmd, usage)
+		_, _ = fmt.Fprintf(a.errOut, "fluyo: unknown command %q\n\n%s", args[0], usage)
 		return 2
 	}
 	switch {
@@ -124,6 +122,8 @@ func (a *app) run(ctx context.Context, args []string) int {
 		return 0
 	case errors.Is(err, errUsage):
 		return 2
+	case errors.Is(err, errHelp):
+		return 0
 	case errors.Is(err, errLogin):
 		_, _ = fmt.Fprintln(a.errOut, "fluyo: not logged in or session expired; run `fluyo login <address>`")
 		return 1
@@ -231,66 +231,6 @@ func (a *app) logout(ctx context.Context) error {
 	}
 	_, _ = fmt.Fprintf(a.out, "Logged out of %s\n", cfg.Server)
 	return nil
-}
-
-// mailItem is the stable JSON shape of `mail list --json`.
-type mailItem struct {
-	ID         string       `json:"id"`
-	ReceivedAt time.Time    `json:"receivedAt"`
-	From       jmap.Address `json:"from"`
-	Subject    string       `json:"subject"`
-	Unread     bool         `json:"unread"`
-}
-
-func (a *app) mailList(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("mail list", flag.ContinueOnError)
-	fs.SetOutput(a.errOut)
-	limit := fs.Int("limit", 20, "number of messages")
-	asJSON := fs.Bool("json", false, "print a JSON array")
-	if err := fs.Parse(args); err != nil {
-		return errUsage
-	}
-	if *limit < 1 {
-		_, _ = fmt.Fprintln(a.errOut, "fluyo mail list: --limit must be at least 1")
-		return errUsage
-	}
-	server, tok, err := a.accessToken(ctx)
-	if err != nil {
-		return err
-	}
-	jc := &jmap.Client{HTTP: a.http, Server: server, Token: tok}
-	emails, err := jc.Inbox(ctx, *limit)
-	if errors.Is(err, jmap.ErrUnauthorized) {
-		return errLogin
-	}
-	if err != nil {
-		return err
-	}
-	items := make([]mailItem, 0, len(emails))
-	for _, e := range emails {
-		it := mailItem{ID: e.ID, ReceivedAt: e.ReceivedAt, Subject: e.Subject, Unread: !e.Keywords["$seen"]}
-		if len(e.From) > 0 {
-			it.From = e.From[0]
-		}
-		items = append(items, it)
-	}
-	if *asJSON {
-		enc := json.NewEncoder(a.out)
-		enc.SetIndent("", "  ")
-		return enc.Encode(items)
-	}
-	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
-	for _, it := range items {
-		mark, from := " ", it.From.Name
-		if it.Unread {
-			mark = "*"
-		}
-		if from == "" {
-			from = it.From.Email
-		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", mark, it.ReceivedAt.Local().Format("2006-01-02 15:04"), from, it.Subject)
-	}
-	return tw.Flush()
 }
 
 // serve runs the HTTP API until the process ends; each audit entry is synced to disk as it is written.
