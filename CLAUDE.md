@@ -8,3 +8,7 @@ before anything else and continue from its checklist; do not redo committed work
 decisions it records. Delete it (`git rm .sofa/HANDOFF.md`) in the commit that finishes the work: CI
 fails while it exists.
 <!-- /sofa:maint -->
+
+<!-- plandesk:start -->
+@.plandesk/skill.md
+<!-- plandesk:end -->
