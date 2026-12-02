@@ -31,8 +31,8 @@ func (a *app) tui(ctx context.Context, args []string) error {
 		return err
 	}
 	who := cfg.Server
-	if u, err := url.Parse(cfg.Server); err == nil && u.Host != "" {
-		who = u.Host
+	if u, err := url.Parse(cfg.Server); err == nil && u.Hostname() != "" {
+		who = u.Hostname()
 	}
 	err = tui.Run(ctx, cl, who)
 	if errors.Is(err, client.ErrUnauthorized) {

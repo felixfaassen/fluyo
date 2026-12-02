@@ -166,6 +166,10 @@ func TestMoveAndSwitch(t *testing.T) {
 	if m = keys(t, m, "j", "j", "j", "j", "j", "k"); m.cursor != 2 {
 		t.Errorf("cursor %d, want 2 (clamped at the last of 4, then up)", m.cursor)
 	}
+	// A held key arrives as several runes in one message.
+	if m = keys(t, m, "kk"); m.cursor != 0 {
+		t.Errorf("cursor %d after kk, want 0", m.cursor)
+	}
 	for _, c := range []struct {
 		key  any
 		want mail.Stream

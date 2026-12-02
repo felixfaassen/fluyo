@@ -87,6 +87,7 @@ type (
 		stream mail.Stream
 		items  []mail.Summary
 		err    error
+		next   int // the stream to load after this one; len(mail.Streams) when done
 	}
 	searchMsg struct {
 		items []mail.Summary
@@ -125,15 +126,17 @@ func New(ctx context.Context, api API, who string, now func() time.Time) Model {
 // Init loads every stream.
 func (m Model) Init() tea.Cmd { return m.loadAll() }
 
-func (m Model) loadAll() tea.Cmd {
-	cmds := make([]tea.Cmd, len(mail.Streams))
-	for i, s := range mail.Streams {
-		cmds[i] = func() tea.Msg {
-			items, _, err := m.api.List(m.ctx, s, mail.Page{Limit: pageSize})
-			return listMsg{s, items, err}
-		}
+// loadAll loads every stream, Inbox first. One at a time: Stalwart refuses an account's requests
+// beyond a few at once, and the API answers those with 502.
+func (m Model) loadAll() tea.Cmd { return m.load(0) }
+
+// load loads stream i of mail.Streams; its listMsg starts the next one.
+func (m Model) load(i int) tea.Cmd {
+	s := mail.Streams[i]
+	return func() tea.Msg {
+		items, _, err := m.api.List(m.ctx, s, mail.Page{Limit: pageSize})
+		return listMsg{s, items, err, i + 1}
 	}
-	return tea.Batch(cmds...)
 }
 
 func (m Model) current() mail.Stream { return mail.Streams[m.stream] }
@@ -169,20 +172,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
-		m.body.SetWidth(max(10, m.paneWidth()-2))
+		m.body.SetWidth(max(10, m.paneWidth()-5)) // the pane's content width, less a column for the cursor
 		m.body.SetHeight(max(3, m.h-12))
 		return m, nil
 	case listMsg:
+		var next tea.Cmd
+		if msg.next < len(mail.Streams) {
+			next = m.load(msg.next)
+		}
 		if msg.err != nil {
 			m.status = errText(msg.err)
-			return m, nil
+			return m, next
 		}
 		m.lists[msg.stream] = msg.items
 		if msg.stream == m.current() && m.status == "Loading…" {
 			m.status = ""
 		}
 		m.cursor = min(m.cursor, max(0, len(m.items())-1))
-		return m, nil
+		return m, next
 	case searchMsg:
 		if msg.err != nil {
 			m.status = errText(msg.err)
@@ -224,6 +231,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if k.String() == "ctrl+c" {
 		return m, tea.Quit
+	}
+	// A held or fast-typed key arrives as one message with several runes; outside a text field
+	// each is its own command.
+	if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste && (m.mode == browse || m.mode == reading) {
+		var cmds []tea.Cmd
+		for _, r := range k.Runes {
+			next, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+			m, cmds = next.(Model), append(cmds, cmd)
+		}
+		return m, tea.Batch(cmds...)
 	}
 	switch m.mode {
 	case helping:

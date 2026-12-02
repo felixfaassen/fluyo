@@ -104,19 +104,19 @@ func (m Model) hints() string {
 }
 
 var helpLines = []string{
-	"j/k, ↓/↑         move; scroll a message",
-	"tab, shift+tab   next or previous stream; 1–6 picks one",
-	"↵                open the message",
-	"esc              back; ends a search",
-	"r                reply (ctrl+s sends)",
-	"c                new message (tab moves between fields, ctrl+s sends)",
-	"t                add to or take out of To reply",
-	"p                add to or take out of Keep",
-	"y u e x          in New senders: the sender goes to Inbox, Updates, Receipts, or is blocked",
-	"/                search all mail",
-	"R                refresh",
-	"?                this help; any key closes it",
-	"q, ctrl+c        quit",
+	"j/k ↓/↑       move; scroll a message",
+	"tab ⇧tab 1–6  switch stream",
+	"↵             open the message",
+	"esc           back; end a search",
+	"r             reply; ctrl+s sends",
+	"c             new message; ctrl+s sends",
+	"t             add to or take out of To reply",
+	"p             add to or take out of Keep",
+	"y u e x       New senders: Inbox, Updates, Receipts, block",
+	"/             search all mail",
+	"R             refresh",
+	"?             this help; any key closes it",
+	"q, ctrl+c     quit",
 }
 
 func (m Model) streamsBox(h int) string {
@@ -170,8 +170,9 @@ func (m Model) row(it mail.Summary, sel bool, w int) string {
 	if sel {
 		marker = "▸ "
 	}
-	from := ansi.Truncate(sender(it.From), 18, "…")
-	from += strings.Repeat(" ", 19-ansi.StringWidth(from))
+	fw := min(18, w/4)
+	from := ansi.Truncate(sender(it.From), fw, "…")
+	from += strings.Repeat(" ", fw+1-ansi.StringWidth(from))
 	if it.Unread {
 		from = bold.Render(from)
 	}
