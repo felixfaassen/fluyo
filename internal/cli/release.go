@@ -77,7 +77,11 @@ func (a *app) version(args []string) error {
 			Engines []engine `json:"engines"`
 		}{Version, es})
 	}
-	_, _ = fmt.Fprintf(a.out, "fluyo %s\n", Version)
+	if a.tty {
+		banner(a.out, true) // the banner's line names the version
+	} else {
+		_, _ = fmt.Fprintf(a.out, "fluyo %s\n", Version)
+	}
 	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
 	for _, e := range es {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\n", e.Name, e.Image)
