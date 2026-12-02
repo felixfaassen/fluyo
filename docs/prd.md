@@ -61,8 +61,11 @@ product holds up in daily use.
    - *Secure by default.* The safe behaviour is the one that needs no action.
 2. **Agent-native.** Every capability exists in the API first; the web UI, CLI, TUI and MCP server
    are four views on that API.
-3. **Open standards.** IMAP, JMAP, SMTP, CalDAV, CardDAV, WebDAV, OIDC, WOPI. Outlook, Thunderbird
-   and the native iOS and Android clients work without a Fluyo client.
+3. **Your client, your choice.** People choose their own software: any mail client, any calendar
+   app, any file manager. Fluyo works with all of them through open standards (IMAP, JMAP, SMTP,
+   CalDAV, CardDAV, WebDAV, OIDC, WOPI), so Outlook, Thunderbird, Apple Mail and the native iOS
+   and Android apps are full citizens. Fluyo's own clients have to win on merit, and an
+   organisation can leave with all its data in standard formats.
 4. **Browser first.** A user with a browser has the full product; installing anything is optional.
 5. **Central control.** Folders, signatures and access are managed in one place; removing access
    takes effect everywhere.
@@ -101,6 +104,8 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 | P14 | The CLI discovers what is already there and configures itself: the instance from a mail address, the Kubernetes context, installed AI tools and local model runners. Flags and config override every discovered value | M |
 | P15 | Agents are users: an agent acts on behalf of a person within limits that person sets, or has its own account with its own rights. The audit log names the agent and the person it acted for | M |
 | P16 | Budgets for page load, binary size and memory are measured in CI | M |
+| P17 | Every module works with third-party clients over its open protocol, and this is tested per release against a fixed set (Outlook, Thunderbird, Apple Mail and Calendar, the iOS and Android defaults) | M |
+| P18 | Export of all data of a person or the whole organisation in standard formats (mbox or EML, iCalendar, vCard, plain files) | S |
 
 ### Mail
 
