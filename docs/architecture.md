@@ -1,0 +1,204 @@
+# Architecture
+
+Fluyo is its own product on top of three engines. Everything a person or an agent touches is
+Fluyo code; the engines do the work that takes years to get right.
+
+```text
+            browser            terminal           AI tool
+          (web UI, TS)      (fluyo CLI / TUI)   (MCP client)
+                 \                |                /
+          +-------+---------------+---------------+-------+
+          |               fluyo serve (Go)                |
+          |  API · MCP server · audit log · scheduler     |
+          |  drive · meet rooms · admin                   |
+          +------+----------------+----------------+------+
+                 |                |                |
+          JMAP / CalDAV         WOPI           room API
+                 |                |                |
+            +----+-----+    +-----+-----+    +-----+----+
+            | Stalwart |    | Collabora |    | LiveKit  |
+            | mail     |    | office    |    | video    |
+            | calendar |    | editor    |    |          |
+            | contacts |    |           |    |          |
+            | login    |    |           |    |          |
+            +----------+    +-----------+    +----------+
+
+   Outlook, Thunderbird, iOS and Android clients talk to Stalwart directly
+   over IMAP, SMTP, CalDAV and CardDAV, and to the drive over WebDAV.
+```
+
+## What Fluyo reuses and what it builds
+
+An existing project stays only when it passes all four tests:
+
+1. It is a closed engine behind a standard protocol.
+2. Its concepts are the same as Fluyo's, so nothing needs hiding or working around.
+3. It runs as one service.
+4. Building it would take years, or its failures would stay invisible until data is lost.
+
+| Part | Decision | License | Why |
+| --- | --- | --- | --- |
+| Mail, calendar, contacts, login | **Engine: Stalwart 1.x** | AGPL-3.0 | One binary behind JMAP, IMAP, SMTP, CalDAV, CardDAV and OIDC. Delivery, spam filtering and protocol edge cases are years of work |
+| Office editing | **Engine: Collabora Online** | MPL-2.0 | Faithful .docx, .xlsx and .pptx rendering is decades of work. A black box behind WOPI |
+| Video | **Engine: LiveKit** | Apache-2.0 | One Go binary. WebRTC media routing is a specialism |
+| Drive | **Built: part of `fluyo serve`** | AGPL-3.0 | Existing drives bring their own concepts (spaces, personal drives, sync clients). The core is small; see [Drive](#drive) |
+| Web UI | **Built from scratch**, designed in Claude Design before any screen is coded | AGPL-3.0 | This is the product. Bulwark's JMAP calls serve as a reference |
+| Meet screen | **Built: one page on LiveKit's SDK** | AGPL-3.0 | A room, video tiles, screen sharing |
+| Admin, CLI, TUI, MCP, audit | **Built** | AGPL-3.0 | The agent-native surface |
+| Chat | **Later, built small if needed** | — | A full chat platform outweighs its use for 25 people |
+
+The engine choices rest on the [research](research/2026-12-building-blocks.md). Each stays a
+claim until the first spike in its milestone confirms it against running software. Open points:
+Stalwart's frequent releases with manual upgrade steps, its logout leaving tokens valid (fallback:
+Keycloak or Kanidm), and .pptx fidelity in Collabora (alternative: ONLYOFFICE).
+
+## The Fluyo layer
+
+**One Go binary, `fluyo`.**
+
+- `fluyo serve` runs the API, the MCP server, the drive, the scheduler and serves the web UI.
+- `fluyo <module> <verb>` is the CLI (`fluyo mail list`, `fluyo drive search`).
+- `fluyo tui` is the terminal UI.
+
+CLI, TUI and MCP tools call the same functions, so an agent can do exactly what a person can.
+
+**The CLI discovers before it asks.** A first run needs one input, a mail address. From there:
+
+| What | How it is found |
+| --- | --- |
+| The Fluyo instance and its endpoints | DNS SRV records and `.well-known` documents for JMAP, CalDAV, CardDAV and OIDC |
+| Login | OIDC device flow in the browser; the token goes into the operating system's keychain |
+| Cluster for `fluyo deploy` | The current `kubectl` context, with the detected distribution (Rancher Desktop, k3s, a cloud provider) |
+| AI tools on the machine | Config files of Claude Code, Claude Desktop and other MCP clients; `fluyo mcp install` registers the server in each one found |
+| Local model runners | A reachable Ollama or OpenAI-compatible endpoint on its default port |
+
+`fluyo doctor` prints everything it found and what is missing. Each discovered value can be
+overridden by a flag or the config file, and discovery only reads: it changes another tool's
+configuration after an explicit command.
+
+**Triage state lives in the mail store.** Screening, the three streams, reply-later and set-aside
+are JMAP keywords and mailboxes. Standard mail clients see them as folders, and Fluyo keeps no
+second copy of mail state. Bringing a message back on a date is the one feature that needs the
+scheduler.
+
+**Audit from the first line.** Every action through API, CLI, MCP or web UI lands in one
+append-only log, including the actor (person or agent) and the instruction that caused it.
+
+**Archiving and offboarding are built in the Fluyo layer.** Stalwart's own archiving, undelete and
+mailbox-access audit trail belong to its enterprise edition, which Fluyo cannot redistribute.
+Fluyo exports a leaver's mailbox over JMAP into an archive folder on the drive.
+
+**Deployment.** `deploy/` holds the Kubernetes manifests for the whole instance, pinned to exact
+engine versions. Rancher Desktop is the first target; any EU provider follows.
+
+## Drive
+
+The drive works like a company network drive: one tree that everybody recognises.
+
+**One drive, one folder tree.**
+
+- The admin creates the top-level folders (for example `Clients`, `Internal`, `Finance`) and
+  links groups to them with read or write access.
+- Access inherits downward. A user sees exactly the folders they may open.
+- Inside a folder they can write to, people create subfolders freely.
+- Each person has one folder of their own in the same tree, for drafts and personal work. It
+  belongs to the organisation, falls under the same backup and audit, and passes to the admin
+  when the person leaves.
+- Groups come from Stalwart's directory, so mail groups and drive groups are the same groups.
+
+**Sharing outside the organisation is a link.** Any file or folder, a person's own folder
+included, can be shared with an external person through a link with an expiry date. The admin
+sets one policy: where external links are allowed and the longest expiry. Every link appears in
+the audit log and in one overview, where the admin or the owner can withdraw it.
+
+**How it is built.**
+
+| Concern | Approach |
+| --- | --- |
+| Files | Plain files in a normal directory tree on a volume. Backup, restore and a move elsewhere work on ordinary files, without Fluyo |
+| Protocol | WebDAV, served by Go's `golang.org/x/net/webdav`, which includes locking. Two people opening the same Word file from the desktop get a lock, and the second sees it read-only |
+| Access | One table: folder, group, read or write. Checked on every request |
+| Versions | Each save keeps the previous content; list and restore in web, CLI and API |
+| Tags and metadata | Stored in the index database beside the files |
+| Search | A full-text index over names, content, tags and metadata, updated on every change |
+| Change feed | Every change is an event; agents, ingestion pipelines and the web UI follow the same feed |
+| Browser editing | `fluyo serve` is the WOPI host for Collabora |
+
+**Reaching the drive.**
+
+| Way | Works on | Extra install |
+| --- | --- | --- |
+| Browser | everything | none |
+| `fluyo drive mount`, with rclone (Go, MIT) compiled into the binary; files stream on demand into a size-capped local cache | Linux (FUSE), macOS (built-in NFS server), Windows (WinFsp) | WinFsp on Windows |
+| The operating system's own WebDAV mount, or any WebDAV client | Linux, macOS, Windows, Android (DAVx5) | none |
+| Phone | PWA first; a native app later | none |
+
+**Speed.** Agents search the index and follow the change feed; they never walk the tree over
+WebDAV. Listing reads one directory and one indexed query. The drive spike measures the targets
+in PRD D11 before features are added.
+
+**What stays out.** A sync client of our own, a storage format of our own, per-file permission
+exceptions, and user-created top-level folders.
+
+## Releases and upstream independence
+
+Fluyo decides when an upstream change reaches its users.
+
+- **One release, one set of versions.** A Fluyo release fixes the `fluyo` binary, the web UI and
+  the exact image digest of each engine in `deploy/`. Installing release X always gives the same
+  software.
+- **Releasing is one command.** `sofa release` (already configured in `.sofa/config.toml`) derives
+  the version and changelog from Conventional Commits; CI builds the binary and images and
+  publishes the manifests.
+- **Three engines, three seams.** Fluyo reaches Stalwart through JMAP, CalDAV and OIDC, Collabora
+  through WOPI and LiveKit through its room API. Vendor-specific calls (Stalwart's admin objects)
+  live in one small adapter per engine.
+- **Contract tests guard every bump.** Per engine, a test suite exercises exactly what Fluyo uses
+  against a running instance. Raising an engine version is one pull request: change the pin, run
+  the contract tests, read the upstream release notes for manual steps.
+- **Upstream moves at its own pace, Fluyo adopts at its own.** Security fixes are adopted
+  quickly; feature releases wait until they bring something Fluyo needs.
+- **Libraries are pinned too.** rclone and the other Go and TypeScript dependencies are locked to
+  exact versions and raised deliberately.
+- **An engine stays replaceable.** The adapter and its contract tests define what a replacement
+  must do.
+
+## AI: any model, any provider
+
+AI enters Fluyo in two directions, and both are provider-agnostic.
+
+- **From outside in: MCP.** Any AI tool that speaks MCP (Claude, or another assistant) works with
+  a Fluyo instance through the built-in MCP server. MCP is an open protocol, so the choice of
+  tool belongs to the user.
+- **From inside out: one model interface.** Features that call a model (smart views, the
+  assistant) go through a single interface in `fluyo serve` with two wire formats: the
+  OpenAI-compatible chat API, which hosted providers, European providers and local runners such
+  as Ollama and vLLM all offer, and the Anthropic API. The endpoint, key and model name are
+  instance configuration.
+- **Prompts stay portable.** Features rely on plain tool calling and structured output, which
+  every current provider supports; provider-specific extras stay out.
+- **AI is optional.** With no model configured, every AI feature is hidden and the rest of Fluyo
+  works unchanged.
+- **Data stays where the owner puts it.** Mail and files reach a model only through the
+  configured endpoint, and each call is recorded in the audit log.
+
+## Licensing rule
+
+- Fluyo's own code is AGPL-3.0.
+- Each engine runs unmodified as a separate service and is reached through its standard protocol.
+  Each license then applies to its own service only.
+- Code copied into Fluyo comes from AGPL-compatible sources (AGPL, GPLv3, Apache-2.0, MIT, BSD,
+  MPL-2.0) and keeps its notices.
+- A change to an engine goes upstream as a contribution.
+
+## Known risks
+
+| Risk | Response |
+| --- | --- |
+| The drive holds the organisation's files, and Fluyo writes it itself | Files stay plain files on disk; versions and a tested backup and restore exist before the first real document goes in; the drive spike includes a kill-during-write test |
+| Stalwart leans on a small team and ships breaking changes often | Pin versions; talk to it through standard protocols only, so the mail engine stays replaceable |
+| Desktop Office saves through temporary files and renames, which trips up mounts | The drive spike edits real Word and PowerPoint files from the mount on macOS, Windows and Linux, with two people on one file |
+| rclone's Go packages have no stable API | Pin the rclone version; the mount sits behind one small package with its own tests |
+| No native phone app for files at first | PWA first; the WebDAV endpoint works with existing apps |
+| .pptx fidelity in the browser decides whether Microsoft 365 users accept the suite | Test with real Rebrave decks in the documents spike |
+| Several JMAP specs (calendars) are still IETF drafts | Keep CalDAV as the fallback path |
