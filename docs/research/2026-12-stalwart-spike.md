@@ -162,6 +162,10 @@ for a small instance; Keycloak for federation.
 
 ## Runbook
 
+This is the spike's runbook, kept as a record. To deploy Fluyo, follow [Deploy](../deploy.md):
+the manifests have since moved to namespace `fluyo` with NodePorts 31xxx and no recovery
+administrator.
+
 Run from the repository root in zsh, against the `rancher-desktop` context. The NodePorts
 30080, 30443, 30025, 30465 and 30993 must be free.
 
