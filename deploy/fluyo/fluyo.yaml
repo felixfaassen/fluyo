@@ -47,6 +47,8 @@ spec:
             - --listen=:8080
             - --server=$(STALWART_PUBLIC_URL)
             - --data=/var/lib/fluyo
+            # MCP for AI tools at /mcp; set off to switch it off for every user of this instance.
+            - --mcp=on
           ports:
             - {name: http, containerPort: 8080}
           readinessProbe:

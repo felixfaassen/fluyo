@@ -1,0 +1,58 @@
+package audit
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"sync"
+)
+
+// Setting is one person's settings; the zero value is the default.
+type Setting struct {
+	MCP bool `json:"mcp,omitempty"` // AI tools may use the mail through /mcp
+}
+
+// Settings holds every person's settings in one JSON file next to the grants.
+type Settings struct {
+	mu   sync.Mutex
+	path string
+	all  map[string]Setting // person → settings
+}
+
+// OpenSettings reads the settings file; a missing file holds only defaults.
+func OpenSettings(path string) (*Settings, error) {
+	s := &Settings{path: path, all: map[string]Setting{}}
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the operator's own data path
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s, json.Unmarshal(b, &s.all)
+}
+
+// Get returns person's settings.
+func (s *Settings) Get(person string) Setting {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.all[person]
+}
+
+// Put stores person's settings; on a write failure the old ones stay.
+func (s *Settings) Put(person string, v Setting) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old, had := s.all[person]
+	s.all[person] = v
+	if err := writeAtomic(s.path, s.all); err != nil {
+		if had {
+			s.all[person] = old
+		} else {
+			delete(s.all, person)
+		}
+		return err
+	}
+	return nil
+}

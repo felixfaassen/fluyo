@@ -55,7 +55,7 @@ func auditor(api huma.API, c Config) func(huma.Context, func(huma.Context)) {
 		if err != nil {
 			// No actor to name, so no entry: nothing happened.
 			var se huma.StatusError
-			_ = errors.As(apiErr(err), &se)
+			_ = errors.As(apiErr(ctx.Context(), err), &se)
 			_ = huma.WriteErr(api, ctx, se.GetStatus(), se.Error())
 			return
 		}

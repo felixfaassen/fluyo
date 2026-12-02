@@ -19,6 +19,7 @@ import (
 	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
+	"github.com/felixfaassen/fluyo/internal/mcp"
 	apiserver "github.com/felixfaassen/fluyo/internal/server"
 )
 
@@ -43,13 +44,23 @@ func newAPI(f *fakeStalwart) http.Handler {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	mux, api := apiserver.New(apiserver.Config{
+	settings, err := audit.OpenSettings(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	c := apiserver.Config{
 		Open: func(tok string) apiserver.Mailer { return &stubMail{f, tok} },
 		Who: func(context.Context, string) (apiserver.Identity, error) {
 			return apiserver.Identity{User: "bob@example.com", ClientID: "tester-client"}, nil
 		},
-		Log: log, Grants: grants,
-	})
+		Log: log, Grants: grants, Settings: settings,
+	}
+	mux, api := apiserver.New(c)
+	h, err := mcp.Handler(mcp.Config{API: api, Handler: mux, Who: c.Who, Enabled: c.MCPEnabled})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	mux.Handle("/mcp", h)
 	// The tests send Fluyo-Agent: tester, so the token's client is bound to tester with every operation.
 	var all []string
 	for _, p := range api.OpenAPI().Paths {

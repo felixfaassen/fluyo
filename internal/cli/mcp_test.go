@@ -1,0 +1,136 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/felixfaassen/fluyo/internal/discover"
+	"github.com/felixfaassen/fluyo/internal/mcp"
+)
+
+// TestMCPInstall writes the fluyo entry into a fixture config of every AI tool, then removes
+// it: each file keeps a .bak, every other byte stays, and doctor sees the entry.
+func TestMCPInstall(t *testing.T) {
+	_, h := setup(t)
+	home := t.TempDir()
+	h.app.machine = machine{home: home, goos: "darwin"}
+	for rel, body := range aiFixtures {
+		p := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tools := discover.AITools(home, "darwin")
+
+	// Without a yes nothing is written.
+	h.app.in = strings.NewReader("n\n")
+	if code := h.run("mcp", "install"); code != 0 || !strings.Contains(h.out.String(), "Write these changes?") {
+		t.Fatalf("install, answered no: exit %d %s %s", code, h.out.String(), h.err.String())
+	}
+	for _, tl := range discover.AITools(home, "darwin") {
+		if tl.Registered {
+			t.Fatalf("%s written without confirmation", tl.Name)
+		}
+	}
+
+	if code := h.run("mcp", "install", "--yes"); code != 0 {
+		t.Fatalf("install exit %d: %s", code, h.err.String())
+	}
+	if !strings.Contains(h.out.String(), "fluyo mcp login --tool claude-code") || !strings.Contains(h.out.String(), "fluyo mcp enable") {
+		t.Errorf("no next steps:\n%s", h.out.String())
+	}
+	for _, tl := range discover.AITools(home, "darwin") {
+		if !tl.Registered {
+			t.Errorf("%s: doctor does not see the entry", tl.Name)
+		}
+	}
+	for _, tl := range tools {
+		orig := aiFixtures[strings.TrimPrefix(tl.Path, home+"/")]
+		if bak, err := os.ReadFile(tl.Path + ".bak"); err != nil || string(bak) != orig {
+			t.Errorf("%s: .bak %q, %v", tl.Name, bak, err)
+		}
+		got, _ := os.ReadFile(tl.Path)
+		if !strings.Contains(string(got), `"mcp", "proxy", "--tool", "`+slug(tl.Name)+`"`) &&
+			!strings.Contains(string(got), `"args":["mcp","proxy","--tool","`+slug(tl.Name)+`"]`) {
+			t.Errorf("%s: no proxy entry:\n%s", tl.Name, got)
+		}
+		var back []byte
+		if tl.TOML {
+			back, _ = mcp.RemoveTOML(got)
+		} else {
+			if !json.Valid(got) {
+				t.Errorf("%s: invalid JSON:\n%s", tl.Name, got)
+			}
+			back, _, _ = mcp.RemoveJSON(got, tl.Servers)
+		}
+		if string(back) != orig {
+			t.Errorf("%s: more than the fluyo entry changed:\n%s", tl.Name, got)
+		}
+	}
+
+	if code := h.run("mcp", "uninstall", "--yes", "--tool", "cursor"); code != 0 {
+		t.Fatalf("uninstall exit %d: %s", code, h.err.String())
+	}
+	if got, _ := os.ReadFile(filepath.Join(home, ".cursor", "mcp.json")); string(got) != aiFixtures[".cursor/mcp.json"] {
+		t.Errorf("cursor after uninstall: %s", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(home, ".claude.json")); !strings.Contains(string(got), `"fluyo"`) {
+		t.Error("uninstall --tool cursor touched Claude Code")
+	}
+	if code := h.run("mcp", "install", "--tool", "emacs"); code != 2 {
+		t.Errorf("unknown tool: exit %d", code)
+	}
+}
+
+// TestMCPProxy signs a tool in, switches MCP on and drives the real /mcp through the proxy.
+func TestMCPProxy(t *testing.T) {
+	f, h := loggedIn(t)
+	h.app.in = strings.NewReader("")
+	if code := h.run("mcp", "proxy", "--tool", "cursor"); code != 0 {
+		t.Fatalf("proxy on empty input: exit %d", code)
+	}
+	h.app.in = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + "\n")
+	if code := h.run("mcp", "proxy", "--tool", "cursor"); code != 0 || !strings.Contains(h.out.String(), "fluyo mcp login --tool cursor") {
+		t.Fatalf("proxy before login: exit %d %s", code, h.out.String())
+	}
+
+	if code := h.run("mcp", "login", "--tool", "cursor"); code != 0 {
+		t.Fatalf("mcp login exit %d: %s", code, h.err.String())
+	}
+	if !strings.Contains(h.out.String(), "fluyo agent grant cursor --client swc1.test-client --allow list-stream,") {
+		t.Errorf("no grant hint:\n%s", h.out.String())
+	}
+
+	h.app.in = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + "\n")
+	if code := h.run("mcp", "proxy", "--tool", "cursor"); code != 0 || !strings.Contains(h.out.String(), "fluyo mcp enable") {
+		t.Fatalf("proxy with MCP off: exit %d %s", code, h.out.String())
+	}
+
+	if code := h.run("mcp", "enable"); code != 0 || !strings.Contains(h.out.String(), "MCP is on") {
+		t.Fatalf("enable: exit %d %s %s", code, h.out.String(), h.err.String())
+	}
+	if code := h.run("mcp", "status"); code != 0 || !strings.Contains(h.out.String(), "MCP is on") {
+		t.Fatalf("status: exit %d %s", code, h.out.String())
+	}
+	h.app.in = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_stream","arguments":{"stream":"inbox"}}}
+`)
+	if code := h.run("mcp", "proxy", "--tool", "cursor"); code != 0 {
+		t.Fatalf("proxy exit %d: %s", code, h.err.String())
+	}
+	lines := strings.Split(strings.TrimSpace(h.out.String()), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], `"serverInfo"`) || !strings.Contains(lines[1], "spike message 1") ||
+		strings.Contains(lines[1], `"isError":true`) {
+		t.Fatalf("proxy output:\n%s", h.out.String())
+	}
+	if !strings.HasPrefix(f.op, "List inbox") || f.header.Get("Fluyo-Client") != "mcp" {
+		t.Errorf("API call: op %q client %q", f.op, f.header.Get("Fluyo-Client"))
+	}
+}

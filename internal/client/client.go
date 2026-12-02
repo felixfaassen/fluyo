@@ -144,6 +144,19 @@ func (c *Client) Revoke(ctx context.Context, name string) error {
 	return err
 }
 
+// MCP reports whether AI tools may use the caller's mail through /mcp.
+func (c *Client) MCP(ctx context.Context) (bool, error) {
+	var out struct{ Enabled bool }
+	_, err := c.do(ctx, "get-settings-mcp", "", http.MethodGet, "/settings/mcp", nil, &out)
+	return out.Enabled, err
+}
+
+// SetMCP switches MCP on or off for the caller.
+func (c *Client) SetMCP(ctx context.Context, on bool) error {
+	_, err := c.do(ctx, "put-settings-mcp", "", http.MethodPut, "/settings/mcp", map[string]bool{"enabled": on}, nil)
+	return err
+}
+
 func page(p mail.Page, q url.Values) string {
 	if q == nil {
 		q = url.Values{}

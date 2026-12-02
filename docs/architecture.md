@@ -181,8 +181,11 @@ Fluyo decides when an upstream change reaches its users.
 AI enters Fluyo in two directions, and both are provider-agnostic.
 
 - **From outside in: MCP.** Any AI tool that speaks MCP (Claude, or another assistant) works with
-  a Fluyo instance through the built-in MCP server. MCP is an open protocol, so the choice of
-  tool belongs to the user.
+  a Fluyo instance through the built-in MCP server at `/mcp` of `fluyo serve`. Its tools are the
+  API's Mail and Triage operations, called in-process with the caller's token, so grants and the
+  audit log apply to them unchanged. The tool connects through `fluyo mcp proxy`, signed in under
+  a client registration of its own; the instance and each person can switch MCP off. MCP is an
+  open protocol, so the choice of tool belongs to the user. See [MCP](cli.md#mcp).
 - **From inside out: one model interface.** Features that call a model (smart views, the
   assistant) go through a single interface in `fluyo serve` with two wire formats: the
   OpenAI-compatible chat API, which hosted providers, European providers and local runners such
