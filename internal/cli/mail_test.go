@@ -1,0 +1,279 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/felixfaassen/fluyo/internal/config"
+	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/mail"
+	apiserver "github.com/felixfaassen/fluyo/internal/server"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files in testdata/golden")
+
+// stubMail answers the real API handlers from the fixtures in testdata/api; it runs under the fake's lock.
+type stubMail struct {
+	f   *fakeStalwart
+	tok string
+}
+
+func newAPI(f *fakeStalwart) http.Handler {
+	mux, _ := apiserver.New(func(tok string) apiserver.Mailer { return &stubMail{f, tok} })
+	return mux
+}
+
+func (s *stubMail) record(op string) error {
+	s.f.op = op
+	if s.tok != s.f.live {
+		return jmap.ErrUnauthorized
+	}
+	return nil
+}
+
+func (s *stubMail) summaries() ([]mail.Summary, error) {
+	var l []mail.Summary
+	if err := json.Unmarshal(s.f.fixture("api/summaries.json"), &l); err != nil {
+		s.f.t.Fatal(err)
+	}
+	return l, nil
+}
+
+func (s *stubMail) List(_ context.Context, st mail.Stream, p mail.Page) ([]mail.Summary, error) {
+	if err := s.record(fmt.Sprintf("List %s %d %d", st, p.Offset, p.Limit)); err != nil {
+		return nil, err
+	}
+	return s.summaries()
+}
+
+func (s *stubMail) Search(_ context.Context, q string, p mail.Page) ([]mail.Summary, error) {
+	if err := s.record(fmt.Sprintf("Search %s %d %d", q, p.Offset, p.Limit)); err != nil {
+		return nil, err
+	}
+	return s.summaries()
+}
+
+func (s *stubMail) Read(_ context.Context, id string) (mail.Message, error) {
+	var m mail.Message
+	if err := s.record("Read " + id); err != nil {
+		return m, err
+	}
+	if id != "eaaaaab" {
+		return m, mail.ErrNotFound
+	}
+	if err := json.Unmarshal(s.f.fixture("api/message.json"), &m); err != nil {
+		s.f.t.Fatal(err)
+	}
+	return m, nil
+}
+
+func (s *stubMail) Send(_ context.Context, d mail.Draft) (string, error) {
+	return "sent-1", s.record("Send " + mustJSON(d))
+}
+
+func (s *stubMail) Reply(_ context.Context, id string, d mail.Draft) (string, error) {
+	return "sent-2", s.record("Reply " + id + " " + mustJSON(d))
+}
+
+func (s *stubMail) Screen(_ context.Context, sender string, d mail.Decision) error {
+	return s.record("Screen " + sender + " " + string(d))
+}
+
+func (s *stubMail) MoveToStream(_ context.Context, sender string, st mail.Stream) error {
+	return s.record("MoveToStream " + sender + " " + string(st))
+}
+
+func (s *stubMail) ReplyLater(_ context.Context, id string, on bool) error {
+	return s.record(fmt.Sprintf("ReplyLater %s %t", id, on))
+}
+
+func (s *stubMail) SetAside(_ context.Context, id string, on bool) error {
+	return s.record(fmt.Sprintf("SetAside %s %t", id, on))
+}
+
+// loggedIn logs in against the fake and stores its URL as the API.
+func loggedIn(t *testing.T) (*fakeStalwart, *harness) {
+	f, h := setup(t)
+	if code := h.run("login", "--server", f.srv.URL); code != 0 {
+		t.Fatalf("login exit %d: %s", code, h.err.String())
+	}
+	cfg, _ := config.Load()
+	cfg.API = f.srv.URL
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	return f, h
+}
+
+func TestMailVerbs(t *testing.T) {
+	loc := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = loc })
+	t.Setenv("FLUYO_AGENT", "tester")
+	t.Setenv("FLUYO_INSTRUCTION", "triage my mail\nand reply")
+	f, h := loggedIn(t)
+	body := filepath.Join(t.TempDir(), "body.txt")
+	if err := os.WriteFile(body, []byte("From a file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		golden string
+		args   []string
+		stdin  string
+		op     string
+	}{
+		{"list", []string{"list"}, "", "List imbox 0 20"},
+		{"list-json", []string{"list", "--stream", "screener", "--limit", "5", "--offset", "2", "--json"}, "", "List screener 2 5"},
+		{"read", []string{"read", "eaaaaab"}, "", "Read eaaaaab"},
+		{"read-json", []string{"read", "--json", "eaaaaab"}, "", "Read eaaaaab"},
+		{"search", []string{"search", "spike", "--limit", "2"}, "", "Search spike 0 2"},
+		{"search-json", []string{"search", "--json", "spike"}, "", "Search spike 0 20"},
+		{"send", []string{"send", "--to", "Alice Test <alice@fluyo.test>, carol@fluyo.test", "--cc", "dan@fluyo.test", "--subject", "Hi", "--body", "Hello"}, "",
+			`Send {"to":[{"name":"Alice Test","email":"alice@fluyo.test"},{"name":"","email":"carol@fluyo.test"}],"cc":[{"name":"","email":"dan@fluyo.test"}],"subject":"Hi","text":"Hello"}`},
+		{"send-json", []string{"send", "--json", "--to", "alice@fluyo.test", "--subject", "Hi"}, "From stdin\n",
+			`Send {"to":[{"name":"","email":"alice@fluyo.test"}],"subject":"Hi","text":"From stdin\n"}`},
+		{"reply", []string{"reply", "eaaaaab", "--body-file", body}, "", `Reply eaaaaab {"text":"From a file\n"}`},
+		{"screen", []string{"screen", "news@fluyo.test", "feed"}, "", "Screen news@fluyo.test feed"},
+		{"screen-json", []string{"screen", "--json", "news@fluyo.test", "out"}, "", "Screen news@fluyo.test out"},
+		{"stream", []string{"stream", "news@fluyo.test", "papertrail"}, "", "MoveToStream news@fluyo.test papertrail"},
+		{"reply-later", []string{"reply-later", "eaaaaab"}, "", "ReplyLater eaaaaab true"},
+		{"reply-later-off", []string{"reply-later", "eaaaaab", "--off"}, "", "ReplyLater eaaaaab false"},
+		{"set-aside", []string{"set-aside", "eaaaaab"}, "", "SetAside eaaaaab true"},
+		{"set-aside-off-json", []string{"set-aside", "eaaaaab", "--off", "--json"}, "", "SetAside eaaaaab false"},
+	} {
+		t.Run(tc.golden, func(t *testing.T) {
+			f.op, f.header = "", nil
+			h.app.in = strings.NewReader(tc.stdin)
+			if code := h.run(append([]string{"mail"}, tc.args...)...); code != 0 {
+				t.Fatalf("exit %d: %s", code, h.err.String())
+			}
+			if f.op != tc.op {
+				t.Errorf("API ran %q, want %q", f.op, tc.op)
+			}
+			for k, want := range map[string]string{"Authorization": "Bearer access-1", "Fluyo-Client": "cli",
+				"Fluyo-Agent": "tester", "Fluyo-Instruction": "triage my mail and reply"} {
+				if got := f.header.Get(k); got != want {
+					t.Errorf("header %s = %q, want %q", k, got, want)
+				}
+			}
+			golden(t, tc.golden, h.out.String())
+		})
+	}
+}
+
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	p := filepath.Join("testdata", "golden", name+".txt")
+	if *update {
+		if err := os.WriteFile(p, []byte(got), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(p) //nolint:gosec // G304: a test fixture path
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("output differs from %s:\n%s\nwant:\n%s", p, got, want)
+	}
+}
+
+func TestMailErrors(t *testing.T) {
+	t.Setenv("FLUYO_AGENT", "tester")
+	f, h := loggedIn(t)
+	check := func(code int, want string, args ...string) {
+		t.Helper()
+		if got := h.run(append([]string{"mail"}, args...)...); got != code || !strings.Contains(h.err.String(), want) {
+			t.Errorf("%v: exit %d, %q; want exit %d with %q", args, got, h.err.String(), code, want)
+		}
+	}
+	check(1, "fluyo: no message nope\n", "read", "nope")
+	check(1, "decision", "screen", "news@fluyo.test", "maybe") // the API's 422 detail names the field
+	check(2, "Usage: fluyo mail read <id>", "read")
+	check(2, "--to and --subject are required", "send", "--subject", "x", "--body", "y")
+	check(2, "unknown verb", "delete", "x")
+
+	f.live = "" // the server no longer accepts the token
+	check(1, "run `fluyo login <address>`", "list")
+
+	f.api = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"status":403,"title":"Forbidden","detail":"not granted"}`))
+	})
+	check(1, "fluyo: agent tester may not send-message\n", "send", "--to", "a@fluyo.test", "--subject", "x", "--body", "y")
+
+	cfg, _ := config.Load()
+	cfg.API = ""
+	_ = config.Save(cfg)
+	check(1, "pass --api <url> or set \"api\"", "list")
+	if !strings.Contains(h.err.String(), "fluyo serve") {
+		t.Errorf("no hint at fluyo serve: %q", h.err.String())
+	}
+}
+
+func TestMailHelp(t *testing.T) {
+	_, h := setup(t)
+	if code := h.run("mail", "--help"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	help := h.out.String()
+	for _, v := range mailVerbs {
+		if !strings.Contains(help, "  "+v.name+" ") {
+			t.Errorf("mail --help does not list %s:\n%s", v.name, help)
+		}
+		if code := h.run("mail", v.name, "--help"); code != 0 || !strings.Contains(h.err.String(), "Example:\n  "+v.example) ||
+			!strings.Contains(h.err.String(), "-json") {
+			t.Errorf("mail %s --help: exit %d\n%s", v.name, code, h.err.String())
+		}
+	}
+	if code := h.run("mail"); code != 2 {
+		t.Errorf("bare mail: exit %d", code)
+	}
+}
+
+// TestMailCoversAPI fails when the spec has a Mail or Triage operation that no verb calls.
+func TestMailCoversAPI(t *testing.T) {
+	b, err := os.ReadFile("../../docs/api/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec struct {
+		Paths map[string]map[string]struct {
+			OperationID string   `json:"operationId"`
+			Tags        []string `json:"tags"`
+		}
+	}
+	if err := json.Unmarshal(b, &spec); err != nil {
+		t.Fatal(err)
+	}
+	var covered []string
+	for _, v := range mailVerbs {
+		covered = append(covered, v.ops...)
+	}
+	n := 0
+	for path, ops := range spec.Paths {
+		for method, op := range ops {
+			if !slices.Contains(op.Tags, "Mail") && !slices.Contains(op.Tags, "Triage") {
+				continue
+			}
+			n++
+			if !slices.Contains(covered, op.OperationID) {
+				t.Errorf("%s %s (%s) has no `fluyo mail` verb", method, path, op.OperationID)
+			}
+		}
+	}
+	if n != len(covered) {
+		t.Errorf("spec has %d mail operations, the verbs name %d", n, len(covered))
+	}
+}

@@ -11,7 +11,7 @@ build; see [Releases](release.md)); run the checks with `make check`
 | `fluyo login <address>` | Finds the instance for a mail address (see [Discovery](#discovery)), then signs in like `--server` |
 | `fluyo login --server <url>` | Skips discovery and signs in with the OIDC device flow: prints the link and code, opens the browser, waits for approval, stores the tokens in the operating system keychain |
 | `fluyo logout` | Revokes the grant at the server's revocation endpoint, then deletes the keychain entry |
-| `fluyo mail list [--limit N] [--json]` | Newest messages in the inbox: unread mark (`*`), date, sender, subject. `--json` prints an array of `{id, receivedAt, from: {name, email}, subject, unread}` |
+| `fluyo mail <verb>` | Reads, searches, sends and triages mail through the Fluyo API; see [Mail](#mail) |
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
 | `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
@@ -19,6 +19,38 @@ build; see [Releases](release.md)); run the checks with `make check`
 | `fluyo tui` | Not implemented yet; exit 2 |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error or not implemented.
+
+## Mail
+
+`fluyo mail` is a client of the Fluyo API (`fluyo serve`, see [The HTTP API](#the-http-api)): every
+verb is one API call, so it passes the same checks and audit as any other client. It never talks
+to the mail server directly.
+
+| Verb | API operation |
+| --- | --- |
+| `list [--stream S] [--limit N] [--offset N]` | `list-stream`; `S` is `imbox` (default), `screener`, `feed`, `papertrail`, `replylater` or `setaside` |
+| `read <id>` | `read-message`: headers, text body, attachment names and sizes |
+| `search <text> [--limit N] [--offset N]` | `search` |
+| `send --to <addr>... [--cc <addr>...] --subject <s> [--body <text> \| --body-file <path>]` | `send-message`. Repeat `--to` and `--cc` or separate addresses with commas; `"Name <addr>"` works. Without `--body` or `--body-file` the body comes from stdin |
+| `reply <id> [--body <text> \| --body-file <path>]` | `reply`, to the original's Reply-To or From |
+| `screen <sender> in\|out\|feed\|papertrail` | `screen-sender` |
+| `stream <sender> imbox\|feed\|papertrail` | `move-sender` |
+| `reply-later <id> [--off]`, `set-aside <id> [--off]` | `put-…` adds the message, `delete-…` with `--off` takes it out |
+
+- **Where the API is:** `--api <url>` on any verb, else the config key `api`, the origin of
+  `fluyo serve` (for example `http://127.0.0.1:8080`). With neither set the verb stops and names
+  both. For a local API, run `fluyo serve` and pass `--api http://127.0.0.1:8080`.
+- **Output:** a table or plain text for people. `--json` prints the API's response body for that
+  operation as-is, indented, so the CLI's JSON and the API's JSON are the same shape (see
+  [`docs/api/openapi.json`](api/openapi.json)); verbs whose operation returns no body print `{}`.
+- **Headers:** every call sends `Authorization: Bearer <access token>` from `fluyo login`,
+  `Fluyo-Client: cli`, and `Fluyo-Agent` and `Fluyo-Instruction` from the environment variables
+  `FLUYO_AGENT` and `FLUYO_INSTRUCTION` when set. Whitespace in them, newlines included, folds to
+  single spaces.
+- **Errors:** 401 asks for `fluyo login`, 403 says `agent <name> may not <operation>`, 404 says
+  `no message <id>`; other errors print the API's detail.
+- **Help:** `fluyo mail --help` lists the verbs; `fluyo mail <verb> --help` shows its flags and an
+  example.
 
 ## Login
 
@@ -102,7 +134,7 @@ Each discovered value can be set by a flag on `doctor` or a key in the config fi
 | What | Where |
 | --- | --- |
 | Access and refresh token | OS keychain, service `fluyo`, account = server URL |
-| Server URL and client ids | `<user config dir>/fluyo/config.json` (macOS: `~/Library/Application Support/fluyo/config.json`); `FLUYO_CONFIG` overrides the path |
+| Server URL, client ids and the API URL (`api`) | `<user config dir>/fluyo/config.json` (macOS: `~/Library/Application Support/fluyo/config.json`); `FLUYO_CONFIG` overrides the path |
 
 ## Development only
 
