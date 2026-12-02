@@ -1,4 +1,4 @@
-.PHONY: check vet lint test build
+.PHONY: check vet lint test build api
 
 VERSION ?= dev
 OUT ?= fluyo
@@ -14,6 +14,10 @@ lint:
 
 test:
 	go test ./...
+
+# Regenerates docs/api/openapi.json from the handlers; `make test` fails while it is stale.
+api:
+	go test ./internal/server -run TestOpenAPIUpToDate -update
 
 # The release build: static and stripped, with the version stamped in. GOOS and GOARCH pick the target.
 build:

@@ -1,0 +1,232 @@
+// Package server is the HTTP API of `fluyo serve`: a thin, stateless layer over internal/mail.
+// Each request carries the caller's Stalwart access token; the server keeps no sessions.
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/mail"
+)
+
+// Mailer is what the API needs of one user's mail; *mail.Mail implements it.
+type Mailer interface {
+	List(ctx context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, error)
+	Read(ctx context.Context, id string) (mail.Message, error)
+	Search(ctx context.Context, q string, p mail.Page) ([]mail.Summary, error)
+	Send(ctx context.Context, d mail.Draft) (string, error)
+	Reply(ctx context.Context, id string, d mail.Draft) (string, error)
+	Screen(ctx context.Context, sender string, d mail.Decision) error
+	MoveToStream(ctx context.Context, sender string, s mail.Stream) error
+	ReplyLater(ctx context.Context, id string, on bool) error
+	SetAside(ctx context.Context, id string, on bool) error
+}
+
+// Opener returns the mail of the user who owns the access token.
+type Opener func(token string) Mailer
+
+type tokenKey struct{}
+
+const prefix = "/api/v1/mail"
+
+// New builds the API. The OpenAPI document is served at /api/v1/openapi.json.
+func New(open Opener) (*http.ServeMux, huma.API) {
+	cfg := huma.DefaultConfig("Fluyo API", "1.0.0")
+	cfg.Info.Description = "Mail for the Fluyo CLI, TUI, MCP server and web UI. " +
+		"Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains."
+	cfg.OpenAPIPath, cfg.DocsPath, cfg.SchemasPath = "/api/v1/openapi", "", ""
+	cfg.CreateHooks = nil // no $schema links in responses
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"bearer": {Type: "http", Scheme: "bearer", Description: "Stalwart OIDC access token"},
+	}
+	cfg.Security = []map[string][]string{{"bearer": {}}}
+	mux := http.NewServeMux()
+	api := humago.New(mux, cfg)
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		tok, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
+		if !ok || strings.TrimSpace(tok) == "" {
+			ctx.SetHeader("WWW-Authenticate", "Bearer")
+			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing bearer token")
+			return
+		}
+		next(huma.WithValue(ctx, tokenKey{}, tok))
+	}, audit)
+	register(api, open)
+	return mux, api
+}
+
+// audit is where issue #10 hooks in the audit log: every API operation passes here once
+// authenticated, with the operation id in ctx.Operation().
+func audit(ctx huma.Context, next func(huma.Context)) { next(ctx) }
+
+// PageParams are the paging query parameters; exported because huma reads only exported embeds.
+type PageParams struct {
+	Offset int `query:"offset" minimum:"0" default:"0" doc:"Number of messages to skip"`
+	Limit  int `query:"limit" minimum:"1" maximum:"100" default:"20" doc:"Number of messages to return"`
+}
+
+func (p PageParams) page() mail.Page { return mail.Page{Offset: p.Offset, Limit: p.Limit} }
+
+type listOutput struct {
+	Body struct {
+		Items []mail.Summary `json:"items" doc:"Newest first"`
+	}
+}
+
+func list(items []mail.Summary, err error) (*listOutput, error) {
+	if err != nil {
+		return nil, apiErr(err)
+	}
+	out := &listOutput{}
+	out.Body.Items = items
+	if out.Body.Items == nil {
+		out.Body.Items = []mail.Summary{}
+	}
+	return out, nil
+}
+
+type idOutput struct {
+	Body struct {
+		ID string `json:"id" doc:"Id of the sent message"`
+	}
+}
+
+func sent(id string, err error) (*idOutput, error) {
+	if err != nil {
+		return nil, apiErr(err)
+	}
+	out := &idOutput{}
+	out.Body.ID = id
+	return out, nil
+}
+
+// MessageID is the message id path parameter.
+type MessageID struct {
+	ID string `path:"id" maxLength:"255" doc:"Message id"`
+}
+
+func register(api huma.API, open Opener) {
+	m := func(ctx context.Context) Mailer { return open(ctx.Value(tokenKey{}).(string)) }
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-stream", Method: http.MethodGet, Path: prefix + "/streams/{stream}",
+		Summary: "List a stream", Tags: []string{"Mail"},
+	}, func(ctx context.Context, in *struct {
+		Stream string `path:"stream" enum:"imbox,screener,feed,papertrail,replylater,setaside" doc:"Triage stream"`
+		PageParams
+	}) (*listOutput, error) {
+		return list(m(ctx).List(ctx, mail.Stream(in.Stream), in.page()))
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "search", Method: http.MethodGet, Path: prefix + "/search",
+		Summary: "Full-text search over all mail", Tags: []string{"Mail"},
+	}, func(ctx context.Context, in *struct {
+		Q string `query:"q" required:"true" minLength:"1" maxLength:"1000" doc:"Search text"`
+		PageParams
+	}) (*listOutput, error) {
+		return list(m(ctx).Search(ctx, in.Q, in.page()))
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "read-message", Method: http.MethodGet, Path: prefix + "/messages/{id}",
+		Summary: "Read a message: headers, text body and attachment metadata", Tags: []string{"Mail"},
+	}, func(ctx context.Context, in *MessageID) (*struct{ Body mail.Message }, error) {
+		msg, err := m(ctx).Read(ctx, in.ID)
+		if err != nil {
+			return nil, apiErr(err)
+		}
+		return &struct{ Body mail.Message }{msg}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "send-message", Method: http.MethodPost, Path: prefix + "/messages", DefaultStatus: http.StatusCreated,
+		Summary: "Send a new message", Tags: []string{"Mail"},
+	}, func(ctx context.Context, in *struct{ Body mail.Draft }) (*idOutput, error) {
+		return sent(m(ctx).Send(ctx, in.Body))
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "reply", Method: http.MethodPost, Path: prefix + "/messages/{id}/reply", DefaultStatus: http.StatusCreated,
+		Summary: "Reply to a message", Description: "To defaults to the original's Reply-To or From, Subject to Re: and the original subject.",
+		Tags: []string{"Mail"},
+	}, func(ctx context.Context, in *struct {
+		MessageID
+		Body mail.Draft
+	}) (*idOutput, error) {
+		return sent(m(ctx).Reply(ctx, in.ID, in.Body))
+	})
+
+	for _, mark := range []struct {
+		path, name string
+		set        func(Mailer) func(context.Context, string, bool) error
+	}{
+		{"reply-later", "Reply Later", func(x Mailer) func(context.Context, string, bool) error { return x.ReplyLater }},
+		{"set-aside", "Set Aside", func(x Mailer) func(context.Context, string, bool) error { return x.SetAside }},
+	} {
+		for _, on := range []bool{true, false} {
+			method, verb := http.MethodPut, "Add a message to "
+			if !on {
+				method, verb = http.MethodDelete, "Take a message out of "
+			}
+			huma.Register(api, huma.Operation{
+				OperationID: strings.ToLower(method) + "-" + mark.path, Method: method,
+				Path: prefix + "/messages/{id}/" + mark.path, DefaultStatus: http.StatusNoContent,
+				Summary: verb + mark.name, Description: "The message stays in its stream.", Tags: []string{"Triage"},
+			}, func(ctx context.Context, in *MessageID) (*struct{}, error) {
+				return nil, apiErr(mark.set(m(ctx))(ctx, in.ID, on))
+			})
+		}
+	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "screen-sender", Method: http.MethodPost, Path: prefix + "/senders/screen", DefaultStatus: http.StatusNoContent,
+		Summary: "Decide on a sender waiting in the Screener", Tags: []string{"Triage"},
+		Description: "Files the sender's next mail on delivery and moves the mail waiting in the Screener: " +
+			"in to the Imbox, out to the trash, feed to the Feed, papertrail to the Paper Trail.",
+	}, func(ctx context.Context, in *struct {
+		Body struct {
+			Sender   string `json:"sender" format:"email" maxLength:"320" doc:"Sender address"`
+			Decision string `json:"decision" enum:"in,out,feed,papertrail"`
+		}
+	}) (*struct{}, error) {
+		return nil, apiErr(m(ctx).Screen(ctx, in.Body.Sender, mail.Decision(in.Body.Decision)))
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "move-sender", Method: http.MethodPost, Path: prefix + "/senders/stream", DefaultStatus: http.StatusNoContent,
+		Summary: "Change the stream a sender's mail goes to", Tags: []string{"Triage"},
+		Description: "Applies to new mail and to the sender's mail already in a stream or the Screener.",
+	}, func(ctx context.Context, in *struct {
+		Body struct {
+			Sender string `json:"sender" format:"email" maxLength:"320" doc:"Sender address"`
+			Stream string `json:"stream" enum:"imbox,feed,papertrail"`
+		}
+	}) (*struct{}, error) {
+		return nil, apiErr(m(ctx).MoveToStream(ctx, in.Body.Sender, mail.Stream(in.Body.Stream)))
+	})
+}
+
+// apiErr maps errors to short typed API errors; a mail server's own message never reaches the caller.
+func apiErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, jmap.ErrUnauthorized):
+		return huma.Error401Unauthorized("access token rejected")
+	case errors.Is(err, mail.ErrNotFound):
+		return huma.Error404NotFound("message not found")
+	case errors.Is(err, mail.ErrInvalid):
+		return huma.Error400BadRequest(err.Error())
+	default:
+		slog.Error("mail request failed", "err", err)
+		return huma.Error502BadGateway("mail server error")
+	}
+}

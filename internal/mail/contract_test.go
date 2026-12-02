@@ -1,0 +1,458 @@
+//go:build contract
+
+// Contract tests for internal/mail against a running Stalwart that `fluyo upgrade` or
+// deploy/install.sh installed. They create two throwaway accounts through the admin API, sign
+// them in with the OIDC device flow, and remove them at the end. Run:
+//
+//	go test -tags contract ./internal/mail/...
+//
+// Environment, with the defaults of the local instance (docs/deploy.md):
+//
+//	FLUYO_URL      public URL                                  https://mail.fluyo.test:31443
+//	FLUYO_CONNECT  address that URL's host:port is reached on  127.0.0.1:31443
+//	FLUYO_DOMAIN   mail domain                                 fluyo.test
+//	FLUYO_CONTEXT  kubectl context holding Secret fluyo/stalwart-admin   rancher-desktop
+package mail_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/mail"
+	"github.com/felixfaassen/fluyo/internal/oidc"
+)
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+var (
+	base        = env("FLUYO_URL", "https://mail.fluyo.test:31443")
+	connect     = env("FLUYO_CONNECT", "127.0.0.1:31443")
+	domain      = env("FLUYO_DOMAIN", "fluyo.test")
+	kubeContext = env("FLUYO_CONTEXT", "rancher-desktop")
+)
+
+type user struct {
+	name, addr string
+	m          *mail.Mail
+	jc         *jmap.Client
+}
+
+func TestMailContract(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	admin := adminAuth(t)
+	tag := randHex(4)
+	a, b := newUser(t, hc, admin, "mailct-"+tag+"-a"), newUser(t, hc, admin, "mailct-"+tag+"-b")
+	page := mail.Page{Limit: 50}
+
+	// The first call creates the folders and the Sieve script, so b's next mail is screened.
+	if _, err := b.m.List(ctx, mail.Imbox, page); err != nil {
+		t.Fatalf("first List: %v", err)
+	}
+	s1 := "screen me " + tag
+	send(t, a, b, s1)
+	id1 := waitIn(t, b, mail.Screener, s1)
+
+	msg, err := b.m.Read(ctx, id1)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if msg.Subject != s1 || len(msg.From) == 0 || msg.From[0].Email != a.addr || !strings.Contains(msg.Text, "body of "+s1) ||
+		!slices.Equal(msg.Streams, []mail.Stream{mail.Screener}) {
+		t.Fatalf("Read: %+v", msg)
+	}
+	if _, err := b.m.Read(ctx, "nonexistent"); !errors.Is(err, mail.ErrNotFound) {
+		t.Fatalf("Read of a missing id: %v, want ErrNotFound", err)
+	}
+	retry(t, "Search finds the message", func() error {
+		res, err := b.m.Search(ctx, "screen "+tag, page)
+		if err != nil {
+			return err
+		}
+		if !has(res, id1) {
+			return errors.New("not found")
+		}
+		return nil
+	})
+
+	// Screen(feed): the waiting message moves, the next one is filed on delivery.
+	if err := b.m.Screen(ctx, strings.ToUpper(a.addr), mail.ScreenFeed); err != nil {
+		t.Fatalf("Screen feed: %v", err)
+	}
+	mustIn(t, b, mail.Feed, id1, true)
+	mustIn(t, b, mail.Screener, id1, false)
+	s2 := "feed delivery " + tag
+	send(t, a, b, s2)
+	id2 := waitIn(t, b, mail.Feed, s2)
+
+	// MoveToStream(imbox) moves the filed mail and changes delivery.
+	if err := b.m.MoveToStream(ctx, a.addr, mail.Imbox); err != nil {
+		t.Fatalf("MoveToStream: %v", err)
+	}
+	mustIn(t, b, mail.Imbox, id1, true)
+	mustIn(t, b, mail.Imbox, id2, true)
+	mustIn(t, b, mail.Feed, id2, false)
+	s3 := "imbox delivery " + tag
+	send(t, a, b, s3)
+	id3 := waitIn(t, b, mail.Imbox, s3)
+
+	// Pagination: two pages of one are two different, newest-first messages.
+	p1, err := b.m.List(ctx, mail.Imbox, mail.Page{Limit: 1})
+	if err != nil || len(p1) != 1 || p1[0].ID != id3 {
+		t.Fatalf("page 1: %v %+v", err, p1)
+	}
+	p2, err := b.m.List(ctx, mail.Imbox, mail.Page{Offset: 1, Limit: 1})
+	if err != nil || len(p2) != 1 || p2[0].ID == id3 {
+		t.Fatalf("page 2: %v %+v", err, p2)
+	}
+
+	// Reply Later and Set Aside sit beside the stream.
+	for _, c := range []struct {
+		s  mail.Stream
+		on func(context.Context, string, bool) error
+	}{{mail.ReplyLater, b.m.ReplyLater}, {mail.SetAside, b.m.SetAside}} {
+		if err := c.on(ctx, id3, true); err != nil {
+			t.Fatalf("%s on: %v", c.s, err)
+		}
+		mustIn(t, b, c.s, id3, true)
+		mustIn(t, b, mail.Imbox, id3, true)
+		if err := c.on(ctx, id3, false); err != nil {
+			t.Fatalf("%s off: %v", c.s, err)
+		}
+		mustIn(t, b, c.s, id3, false)
+		mustIn(t, b, mail.Imbox, id3, true)
+	}
+	if err := b.m.ReplyLater(ctx, "nonexistent", true); !errors.Is(err, mail.ErrNotFound) {
+		t.Fatalf("ReplyLater of a missing id: %v, want ErrNotFound", err)
+	}
+
+	// Reply threads: a sees In-Reply-To and References pointing at the original.
+	orig, err := b.m.Read(ctx, id3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.m.Reply(ctx, id3, mail.Draft{Text: "a reply"}); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	// a never screened b, so the reply waits in a's Screener.
+	rid := waitIn(t, a, mail.Screener, "Re: "+s3)
+	r, err := a.m.Read(ctx, rid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(r.InReplyTo, orig.MessageID) || !slices.Contains(r.References, orig.MessageID[0]) || r.Text != "a reply" {
+		t.Fatalf("reply headers: in-reply-to %v references %v text %q, original %v", r.InReplyTo, r.References, r.Text, orig.MessageID)
+	}
+
+	// Screen(papertrail) and Screen(out) file the next deliveries.
+	if err := b.m.Screen(ctx, a.addr, mail.ScreenPaperTrail); err != nil {
+		t.Fatal(err)
+	}
+	s4 := "receipt " + tag
+	send(t, a, b, s4)
+	waitIn(t, b, mail.PaperTrail, s4)
+	if err := b.m.Screen(ctx, a.addr, mail.ScreenOut); err != nil {
+		t.Fatal(err)
+	}
+	s5 := "unwanted " + tag
+	send(t, a, b, s5)
+	retry(t, "screened-out mail lands outside every stream", func() error {
+		res, err := b.m.Search(ctx, "unwanted "+tag, page)
+		if err != nil {
+			return err
+		}
+		if len(res) == 0 {
+			return errors.New("not delivered yet")
+		}
+		m, err := b.m.Read(ctx, res[0].ID)
+		if err != nil {
+			return err
+		}
+		if len(m.Streams) != 0 {
+			return fmt.Errorf("in streams %v", m.Streams)
+		}
+		return nil
+	})
+
+	// Repair: with the script deactivated (as a vacation response does), the next call reactivates it.
+	if _, err := b.jc.Call(ctx, jmap.Invocation{"SieveScript/set", map[string]any{
+		"accountId": b.jc.AccountID(), "onSuccessDeactivateScript": true,
+	}, "0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.m.List(ctx, mail.Imbox, page); err != nil {
+		t.Fatal(err)
+	}
+	if !scriptActive(t, b) {
+		t.Fatal("fluyo script not reactivated")
+	}
+
+	// Input errors and a rejected token.
+	if err := b.m.Screen(ctx, "not an address", mail.ScreenIn); !errors.Is(err, mail.ErrInvalid) {
+		t.Fatalf("Screen with a bad sender: %v", err)
+	}
+	if _, err := b.m.Send(ctx, mail.Draft{Text: "x"}); !errors.Is(err, mail.ErrInvalid) {
+		t.Fatalf("Send without recipients: %v", err)
+	}
+	bad := mail.New(&jmap.Client{HTTP: hc, Server: base, Token: "invalid"})
+	if _, err := bad.List(ctx, mail.Imbox, page); !errors.Is(err, jmap.ErrUnauthorized) {
+		t.Fatalf("List with a bad token: %v", err)
+	}
+}
+
+func send(t *testing.T, from, to user, subject string) string {
+	t.Helper()
+	id, err := from.m.Send(context.Background(), mail.Draft{
+		To: []jmap.Address{{Email: to.addr}}, Subject: subject, Text: "body of " + subject,
+	})
+	if err != nil {
+		t.Fatalf("Send %q: %v", subject, err)
+	}
+	return id
+}
+
+// waitIn waits for a message with the subject in stream s and returns its id.
+func waitIn(t *testing.T, u user, s mail.Stream, subject string) string {
+	t.Helper()
+	var id string
+	retry(t, fmt.Sprintf("%q arrives in %s", subject, s), func() error {
+		res, err := u.m.List(context.Background(), s, mail.Page{Limit: 50})
+		if err != nil {
+			return err
+		}
+		for _, m := range res {
+			if m.Subject == subject {
+				id = m.ID
+				return nil
+			}
+		}
+		return errors.New("not there")
+	})
+	return id
+}
+
+func mustIn(t *testing.T, u user, s mail.Stream, id string, want bool) {
+	t.Helper()
+	res, err := u.m.List(context.Background(), s, mail.Page{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if has(res, id) != want {
+		t.Fatalf("%s holds %s: %v, want %v", s, id, !want, want)
+	}
+}
+
+func has(l []mail.Summary, id string) bool {
+	return slices.ContainsFunc(l, func(s mail.Summary) bool { return s.ID == id })
+}
+
+func scriptActive(t *testing.T, u user) bool {
+	t.Helper()
+	res, err := u.jc.Call(context.Background(), jmap.Invocation{"SieveScript/get", map[string]any{"accountId": u.jc.AccountID()}, "0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g struct {
+		List []struct {
+			Name     string
+			IsActive bool `json:"isActive"`
+		}
+	}
+	_ = json.Unmarshal(res[0], &g)
+	for _, s := range g.List {
+		if s.Name == "fluyo" && s.IsActive {
+			return true
+		}
+	}
+	return false
+}
+
+// retry gives asynchronous delivery up to 30 seconds.
+func retry(t *testing.T, what string, f func() error) {
+	t.Helper()
+	var err error
+	for range 15 {
+		if err = f(); err == nil {
+			return
+		}
+		time.Sleep(2 * time.Second)
+	}
+	t.Fatalf("%s: %v", what, err)
+}
+
+// newUser creates an account, removes it when the test ends, and signs it in with the device flow.
+func newUser(t *testing.T, hc *http.Client, admin, name string) user {
+	t.Helper()
+	ctx := context.Background()
+	password := randHex(16)
+	var dom struct {
+		List []struct{ ID, Name string } `json:"list"`
+	}
+	adminCall(t, hc, admin, `["x:Domain/get",{"properties":["name"]},"0"]`, &dom)
+	domainID := ""
+	for _, d := range dom.List {
+		if d.Name == domain {
+			domainID = d.ID
+		}
+	}
+	if domainID == "" {
+		t.Fatalf("domain %s not found; install the instance first", domain)
+	}
+	create, _ := json.Marshal([]any{"x:Account/set", map[string]any{"create": map[string]any{"u": map[string]any{
+		"@type": "User", "name": name, "domainId": domainID, "roles": map[string]any{"@type": "User"},
+		"credentials": map[string]any{"0": map[string]any{"@type": "Password", "secret": password}},
+	}}}, "0"})
+	var created struct {
+		Created map[string]struct{ ID string } `json:"created"`
+	}
+	adminCall(t, hc, admin, string(create), &created)
+	accountID := created.Created["u"].ID
+	if accountID == "" {
+		t.Fatalf("account %s not created", name)
+	}
+	t.Cleanup(func() {
+		var out struct {
+			Destroyed []string `json:"destroyed"`
+		}
+		adminCall(t, hc, admin, fmt.Sprintf(`["x:Account/set",{"destroy":[%q]},"0"]`, accountID), &out)
+		if len(out.Destroyed) != 1 {
+			t.Errorf("account %s not removed", name)
+		}
+	})
+
+	p, err := oidc.Discover(ctx, hc, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oc := &oidc.Client{HTTP: hc, Provider: p, Sleep: oidc.SleepCtx, Now: time.Now}
+	if oc.ClientID, err = oc.Register(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err := oc.StartDevice(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := approveDevice(hc, name, password, d.UserCode); err != nil {
+		t.Fatalf("device approval: %v", err)
+	}
+	pollCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	tok, err := oc.PollDevice(pollCtx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jc := &jmap.Client{HTTP: hc, Server: base, Token: tok.AccessToken}
+	return user{name: name, addr: name + "@" + domain, m: mail.New(jc), jc: jc}
+}
+
+// adminAuth reads the administrator from Secret stalwart-admin as a Basic credential.
+func adminAuth(t *testing.T) string {
+	t.Helper()
+	get := func(key string) string {
+		out, err := exec.Command("kubectl", "--context", kubeContext, "-n", "fluyo", "get", "secret", "stalwart-admin",
+			"-o", "jsonpath={.data."+key+"}").Output()
+		if err != nil {
+			t.Fatalf("reading Secret stalwart-admin: %v", err)
+		}
+		b, err := base64.StdEncoding.DecodeString(string(out))
+		if err != nil || len(b) == 0 {
+			t.Fatalf("Secret stalwart-admin has no %s", key)
+		}
+		return string(b)
+	}
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(get("username")+":"+get("password")))
+}
+
+// adminCall sends one admin method call and decodes its arguments; it reports error types only.
+func adminCall(t *testing.T, hc *http.Client, auth, call string, out any) {
+	t.Helper()
+	body := `{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[` + call + `]}`
+	req, _ := http.NewRequest(http.MethodPost, base+"/jmap/", strings.NewReader(body))
+	req.Header.Set("Authorization", auth)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var r struct {
+		MethodResponses [][3]json.RawMessage `json:"methodResponses"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil || len(r.MethodResponses) == 0 {
+		t.Fatalf("admin call: HTTP %d", resp.StatusCode)
+	}
+	var name string
+	_ = json.Unmarshal(r.MethodResponses[0][0], &name)
+	if name == "error" {
+		var e struct{ Type string }
+		_ = json.Unmarshal(r.MethodResponses[0][1], &e)
+		t.Fatalf("admin call: %s", e.Type)
+	}
+	if err := json.Unmarshal(r.MethodResponses[0][1], out); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// httpClient sends the public URL's host:port to the connect address and keeps the URL intact.
+func httpClient(t *testing.T) *http.Client {
+	t.Helper()
+	u, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	// shortcut: the test instance has a self-signed certificate; verify it once instances get real TLS.
+	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // test instance only
+	dial := tr.DialContext
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr == u.Host {
+			addr = connect
+		}
+		return dial(ctx, network, addr)
+	}
+	return &http.Client{Transport: tr, Timeout: 30 * time.Second}
+}
+
+// approveDevice sends what Stalwart's /device page sends when the user approves the code.
+func approveDevice(hc *http.Client, user, password, code string) error {
+	body, _ := json.Marshal(map[string]any{
+		"type": "authDevice", "accountName": user, "accountSecret": password, "code": code, "consent": true,
+	})
+	resp, err := hc.Post(base+"/api/auth", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}

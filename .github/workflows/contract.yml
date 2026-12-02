@@ -9,6 +9,7 @@ on:
       - contract/**
       - internal/oidc/**
       - internal/jmap/**
+      - internal/mail/**
       - .github/workflows/contract.yml
   workflow_dispatch:
 
@@ -42,6 +43,11 @@ jobs:
         env:
           FLUYO_CONTEXT: kind-fluyo
         run: go test -tags contract -v -count=1 ./contract/...
+      # Creates two throwaway accounts with the admin from Secret stalwart-admin and removes them.
+      - name: Mail contract tests
+        env:
+          FLUYO_CONTEXT: kind-fluyo
+        run: go test -tags contract -v -count=1 ./internal/mail/...
       # The container's cgroup gives the working set (usage minus inactive file cache, what
       # `kubectl top` reports) without installing metrics-server, which kind lacks.
       - name: Memory budget
