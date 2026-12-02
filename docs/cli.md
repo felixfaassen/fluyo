@@ -93,13 +93,17 @@ It needs a terminal and a `fluyo login`.
 | `?` | All keys |
 | `q`, `ctrl+c` | Quit |
 
-- **Loading:** at the start and after every change it loads the newest 50 messages of each stream
-  (`list-stream`, six calls); a count of `50+` means there are more. Moving through the list shows
-  the preview and reads nothing; `↵` reads the whole message.
+- **Loading:** at the start and on `R` it loads the newest 50 messages of each stream, one stream
+  at a time with Inbox first (`list-stream`, six calls); a count of `50+` means there are more.
+  After an action it reloads the stream in view and the stream the message or sender went to, so
+  an action writes its own audit entry and at most two `list-stream` entries; the other counts stay
+  as loaded. Moving through the list shows the preview and reads nothing; `↵` reads the whole
+  message.
 - **Text:** the text body; a message with only an HTML body shows it as plain text.
 - **Errors** show in the status bar with the API's message, HTTP status and request id.
 - **Colour:** the design system's accent for the selection and the active stream, coloured labels
-  for To reply and Keep. `NO_COLOR` turns colour off; the labels then show as `[To reply]` and
+  for To reply and Keep, reduced to what the terminal supports. `NO_COLOR` turns colour off; the
+  labels then show as `[To reply]` and
   `[Keep]`.
 
 ## Login

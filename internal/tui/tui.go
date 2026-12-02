@@ -7,15 +7,13 @@ import (
 	"errors"
 	"fmt"
 	netmail "net/mail"
-	"os"
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/felixfaassen/fluyo/internal/client"
 	"github.com/felixfaassen/fluyo/internal/jmap"
@@ -38,14 +36,10 @@ type API interface {
 // shortcut: no paging past the newest 50; load more on scroll when a stream outgrows it.
 const pageSize = 50
 
-// Run shows the TUI until the user quits; who is shown top right.
-// shortcut: Bubble Tea v1 asks the terminal for its background colour at init, so every fluyo
-// command at a terminal waits for the answer (up to 5 s where none comes); Bubble Tea v2 drops that query, move to it when a terminal like that turns up.
+// Run shows the TUI until the user quits; who is shown top right. Bubble Tea picks the colour
+// profile from the terminal and the environment, NO_COLOR included.
 func Run(ctx context.Context, api API, who string) error {
-	if os.Getenv("NO_COLOR") != "" {
-		lipgloss.SetColorProfile(termenv.Ascii)
-	}
-	_, err := tea.NewProgram(New(ctx, api, who, time.Now), tea.WithAltScreen(), tea.WithContext(ctx)).Run()
+	_, err := tea.NewProgram(New(ctx, api, who, time.Now), tea.WithContext(ctx)).Run()
 	return err
 }
 
@@ -82,6 +76,7 @@ type Model struct {
 	focus   int               // compose: 0–2 a field, 3 the body
 	confirm bool              // asking whether to discard the draft
 	status  string
+	plain   bool // no colour: labels show in brackets
 }
 
 type (
@@ -89,7 +84,7 @@ type (
 		stream mail.Stream
 		items  []mail.Summary
 		err    error
-		next   int // the stream to load after this one; len(mail.Streams) when done
+		rest   []mail.Stream // the streams to load after this one
 	}
 	searchMsg struct {
 		items []mail.Summary
@@ -99,10 +94,11 @@ type (
 		msg mail.Message
 		err error
 	}
-	// doneMsg reports a write; the lists reload after a success.
+	// doneMsg reports a write; after a success the streams it changed reload.
 	doneMsg struct {
-		text string
-		err  error
+		text   string
+		err    error
+		reload []mail.Stream
 	}
 	// sentMsg reports a reply or new message; on failure the draft stays open.
 	sentMsg struct{ err error }
@@ -130,15 +126,26 @@ func (m Model) Init() tea.Cmd { return m.loadAll() }
 
 // loadAll loads every stream, Inbox first. One at a time: Stalwart refuses an account's requests
 // beyond a few at once, and the API answers those with 502.
-func (m Model) loadAll() tea.Cmd { return m.load(0) }
+func (m Model) loadAll() tea.Cmd { return m.load(mail.Streams...) }
 
-// load loads stream i of mail.Streams; its listMsg starts the next one.
-func (m Model) load(i int) tea.Cmd {
-	s := mail.Streams[i]
+// load loads the streams one after the other; each listMsg starts the next.
+func (m Model) load(streams ...mail.Stream) tea.Cmd {
+	if len(streams) == 0 {
+		return nil
+	}
+	s := streams[0]
 	return func() tea.Msg {
 		items, _, err := m.api.List(m.ctx, s, mail.Page{Limit: pageSize})
-		return listMsg{s, items, err, i + 1}
+		return listMsg{s, items, err, streams[1:]}
 	}
+}
+
+// changed is the current stream and other, once: what a write can have changed.
+func (m Model) changed(other mail.Stream) []mail.Stream {
+	if other == "" || other == m.current() {
+		return []mail.Stream{m.current()}
+	}
+	return []mail.Stream{m.current(), other}
 }
 
 func (m Model) current() mail.Stream { return mail.Streams[m.stream] }
@@ -172,16 +179,16 @@ func (m Model) in(s mail.Stream, id string) bool {
 // Update handles one event.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.ColorProfileMsg:
+		m.plain = msg.Profile <= colorprofile.Ascii
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		m.body.SetWidth(max(10, m.paneWidth()-5)) // the pane's content width, less a column for the cursor
 		m.body.SetHeight(max(3, m.h-12))
 		return m, nil
 	case listMsg:
-		var next tea.Cmd
-		if msg.next < len(mail.Streams) {
-			next = m.load(msg.next)
-		}
+		next := m.load(msg.rest...)
 		if msg.err != nil {
 			m.status = errText(msg.err)
 			return m, next
@@ -215,7 +222,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.status = msg.text
-		return m, m.loadAll()
+		return m, m.load(msg.reload...)
 	case sentMsg:
 		if msg.err != nil {
 			m.status = errText(msg.err)
@@ -223,23 +230,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.status, m.mode = "Sent", m.prev
 		m.body.Reset()
-		return m, m.loadAll()
-	case tea.KeyMsg:
+		return m, m.load(m.current())
+	case tea.KeyPressMsg:
 		return m.key(msg)
 	}
 	return m, nil
 }
 
-func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if k.String() == "ctrl+c" {
 		return m, tea.Quit
 	}
-	// A held or fast-typed key arrives as one message with several runes; outside a text field
+	// Fast-typed keys can arrive as one message with several characters; outside a text field
 	// each is its own command.
-	if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste && (m.mode == browse || m.mode == reading) {
+	if r := []rune(k.Text); len(r) > 1 && (m.mode == browse || m.mode == reading) {
 		var cmds []tea.Cmd
-		for _, r := range k.Runes {
-			next, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		for _, r := range r {
+			next, cmd := m.key(tea.KeyPressMsg{Code: r, Text: string(r)})
 			m, cmds = next.(Model), append(cmds, cmd)
 		}
 		return m, tea.Batch(cmds...)
@@ -270,7 +277,7 @@ func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m.browseKey(k)
 }
 
-func (m Model) browseKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) browseKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.status = ""
 	sel := m.selected()
 	switch k := k.String(); k {
@@ -331,15 +338,18 @@ func (m Model) browseKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if !on {
 				text = "Took out of " + name
 			}
-			return m, func() tea.Msg { return doneMsg{text, set(m.ctx, id, on)} }
+			reload := m.changed(s)
+			return m, func() tea.Msg { return doneMsg{text, set(m.ctx, id, on), reload} }
 		}
 	case "y", "u", "e", "x":
 		if sel != nil && m.current() == mail.NewSenders && m.results == nil && len(sel.From) > 0 {
 			d := map[string]mail.Decision{"y": mail.DecideIn, "u": mail.DecideUpdates, "e": mail.DecideReceipts, "x": mail.DecideBlock}[k]
 			to := map[mail.Decision]string{mail.DecideIn: "Inbox", mail.DecideUpdates: "Updates", mail.DecideReceipts: "Receipts", mail.DecideBlock: "blocked"}[d]
 			sender := sel.From[0].Email
+			// A blocked sender's mail goes to the trash, which has no stream.
+			reload := m.changed(map[mail.Decision]mail.Stream{mail.DecideIn: mail.Inbox, mail.DecideUpdates: mail.Updates, mail.DecideReceipts: mail.Receipts}[d])
 			return m, func() tea.Msg {
-				return doneMsg{fmt.Sprintf("%s: %s", sender, to), m.api.Decide(m.ctx, sender, d)}
+				return doneMsg{fmt.Sprintf("%s: %s", sender, to), m.api.Decide(m.ctx, sender, d), reload}
 			}
 		}
 	case "/":
@@ -355,7 +365,7 @@ func (m Model) browseKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) searchKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) searchKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "esc":
 		m.mode = browse
@@ -381,7 +391,7 @@ func (m Model) searchKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // draftKey handles keys while writing a reply or a new message.
-func (m Model) draftKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) draftKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.confirm {
 		m.confirm, m.status = false, ""
 		if k.String() == "y" {

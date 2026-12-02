@@ -94,6 +94,8 @@ clients of that API, so no path to Stalwart bypasses it. Each entry carries the 
 before it, so an edited or removed line shows. An agent acts for a person within the operations
 that person granted it, bound to the agent's own OIDC client, or under an account of its own.
 Details: [Audit and agents](cli.md#audit-and-agents).
+Clients of the API send at most a few calls per account at once: Stalwart refuses an account's
+requests beyond its concurrency limit, and the API then answers 502.
 
 **Archiving and offboarding are built in the Fluyo layer.** Stalwart's own archiving, undelete and
 mailbox-access audit trail belong to its enterprise edition, which Fluyo cannot redistribute.

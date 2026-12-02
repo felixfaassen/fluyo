@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
@@ -40,8 +40,14 @@ var empty = map[mail.Stream]string{
 	mail.Keep:       "Nothing kept yet.",
 }
 
-// View renders the screen.
-func (m Model) View() string {
+// View renders the screen on the alternate screen.
+func (m Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	return v
+}
+
+func (m Model) render() string {
 	if m.w == 0 {
 		return ""
 	}
@@ -178,10 +184,10 @@ func (m Model) row(it mail.Summary, sel bool, w int) string {
 	}
 	pills := ""
 	if m.in(mail.ToReply, it.ID) && m.current() != mail.ToReply {
-		pills += pill(pillReply, "To reply") + " "
+		pills += m.pill(pillReply, "To reply") + " "
 	}
 	if m.in(mail.Keep, it.ID) && m.current() != mail.Keep {
-		pills += pill(pillKeep, "Keep") + " "
+		pills += m.pill(pillKeep, "Keep") + " "
 	}
 	date := shortDate(it.ReceivedAt, m.now())
 	left := ansi.Truncate(marker+from+pills+it.Subject, max(0, w-len(date)-1), "…")
@@ -193,8 +199,8 @@ func (m Model) row(it mail.Summary, sel bool, w int) string {
 }
 
 // pill is a status label: coloured, or in brackets without colour.
-func pill(st lipgloss.Style, s string) string {
-	if lipgloss.ColorProfile() == termenv.Ascii {
+func (m Model) pill(st lipgloss.Style, s string) string {
+	if m.plain {
 		return "[" + s + "]"
 	}
 	return st.Render(s)
