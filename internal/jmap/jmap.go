@@ -56,8 +56,8 @@ type Client struct {
 
 // Address is a JMAP EmailAddress.
 type Address struct {
-	Name  string `json:"name" required:"false"` // the required tag is for the API schema
-	Email string `json:"email"`
+	Name  string `json:"name" required:"false" doc:"Display name; may be empty"` // the required tag is for the API schema
+	Email string `json:"email" doc:"Mail address"`
 }
 
 // Email holds the properties `mail list` shows.

@@ -57,6 +57,7 @@ type app struct {
 	now         func() time.Time
 	sleep       func(context.Context, time.Duration) error
 	openBrowser func(string)
+	tty         bool // stdout is a terminal, so the banner may show
 	machine
 }
 
@@ -69,7 +70,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	var connectTo []string
 	g.Func("connect-to", "", func(v string) error { connectTo = append(connectTo, v); return nil })
 	insecure := g.Bool("insecure", false, "")
+	tty := isTerminal(stdout)
 	if err := g.Parse(args); errors.Is(err, flag.ErrHelp) {
+		banner(stdout, tty)
 		_, _ = fmt.Fprint(stdout, usage)
 		return 0
 	} else if err != nil {
@@ -84,12 +87,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if *insecure {
 		_, _ = fmt.Fprintln(stderr, "WARNING: --insecure: TLS certificates are not verified (development only)")
 	}
-	a := &app{in: os.Stdin, out: stdout, errOut: stderr, http: hc, now: time.Now, sleep: oidc.SleepCtx, openBrowser: openBrowser, machine: realMachine()}
+	a := &app{in: os.Stdin, out: stdout, errOut: stderr, http: hc, now: time.Now, sleep: oidc.SleepCtx, openBrowser: openBrowser, tty: tty, machine: realMachine()}
 	return a.run(context.Background(), g.Args())
 }
 
 func (a *app) run(ctx context.Context, args []string) int {
 	if len(args) == 0 {
+		banner(a.out, a.tty)
 		_, _ = fmt.Fprint(a.errOut, usage)
 		return 2
 	}
@@ -119,6 +123,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 		_, _ = fmt.Fprintf(a.errOut, "fluyo %s: not implemented yet\n", args[0])
 		return 2
 	case "help", "-h", "--help":
+		banner(a.out, a.tty)
 		_, _ = fmt.Fprint(a.out, usage)
 		return 0
 	default:

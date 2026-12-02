@@ -42,16 +42,20 @@ var mailVerbs = []mailVerb{
 		example: "fluyo mail read eaaaaab", ops: []string{"read-message"}, run: (*app).mailRead},
 	{name: "search", args: "<text> [--limit N] [--offset N]", summary: "full-text search over all mail", nargs: 1,
 		example: `fluyo mail search "invoice march"`, ops: []string{"search"}, flags: (*mailCmd).pageFlags, run: (*app).mailSearch},
-	{name: "send", args: "--to <addr>... [--cc <addr>...] --subject <s> [--body <text> | --body-file <path>]", summary: "send a new message; the body comes from stdin without --body or --body-file",
+	{name: "send", args: "--to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> | --body-file <path>]", summary: "send a new message; the body comes from stdin without --body or --body-file",
 		example: `fluyo mail send --to alice@example.com --subject "Lunch" --body "Noon?"`, ops: []string{"send-message"},
 		flags: func(c *mailCmd) {
 			c.Func("to", "recipient, `addr` or \"Name <addr>\"; repeat or separate with commas", c.addrs(&c.to))
 			c.Func("cc", "cc recipient, like --to", c.addrs(&c.cc))
+			c.bccFlag()
 			c.subject = c.String("subject", "", "subject")
 			c.bodyFlags()
 		}, run: (*app).mailSend},
-	{name: "reply", args: "<id> [--body <text> | --body-file <path>]", summary: "reply to the sender; the body comes from stdin without a flag", nargs: 1,
-		example: `fluyo mail reply eaaaaab --body "Thanks!"`, ops: []string{"reply"}, flags: (*mailCmd).bodyFlags, run: (*app).mailReply},
+	{name: "reply", args: "<id> [--bcc <addr>...] [--body <text> | --body-file <path>]", summary: "reply to the sender; the body comes from stdin without a flag", nargs: 1,
+		example: `fluyo mail reply eaaaaab --body "Thanks!"`, ops: []string{"reply"}, flags: func(c *mailCmd) {
+			c.bccFlag()
+			c.bodyFlags()
+		}, run: (*app).mailReply},
 	{name: "decide", args: "<sender> in|updates|receipts|block", summary: "decide on a sender waiting in New senders", nargs: 2,
 		example: "fluyo mail decide news@example.com updates", ops: []string{"decide-sender"}, run: (*app).mailDecide},
 	{name: "stream", args: "<sender> inbox|updates|receipts", summary: "change the stream a sender's mail goes to", nargs: 2,
@@ -77,7 +81,7 @@ type mailCmd struct {
 	api            *string
 	stream         *string
 	limit, offset  *int
-	to, cc         []jmap.Address
+	to, cc, bcc    []jmap.Address
 	subject        *string
 	body, bodyFile *string
 	off            *bool
@@ -91,6 +95,10 @@ func (c *mailCmd) pageFlags() {
 func (c *mailCmd) bodyFlags() {
 	c.body = c.String("body", "", "message text")
 	c.bodyFile = c.String("body-file", "", "read the message text from `path`")
+}
+
+func (c *mailCmd) bccFlag() {
+	c.Func("bcc", "blind copy recipient, like --to; no recipient sees the address", c.addrs(&c.bcc))
 }
 
 func (c *mailCmd) offFlag() { c.off = c.Bool("off", false, "take the message out instead") }
@@ -310,7 +318,7 @@ func (a *app) mailSend(ctx context.Context, c *mailCmd) error {
 	if err != nil {
 		return err
 	}
-	id, raw, err := cl.Send(ctx, mail.Draft{To: c.to, Cc: c.cc, Subject: *c.subject, Text: text})
+	id, raw, err := cl.Send(ctx, mail.Draft{To: c.to, Cc: c.cc, Bcc: c.bcc, Subject: *c.subject, Text: text})
 	return a.printSent(c, id, raw, err)
 }
 
@@ -323,7 +331,7 @@ func (a *app) mailReply(ctx context.Context, c *mailCmd) error {
 	if err != nil {
 		return err
 	}
-	id, raw, err := cl.Reply(ctx, c.args[0], mail.Draft{Text: text})
+	id, raw, err := cl.Reply(ctx, c.args[0], mail.Draft{Bcc: c.bcc, Text: text})
 	return a.printSent(c, id, raw, err)
 }
 

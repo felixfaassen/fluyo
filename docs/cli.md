@@ -32,6 +32,10 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error or not implemented.
 
+`fluyo` without arguments, `fluyo --help` and `fluyo version` greet you with the Fluyo wordmark
+when stdout is a terminal, in the accent colour on terminals with 24-bit colour (`COLORTERM`
+`truecolor` or `24bit`) unless `NO_COLOR` is set. It never shows in a pipe or with `--json`.
+
 ## Mail
 
 `fluyo mail` is a client of the Fluyo API (`fluyo serve`, see [The HTTP API](#the-http-api)): every
@@ -43,8 +47,8 @@ to the mail server directly.
 | `list [--stream S] [--limit N] [--offset N]` | `list-stream`; `S` is `inbox` (default), `newsenders`, `updates`, `receipts`, `toreply` or `keep` |
 | `read <id>` | `read-message`: headers, text body, attachment names and sizes |
 | `search <text> [--limit N] [--offset N]` | `search` |
-| `send --to <addr>... [--cc <addr>...] --subject <s> [--body <text> \| --body-file <path>]` | `send-message`. Repeat `--to` and `--cc` or separate addresses with commas; `"Name <addr>"` works. Without `--body` or `--body-file` the body comes from stdin |
-| `reply <id> [--body <text> \| --body-file <path>]` | `reply`, to the original's Reply-To or From |
+| `send --to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> \| --body-file <path>]` | `send-message`. Repeat `--to`, `--cc` and `--bcc` or separate addresses with commas; `"Name <addr>"` works. Without `--body` or `--body-file` the body comes from stdin. Bcc recipients get the message through the mail envelope only: no copy carries a Bcc header, so no recipient sees them, and the Sent copy does not list them either |
+| `reply <id> [--bcc <addr>...] [--body <text> \| --body-file <path>]` | `reply`, to the original's Reply-To or From |
 | `decide <sender> in\|updates\|receipts\|block` | `decide-sender` |
 | `stream <sender> inbox\|updates\|receipts` | `move-sender` |
 | `to-reply <id> [--off]`, `keep <id> [--off]` | `put-…` adds the message, `delete-…` with `--off` takes it out |

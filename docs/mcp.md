@@ -18,7 +18,7 @@ read-only. List the newest messages in one of the user's streams. Streams: inbox
 | --- | --- | --- | --- | --- |
 | `limit` | integer | no | default 20; minimum 1; maximum 100 | Number of messages to return |
 | `offset` | integer | no | default 0; minimum 0 | Number of messages to skip |
-| `stream` | string | yes | `inbox`, `newsenders`, `updates`, `receipts`, `toreply`, `keep` | Triage stream |
+| `stream` | string | yes | `inbox`, `newsenders`, `updates`, `receipts`, `toreply`, `keep` | Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand. |
 
 ## search
 
@@ -44,10 +44,11 @@ changes mail. Send a new mail from the user's own address. Only send what the us
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `cc` | array of object {email, name} | no |  |  |
-| `subject` | string | no |  |  |
-| `text` | string | yes |  |  |
-| `to` | array of object {email, name} | no |  |  |
+| `bcc` | array of object {email, name} | no |  | Blind copy: they get the message, and no recipient sees their address |
+| `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
+| `subject` | string | no |  | Subject line; a reply defaults to Re: and the original subject |
+| `text` | string | yes |  | Message text, plain |
+| `to` | array of object {email, name} | no |  | Recipients; required for a new message, a reply defaults to the original's Reply-To or From |
 
 ## reply
 
@@ -55,11 +56,12 @@ changes mail. Reply to a message, in its thread. To defaults to the original's R
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `cc` | array of object {email, name} | no |  |  |
+| `bcc` | array of object {email, name} | no |  | Blind copy: they get the message, and no recipient sees their address |
+| `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
 | `id` | string | yes | maxLength 255 | Message id |
-| `subject` | string | no |  |  |
-| `text` | string | yes |  |  |
-| `to` | array of object {email, name} | no |  |  |
+| `subject` | string | no |  | Subject line; a reply defaults to Re: and the original subject |
+| `text` | string | yes |  | Message text, plain |
+| `to` | array of object {email, name} | no |  | Recipients; required for a new message, a reply defaults to the original's Reply-To or From |
 
 ## decide_sender
 
@@ -67,7 +69,7 @@ changes mail. Decide on a sender waiting in New senders: in (Inbox), updates (Up
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `decision` | string | yes | `in`, `updates`, `receipts`, `block` |  |
+| `decision` | string | yes | `in`, `updates`, `receipts`, `block` | in: the sender's mail goes to the Inbox. updates: to Updates. receipts: to Receipts. block: to the trash, now and from then on. |
 | `sender` | string | yes | maxLength 320 | Sender address |
 
 ## move_sender
@@ -77,7 +79,7 @@ changes mail. Change the stream a sender's mail goes to: inbox, updates or recei
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `sender` | string | yes | maxLength 320 | Sender address |
-| `stream` | string | yes | `inbox`, `updates`, `receipts` |  |
+| `stream` | string | yes | `inbox`, `updates`, `receipts` | Where the sender's mail goes from now on. inbox: the Inbox. updates: Updates, for newsletters and notifications. receipts: Receipts, for orders, invoices and confirmations. |
 
 ## to_reply
 

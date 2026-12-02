@@ -222,6 +222,62 @@ func TestMailContract(t *testing.T) {
 	}
 }
 
+// TestBcc: a Bcc recipient gets the message, and the To and Cc copies carry no Bcc header and
+// no trace of the Bcc address.
+func TestBcc(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	admin := adminAuth(t)
+	tag := randHex(4)
+	a, to, cc, bcc := newUser(t, hc, admin, "bccct-"+tag+"-a"), newUser(t, hc, admin, "bccct-"+tag+"-to"),
+		newUser(t, hc, admin, "bccct-"+tag+"-cc"), newUser(t, hc, admin, "bccct-"+tag+"-bcc")
+	subject := "bcc check " + tag
+	if _, err := a.m.Send(ctx, mail.Draft{
+		To: []jmap.Address{{Email: to.addr}}, Cc: []jmap.Address{{Email: cc.addr}}, Bcc: []jmap.Address{{Email: bcc.addr}},
+		Subject: subject, Text: "body of " + subject,
+	}); err != nil {
+		t.Fatalf("Send with Bcc: %v", err)
+	}
+	for _, u := range []user{to, cc, bcc} {
+		var id string
+		retry(t, u.name+" receives the message", func() error {
+			res, err := u.m.Search(ctx, "check "+tag, mail.Page{Limit: 10})
+			if err != nil || len(res) == 0 {
+				return fmt.Errorf("not there (%w)", err)
+			}
+			id = res[0].ID
+			return nil
+		})
+		if u.addr == bcc.addr {
+			continue
+		}
+		res, err := u.jc.Call(ctx, jmap.Invocation{"Email/get", map[string]any{
+			"accountId": u.jc.AccountID(), "ids": []string{id}, "properties": []string{"headers"},
+		}, "0"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var g struct {
+			List []struct {
+				Headers []struct{ Name, Value string } `json:"headers"`
+			} `json:"list"`
+		}
+		if err := json.Unmarshal(res[0], &g); err != nil || len(g.List) != 1 {
+			t.Fatalf("Email/get headers: %v %s", err, res[0])
+		}
+		sawCc := false
+		for _, h := range g.List[0].Headers {
+			if strings.EqualFold(h.Name, "bcc") || strings.Contains(strings.ToLower(h.Value), bcc.addr) {
+				t.Errorf("%s's copy leaks the Bcc: %s: %s", u.name, h.Name, h.Value)
+			}
+			sawCc = sawCc || strings.EqualFold(h.Name, "cc") && strings.Contains(strings.ToLower(h.Value), cc.addr)
+		}
+		if !sawCc { // proves the headers were read at all
+			t.Errorf("%s's copy has no Cc header naming %s", u.name, cc.addr)
+		}
+	}
+}
+
 func send(t *testing.T, from, to user, subject string) string {
 	t.Helper()
 	id, err := from.m.Send(context.Background(), mail.Draft{

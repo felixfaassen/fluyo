@@ -60,43 +60,44 @@ type Page struct {
 
 // Summary is one message in a list.
 type Summary struct {
-	ID         string         `json:"id"`
-	ThreadID   string         `json:"threadId"`
-	ReceivedAt time.Time      `json:"receivedAt"`
-	From       []jmap.Address `json:"from"`
-	Subject    string         `json:"subject"`
-	Preview    string         `json:"preview"`
-	Unread     bool           `json:"unread"`
+	ID         string         `json:"id" doc:"Message id"`
+	ThreadID   string         `json:"threadId" doc:"Id of the conversation the message belongs to"`
+	ReceivedAt time.Time      `json:"receivedAt" doc:"When the message arrived"`
+	From       []jmap.Address `json:"from" doc:"Sender"`
+	Subject    string         `json:"subject" doc:"Subject line"`
+	Preview    string         `json:"preview" doc:"Start of the text body, at most 256 characters"`
+	Unread     bool           `json:"unread" doc:"True until the message is read"`
 }
 
 // Attachment is the metadata of one attachment.
 type Attachment struct {
-	BlobID string `json:"blobId"`
-	Name   string `json:"name"`
-	Type   string `json:"type"`
-	Size   int64  `json:"size"`
+	BlobID string `json:"blobId" doc:"Id of the attachment's content"`
+	Name   string `json:"name" doc:"File name"`
+	Type   string `json:"type" doc:"Media type, e.g. application/pdf"`
+	Size   int64  `json:"size" doc:"Size in bytes"`
 }
 
 // Message is one message with its headers, text body and attachment metadata.
 type Message struct {
 	Summary
-	To          []jmap.Address `json:"to"`
-	Cc          []jmap.Address `json:"cc"`
-	ReplyTo     []jmap.Address `json:"replyTo"`
-	MessageID   []string       `json:"messageId"`
-	InReplyTo   []string       `json:"inReplyTo"`
-	References  []string       `json:"references"`
-	Text        string         `json:"text"`
-	Attachments []Attachment   `json:"attachments"`
-	Streams     []Stream       `json:"streams"`
+	To          []jmap.Address `json:"to" doc:"Recipients"`
+	Cc          []jmap.Address `json:"cc" doc:"Recipients in copy"`
+	ReplyTo     []jmap.Address `json:"replyTo" doc:"Where the sender wants replies to go; empty means to the sender"`
+	MessageID   []string       `json:"messageId" doc:"Message-ID header"`
+	InReplyTo   []string       `json:"inReplyTo" doc:"Message-ID of the message this one answers"`
+	References  []string       `json:"references" doc:"Message-IDs of the conversation so far"`
+	Text        string         `json:"text" doc:"Text body"`
+	Attachments []Attachment   `json:"attachments" doc:"Attachment metadata; the content is not included"`
+	Streams     []Stream       `json:"streams" doc:"Streams the message is in: inbox, newsenders, updates, receipts, toreply or keep"`
 }
 
 // Draft is a message to send. Reply fills To and Subject from the original when they are empty.
 type Draft struct {
-	To      []jmap.Address `json:"to,omitempty"`
-	Cc      []jmap.Address `json:"cc,omitempty"`
-	Subject string         `json:"subject,omitempty"`
-	Text    string         `json:"text"`
+	To      []jmap.Address `json:"to,omitempty" doc:"Recipients; required for a new message, a reply defaults to the original's Reply-To or From"`
+	Cc      []jmap.Address `json:"cc,omitempty" doc:"Recipients in copy, visible to every recipient"`
+	Bcc     []jmap.Address `json:"bcc,omitempty" doc:"Blind copy: they get the message, and no recipient sees their address"`
+	Subject string         `json:"subject,omitempty" doc:"Subject line; a reply defaults to Re: and the original subject"`
+	Text    string         `json:"text" doc:"Message text, plain"`
 }
 
 // Mail is one user's mail. Create it per caller with New; it is not safe for concurrent use.
