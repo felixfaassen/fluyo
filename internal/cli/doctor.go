@@ -100,7 +100,9 @@ func (a *app) doctor(ctx context.Context, args []string) int {
 	kubeCtx := fs.String("context", "", "kubectl context instead of the current one")
 	ollama := fs.String("ollama-url", "", "Ollama base URL (default "+defaultOllama+")")
 	lmstudio := fs.String("lmstudio-url", "", "LM Studio base URL (default "+defaultLMStudio+")")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, args); errors.Is(err, errHelp) {
+		return 0
+	} else if err != nil {
 		return 2
 	}
 	cfg, cfgErr := config.Load()
