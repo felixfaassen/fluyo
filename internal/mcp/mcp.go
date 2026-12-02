@@ -1,0 +1,362 @@
+// Package mcp serves the Fluyo API's Mail and Triage operations as MCP tools at /mcp. A tool
+// call is an in-process request to the API with the caller's own token, so it is authenticated,
+// grant-checked and audited exactly like any other client's call, as client mcp.
+package mcp
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/server"
+)
+
+// tool is one MCP tool over one API operation, or two for a pile: ops[0] when on is true
+// (the default), ops[1] when false.
+type tool struct {
+	name, desc string
+	ops        []string
+	readOnly   bool
+}
+
+const streams = "Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), " +
+	"updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep)."
+
+var tools = []tool{
+	{name: "list_stream", ops: []string{"list-stream"}, readOnly: true, desc: "List the newest messages in one of the user's streams. " +
+		streams + " Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take. " +
+		"Page with offset and limit."},
+	{name: "search", ops: []string{"search"}, readOnly: true, desc: "Full-text search over all of the user's mail, newest first. " +
+		"Use it to find a message by sender, subject or words in it; each item's id is what read_message takes."},
+	{name: "read_message", ops: []string{"read-message"}, readOnly: true, desc: "Read one message: headers, text body, " +
+		"attachment names and the streams it is in. Take the id from list_stream or search."},
+	{name: "send_message", ops: []string{"send-message"}, desc: "Send a new mail from the user's own address. " +
+		"Only send what the user asked for; to answer a message use reply instead."},
+	{name: "reply", ops: []string{"reply"}, desc: "Reply to a message, in its thread. To defaults to the original's Reply-To " +
+		"or From, the subject to Re: and the original subject. Take the id from list_stream or search."},
+	{name: "decide_sender", ops: []string{"decide-sender"}, desc: "Decide on a sender waiting in New senders: in (Inbox), " +
+		"updates (Updates), receipts (Receipts) or block (their mail goes to the trash). Applies to the mail waiting and to " +
+		"what they send later. Take the address from the from field of a message in newsenders."},
+	{name: "move_sender", ops: []string{"move-sender"}, desc: "Change the stream a sender's mail goes to: inbox, updates or " +
+		"receipts. Applies to new mail and to their mail already in a stream."},
+	{name: "to_reply", ops: []string{"put-to-reply", "delete-to-reply"}, desc: "Put a message on the user's To reply pile " +
+		"(on true, the default) or take it off (on false). The message stays in its stream. Take the id from list_stream or search."},
+	{name: "keep", ops: []string{"put-keep", "delete-keep"}, desc: "Put a message on the user's Keep pile, for things to " +
+		"keep at hand (on true, the default), or take it off (on false). The message stays in its stream. " +
+		"Take the id from list_stream or search."},
+}
+
+// Config is what /mcp runs on.
+type Config struct {
+	API     huma.API     // the API, for its OpenAPI document
+	Handler http.Handler // the API's handler, which every tool call goes through
+	Who     server.Who
+	Enabled func(person string) bool // whether the person switched MCP on
+	Version string
+}
+
+// Handler returns the /mcp endpoint: Streamable HTTP, stateless, with a Stalwart access token
+// as the bearer.
+func Handler(c Config) (http.Handler, error) {
+	defs, err := build(c.API)
+	if err != nil {
+		return nil, err
+	}
+	s := sdk.NewServer(&sdk.Implementation{Name: "fluyo", Version: c.Version}, nil)
+	for _, d := range defs {
+		s.AddTool(d.tool, c.call(d))
+	}
+	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return s },
+		&sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || strings.TrimSpace(tok) == "" {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "missing bearer token: sign in with `fluyo mcp login`", http.StatusUnauthorized)
+			return
+		}
+		id, err := c.Who(r.Context(), tok)
+		switch {
+		case errors.Is(err, jmap.ErrUnauthorized):
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "access token rejected: sign in again with `fluyo mcp login`", http.StatusUnauthorized)
+			return
+		case err != nil:
+			slog.Error("mcp: resolving a token", "err", err)
+			http.Error(w, "mail server error", http.StatusBadGateway)
+			return
+		case !c.Enabled(id.User):
+			http.Error(w, "MCP is off for "+id.User+"; switch it on with `fluyo mcp enable`", http.StatusForbidden)
+			return
+		}
+		h.ServeHTTP(w, r)
+	}), nil
+}
+
+// def is a tool with the API operations it calls.
+type def struct {
+	tool *sdk.Tool
+	spec tool
+	ops  []op
+}
+
+// op is the part of an API operation a tool call needs to build the request.
+type op struct {
+	id, method, path string
+	query, body      map[string]bool
+}
+
+// build derives each tool's input schema from the API's OpenAPI document, so the tools take
+// the API's own names, enums and limits.
+func build(api huma.API) ([]def, error) {
+	b, err := json.Marshal(api.OpenAPI())
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Paths      map[string]map[string]operation
+		Components struct{ Schemas map[string]any }
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return nil, err
+	}
+	byID := map[string]op{}
+	schemas := map[string]map[string]any{}
+	for path, methods := range doc.Paths {
+		for method, o := range methods {
+			x := op{id: o.OperationID, method: strings.ToUpper(method), path: path, query: map[string]bool{}, body: map[string]bool{}}
+			props, required := map[string]any{}, []string{}
+			for _, p := range o.Parameters {
+				if p.In != "path" && p.In != "query" {
+					continue
+				}
+				s := inline(p.Schema, doc.Components.Schemas)
+				if p.Description != "" {
+					s["description"] = p.Description
+				}
+				props[p.Name] = s
+				if p.In == "query" {
+					x.query[p.Name] = true
+				}
+				if p.Required {
+					required = append(required, p.Name)
+				}
+			}
+			if o.RequestBody != nil {
+				body := inline(o.RequestBody.Content["application/json"].Schema, doc.Components.Schemas)
+				bp, _ := body["properties"].(map[string]any)
+				for k, v := range bp {
+					props[k] = v
+					x.body[k] = true
+				}
+				for _, r := range asList(body["required"]) {
+					required = append(required, r)
+				}
+			}
+			byID[x.id] = x
+			schemas[x.id] = map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}
+		}
+	}
+	out := make([]def, 0, len(tools))
+	for _, t := range tools {
+		d := def{spec: t}
+		for _, id := range t.ops {
+			x, ok := byID[id]
+			if !ok {
+				return nil, fmt.Errorf("mcp: tool %s names unknown operation %s", t.name, id)
+			}
+			d.ops = append(d.ops, x)
+		}
+		schema := schemas[t.ops[0]]
+		if len(t.ops) == 2 {
+			schema["properties"].(map[string]any)["on"] = map[string]any{"type": "boolean", "default": true,
+				"description": "true puts the message on the pile, false takes it off"}
+		}
+		d.tool = &sdk.Tool{Name: t.name, Description: t.desc, InputSchema: schema,
+			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: t.readOnly}}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+type operation struct {
+	OperationID string   `json:"operationId"`
+	Tags        []string `json:"tags"`
+	Parameters  []struct {
+		Name, In, Description string
+		Required              bool
+		Schema                any
+	}
+	RequestBody *struct {
+		Content map[string]struct{ Schema any }
+	} `json:"requestBody"`
+}
+
+// inline returns a copy of schema with every $ref to #/components/schemas replaced by the schema it names.
+func inline(schema any, components map[string]any) map[string]any {
+	var walk func(v any) any
+	walk = func(v any) any {
+		switch x := v.(type) {
+		case map[string]any:
+			if ref, ok := x["$ref"].(string); ok {
+				return walk(components[strings.TrimPrefix(ref, "#/components/schemas/")])
+			}
+			out := map[string]any{}
+			for k, c := range x {
+				out[k] = walk(c)
+			}
+			return out
+		case []any:
+			out := make([]any, len(x))
+			for i, c := range x {
+				out[i] = walk(c)
+			}
+			return out
+		}
+		return v
+	}
+	m, _ := walk(schema).(map[string]any)
+	if m == nil {
+		m = map[string]any{}
+	}
+	return m
+}
+
+func asList(v any) []string {
+	var out []string
+	l, _ := v.([]any)
+	for _, s := range l {
+		if s, ok := s.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// call is the handler of one tool: it sends the arguments to the API as the caller and turns
+// the answer into a tool result. A failure becomes an instruction for the model; the detail
+// goes to the server log under a request id the instruction names.
+func (c Config) call(d def) sdk.ToolHandler {
+	return func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+		rid := requestID()
+		args := map[string]any{}
+		if len(req.Params.Arguments) > 0 && json.Unmarshal(req.Params.Arguments, &args) != nil {
+			return instruction("The arguments are not a JSON object. Call %s again with the arguments its schema lists.", d.spec.name), nil
+		}
+		x := d.ops[0]
+		if on, ok := args["on"].(bool); ok && len(d.ops) == 2 {
+			if !on {
+				x = d.ops[1]
+			}
+			delete(args, "on")
+		}
+		path := x.path
+		q := url.Values{}
+		body := map[string]any{}
+		for k, v := range args {
+			switch {
+			case strings.Contains(path, "{"+k+"}"):
+				path = strings.ReplaceAll(path, "{"+k+"}", url.PathEscape(fmt.Sprint(v)))
+			case x.query[k]:
+				q.Set(k, fmt.Sprint(v))
+			case x.body[k]:
+				body[k] = v
+			default:
+				return instruction("%s takes no argument %q. Call it again with only the arguments its schema lists.", d.spec.name, k), nil
+			}
+		}
+		if strings.Contains(path, "{") {
+			return instruction("%s needs an id. Call list_stream or search first and use an id from its result.", d.spec.name), nil
+		}
+		if len(q) > 0 {
+			path += "?" + q.Encode()
+		}
+		var r *http.Request
+		if len(x.body) > 0 {
+			b, _ := json.Marshal(body)
+			r = httptest.NewRequestWithContext(server.WithRequestID(ctx, rid), x.method, path, strings.NewReader(string(b)))
+			r.Header.Set("Content-Type", "application/json")
+		} else {
+			r = httptest.NewRequestWithContext(server.WithRequestID(ctx, rid), x.method, path, nil)
+		}
+		var hdr http.Header
+		if req.Extra != nil {
+			hdr = req.Extra.Header
+		}
+		for _, k := range []string{"Authorization", server.HeaderAgent, server.HeaderInstruction} {
+			if v := hdr.Get(k); v != "" {
+				r.Header.Set(k, v)
+			}
+		}
+		r.Header.Set(server.HeaderClient, "mcp")
+		rec := httptest.NewRecorder()
+		c.Handler.ServeHTTP(rec, r)
+		if rec.Code < 300 {
+			text := rec.Body.String()
+			if text == "" {
+				text = "Done."
+			}
+			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: text}}}, nil
+		}
+		level := slog.LevelWarn
+		if rec.Code >= 500 {
+			level = slog.LevelError
+		}
+		slog.Log(ctx, level, "mcp tool failed", "request_id", rid, "tool", d.spec.name, "operation", x.id,
+			"status", rec.Code, "body", rec.Body.String())
+		return failure(d.spec.name, rid, rec, args), nil
+	}
+}
+
+// failure is the instruction for a failed API call; it never carries the API's own text.
+func failure(name, rid string, rec *httptest.ResponseRecorder, args map[string]any) *sdk.CallToolResult {
+	switch rec.Code {
+	case http.StatusUnauthorized:
+		return instruction("Fluyo did not accept the sign-in (request id %s). Tell the user to sign in again with `fluyo mcp login`; do not retry.", rid)
+	case http.StatusForbidden:
+		return instruction("This AI tool is not allowed to call %s for the user (request id %s). Tell the user; they decide what it "+
+			"may do with `fluyo agent grant`. Do not try another way.", name, rid)
+	case http.StatusNotFound:
+		if id, ok := args["id"]; ok {
+			return instruction("No message with id %v. Call list_stream or search first and use an id from its result.", id)
+		}
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
+		var p struct {
+			Errors []struct{ Message, Location string }
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &p)
+		var why []string
+		for _, e := range p.Errors {
+			_, field, _ := strings.Cut(e.Location, ".") // body.to, query.limit, path.stream
+			why = append(why, field+": "+e.Message)
+		}
+		if len(why) == 0 {
+			why = append(why, "check the values against the schema")
+		}
+		return instruction("%s did not accept the arguments (%s). Fix them and call it again.", name, strings.Join(why, "; "))
+	}
+	return instruction("Fluyo could not complete %s (request id %s). Tell the user it failed and give them the request id; "+
+		"do not guess the result or retry more than once.", name, rid)
+}
+
+func instruction(format string, a ...any) *sdk.CallToolResult {
+	return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: fmt.Sprintf(format, a...)}}}
+}
+
+func requestID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}

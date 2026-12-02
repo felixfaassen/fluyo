@@ -44,6 +44,8 @@ type Config struct {
 	Who    Who
 	Log    *audit.Log
 	Grants *audit.Grants
+	// Settings holds each person's settings; nil serves the defaults and refuses changes.
+	Settings *audit.Settings
 }
 
 // New builds the API. The OpenAPI document is served at /api/v1/openapi.json, liveness at /healthz.
@@ -75,6 +77,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	}, auditor(api, c))
 	register(api, c.Open)
 	registerAudit(api, c)
+	registerSettings(api, c)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		if err := c.Log.Err(); err != nil {
 			http.Error(w, "audit log unavailable", http.StatusServiceUnavailable)
@@ -99,9 +102,9 @@ type listOutput struct {
 	}
 }
 
-func list(items []mail.Summary, err error) (*listOutput, error) {
+func list(ctx context.Context, items []mail.Summary, err error) (*listOutput, error) {
 	if err != nil {
-		return nil, apiErr(err)
+		return nil, apiErr(ctx, err)
 	}
 	out := &listOutput{}
 	out.Body.Items = items
@@ -119,7 +122,7 @@ type idOutput struct {
 
 func sent(ctx context.Context, id string, err error) (*idOutput, error) {
 	if err != nil {
-		return nil, apiErr(err)
+		return nil, apiErr(ctx, err)
 	}
 	target(ctx, id)
 	out := &idOutput{}
@@ -142,7 +145,8 @@ func register(api huma.API, open Opener) {
 		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep" doc:"Triage stream"`
 		PageParams
 	}) (*listOutput, error) {
-		return list(m(ctx).List(ctx, mail.Stream(in.Stream), in.page()))
+		items, err := m(ctx).List(ctx, mail.Stream(in.Stream), in.page())
+		return list(ctx, items, err)
 	})
 
 	huma.Register(api, huma.Operation{
@@ -152,7 +156,8 @@ func register(api huma.API, open Opener) {
 		Q string `query:"q" required:"true" minLength:"1" maxLength:"1000" doc:"Search text"`
 		PageParams
 	}) (*listOutput, error) {
-		return list(m(ctx).Search(ctx, in.Q, in.page()))
+		items, err := m(ctx).Search(ctx, in.Q, in.page())
+		return list(ctx, items, err)
 	})
 
 	huma.Register(api, huma.Operation{
@@ -161,7 +166,7 @@ func register(api huma.API, open Opener) {
 	}, func(ctx context.Context, in *MessageID) (*struct{ Body mail.Message }, error) {
 		msg, err := m(ctx).Read(ctx, in.ID)
 		if err != nil {
-			return nil, apiErr(err)
+			return nil, apiErr(ctx, err)
 		}
 		return &struct{ Body mail.Message }{msg}, nil
 	})
@@ -203,7 +208,7 @@ func register(api huma.API, open Opener) {
 				Path: prefix + "/messages/{id}/" + mark.path, DefaultStatus: http.StatusNoContent,
 				Summary: verb + mark.name, Description: "The message stays in its stream.", Tags: []string{"Triage"},
 			}, func(ctx context.Context, in *MessageID) (*struct{}, error) {
-				return nil, apiErr(mark.set(m(ctx))(ctx, in.ID, on))
+				return nil, apiErr(ctx, mark.set(m(ctx))(ctx, in.ID, on))
 			})
 		}
 	}
@@ -220,7 +225,7 @@ func register(api huma.API, open Opener) {
 		}
 	}) (*struct{}, error) {
 		target(ctx, in.Body.Sender)
-		return nil, apiErr(m(ctx).Decide(ctx, in.Body.Sender, mail.Decision(in.Body.Decision)))
+		return nil, apiErr(ctx, m(ctx).Decide(ctx, in.Body.Sender, mail.Decision(in.Body.Decision)))
 	})
 
 	huma.Register(api, huma.Operation{
@@ -234,12 +239,19 @@ func register(api huma.API, open Opener) {
 		}
 	}) (*struct{}, error) {
 		target(ctx, in.Body.Sender)
-		return nil, apiErr(m(ctx).MoveToStream(ctx, in.Body.Sender, mail.Stream(in.Body.Stream)))
+		return nil, apiErr(ctx, m(ctx).MoveToStream(ctx, in.Body.Sender, mail.Stream(in.Body.Stream)))
 	})
 }
 
+type requestIDKey struct{}
+
+// WithRequestID tags ctx with a request id, which the error log names for a failure while serving it.
+func WithRequestID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, requestIDKey{}, id)
+}
+
 // apiErr maps errors to short typed API errors; a mail server's own message never reaches the caller.
-func apiErr(err error) error {
+func apiErr(ctx context.Context, err error) error {
 	switch {
 	case err == nil:
 		return nil
@@ -250,7 +262,8 @@ func apiErr(err error) error {
 	case errors.Is(err, mail.ErrInvalid):
 		return huma.Error400BadRequest(err.Error())
 	default:
-		slog.Error("mail request failed", "err", err)
+		rid, _ := ctx.Value(requestIDKey{}).(string)
+		slog.Error("mail request failed", "err", err, "request_id", rid)
 		return huma.Error502BadGateway("mail server error")
 	}
 }

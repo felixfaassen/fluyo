@@ -339,6 +339,19 @@
         ],
         "type": "object"
       },
+      "McpSettingBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "AI tools may use your mail through /mcp",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
       "Message": {
         "additionalProperties": false,
         "properties": {
@@ -1308,6 +1321,77 @@
         "summary": "List a stream",
         "tags": [
           "Mail"
+        ]
+      }
+    },
+    "/api/v1/settings/mcp": {
+      "get": {
+        "description": "Off until you switch it on. The instance's administrator can also switch MCP off for everyone.",
+        "operationId": "get-settings-mcp",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSettingBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Whether AI tools may use your mail through MCP",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "put": {
+        "operationId": "put-settings-mcp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSettingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSettingBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Let AI tools use your mail through MCP, or stop them",
+        "tags": [
+          "Settings"
         ]
       }
     }

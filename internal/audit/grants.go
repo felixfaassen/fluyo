@@ -109,18 +109,21 @@ func (g *Grants) Delete(person, agent string) (bool, error) {
 	return true, nil
 }
 
-// save writes a temporary file, syncs it and renames it over the old one, so a crash leaves
-// either the old or the new grants.
-func (g *Grants) save() error {
-	b, err := json.MarshalIndent(g.all, "", "  ")
+// save writes the grants with writeAtomic.
+func (g *Grants) save() error { return writeAtomic(g.path, g.all) }
+
+// writeAtomic writes v as JSON to a temporary file, syncs it and renames it over path, so a
+// crash leaves either the old or the new content.
+func writeAtomic(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(g.path), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp := g.path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: as above
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // G304: the operator's own data path
 	if err != nil {
 		return err
 	}
@@ -133,5 +136,5 @@ func (g *Grants) save() error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, g.path)
+	return os.Rename(tmp, path)
 }
