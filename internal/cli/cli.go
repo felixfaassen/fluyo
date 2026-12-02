@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -34,6 +35,8 @@ Commands:
   logout                        revoke the session and forget the token
   mail list [--limit N] [--json] newest messages in the inbox
   doctor [--json]               what the CLI found on this machine and what is missing
+  version [--json]              this release and the engine images it installs
+  upgrade [--context C] [--yes] install or upgrade the instance to this release
   serve                         run the Fluyo server (not implemented yet)
   tui                           terminal UI (not implemented yet)
 `
@@ -45,6 +48,7 @@ var errLogin = errors.New("not logged in")
 var errUsage = errors.New("usage")
 
 type app struct {
+	in          io.Reader
 	out, errOut io.Writer
 	http        *http.Client
 	now         func() time.Time
@@ -73,7 +77,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if *insecure {
 		_, _ = fmt.Fprintln(stderr, "WARNING: --insecure: TLS certificates are not verified (development only)")
 	}
-	a := &app{out: stdout, errOut: stderr, http: hc, now: time.Now, sleep: oidc.SleepCtx, openBrowser: openBrowser, machine: realMachine()}
+	a := &app{in: os.Stdin, out: stdout, errOut: stderr, http: hc, now: time.Now, sleep: oidc.SleepCtx, openBrowser: openBrowser, machine: realMachine()}
 	return a.run(context.Background(), g.Args())
 }
 
@@ -92,6 +96,10 @@ func (a *app) run(ctx context.Context, args []string) int {
 		err = a.mailList(ctx, args[2:])
 	case args[0] == "doctor":
 		return a.doctor(ctx, args[1:])
+	case args[0] == "version":
+		err = a.version(args[1:])
+	case args[0] == "upgrade":
+		err = a.upgrade(ctx, args[1:])
 	case args[0] == "serve", args[0] == "tui":
 		_, _ = fmt.Fprintf(a.errOut, "fluyo %s: not implemented yet\n", args[0])
 		return 2

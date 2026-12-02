@@ -1,6 +1,7 @@
 # The fluyo CLI
 
-`fluyo` is one Go binary. Build it with `go build ./cmd/fluyo`; run the checks with `make check`
+`fluyo` is one Go binary. Build it with `go build ./cmd/fluyo` (or `make build`, the release
+build; see [Releases](release.md)); run the checks with `make check`
 (go vet, golangci-lint with `.golangci.yml`, go test).
 
 ## Commands
@@ -12,6 +13,8 @@
 | `fluyo logout` | Revokes the grant at the server's revocation endpoint, then deletes the keychain entry |
 | `fluyo mail list [--limit N] [--json]` | Newest messages in the inbox: unread mark (`*`), date, sender, subject. `--json` prints an array of `{id, receivedAt, from: {name, email}, subject, unread}` |
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
+| `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
+| `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
 | `fluyo serve`, `fluyo tui` | Not implemented yet; exit 2 |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error or not implemented.
