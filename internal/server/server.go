@@ -1,5 +1,6 @@
-// Package server is the HTTP API of `fluyo serve`: a thin, stateless layer over internal/mail.
-// Each request carries the caller's Stalwart access token; the server keeps no sessions.
+// Package server is the HTTP API of `fluyo serve`: a thin layer over internal/mail that writes
+// every operation to the audit log. Each request carries the caller's Stalwart access token;
+// the server keeps no sessions, only the audit log and the agent grants.
 package server
 
 import (
@@ -12,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
@@ -36,11 +38,24 @@ type tokenKey struct{}
 
 const prefix = "/api/v1/mail"
 
-// New builds the API. The OpenAPI document is served at /api/v1/openapi.json.
-func New(open Opener) (*http.ServeMux, huma.API) {
+// Config is what the API runs on. Only the OpenAPI document can be built from a zero Config.
+type Config struct {
+	Open   Opener
+	Who    Who
+	Log    *audit.Log
+	Grants *audit.Grants
+}
+
+// New builds the API. The OpenAPI document is served at /api/v1/openapi.json, liveness at /healthz.
+func New(c Config) (*http.ServeMux, huma.API) {
 	cfg := huma.DefaultConfig("Fluyo API", "1.0.0")
 	cfg.Info.Description = "Mail for the Fluyo CLI, TUI, MCP server and web UI. " +
-		"Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains."
+		"Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains.\n\n" +
+		"Every operation is written to the caller's audit log (`GET /api/v1/audit`). Clients may send:\n\n" +
+		"- `Fluyo-Client`: `cli`, `mcp`, `web` or `api` (the default).\n" +
+		"- `Fluyo-Agent`: the agent acting. An agent acts for a person with a token issued to its own OIDC client, " +
+		"which the person bound to it with `PUT /api/v1/agents/{name}`; the header must name that agent.\n" +
+		"- `Fluyo-Instruction`: the instruction behind the action, at most 1000 characters."
 	cfg.OpenAPIPath, cfg.DocsPath, cfg.SchemasPath = "/api/v1/openapi", "", ""
 	cfg.CreateHooks = nil // no $schema links in responses
 	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
@@ -57,14 +72,18 @@ func New(open Opener) (*http.ServeMux, huma.API) {
 			return
 		}
 		next(huma.WithValue(ctx, tokenKey{}, tok))
-	}, audit)
-	register(api, open)
+	}, auditor(api, c))
+	register(api, c.Open)
+	registerAudit(api, c)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		if err := c.Log.Err(); err != nil {
+			http.Error(w, "audit log unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("ok\n"))
+	})
 	return mux, api
 }
-
-// audit is where issue #10 hooks in the audit log: every API operation passes here once
-// authenticated, with the operation id in ctx.Operation().
-func audit(ctx huma.Context, next func(huma.Context)) { next(ctx) }
 
 // PageParams are the paging query parameters; exported because huma reads only exported embeds.
 type PageParams struct {
@@ -98,10 +117,11 @@ type idOutput struct {
 	}
 }
 
-func sent(id string, err error) (*idOutput, error) {
+func sent(ctx context.Context, id string, err error) (*idOutput, error) {
 	if err != nil {
 		return nil, apiErr(err)
 	}
+	target(ctx, id)
 	out := &idOutput{}
 	out.Body.ID = id
 	return out, nil
@@ -150,7 +170,8 @@ func register(api huma.API, open Opener) {
 		OperationID: "send-message", Method: http.MethodPost, Path: prefix + "/messages", DefaultStatus: http.StatusCreated,
 		Summary: "Send a new message", Tags: []string{"Mail"},
 	}, func(ctx context.Context, in *struct{ Body mail.Draft }) (*idOutput, error) {
-		return sent(m(ctx).Send(ctx, in.Body))
+		id, err := m(ctx).Send(ctx, in.Body)
+		return sent(ctx, id, err)
 	})
 
 	huma.Register(api, huma.Operation{
@@ -161,7 +182,8 @@ func register(api huma.API, open Opener) {
 		MessageID
 		Body mail.Draft
 	}) (*idOutput, error) {
-		return sent(m(ctx).Reply(ctx, in.ID, in.Body))
+		id, err := m(ctx).Reply(ctx, in.ID, in.Body)
+		return sent(ctx, id, err)
 	})
 
 	for _, mark := range []struct {
@@ -197,6 +219,7 @@ func register(api huma.API, open Opener) {
 			Decision string `json:"decision" enum:"in,updates,receipts,block"`
 		}
 	}) (*struct{}, error) {
+		target(ctx, in.Body.Sender)
 		return nil, apiErr(m(ctx).Decide(ctx, in.Body.Sender, mail.Decision(in.Body.Decision)))
 	})
 
@@ -210,6 +233,7 @@ func register(api huma.API, open Opener) {
 			Stream string `json:"stream" enum:"inbox,updates,receipts"`
 		}
 	}) (*struct{}, error) {
+		target(ctx, in.Body.Sender)
 		return nil, apiErr(m(ctx).MoveToStream(ctx, in.Body.Sender, mail.Stream(in.Body.Stream)))
 	})
 }

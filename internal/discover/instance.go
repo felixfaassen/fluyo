@@ -121,3 +121,20 @@ func Find(ctx context.Context, lookup LookupSRV, hc *http.Client, domain string)
 	}
 	return in, fmt.Errorf("no Fluyo instance found for %s (tried %s); pass --server <url>", domain, strings.Join(tried, ", "))
 }
+
+// API probes the Fluyo API at base: /healthz answers 200 while the API and its audit log work.
+func API(ctx context.Context, hc *http.Client, base string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return nil
+}

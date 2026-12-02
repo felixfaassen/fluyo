@@ -15,7 +15,11 @@ build; see [Releases](release.md)); run the checks with `make check`
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
 | `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
-| `fluyo serve [--listen ADDR] [--server <url>]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`). See [The HTTP API](#the-http-api) |
+| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log and agent grants in `DIR` (default: the config directory). See [The HTTP API](#the-http-api) |
+| `fluyo audit [--since T] [--until T] [--agent A] [--operation OP] [--limit N] [--json] [--api URL]` | Your audit log, newest first: time, actor, agent, the person it acted for, client, operation, status, targets, instruction. `T` is RFC 3339. `--json` prints the API's entries. See [Audit and agents](#audit-and-agents) |
+| `fluyo agent grant <name> --allow <op,...> --client <id> [--api URL]` | Lets agent `<name>` call the listed operation ids for you, with tokens issued to OIDC client `<id>`. Replaces an earlier grant of that name |
+| `fluyo agent list [--json] [--api URL]` | Your agents and what each may do |
+| `fluyo agent revoke <name> [--api URL]` | Removes the grant; the agent's next call is refused |
 | `fluyo tui` | Not implemented yet; exit 2 |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error or not implemented.
@@ -82,11 +86,66 @@ to the mail server directly.
   on delivery.
   Every IMAP or JMAP client sees the result as folders.
 
-Against the local instance (see [Deploy](deploy.md)):
+Against the local instance (see [Deploy](deploy.md)), which already runs the API on
+`http://127.0.0.1:31880`, or by hand:
 
 ```sh
 fluyo --connect-to mail.fluyo.test:31443:127.0.0.1:31443 --insecure serve --server https://mail.fluyo.test:31443
 ```
+
+`fluyo serve` asks Stalwart who each token belongs to (its token introspection, answered with the
+token itself as credential) and keeps the answer until the token expires.
+
+## Audit and agents
+
+Every operation through the API writes one entry to an append-only log, after the handler, with
+its outcome: time, actor (the account of the token), agent and the person it acted for, client,
+OIDC client id, operation id, targets (message ids, sender addresses), the instruction and the
+HTTP status. Refusals are entries too. Message bodies, subjects, tokens and attachments never are.
+A request without a valid token has no actor and writes nothing.
+
+- **The file:** `audit.jsonl` in the data directory, one JSON object per line. Each entry holds the
+  SHA-256 of the one before it (`prev`) and of itself (`hash`), so an edited, removed or reordered
+  line breaks the chain. `fluyo serve` verifies the chain on start and refuses to run on a broken
+  one. Each entry is synced to disk before the next request is served.
+- **When an entry cannot be written** after the action happened (disk full, volume gone), the
+  server prints the whole entry to its error log, refuses every later operation with 503 and
+  fails `/healthz`, so Kubernetes restarts it. The action is never missing silently.
+- **Reading:** `GET /api/v1/audit` and `fluyo audit` show the entries where you are the actor or
+  the person an agent acted for.
+
+**Request headers.** Clients send these; they land in the entry:
+
+| Header | Value |
+| --- | --- |
+| `Fluyo-Client` | `cli`, `mcp`, `web` or `api` (the default); anything else gives 400 |
+| `Fluyo-Agent` | The agent acting; must match the agent bound to the token's OIDC client, else 403 |
+| `Fluyo-Instruction` | The instruction behind the action, at most 1000 characters, else 400 |
+
+The CLI sends `Fluyo-Client: cli`, and `Fluyo-Agent` and `Fluyo-Instruction` from the
+environment variables `FLUYO_AGENT` and `FLUYO_INSTRUCTION`.
+
+**Agents acting for a person.** An agent signs in as the person through an OIDC client of its
+own. Stalwart derives a client id from the registration, so the agent registers under its own
+client name, for example `fluyo agent triager`. The person then binds that client id to the
+agent and lists the operation ids it may call (the `operationId`s of
+[`docs/api/openapi.json`](api/openapi.json)):
+
+```sh
+fluyo agent grant triager --allow list-stream,read-message --client <the agent's client id>
+```
+
+Every token issued to that client counts as the agent's, with or without the `Fluyo-Agent`
+header, and an operation outside the grant gives 403, logged like any other. A grant belongs to
+the person who made it, and the grants live in `grants.json` next to the log. A grant cannot bind
+the client you sign in with yourself: every call you make would then count as the agent's.
+
+**Agents with an account of their own** (for example `sales-agent@fluyo.test`) sign in like a
+person and send from their own address. Their entries name them as the actor, without an agent
+or a person acted for.
+
+**Where the API is:** config key `api` or flag `--api <url>`; the local instance serves it on
+`http://127.0.0.1:31880`.
 
 ## Discovery
 
@@ -109,7 +168,7 @@ hint: the device flow (RFC 8628) defines none.
 
 | Section | Checks |
 | --- | --- |
-| Instance | config file, server reachable (`/.well-known/jmap`), OIDC discovery, logged in (token present and its expiry; never the token) |
+| Instance | config file, API reachable (`<api>/healthz`), server reachable (`/.well-known/jmap`), OIDC discovery, logged in (token present and its expiry; never the token) |
 | Cluster | `kubectl` on the `PATH`, the current context, the distribution guessed from the context and the first node (Rancher Desktop, kind, k3s, a cloud provider, unknown), namespace `fluyo`. kubectl runs read-only calls with its cache in a temporary directory |
 | AI tools | Claude Code (`~/.claude.json`), Claude Desktop, Cursor (`~/.cursor/mcp.json`), Codex CLI (`~/.codex/config.toml`), VS Code (`Code/User/mcp.json`), under `~/Library/Application Support` on macOS and `~/.config` on Linux; whether a `fluyo` MCP server is registered |
 | Model runners | Ollama (`/api/tags`), LM Studio (`/v1/models`) with a 500 ms timeout each; whether `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are set (presence only) |
@@ -124,6 +183,7 @@ Each discovered value can be set by a flag on `doctor` or a key in the config fi
 | Flag | Config key | Default |
 | --- | --- | --- |
 | `--server <url>` | `server` | the server of the last login |
+| `--api <url>` | `api` | none; the local instance serves `http://127.0.0.1:31880` |
 | `--context <name>` | `kube_context` | kubectl's current context |
 | `--ollama-url <url>` | `ollama_url` | `http://127.0.0.1:11434` |
 | `--lmstudio-url <url>` | `lmstudio_url` | `http://127.0.0.1:1234` |
@@ -136,6 +196,7 @@ Each discovered value can be set by a flag on `doctor` or a key in the config fi
 | --- | --- |
 | Access and refresh token | OS keychain, service `fluyo`, account = server URL |
 | Server URL, client ids and the API URL (`api`) | `<user config dir>/fluyo/config.json` (macOS: `~/Library/Application Support/fluyo/config.json`); `FLUYO_CONFIG` overrides the path |
+| Audit log and agent grants of `fluyo serve` | `audit.jsonl` and `grants.json` in `--data` (default: the config file's directory); in the cluster, volume `fluyo-data` |
 
 ## Development only
 

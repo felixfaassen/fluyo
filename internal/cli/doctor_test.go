@@ -71,6 +71,12 @@ func TestDiscoveryIsReadOnly(t *testing.T) {
 		_, _ = w.Write([]byte(`{"models":[{"name":"llama3"}]}`))
 	}))
 	defer ollama.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			http.NotFound(w, r)
+		}
+	}))
+	defer api.Close()
 
 	var envAsked []string
 	var kubectlCalls []string
@@ -106,7 +112,7 @@ func TestDiscoveryIsReadOnly(t *testing.T) {
 		}
 	}
 
-	if code := h.run("doctor", "--json", "--ollama-url", ollama.URL, "--lmstudio-url", "http://127.0.0.1:1"); code != 0 {
+	if code := h.run("doctor", "--json", "--api", api.URL, "--ollama-url", ollama.URL, "--lmstudio-url", "http://127.0.0.1:1"); code != 0 {
 		t.Fatalf("doctor exit %d: %s%s", code, h.out.String(), h.err.String())
 	}
 	var got []check
@@ -118,7 +124,7 @@ func TestDiscoveryIsReadOnly(t *testing.T) {
 		status[c.Section+"/"+c.Name] = c.Status
 	}
 	for k, want := range map[string]string{
-		"Instance/config file": "ok", "Instance/server reachable": "ok", "Instance/OIDC discovery": "ok", "Instance/logged in": "ok",
+		"Instance/config file": "ok", "Instance/API reachable": "ok", "Instance/server reachable": "ok", "Instance/OIDC discovery": "ok", "Instance/logged in": "ok",
 		"Cluster/context": "ok", "Cluster/distribution": "ok", "Cluster/namespace fluyo": "missing",
 		"AI tools/Claude Code": "missing", "AI tools/Claude Desktop": "missing", "AI tools/VS Code": "missing",
 		"Model runners/Ollama": "ok", "Model runners/LM Studio": "missing",
@@ -128,7 +134,7 @@ func TestDiscoveryIsReadOnly(t *testing.T) {
 			t.Errorf("%s = %q, want %q", k, status[k], want)
 		}
 	}
-	if code := h.run("doctor"); code != 0 || !strings.Contains(h.out.String(), "Rancher Desktop (kubelet v1.35.5+k3s1)") {
+	if code := h.run("doctor", "--api", api.URL); code != 0 || !strings.Contains(h.out.String(), "Rancher Desktop (kubelet v1.35.5+k3s1)") {
 		t.Errorf("doctor exit %d:\n%s", code, h.out.String())
 	}
 
@@ -173,7 +179,7 @@ func TestDoctorWithoutLogin(t *testing.T) {
 	if code := h.run("doctor", "--ollama-url", "http://127.0.0.1:1", "--lmstudio-url", "http://127.0.0.1:1"); code != 1 {
 		t.Errorf("exit %d", code)
 	}
-	for _, s := range []string{"missing  logged in", "fluyo login <address>", "kubectl  not on PATH"} {
+	for _, s := range []string{"missing  logged in", "fluyo login <address>", "kubectl  not on PATH", "missing  API reachable"} {
 		if !strings.Contains(h.out.String(), s) {
 			t.Errorf("output lacks %q:\n%s", s, h.out.String())
 		}

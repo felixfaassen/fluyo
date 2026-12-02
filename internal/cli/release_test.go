@@ -30,8 +30,19 @@ func TestVersionJSON(t *testing.T) {
 	if want == nil {
 		t.Fatal("no pinned image in stalwart.yaml")
 	}
-	if v.Version != "dev" || len(v.Engines) != 1 || v.Engines[0] != (engine{"stalwart", string(want[1])}) {
-		t.Errorf("got %+v, want stalwart %s", v, want[1])
+	if v.Version != "dev" || len(v.Engines) != 2 || v.Engines[0] != (engine{"fluyo", devImage}) ||
+		v.Engines[1] != (engine{"stalwart", string(want[1])}) {
+		t.Errorf("got %+v, want fluyo %s and stalwart %s", v, devImage, want[1])
+	}
+}
+
+// A release build pins the API image to its own version.
+func TestAPIImagePinned(t *testing.T) {
+	defer func(v string) { Version = v }(Version)
+	Version = "v1.2.3"
+	es, err := engines()
+	if err != nil || es[0] != (engine{"fluyo", "ghcr.io/felixfaassen/fluyo:v1.2.3"}) {
+		t.Fatalf("%v %+v", err, es)
 	}
 }
 

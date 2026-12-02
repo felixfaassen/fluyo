@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
@@ -47,47 +48,47 @@ func New(hc *http.Client, api, token, name string) *Client {
 // List returns a page of a stream.
 func (c *Client) List(ctx context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, []byte, error) {
 	var out struct{ Items []mail.Summary }
-	raw, err := c.do(ctx, "list-stream", "", http.MethodGet, "/streams/"+url.PathEscape(string(s))+page(p, nil), nil, &out)
+	raw, err := c.do(ctx, "list-stream", "", http.MethodGet, "/mail/streams/"+url.PathEscape(string(s))+page(p, nil), nil, &out)
 	return out.Items, raw, err
 }
 
 // Search returns a page of the messages matching q.
 func (c *Client) Search(ctx context.Context, q string, p mail.Page) ([]mail.Summary, []byte, error) {
 	var out struct{ Items []mail.Summary }
-	raw, err := c.do(ctx, "search", "", http.MethodGet, "/search"+page(p, url.Values{"q": {q}}), nil, &out)
+	raw, err := c.do(ctx, "search", "", http.MethodGet, "/mail/search"+page(p, url.Values{"q": {q}}), nil, &out)
 	return out.Items, raw, err
 }
 
 // Read returns one message.
 func (c *Client) Read(ctx context.Context, id string) (mail.Message, []byte, error) {
 	var out mail.Message
-	raw, err := c.do(ctx, "read-message", id, http.MethodGet, "/messages/"+url.PathEscape(id), nil, &out)
+	raw, err := c.do(ctx, "read-message", id, http.MethodGet, "/mail/messages/"+url.PathEscape(id), nil, &out)
 	return out, raw, err
 }
 
 // Send sends a new message and returns its id.
 func (c *Client) Send(ctx context.Context, d mail.Draft) (string, []byte, error) {
 	var out struct{ ID string }
-	raw, err := c.do(ctx, "send-message", "", http.MethodPost, "/messages", d, &out)
+	raw, err := c.do(ctx, "send-message", "", http.MethodPost, "/mail/messages", d, &out)
 	return out.ID, raw, err
 }
 
 // Reply replies to message id and returns the id of the reply.
 func (c *Client) Reply(ctx context.Context, id string, d mail.Draft) (string, []byte, error) {
 	var out struct{ ID string }
-	raw, err := c.do(ctx, "reply", id, http.MethodPost, "/messages/"+url.PathEscape(id)+"/reply", d, &out)
+	raw, err := c.do(ctx, "reply", id, http.MethodPost, "/mail/messages/"+url.PathEscape(id)+"/reply", d, &out)
 	return out.ID, raw, err
 }
 
 // Decide decides on a sender waiting in New senders.
 func (c *Client) Decide(ctx context.Context, sender string, d mail.Decision) error {
-	_, err := c.do(ctx, "decide-sender", "", http.MethodPost, "/senders/decide", map[string]string{"sender": sender, "decision": string(d)}, nil)
+	_, err := c.do(ctx, "decide-sender", "", http.MethodPost, "/mail/senders/decide", map[string]string{"sender": sender, "decision": string(d)}, nil)
 	return err
 }
 
 // MoveToStream changes the stream a sender's mail goes to.
 func (c *Client) MoveToStream(ctx context.Context, sender string, s mail.Stream) error {
-	_, err := c.do(ctx, "move-sender", "", http.MethodPost, "/senders/stream", map[string]string{"sender": sender, "stream": string(s)}, nil)
+	_, err := c.do(ctx, "move-sender", "", http.MethodPost, "/mail/senders/stream", map[string]string{"sender": sender, "stream": string(s)}, nil)
 	return err
 }
 
@@ -106,7 +107,40 @@ func (c *Client) mark(ctx context.Context, name, id string, on bool) error {
 	if !on {
 		method = http.MethodDelete
 	}
-	_, err := c.do(ctx, strings.ToLower(method)+"-"+name, id, method, "/messages/"+url.PathEscape(id)+"/"+name, nil, nil)
+	_, err := c.do(ctx, strings.ToLower(method)+"-"+name, id, method, "/mail/messages/"+url.PathEscape(id)+"/"+name, nil, nil)
+	return err
+}
+
+// Audit returns the caller's audit entries, newest first, filtered by q (since, until, agent,
+// operation, limit, offset).
+func (c *Client) Audit(ctx context.Context, q url.Values) ([]audit.Entry, []byte, error) {
+	var out struct{ Items []audit.Entry }
+	path := "/audit"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	raw, err := c.do(ctx, "list-audit", "", http.MethodGet, path, nil, &out)
+	return out.Items, raw, err
+}
+
+// Agents returns the caller's agent grants.
+func (c *Client) Agents(ctx context.Context) ([]audit.Grant, []byte, error) {
+	var out struct{ Items []audit.Grant }
+	raw, err := c.do(ctx, "list-agents", "", http.MethodGet, "/agents", nil, &out)
+	return out.Items, raw, err
+}
+
+// Grant lets agent g.Name call g.Allow with tokens issued to OIDC client g.Client.
+func (c *Client) Grant(ctx context.Context, g audit.Grant) (audit.Grant, []byte, error) {
+	var out audit.Grant
+	raw, err := c.do(ctx, "put-agent", "", http.MethodPut, "/agents/"+url.PathEscape(g.Name),
+		map[string]any{"allow": g.Allow, "client": g.Client}, &out)
+	return out, raw, err
+}
+
+// Revoke removes the grant of agent name.
+func (c *Client) Revoke(ctx context.Context, name string) error {
+	_, err := c.do(ctx, "delete-agent", "", http.MethodDelete, "/agents/"+url.PathEscape(name), nil, nil)
 	return err
 }
 
@@ -126,7 +160,7 @@ func page(p mail.Page, q url.Values) string {
 	return "?" + q.Encode()
 }
 
-// do sends one request; op names the operation and id the message in error messages.
+// do sends one request to path under /api/v1; op names the operation and id the message in error messages.
 func (c *Client) do(ctx context.Context, op, id, method, path string, in, out any) ([]byte, error) {
 	var body io.Reader
 	if in != nil {
@@ -136,7 +170,7 @@ func (c *Client) do(ctx context.Context, op, id, method, path string, in, out an
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.API+"/api/v1/mail"+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, c.API+"/api/v1"+path, body)
 	if err != nil {
 		return nil, err
 	}

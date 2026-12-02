@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
@@ -27,8 +30,38 @@ type stubMail struct {
 	tok string
 }
 
+// newAPI is the real API over stubMail, with an audit log in a temporary directory. Every token
+// names the same user; stubMail decides which token Stalwart would accept.
 func newAPI(f *fakeStalwart) http.Handler {
-	mux, _ := apiserver.New(func(tok string) apiserver.Mailer { return &stubMail{f, tok} })
+	dir := f.t.TempDir()
+	log, err := audit.Open(filepath.Join(dir, "audit.jsonl"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.t.Cleanup(func() { _ = log.Close() })
+	grants, err := audit.OpenGrants(filepath.Join(dir, "grants.json"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	mux, api := apiserver.New(apiserver.Config{
+		Open: func(tok string) apiserver.Mailer { return &stubMail{f, tok} },
+		Who: func(context.Context, string) (apiserver.Identity, error) {
+			return apiserver.Identity{User: "bob@example.com", ClientID: "tester-client"}, nil
+		},
+		Log: log, Grants: grants,
+	})
+	// The tests send Fluyo-Agent: tester, so the token's client is bound to tester with every operation.
+	var all []string
+	for _, p := range api.OpenAPI().Paths {
+		for _, o := range []*huma.Operation{p.Get, p.Put, p.Post, p.Delete} {
+			if o != nil {
+				all = append(all, o.OperationID)
+			}
+		}
+	}
+	if err := grants.Put("bob@example.com", audit.Grant{Name: "tester", Allow: all, Client: "tester-client"}); err != nil {
+		f.t.Fatal(err)
+	}
 	return mux
 }
 

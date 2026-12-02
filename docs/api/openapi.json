@@ -99,6 +99,76 @@
         ],
         "type": "object"
       },
+      "Entry": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "description": "Account the access token belongs to",
+            "type": "string"
+          },
+          "agent": {
+            "description": "Agent that acted; empty for a person",
+            "type": "string"
+          },
+          "client": {
+            "description": "cli, mcp, web or api",
+            "type": "string"
+          },
+          "clientId": {
+            "description": "OIDC client id of the access token",
+            "type": "string"
+          },
+          "hash": {
+            "description": "SHA-256 of this entry with an empty hash",
+            "type": "string"
+          },
+          "instruction": {
+            "description": "The instruction the agent was given",
+            "type": "string"
+          },
+          "onBehalfOf": {
+            "description": "Person the agent acted for; empty when the agent has its own account",
+            "type": "string"
+          },
+          "operation": {
+            "description": "OpenAPI operation id",
+            "type": "string"
+          },
+          "prev": {
+            "description": "Hash of the previous entry; empty for the first",
+            "type": "string"
+          },
+          "status": {
+            "description": "HTTP status of the outcome",
+            "format": "int64",
+            "type": "integer"
+          },
+          "targets": {
+            "description": "Message ids and sender addresses acted on",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "actor",
+          "client",
+          "operation",
+          "status",
+          "prev",
+          "hash"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -171,6 +241,53 @@
         },
         "type": "object"
       },
+      "Grant": {
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "description": "Operation ids the agent may call",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "client": {
+            "description": "OIDC client id the agent signs in with",
+            "type": "string"
+          },
+          "name": {
+            "description": "Agent name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "allow"
+        ],
+        "type": "object"
+      },
+      "GrantsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "By agent name",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "IdOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -181,6 +298,25 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "List-auditResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -354,6 +490,33 @@
         ],
         "type": "object"
       },
+      "Put-agentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "description": "Operation ids the agent may call",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "client": {
+            "description": "OIDC client id the agent signs in with",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "allow",
+          "client"
+        ],
+        "type": "object"
+      },
       "Summary": {
         "additionalProperties": false,
         "properties": {
@@ -407,12 +570,238 @@
     }
   },
   "info": {
-    "description": "Mail for the Fluyo CLI, TUI, MCP server and web UI. Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains.",
+    "description": "Mail for the Fluyo CLI, TUI, MCP server and web UI. Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains.\n\nEvery operation is written to the caller's audit log (`GET /api/v1/audit`). Clients may send:\n\n- `Fluyo-Client`: `cli`, `mcp`, `web` or `api` (the default).\n- `Fluyo-Agent`: the agent acting. An agent acts for a person with a token issued to its own OIDC client, which the person bound to it with `PUT /api/v1/agents/{name}`; the header must name that agent.\n- `Fluyo-Instruction`: the instruction behind the action, at most 1000 characters.",
     "title": "Fluyo API",
     "version": "1.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/agents": {
+      "get": {
+        "operationId": "list-agents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the agents you granted operations",
+        "tags": [
+          "Agents"
+        ]
+      }
+    },
+    "/api/v1/agents/{name}": {
+      "delete": {
+        "operationId": "delete-agent",
+        "parameters": [
+          {
+            "description": "Agent name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Agent name",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Revoke an agent's grant",
+        "tags": [
+          "Agents"
+        ]
+      },
+      "put": {
+        "description": "The agent acts for you with a token issued to its own OIDC client, and may call only the operations listed. Replaces an earlier grant of the same name.",
+        "operationId": "put-agent",
+        "parameters": [
+          {
+            "description": "Agent name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Agent name",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Put-agentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grant"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Grant an agent operations",
+        "tags": [
+          "Agents"
+        ]
+      }
+    },
+    "/api/v1/audit": {
+      "get": {
+        "description": "Entries where you are the actor or the person an agent acted for, newest first.",
+        "operationId": "list-audit",
+        "parameters": [
+          {
+            "description": "Only entries at or after this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Only entries at or after this time (RFC 3339)",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries before this time (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "Only entries before this time (RFC 3339)",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries of this agent",
+            "explode": false,
+            "in": "query",
+            "name": "agent",
+            "schema": {
+              "description": "Only entries of this agent",
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries of this operation id",
+            "explode": false,
+            "in": "query",
+            "name": "operation",
+            "schema": {
+              "description": "Only entries of this operation id",
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Number of entries to skip",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "Number of entries to skip",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of entries to return",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Number of entries to return",
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List-auditResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the audit log",
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
     "/api/v1/mail/messages": {
       "post": {
         "operationId": "send-message",
