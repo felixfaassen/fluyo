@@ -22,7 +22,6 @@ import (
 
 	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/jmap"
-	"github.com/felixfaassen/fluyo/internal/mail"
 	"github.com/felixfaassen/fluyo/internal/oidc"
 	apiserver "github.com/felixfaassen/fluyo/internal/server"
 )
@@ -39,7 +38,9 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>]  run the Fluyo HTTP API
+  serve [--listen ADDR] [--server <url>] [--data DIR]  run the Fluyo HTTP API
+  audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
+  agent grant|list|revoke       limit what an agent may do for you
   tui                           terminal UI (not implemented yet)
 `
 
@@ -104,6 +105,10 @@ func (a *app) run(ctx context.Context, args []string) int {
 		err = a.upgrade(ctx, args[1:])
 	case args[0] == "serve":
 		err = a.serve(args[1:])
+	case args[0] == "audit":
+		err = a.audit(ctx, args[1:])
+	case args[0] == "agent":
+		err = a.agent(ctx, args[1:])
 	case args[0] == "tui":
 		_, _ = fmt.Fprintf(a.errOut, "fluyo %s: not implemented yet\n", args[0])
 		return 2
@@ -288,12 +293,13 @@ func (a *app) mailList(ctx context.Context, args []string) error {
 	return tw.Flush()
 }
 
-// serve runs the HTTP API until the process ends; it is stateless, so a kill loses nothing.
+// serve runs the HTTP API until the process ends; each audit entry is synced to disk as it is written.
 func (a *app) serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(a.errOut)
 	listen := fs.String("listen", "127.0.0.1:8080", "address to listen on")
 	server := fs.String("server", "", "Stalwart URL (default: the server of the last `fluyo login`)")
+	data := fs.String("data", "", "directory of the audit log and agent grants (default: the config directory)")
 	if err := fs.Parse(args); err != nil {
 		return errUsage
 	}
@@ -309,9 +315,11 @@ func (a *app) serve(args []string) error {
 		_, _ = fmt.Fprintln(a.errOut, "fluyo serve: --server <url> is required when no `fluyo login` was done")
 		return errUsage
 	}
-	mux, _ := apiserver.New(func(tok string) apiserver.Mailer {
-		return mail.New(&jmap.Client{HTTP: a.http, Server: s, Token: tok})
-	})
+	c, err := a.serveConfig(s, *data)
+	if err != nil {
+		return err
+	}
+	mux, _ := apiserver.New(c)
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		return err

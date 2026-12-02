@@ -96,6 +96,7 @@ func (a *app) doctor(ctx context.Context, args []string) int {
 	fs.SetOutput(a.errOut)
 	asJSON := fs.Bool("json", false, "print a JSON array")
 	server := fs.String("server", "", "server URL instead of the configured one")
+	api := apiFlag(fs)
 	kubeCtx := fs.String("context", "", "kubectl context instead of the current one")
 	ollama := fs.String("ollama-url", "", "Ollama base URL (default "+defaultOllama+")")
 	lmstudio := fs.String("lmstudio-url", "", "LM Studio base URL (default "+defaultLMStudio+")")
@@ -114,7 +115,7 @@ func (a *app) doctor(ctx context.Context, args []string) int {
 	var sections [4]checks
 	var wg sync.WaitGroup
 	for i, f := range []func(*checks){
-		func(c *checks) { a.instanceChecks(ctx, c, cfgErr, pick(*server, cfg.Server)) },
+		func(c *checks) { a.instanceChecks(ctx, c, cfgErr, pick(*server, cfg.Server), pick(*api, cfg.API)) },
 		func(c *checks) { a.clusterChecks(ctx, c, pick(*kubeCtx, cfg.KubeContext)) },
 		a.toolChecks,
 		func(c *checks) {
@@ -160,7 +161,7 @@ func (a *app) doctor(ctx context.Context, args []string) int {
 	return code
 }
 
-func (a *app) instanceChecks(ctx context.Context, c *checks, cfgErr error, server string) {
+func (a *app) instanceChecks(ctx context.Context, c *checks, cfgErr error, server, api string) {
 	const s = "Instance"
 	path, err := config.Path()
 	if err == nil {
@@ -175,6 +176,14 @@ func (a *app) instanceChecks(ctx context.Context, c *checks, cfgErr error, serve
 		c.add(s, "config file", "problem", err.Error(), "")
 	default:
 		c.add(s, "config file", "ok", a.tilde(path), "")
+	}
+	switch err := discover.API(ctx, a.probe, api); {
+	case api == "":
+		c.add(s, "API reachable", "missing", "no Fluyo API configured", `set "api" in the config file, e.g. http://127.0.0.1:31880`)
+	case err != nil:
+		c.add(s, "API reachable", "problem", api+": "+err.Error(), "kubectl -n fluyo logs deploy/fluyo, or fluyo serve")
+	default:
+		c.add(s, "API reachable", "ok", api, "")
 	}
 	if server == "" {
 		c.add(s, "server reachable", "missing", "no server configured", fixLogin)
