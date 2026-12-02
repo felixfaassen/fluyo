@@ -15,6 +15,8 @@ type Config struct {
 	Server string `json:"server,omitempty"`
 	// Clients maps a server URL to the client id registered there.
 	Clients map[string]string `json:"clients,omitempty"`
+	// API is the origin of the Fluyo API (`fluyo serve`) the mail commands call.
+	API string `json:"api,omitempty"`
 
 	// Overrides for what `fluyo doctor` discovers; empty means discover.
 	KubeContext string `json:"kube_context,omitempty"`

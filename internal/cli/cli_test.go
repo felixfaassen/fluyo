@@ -29,10 +29,15 @@ type fakeStalwart struct {
 	live  string // the access token the server accepts
 	grant bool   // whether the refresh token's grant exists
 	calls []string
+	api   http.Handler // the Fluyo API, see newAPI
+	// What the last API request carried and which mail operation it ran.
+	header http.Header
+	op     string
 }
 
 func newFake(t *testing.T) *fakeStalwart {
 	f := &fakeStalwart{t: t, pend: 1}
+	f.api = newAPI(f)
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -99,26 +104,19 @@ func (f *fakeStalwart) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/.well-known/jmap":
 		http.Redirect(w, r, "/jmap/session", http.StatusTemporaryRedirect)
-	case "/jmap/session", "/jmap/":
+	case "/jmap/session":
 		if f.live == "" || r.Header.Get("Authorization") != "Bearer "+f.live {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = io.WriteString(w, `{"type":"about:blank","status":401,"title":"Unauthorized","detail":"You have to authenticate first."}`)
 			return
 		}
-		if r.URL.Path == "/jmap/session" {
-			_, _ = w.Write(f.fixture("session.json"))
+		_, _ = w.Write(f.fixture("session.json"))
+	default:
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			f.header = r.Header.Clone()
+			f.api.ServeHTTP(w, r)
 			return
 		}
-		var req struct {
-			MethodCalls [][]json.RawMessage `json:"methodCalls"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		if strings.Contains(string(req.MethodCalls[0][0]), "Mailbox/query") {
-			_, _ = w.Write(f.fixture("mailbox-query.json"))
-		} else {
-			_, _ = w.Write(f.fixture("email-query-get.json"))
-		}
-	default:
 		http.NotFound(w, r)
 	}
 }
@@ -176,7 +174,7 @@ func TestLoginListRefreshLogout(t *testing.T) {
 		t.Errorf("token not in keychain: %v", err)
 	}
 
-	if code := h.run("mail", "list"); code != 0 {
+	if code := h.run("mail", "list", "--api", f.srv.URL); code != 0 {
 		t.Fatalf("mail list exit %d: %s", code, h.err.String())
 	}
 	lines := strings.Split(strings.TrimSpace(h.out.String()), "\n")
@@ -187,16 +185,11 @@ func TestLoginListRefreshLogout(t *testing.T) {
 
 	// An hour later the access token has expired: the next call refreshes transparently.
 	h.clock = h.clock.Add(time.Hour)
-	if code := h.run("mail", "list", "--json", "--limit", "5"); code != 0 {
+	if code := h.run("mail", "list", "--api", f.srv.URL, "--json", "--limit", "5"); code != 0 {
 		t.Fatalf("mail list --json exit %d: %s", code, h.err.String())
 	}
-	var items []map[string]any
-	if err := json.Unmarshal(h.out.Bytes(), &items); err != nil || len(items) != 2 {
-		t.Fatalf("bad JSON %v: %s", err, h.out.String())
-	}
-	want := map[string]any{"id": "eaaaaab", "receivedAt": "2026-12-02T15:55:52Z", "from": map[string]any{"name": "Alice Test", "email": "alice@fluyo.test"}, "subject": "spike message 1", "unread": false}
-	if got, _ := json.Marshal(items[1]); string(got) != mustJSON(want) {
-		t.Errorf("JSON item = %s, want %s", got, mustJSON(want))
+	if f.header.Get("Authorization") != "Bearer access-2" || !strings.Contains(h.out.String(), `"id": "eaaaaab"`) {
+		t.Errorf("not called with the refreshed token (%q): %s", f.header.Get("Authorization"), h.out.String())
 	}
 	if s, _ := keyring.Get(keyringService, f.srv.URL); !strings.Contains(s, "access-2") || !strings.Contains(s, "refresh-1") {
 		t.Error("refreshed token not saved with the old refresh token kept")
@@ -211,7 +204,7 @@ func TestLoginListRefreshLogout(t *testing.T) {
 	if _, err := keyring.Get(keyringService, f.srv.URL); !errors.Is(err, keyring.ErrNotFound) {
 		t.Errorf("keychain entry not deleted: %v", err)
 	}
-	if code := h.run("mail", "list"); code != 1 || !strings.Contains(h.err.String(), "fluyo login") {
+	if code := h.run("mail", "list", "--api", f.srv.URL); code != 1 || !strings.Contains(h.err.String(), "fluyo login") {
 		t.Errorf("mail list after logout: exit %d, %q", code, h.err.String())
 	}
 }
@@ -223,7 +216,7 @@ func TestFailedRefreshAsksForLogin(t *testing.T) {
 	}
 	f.grant = false // an admin deleted the grant
 	h.clock = h.clock.Add(2 * time.Hour)
-	if code := h.run("mail", "list"); code != 1 || !strings.Contains(h.err.String(), "fluyo login") {
+	if code := h.run("mail", "list", "--api", f.srv.URL); code != 1 || !strings.Contains(h.err.String(), "fluyo login") {
 		t.Errorf("exit %d, %q", code, h.err.String())
 	}
 }

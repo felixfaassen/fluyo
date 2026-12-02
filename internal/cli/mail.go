@@ -1,0 +1,413 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	netmail "net/mail"
+	"os"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/felixfaassen/fluyo/internal/client"
+	"github.com/felixfaassen/fluyo/internal/config"
+	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/mail"
+)
+
+// errHelp means help was asked for and printed.
+var errHelp = errors.New("help")
+
+// mailVerb is one `fluyo mail` subcommand; ops are the API operations it calls.
+type mailVerb struct {
+	name, args, summary, example string
+	nargs                        int
+	ops                          []string
+	run                          func(a *app, ctx context.Context, c *mailCmd) error
+	flags                        func(c *mailCmd)
+}
+
+var mailVerbs = []mailVerb{
+	{name: "list", args: "[--stream S] [--limit N] [--offset N]", summary: "newest messages in a stream (default imbox)",
+		example: "fluyo mail list --stream screener --limit 5", ops: []string{"list-stream"},
+		flags: func(c *mailCmd) {
+			c.stream = c.String("stream", string(mail.Imbox), "imbox, screener, feed, papertrail, replylater or setaside")
+			c.pageFlags()
+		}, run: (*app).mailList},
+	{name: "read", args: "<id>", summary: "headers, text body and attachments of a message", nargs: 1,
+		example: "fluyo mail read eaaaaab", ops: []string{"read-message"}, run: (*app).mailRead},
+	{name: "search", args: "<text> [--limit N] [--offset N]", summary: "full-text search over all mail", nargs: 1,
+		example: `fluyo mail search "invoice march"`, ops: []string{"search"}, flags: (*mailCmd).pageFlags, run: (*app).mailSearch},
+	{name: "send", args: "--to <addr>... [--cc <addr>...] --subject <s> [--body <text> | --body-file <path>]", summary: "send a new message; the body comes from stdin without --body or --body-file",
+		example: `fluyo mail send --to alice@example.com --subject "Lunch" --body "Noon?"`, ops: []string{"send-message"},
+		flags: func(c *mailCmd) {
+			c.Func("to", "recipient, `addr` or \"Name <addr>\"; repeat or separate with commas", c.addrs(&c.to))
+			c.Func("cc", "cc recipient, like --to", c.addrs(&c.cc))
+			c.subject = c.String("subject", "", "subject")
+			c.bodyFlags()
+		}, run: (*app).mailSend},
+	{name: "reply", args: "<id> [--body <text> | --body-file <path>]", summary: "reply to the sender; the body comes from stdin without a flag", nargs: 1,
+		example: `fluyo mail reply eaaaaab --body "Thanks!"`, ops: []string{"reply"}, flags: (*mailCmd).bodyFlags, run: (*app).mailReply},
+	{name: "screen", args: "<sender> in|out|feed|papertrail", summary: "decide on a sender waiting in the Screener", nargs: 2,
+		example: "fluyo mail screen news@example.com feed", ops: []string{"screen-sender"}, run: (*app).mailScreen},
+	{name: "stream", args: "<sender> imbox|feed|papertrail", summary: "change the stream a sender's mail goes to", nargs: 2,
+		example: "fluyo mail stream news@example.com papertrail", ops: []string{"move-sender"}, run: (*app).mailStream},
+	{name: "reply-later", args: "<id> [--off]", summary: "add a message to Reply Later, or take it out with --off", nargs: 1,
+		example: "fluyo mail reply-later eaaaaab", ops: []string{"put-reply-later", "delete-reply-later"},
+		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
+			return a.mailMark(ctx, c, (*client.Client).ReplyLater)
+		}},
+	{name: "set-aside", args: "<id> [--off]", summary: "add a message to Set Aside, or take it out with --off", nargs: 1,
+		example: "fluyo mail set-aside eaaaaab --off", ops: []string{"put-set-aside", "delete-set-aside"},
+		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
+			return a.mailMark(ctx, c, (*client.Client).SetAside)
+		}},
+}
+
+// mailCmd is one parsed `fluyo mail <verb>` command line.
+type mailCmd struct {
+	*flag.FlagSet
+	verb           mailVerb
+	args           []string
+	json           *bool
+	api            *string
+	stream         *string
+	limit, offset  *int
+	to, cc         []jmap.Address
+	subject        *string
+	body, bodyFile *string
+	off            *bool
+}
+
+func (c *mailCmd) pageFlags() {
+	c.limit = c.Int("limit", 20, "number of messages, 1 to 100")
+	c.offset = c.Int("offset", 0, "number of messages to skip")
+}
+
+func (c *mailCmd) bodyFlags() {
+	c.body = c.String("body", "", "message text")
+	c.bodyFile = c.String("body-file", "", "read the message text from `path`")
+}
+
+func (c *mailCmd) offFlag() { c.off = c.Bool("off", false, "take the message out instead") }
+
+func (c *mailCmd) addrs(dst *[]jmap.Address) func(string) error {
+	return func(v string) error {
+		l, err := netmail.ParseAddressList(v)
+		if err != nil {
+			return err
+		}
+		for _, x := range l {
+			*dst = append(*dst, jmap.Address{Name: x.Name, Email: x.Address})
+		}
+		return nil
+	}
+}
+
+const mailUsage = "Usage: fluyo mail <verb> [flags]\n\nVerbs:\n"
+
+func (a *app) mail(ctx context.Context, args []string) error {
+	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		w := a.out
+		if len(args) == 0 {
+			w = a.errOut
+		}
+		_, _ = fmt.Fprint(w, mailUsage)
+		tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+		for _, v := range mailVerbs {
+			_, _ = fmt.Fprintf(tw, "  %s\t%s\n", v.name, v.summary)
+		}
+		_ = tw.Flush()
+		_, _ = fmt.Fprint(w, "\nEvery verb takes --json and --api <url>. `fluyo mail <verb> --help` shows its flags.\n")
+		if len(args) == 0 {
+			return errUsage
+		}
+		return nil
+	}
+	for _, v := range mailVerbs {
+		if v.name == args[0] {
+			c, err := a.parseMail(v, args[1:])
+			if err != nil {
+				return err
+			}
+			err = v.run(a, ctx, c)
+			if errors.Is(err, client.ErrUnauthorized) {
+				return errLogin
+			}
+			return err
+		}
+	}
+	_, _ = fmt.Fprintf(a.errOut, "fluyo mail: unknown verb %q; see `fluyo mail --help`\n", args[0])
+	return errUsage
+}
+
+// parseMail parses the flags of verb v, which may come before, between or after its arguments.
+func (a *app) parseMail(v mailVerb, args []string) (*mailCmd, error) {
+	c := &mailCmd{FlagSet: flag.NewFlagSet("mail "+v.name, flag.ContinueOnError), verb: v}
+	c.SetOutput(a.errOut)
+	c.Usage = func() {
+		_, _ = fmt.Fprintf(c.Output(), "Usage: fluyo mail %s %s\n\n%s.\n\nExample:\n  %s\n\nFlags:\n", v.name, v.args, v.summary, v.example)
+		c.PrintDefaults()
+	}
+	c.json = c.Bool("json", false, "print the API's JSON")
+	c.api = c.String("api", "", "Fluyo API `url` (default: config key \"api\")")
+	if v.flags != nil {
+		v.flags(c)
+	}
+	for {
+		if err := c.Parse(args); errors.Is(err, flag.ErrHelp) {
+			return nil, errHelp
+		} else if err != nil {
+			return nil, errUsage
+		}
+		if c.NArg() == 0 {
+			break
+		}
+		c.args = append(c.args, c.Arg(0))
+		args = c.Args()[1:]
+	}
+	if len(c.args) != v.nargs {
+		_, _ = fmt.Fprintf(a.errOut, "Usage: fluyo mail %s %s\n", v.name, v.args)
+		return nil, errUsage
+	}
+	if c.limit != nil && (*c.limit < 1 || *c.limit > 100) {
+		_, _ = fmt.Fprintf(a.errOut, "fluyo mail %s: --limit must be 1 to 100\n", v.name)
+		return nil, errUsage
+	}
+	return c, nil
+}
+
+// client returns an API client for the logged-in user.
+func (a *app) client(ctx context.Context, c *mailCmd) (*client.Client, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+	api := *c.api
+	if api == "" {
+		api = cfg.API
+	}
+	if !strings.HasPrefix(api, "https://") && !strings.HasPrefix(api, "http://") {
+		p, _ := config.Path()
+		return nil, fmt.Errorf("no Fluyo API set: pass --api <url> or set \"api\" in %s; "+
+			"for a local API run `fluyo serve` and pass --api http://127.0.0.1:8080", p)
+	}
+	_, tok, err := a.accessToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.New(a.http, api, tok, "cli"), nil
+}
+
+func (a *app) page(c *mailCmd) mail.Page { return mail.Page{Limit: *c.limit, Offset: *c.offset} }
+
+func (a *app) mailList(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	items, raw, err := cl.List(ctx, mail.Stream(*c.stream), a.page(c))
+	return a.printList(c, items, raw, err)
+}
+
+func (a *app) mailSearch(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	items, raw, err := cl.Search(ctx, c.args[0], a.page(c))
+	return a.printList(c, items, raw, err)
+}
+
+func (a *app) printList(c *mailCmd, items []mail.Summary, raw []byte, err error) error {
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
+	for _, it := range items {
+		mark, from := " ", ""
+		if it.Unread {
+			mark = "*"
+		}
+		if len(it.From) > 0 {
+			from = it.From[0].Name
+			if from == "" {
+				from = it.From[0].Email
+			}
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", mark, it.ID, it.ReceivedAt.Local().Format("2006-01-02 15:04"), from, it.Subject)
+	}
+	return tw.Flush()
+}
+
+func (a *app) mailRead(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	m, raw, err := cl.Read(ctx, c.args[0])
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	tw := tabwriter.NewWriter(a.out, 0, 4, 1, ' ', 0)
+	for _, h := range [][2]string{
+		{"From", addrList(m.From)}, {"To", addrList(m.To)}, {"Cc", addrList(m.Cc)}, {"Reply-To", addrList(m.ReplyTo)},
+		{"Date", m.ReceivedAt.Local().Format("2006-01-02 15:04")}, {"Subject", m.Subject}, {"Id", m.ID},
+		{"Streams", strings.Join(streamNames(m.Streams), ", ")},
+	} {
+		if h[1] != "" {
+			_, _ = fmt.Fprintf(tw, "%s:\t%s\n", h[0], h[1])
+		}
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintf(a.out, "\n%s\n", strings.TrimRight(m.Text, "\n"))
+	if len(m.Attachments) > 0 {
+		_, _ = fmt.Fprintln(a.out, "\nAttachments:")
+		for _, at := range m.Attachments {
+			_, _ = fmt.Fprintf(a.out, "  %s (%s, %d bytes)\n", at.Name, at.Type, at.Size)
+		}
+	}
+	return nil
+}
+
+func addrList(l []jmap.Address) string {
+	s := make([]string, len(l))
+	for i, x := range l {
+		s[i] = x.Email
+		if x.Name != "" {
+			s[i] = x.Name + " <" + x.Email + ">"
+		}
+	}
+	return strings.Join(s, ", ")
+}
+
+func streamNames(l []mail.Stream) []string {
+	s := make([]string, len(l))
+	for i, x := range l {
+		s[i] = string(x)
+	}
+	return s
+}
+
+func (a *app) mailSend(ctx context.Context, c *mailCmd) error {
+	if len(c.to) == 0 || *c.subject == "" {
+		_, _ = fmt.Fprintln(a.errOut, "fluyo mail send: --to and --subject are required")
+		return errUsage
+	}
+	text, err := a.bodyText(c)
+	if err != nil {
+		return err
+	}
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	id, raw, err := cl.Send(ctx, mail.Draft{To: c.to, Cc: c.cc, Subject: *c.subject, Text: text})
+	return a.printSent(c, id, raw, err)
+}
+
+func (a *app) mailReply(ctx context.Context, c *mailCmd) error {
+	text, err := a.bodyText(c)
+	if err != nil {
+		return err
+	}
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	id, raw, err := cl.Reply(ctx, c.args[0], mail.Draft{Text: text})
+	return a.printSent(c, id, raw, err)
+}
+
+func (a *app) printSent(c *mailCmd, id string, raw []byte, err error) error {
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	_, err = fmt.Fprintf(a.out, "Sent %s\n", id)
+	return err
+}
+
+// bodyText takes the message text from --body, --body-file or stdin, in that order.
+func (a *app) bodyText(c *mailCmd) (string, error) {
+	switch {
+	case *c.body != "" && *c.bodyFile != "":
+		_, _ = fmt.Fprintf(a.errOut, "fluyo mail %s: give --body or --body-file, not both\n", c.verb.name)
+		return "", errUsage
+	case *c.body != "":
+		return *c.body, nil
+	case *c.bodyFile != "":
+		b, err := os.ReadFile(*c.bodyFile)
+		return string(b), err
+	}
+	if f, ok := a.in.(*os.File); ok {
+		if st, err := f.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
+			_, _ = fmt.Fprintln(a.errOut, "Type the message, then Ctrl-D on a new line:")
+		}
+	}
+	if a.in == nil {
+		return "", errors.New("no message text: give --body or --body-file")
+	}
+	b, err := io.ReadAll(a.in)
+	return string(b), err
+}
+
+func (a *app) mailScreen(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	return a.printDone(c, fmt.Sprintf("Screened %s: %s", c.args[0], c.args[1]),
+		cl.Screen(ctx, c.args[0], mail.Decision(c.args[1])))
+}
+
+func (a *app) mailStream(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	return a.printDone(c, fmt.Sprintf("Mail from %s now goes to %s", c.args[0], c.args[1]),
+		cl.MoveToStream(ctx, c.args[0], mail.Stream(c.args[1])))
+}
+
+func (a *app) mailMark(ctx context.Context, c *mailCmd, set func(*client.Client, context.Context, string, bool) error) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	name := strings.ReplaceAll(c.verb.name, "-", " ")
+	done := "Added " + c.args[0] + " to " + name
+	if *c.off {
+		done = "Took " + c.args[0] + " out of " + name
+	}
+	return a.printDone(c, done, set(cl, ctx, c.args[0], !*c.off))
+}
+
+// printDone reports a write without a response body: the message, or {} with --json.
+func (a *app) printDone(c *mailCmd, msg string, err error) error {
+	if err != nil || *c.json {
+		return a.printJSON(nil, err)
+	}
+	_, err = fmt.Fprintln(a.out, msg)
+	return err
+}
+
+// printJSON passes the API's JSON through, indented; an empty body prints {}.
+func (a *app) printJSON(raw []byte, err error) error {
+	if err != nil {
+		return err
+	}
+	if len(raw) == 0 {
+		raw = []byte("{}")
+	}
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, bytes.TrimSpace(raw), "", "  "); err != nil {
+		return err
+	}
+	buf.WriteByte('\n')
+	_, err = a.out.Write(buf.Bytes())
+	return err
+}

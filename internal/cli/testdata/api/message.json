@@ -1,0 +1,12 @@
+{
+  "id": "eaaaaab", "threadId": "t1", "receivedAt": "2026-12-02T15:55:52Z",
+  "from": [{"name": "Alice Test", "email": "alice@fluyo.test"}],
+  "to": [{"name": "Bob", "email": "bob@fluyo.test"}],
+  "cc": [{"email": "carol@fluyo.test"}],
+  "replyTo": [],
+  "subject": "spike message 1", "preview": "Hello Bob", "unread": false,
+  "messageId": ["m1@fluyo.test"], "inReplyTo": [], "references": [],
+  "text": "Hello Bob,\n\nthe report is attached.\n",
+  "attachments": [{"blobId": "b1", "name": "report.pdf", "type": "application/pdf", "size": 12345}],
+  "streams": ["imbox"]
+}
