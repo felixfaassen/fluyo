@@ -9,7 +9,7 @@ import (
 	"github.com/felixfaassen/fluyo/internal/jmap"
 )
 
-// maxRecipients bounds To plus Cc; a larger send is a mistake or abuse.
+// maxRecipients bounds To, Cc and Bcc together; a larger send is a mistake or abuse.
 const maxRecipients = 100
 
 // Send sends a new message from the user's first identity and returns its id.
@@ -80,11 +80,21 @@ func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string) (s
 	if len(inReplyTo) > 0 {
 		e["inReplyTo"], e["references"] = inReplyTo, refs
 	}
+	submission := map[string]any{"identityId": me.ID, "emailId": "#e"}
+	if len(d.Bcc) > 0 {
+		// Bcc goes in the SMTP envelope only, so no copy, the Sent one included, carries a Bcc header.
+		// shortcut: the Sent copy does not show who was in Bcc; store it there when a client needs to show it.
+		var rcpt []map[string]string
+		for _, a := range recipients(d) {
+			rcpt = append(rcpt, map[string]string{"email": a.Email})
+		}
+		submission["envelope"] = map[string]any{"mailFrom": map[string]string{"email": me.Email}, "rcptTo": rcpt}
+	}
 	res, err = m.c.Call(ctx,
 		jmap.Invocation{"Email/set", map[string]any{"accountId": m.acct, "create": map[string]any{"e": e}}, "0"},
 		jmap.Invocation{"EmailSubmission/set", map[string]any{
 			"accountId": m.acct,
-			"create":    map[string]any{"s": map[string]any{"identityId": me.ID, "emailId": "#e"}},
+			"create":    map[string]any{"s": submission},
 			"onSuccessUpdateEmail": map[string]any{"#s": map[string]any{
 				"mailboxIds/" + m.boxes[roleDrafts]: nil, "mailboxIds/" + m.boxes[roleSent]: true, "keywords/$draft": nil,
 			}},
@@ -122,7 +132,7 @@ func addrs(l []jmap.Address) []map[string]string {
 }
 
 func validDraft(d Draft) error {
-	rcpt := append(append([]jmap.Address{}, d.To...), d.Cc...)
+	rcpt := recipients(d)
 	if len(d.To) == 0 || len(rcpt) > maxRecipients {
 		return fmt.Errorf("%w: a message needs 1 to %d recipients, at least one in to", ErrInvalid, maxRecipients)
 	}
@@ -135,4 +145,9 @@ func validDraft(d Draft) error {
 		return fmt.Errorf("%w: subject must be one line", ErrInvalid)
 	}
 	return nil
+}
+
+// recipients is To, Cc and Bcc in one list.
+func recipients(d Draft) []jmap.Address {
+	return append(append(append([]jmap.Address{}, d.To...), d.Cc...), d.Bcc...)
 }

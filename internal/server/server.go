@@ -142,7 +142,7 @@ func register(api huma.API, open Opener) {
 		OperationID: "list-stream", Method: http.MethodGet, Path: prefix + "/streams/{stream}",
 		Summary: "List a stream", Tags: []string{"Mail"},
 	}, func(ctx context.Context, in *struct {
-		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep" doc:"Triage stream"`
+		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep" doc:"Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand."`
 		PageParams
 	}) (*listOutput, error) {
 		items, err := m(ctx).List(ctx, mail.Stream(in.Stream), in.page())
@@ -221,7 +221,7 @@ func register(api huma.API, open Opener) {
 	}, func(ctx context.Context, in *struct {
 		Body struct {
 			Sender   string `json:"sender" format:"email" maxLength:"320" doc:"Sender address"`
-			Decision string `json:"decision" enum:"in,updates,receipts,block"`
+			Decision string `json:"decision" enum:"in,updates,receipts,block" doc:"in: the sender's mail goes to the Inbox. updates: to Updates. receipts: to Receipts. block: to the trash, now and from then on."`
 		}
 	}) (*struct{}, error) {
 		target(ctx, in.Body.Sender)
@@ -235,7 +235,7 @@ func register(api huma.API, open Opener) {
 	}, func(ctx context.Context, in *struct {
 		Body struct {
 			Sender string `json:"sender" format:"email" maxLength:"320" doc:"Sender address"`
-			Stream string `json:"stream" enum:"inbox,updates,receipts"`
+			Stream string `json:"stream" enum:"inbox,updates,receipts" doc:"Where the sender's mail goes from now on. inbox: the Inbox. updates: Updates, for newsletters and notifications. receipts: Receipts, for orders, invoices and confirmations."`
 		}
 	}) (*struct{}, error) {
 		target(ctx, in.Body.Sender)

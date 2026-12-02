@@ -21,7 +21,7 @@ import (
 // Entry is one action. It names who acted and on what, never message bodies, subjects,
 // tokens or attachment content.
 type Entry struct {
-	Time        time.Time `json:"time"`
+	Time        time.Time `json:"time" doc:"When the action happened"`
 	Actor       string    `json:"actor" doc:"Account the access token belongs to"`
 	Agent       string    `json:"agent,omitempty" doc:"Agent that acted; empty for a person"`
 	OnBehalfOf  string    `json:"onBehalfOf,omitempty" doc:"Person the agent acted for; empty when the agent has its own account"`

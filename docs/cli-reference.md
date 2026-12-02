@@ -121,7 +121,7 @@ Flags:
 ## fluyo mail send
 
 ```
-Usage: fluyo mail send --to <addr>... [--cc <addr>...] --subject <s> [--body <text> | --body-file <path>]
+Usage: fluyo mail send --to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> | --body-file <path>]
 
 send a new message; the body comes from stdin without --body or --body-file.
 
@@ -131,6 +131,8 @@ Example:
 Flags:
   -api url
     	Fluyo API url (default: config key "api")
+  -bcc value
+    	blind copy recipient, like --to; no recipient sees the address
   -body string
     	message text
   -body-file path
@@ -148,7 +150,7 @@ Flags:
 ## fluyo mail reply
 
 ```
-Usage: fluyo mail reply <id> [--body <text> | --body-file <path>]
+Usage: fluyo mail reply <id> [--bcc <addr>...] [--body <text> | --body-file <path>]
 
 reply to the sender; the body comes from stdin without a flag.
 
@@ -158,6 +160,8 @@ Example:
 Flags:
   -api url
     	Fluyo API url (default: config key "api")
+  -bcc value
+    	blind copy recipient, like --to; no recipient sees the address
   -body string
     	message text
   -body-file path

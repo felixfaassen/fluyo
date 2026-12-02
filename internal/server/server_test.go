@@ -247,3 +247,47 @@ func TestOpenAPIUpToDate(t *testing.T) {
 		t.Fatalf("%s is stale; run `make api` and commit it", specFile)
 	}
 }
+
+// TestOpenAPIDescribed fails when an operation parameter or a schema property has no
+// description, so a new field cannot reach the API reference or the MCP tools undocumented.
+func TestOpenAPIDescribed(t *testing.T) {
+	_, api := New(Config{})
+	b, err := json.Marshal(api.OpenAPI())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec map[string]any
+	if err := json.Unmarshal(b, &spec); err != nil {
+		t.Fatal(err)
+	}
+	for path, ops := range spec["paths"].(map[string]any) {
+		for method, op := range ops.(map[string]any) {
+			params, _ := op.(map[string]any)["parameters"].([]any)
+			for _, p := range params {
+				if p := p.(map[string]any); p["description"] == nil || p["description"] == "" {
+					t.Errorf("%s %s: parameter %v has no description", method, path, p["name"])
+				}
+			}
+		}
+	}
+	var walk func(where string, v any)
+	walk = func(where string, v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			props, _ := v["properties"].(map[string]any)
+			for name, p := range props {
+				if d, _ := p.(map[string]any)["description"].(string); d == "" {
+					t.Errorf("%s: property %s has no description", where, name)
+				}
+			}
+			for k, x := range v {
+				walk(where+"."+k, x)
+			}
+		case []any:
+			for _, x := range v {
+				walk(where, x)
+			}
+		}
+	}
+	walk("openapi", spec)
+}

@@ -5,9 +5,11 @@
         "additionalProperties": false,
         "properties": {
           "email": {
+            "description": "Mail address",
             "type": "string"
           },
           "name": {
+            "description": "Display name; may be empty",
             "type": "string"
           }
         },
@@ -20,16 +22,20 @@
         "additionalProperties": false,
         "properties": {
           "blobId": {
+            "description": "Id of the attachment's content",
             "type": "string"
           },
           "name": {
+            "description": "File name",
             "type": "string"
           },
           "size": {
+            "description": "Size in bytes",
             "format": "int64",
             "type": "integer"
           },
           "type": {
+            "description": "Media type, e.g. application/pdf",
             "type": "string"
           }
         },
@@ -45,6 +51,7 @@
         "additionalProperties": false,
         "properties": {
           "decision": {
+            "description": "in: the sender's mail goes to the Inbox. updates: to Updates. receipts: to Receipts. block: to the trash, now and from then on.",
             "enum": [
               "in",
               "updates",
@@ -69,7 +76,18 @@
       "Draft": {
         "additionalProperties": false,
         "properties": {
+          "bcc": {
+            "description": "Blind copy: they get the message, and no recipient sees their address",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "cc": {
+            "description": "Recipients in copy, visible to every recipient",
             "items": {
               "$ref": "#/components/schemas/Address"
             },
@@ -79,12 +97,15 @@
             ]
           },
           "subject": {
+            "description": "Subject line; a reply defaults to Re: and the original subject",
             "type": "string"
           },
           "text": {
+            "description": "Message text, plain",
             "type": "string"
           },
           "to": {
+            "description": "Recipients; required for a new message, a reply defaults to the original's Reply-To or From",
             "items": {
               "$ref": "#/components/schemas/Address"
             },
@@ -154,6 +175,7 @@
             ]
           },
           "time": {
+            "description": "When the action happened",
             "format": "date-time",
             "type": "string"
           }
@@ -356,6 +378,7 @@
         "additionalProperties": false,
         "properties": {
           "attachments": {
+            "description": "Attachment metadata; the content is not included",
             "items": {
               "$ref": "#/components/schemas/Attachment"
             },
@@ -365,6 +388,7 @@
             ]
           },
           "cc": {
+            "description": "Recipients in copy",
             "items": {
               "$ref": "#/components/schemas/Address"
             },
@@ -374,6 +398,7 @@
             ]
           },
           "from": {
+            "description": "Sender",
             "items": {
               "$ref": "#/components/schemas/Address"
             },
@@ -383,9 +408,11 @@
             ]
           },
           "id": {
+            "description": "Message id",
             "type": "string"
           },
           "inReplyTo": {
+            "description": "Message-ID of the message this one answers",
             "items": {
               "type": "string"
             },
@@ -395,6 +422,7 @@
             ]
           },
           "messageId": {
+            "description": "Message-ID header",
             "items": {
               "type": "string"
             },
@@ -404,13 +432,16 @@
             ]
           },
           "preview": {
+            "description": "Start of the text body, at most 256 characters",
             "type": "string"
           },
           "receivedAt": {
+            "description": "When the message arrived",
             "format": "date-time",
             "type": "string"
           },
           "references": {
+            "description": "Message-IDs of the conversation so far",
             "items": {
               "type": "string"
             },
@@ -420,6 +451,7 @@
             ]
           },
           "replyTo": {
+            "description": "Where the sender wants replies to go; empty means to the sender",
             "items": {
               "$ref": "#/components/schemas/Address"
             },
@@ -429,6 +461,7 @@
             ]
           },
           "streams": {
+            "description": "Streams the message is in: inbox, newsenders, updates, receipts, toreply or keep",
             "items": {
               "type": "string"
             },
@@ -438,15 +471,19 @@
             ]
           },
           "subject": {
+            "description": "Subject line",
             "type": "string"
           },
           "text": {
+            "description": "Text body",
             "type": "string"
           },
           "threadId": {
+            "description": "Id of the conversation the message belongs to",
             "type": "string"
           },
           "to": {
+            "description": "Recipients",
             "items": {
               "$ref": "#/components/schemas/Address"
             },
@@ -456,6 +493,7 @@
             ]
           },
           "unread": {
+            "description": "True until the message is read",
             "type": "boolean"
           }
         },
@@ -489,6 +527,7 @@
             "type": "string"
           },
           "stream": {
+            "description": "Where the sender's mail goes from now on. inbox: the Inbox. updates: Updates, for newsletters and notifications. receipts: Receipts, for orders, invoices and confirmations.",
             "enum": [
               "inbox",
               "updates",
@@ -534,6 +573,7 @@
         "additionalProperties": false,
         "properties": {
           "from": {
+            "description": "Sender",
             "items": {
               "$ref": "#/components/schemas/Address"
             },
@@ -543,22 +583,28 @@
             ]
           },
           "id": {
+            "description": "Message id",
             "type": "string"
           },
           "preview": {
+            "description": "Start of the text body, at most 256 characters",
             "type": "string"
           },
           "receivedAt": {
+            "description": "When the message arrived",
             "format": "date-time",
             "type": "string"
           },
           "subject": {
+            "description": "Subject line",
             "type": "string"
           },
           "threadId": {
+            "description": "Id of the conversation the message belongs to",
             "type": "string"
           },
           "unread": {
+            "description": "True until the message is read",
             "type": "boolean"
           }
         },
@@ -1251,12 +1297,12 @@
         "operationId": "list-stream",
         "parameters": [
           {
-            "description": "Triage stream",
+            "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand.",
             "in": "path",
             "name": "stream",
             "required": true,
             "schema": {
-              "description": "Triage stream",
+              "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand.",
               "enum": [
                 "inbox",
                 "newsenders",
