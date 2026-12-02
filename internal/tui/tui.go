@@ -1,0 +1,486 @@
+// Package tui is `fluyo tui`: triage mail from the keyboard. It calls the Fluyo API like `fluyo mail`,
+// so every action goes through the same checks and lands in the audit log.
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	netmail "net/mail"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+
+	"github.com/felixfaassen/fluyo/internal/client"
+	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/mail"
+)
+
+// API is the part of the Fluyo API client the TUI calls; *client.Client implements it.
+type API interface {
+	List(ctx context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, []byte, error)
+	Search(ctx context.Context, q string, p mail.Page) ([]mail.Summary, []byte, error)
+	Read(ctx context.Context, id string) (mail.Message, []byte, error)
+	Send(ctx context.Context, d mail.Draft) (string, []byte, error)
+	Reply(ctx context.Context, id string, d mail.Draft) (string, []byte, error)
+	Decide(ctx context.Context, sender string, d mail.Decision) error
+	ToReply(ctx context.Context, id string, on bool) error
+	Keep(ctx context.Context, id string, on bool) error
+}
+
+// pageSize is how many messages of each stream the TUI loads.
+// shortcut: no paging past the newest 50; load more on scroll when a stream outgrows it.
+const pageSize = 50
+
+// Run shows the TUI until the user quits; who is shown top right.
+func Run(ctx context.Context, api API, who string) error {
+	if os.Getenv("NO_COLOR") != "" {
+		lipgloss.SetColorProfile(termenv.Ascii)
+	}
+	_, err := tea.NewProgram(New(ctx, api, who, time.Now), tea.WithAltScreen(), tea.WithContext(ctx)).Run()
+	return err
+}
+
+type mode int
+
+const (
+	browse mode = iota
+	reading
+	replying
+	composing
+	searching
+	helping
+)
+
+// Model is the TUI's state.
+type Model struct {
+	ctx     context.Context
+	api     API
+	who     string
+	now     func() time.Time
+	w, h    int
+	stream  int // index into mail.Streams
+	lists   map[mail.Stream][]mail.Summary
+	results []mail.Summary // search results; non-nil while they replace the list
+	query   string
+	cursor  int
+	open    *mail.Message // the message being read
+	scroll  int
+	mode    mode
+	prev    mode // where a draft returns to
+	search  textinput.Model
+	fields  []textinput.Model // compose: to, cc, subject
+	body    textarea.Model    // reply and compose text
+	focus   int               // compose: 0–2 a field, 3 the body
+	confirm bool              // asking whether to discard the draft
+	status  string
+}
+
+type (
+	listMsg struct {
+		stream mail.Stream
+		items  []mail.Summary
+		err    error
+	}
+	searchMsg struct {
+		items []mail.Summary
+		err   error
+	}
+	readMsg struct {
+		msg mail.Message
+		err error
+	}
+	// doneMsg reports a write; the lists reload after a success.
+	doneMsg struct {
+		text string
+		err  error
+	}
+	// sentMsg reports a reply or new message; on failure the draft stays open.
+	sentMsg struct{ err error }
+)
+
+// New returns the model; now is the clock for short dates.
+func New(ctx context.Context, api API, who string, now func() time.Time) Model {
+	s := textinput.New()
+	s.Prompt = "/ "
+	fields := make([]textinput.Model, 3)
+	for i, p := range []string{"To:      ", "Cc:      ", "Subject: "} {
+		fields[i] = textinput.New()
+		fields[i].Prompt = p
+	}
+	b := textarea.New()
+	b.ShowLineNumbers = false
+	b.Prompt = ""
+	b.CharLimit = 0
+	return Model{ctx: ctx, api: api, who: who, now: now, lists: map[mail.Stream][]mail.Summary{},
+		search: s, fields: fields, body: b, status: "Loading…"}
+}
+
+// Init loads every stream.
+func (m Model) Init() tea.Cmd { return m.loadAll() }
+
+func (m Model) loadAll() tea.Cmd {
+	cmds := make([]tea.Cmd, len(mail.Streams))
+	for i, s := range mail.Streams {
+		cmds[i] = func() tea.Msg {
+			items, _, err := m.api.List(m.ctx, s, mail.Page{Limit: pageSize})
+			return listMsg{s, items, err}
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m Model) current() mail.Stream { return mail.Streams[m.stream] }
+
+// items is what the list shows: the search results or the current stream.
+func (m Model) items() []mail.Summary {
+	if m.results != nil {
+		return m.results
+	}
+	return m.lists[m.current()]
+}
+
+func (m Model) selected() *mail.Summary {
+	it := m.items()
+	if m.cursor < 0 || m.cursor >= len(it) {
+		return nil
+	}
+	return &it[m.cursor]
+}
+
+// in reports whether message id is in stream s, as far as the loaded list shows.
+func (m Model) in(s mail.Stream, id string) bool {
+	for _, x := range m.lists[s] {
+		if x.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// Update handles one event.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+		m.body.SetWidth(max(10, m.paneWidth()-2))
+		m.body.SetHeight(max(3, m.h-12))
+		return m, nil
+	case listMsg:
+		if msg.err != nil {
+			m.status = errText(msg.err)
+			return m, nil
+		}
+		m.lists[msg.stream] = msg.items
+		if msg.stream == m.current() && m.status == "Loading…" {
+			m.status = ""
+		}
+		m.cursor = min(m.cursor, max(0, len(m.items())-1))
+		return m, nil
+	case searchMsg:
+		if msg.err != nil {
+			m.status = errText(msg.err)
+			return m, nil
+		}
+		m.results, m.cursor, m.status = msg.items, 0, ""
+		if m.results == nil {
+			m.results = []mail.Summary{}
+		}
+		return m, nil
+	case readMsg:
+		if msg.err != nil {
+			m.status, m.mode = errText(msg.err), browse
+			return m, nil
+		}
+		m.open, m.status = &msg.msg, ""
+		return m, nil
+	case doneMsg:
+		if msg.err != nil {
+			m.status = errText(msg.err)
+			return m, nil
+		}
+		m.status = msg.text
+		return m, m.loadAll()
+	case sentMsg:
+		if msg.err != nil {
+			m.status = errText(msg.err)
+			return m, nil
+		}
+		m.status, m.mode = "Sent", m.prev
+		m.body.Reset()
+		return m, m.loadAll()
+	case tea.KeyMsg:
+		return m.key(msg)
+	}
+	return m, nil
+}
+
+func (m Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if k.String() == "ctrl+c" {
+		return m, tea.Quit
+	}
+	switch m.mode {
+	case helping:
+		m.mode = browse
+		return m, nil
+	case searching:
+		return m.searchKey(k)
+	case replying, composing:
+		return m.draftKey(k)
+	case reading:
+		switch k.String() {
+		case "esc":
+			m.mode, m.open, m.scroll = browse, nil, 0
+			return m, nil
+		case "j", "down":
+			m.scroll++
+			return m, nil
+		case "k", "up":
+			m.scroll = max(0, m.scroll-1)
+			return m, nil
+		case "enter":
+			return m, nil
+		}
+	}
+	return m.browseKey(k)
+}
+
+func (m Model) browseKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	m.status = ""
+	sel := m.selected()
+	switch k := k.String(); k {
+	case "q":
+		return m, tea.Quit
+	case "j", "down":
+		m.cursor = min(m.cursor+1, max(0, len(m.items())-1))
+	case "k", "up":
+		m.cursor = max(0, m.cursor-1)
+	case "tab", "shift+tab", "1", "2", "3", "4", "5", "6":
+		n := len(mail.Streams)
+		switch k {
+		case "tab":
+			m.stream = (m.stream + 1) % n
+		case "shift+tab":
+			m.stream = (m.stream + n - 1) % n
+		default:
+			m.stream = int(k[0] - '1')
+		}
+		m.cursor, m.results, m.mode, m.open = 0, nil, browse, nil
+	case "esc":
+		m.results, m.cursor = nil, 0
+	case "enter":
+		if sel != nil {
+			id := sel.ID
+			m.mode, m.open, m.scroll, m.status = reading, nil, 0, "Loading…"
+			return m, func() tea.Msg {
+				msg, _, err := m.api.Read(m.ctx, id)
+				return readMsg{msg, err}
+			}
+		}
+	case "r":
+		if sel != nil {
+			m.prev, m.mode, m.confirm = m.mode, replying, false
+			if m.open == nil || m.open.ID != sel.ID {
+				m.open = &mail.Message{Summary: *sel}
+			}
+			m.body.Reset()
+			return m, m.body.Focus()
+		}
+	case "c":
+		m.prev, m.mode, m.confirm, m.focus = m.mode, composing, false, 0
+		for i := range m.fields {
+			m.fields[i].Reset()
+			m.fields[i].Blur()
+		}
+		m.body.Reset()
+		m.body.Blur()
+		return m, m.fields[0].Focus()
+	case "t", "p":
+		if sel != nil {
+			s, name, set := mail.ToReply, "To reply", m.api.ToReply
+			if k == "p" {
+				s, name, set = mail.Keep, "Keep", m.api.Keep
+			}
+			on, id := !m.in(s, sel.ID), sel.ID
+			text := "Added to " + name
+			if !on {
+				text = "Took out of " + name
+			}
+			return m, func() tea.Msg { return doneMsg{text, set(m.ctx, id, on)} }
+		}
+	case "y", "u", "e", "x":
+		if sel != nil && m.current() == mail.NewSenders && m.results == nil && len(sel.From) > 0 {
+			d := map[string]mail.Decision{"y": mail.DecideIn, "u": mail.DecideUpdates, "e": mail.DecideReceipts, "x": mail.DecideBlock}[k]
+			to := map[mail.Decision]string{mail.DecideIn: "Inbox", mail.DecideUpdates: "Updates", mail.DecideReceipts: "Receipts", mail.DecideBlock: "blocked"}[d]
+			sender := sel.From[0].Email
+			return m, func() tea.Msg {
+				return doneMsg{fmt.Sprintf("%s: %s", sender, to), m.api.Decide(m.ctx, sender, d)}
+			}
+		}
+	case "/":
+		m.mode = searching
+		m.search.Reset()
+		return m, m.search.Focus()
+	case "R":
+		m.status = "Loading…"
+		return m, m.loadAll()
+	case "?":
+		m.mode = helping
+	}
+	return m, nil
+}
+
+func (m Model) searchKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "esc":
+		m.mode = browse
+		m.search.Blur()
+		return m, nil
+	case "enter":
+		q := strings.TrimSpace(m.search.Value())
+		m.mode, m.query = browse, q
+		m.search.Blur()
+		if q == "" {
+			m.results = nil
+			return m, nil
+		}
+		m.status = "Searching…"
+		return m, func() tea.Msg {
+			items, _, err := m.api.Search(m.ctx, q, mail.Page{Limit: pageSize})
+			return searchMsg{items, err}
+		}
+	}
+	var cmd tea.Cmd
+	m.search, cmd = m.search.Update(k)
+	return m, cmd
+}
+
+// draftKey handles keys while writing a reply or a new message.
+func (m Model) draftKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.confirm {
+		m.confirm, m.status = false, ""
+		if k.String() == "y" {
+			m.body.Reset()
+			m.mode = m.prev
+		}
+		return m, nil
+	}
+	switch k.String() {
+	case "esc":
+		if m.typed() {
+			m.confirm, m.status = true, "Discard this draft? y discards, any other key keeps writing"
+			return m, nil
+		}
+		m.mode = m.prev
+		return m, nil
+	case "ctrl+s":
+		return m.send()
+	case "tab", "shift+tab":
+		if m.mode == composing {
+			d := 1
+			if k.String() == "shift+tab" {
+				d = 3
+			}
+			return m, m.focusField((m.focus + d) % 4)
+		}
+	}
+	var cmd tea.Cmd
+	if m.mode == composing && m.focus < 3 {
+		m.fields[m.focus], cmd = m.fields[m.focus].Update(k)
+	} else {
+		m.body, cmd = m.body.Update(k)
+	}
+	return m, cmd
+}
+
+func (m *Model) focusField(i int) tea.Cmd {
+	m.focus = i
+	for j := range m.fields {
+		m.fields[j].Blur()
+	}
+	m.body.Blur()
+	if i == 3 {
+		return m.body.Focus()
+	}
+	return m.fields[i].Focus()
+}
+
+// typed reports whether the draft holds any text, so leaving it asks first.
+func (m Model) typed() bool {
+	if strings.TrimSpace(m.body.Value()) != "" {
+		return true
+	}
+	for _, f := range m.fields {
+		if m.mode == composing && strings.TrimSpace(f.Value()) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (m Model) send() (tea.Model, tea.Cmd) {
+	text := m.body.Value()
+	if m.mode == replying {
+		if strings.TrimSpace(text) == "" {
+			m.status = "Write a reply first"
+			return m, nil
+		}
+		id := m.open.ID
+		m.status = "Sending…"
+		return m, func() tea.Msg {
+			_, _, err := m.api.Reply(m.ctx, id, mail.Draft{Text: text})
+			return sentMsg{err}
+		}
+	}
+	to, err := addrs(m.fields[0].Value())
+	if err != nil || len(to) == 0 {
+		m.status = "To needs at least one valid address"
+		return m, nil
+	}
+	cc, err := addrs(m.fields[1].Value())
+	if err != nil {
+		m.status = "Cc has an address that is not valid"
+		return m, nil
+	}
+	subject := strings.TrimSpace(m.fields[2].Value())
+	if subject == "" {
+		m.status = "Subject is empty"
+		return m, nil
+	}
+	m.status = "Sending…"
+	return m, func() tea.Msg {
+		_, _, err := m.api.Send(m.ctx, mail.Draft{To: to, Cc: cc, Subject: subject, Text: text})
+		return sentMsg{err}
+	}
+}
+
+// addrs parses a comma-separated address list; empty is no addresses.
+func addrs(s string) ([]jmap.Address, error) {
+	if strings.TrimSpace(s) == "" {
+		return nil, nil
+	}
+	l, err := netmail.ParseAddressList(s)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]jmap.Address, len(l))
+	for i, a := range l {
+		out[i] = jmap.Address{Name: a.Name, Email: a.Address}
+	}
+	return out, nil
+}
+
+// errText is an error for the status bar.
+// shortcut: the API returns no request id to clients, so none is shown; add it when the API sends one.
+func errText(err error) string {
+	if errors.Is(err, client.ErrUnauthorized) {
+		return "Session expired: quit and run `fluyo login`"
+	}
+	return "Error: " + err.Error()
+}

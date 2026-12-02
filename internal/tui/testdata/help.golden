@@ -1,0 +1,14 @@
+ fluyo · Inbox                                                                          fluyo.local
+╭─ Keys ───────────────────────────────────────────────────────────────────────────────────────────╮
+│ j/k, ↓/↑         move; scroll a message                                                          │
+│ tab, shift+tab   next or previous stream; 1–6 picks one                                          │
+│ ↵                open the message                                                                │
+│ esc              back; ends a search                                                             │
+│ r                reply (ctrl+s sends)                                                            │
+│ c                new message (tab moves between fields, ctrl+s sends)                            │
+│ t                add to or take out of To reply                                                  │
+│ p                add to or take out of Keep                                                      │
+│ y u e x          in New senders: the sender goes to Inbox, Updates, Receipts, or is blocked      │
+│ /                search all mail                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+ j/k move · ↵ open · r reply · t to reply · p keep · / search · ? help

@@ -13,7 +13,7 @@ const referenceFile = "../../docs/cli-reference.md"
 // helpCommands is every command whose --help goes into docs/cli-reference.md, in its order.
 func helpCommands() [][]string {
 	cmds := [][]string{{}}
-	for _, c := range []string{"login", "logout", "mail", "doctor", "version", "upgrade", "serve", "audit", "agent", "mcp"} {
+	for _, c := range []string{"login", "logout", "mail", "doctor", "version", "upgrade", "serve", "audit", "agent", "mcp", "tui"} {
 		cmds = append(cmds, []string{c})
 		switch c {
 		case "mail":

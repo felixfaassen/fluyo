@@ -223,13 +223,17 @@ func TestFailedRefreshAsksForLogin(t *testing.T) {
 
 func TestStubsAndUsage(t *testing.T) {
 	_, h := setup(t)
-	for _, args := range [][]string{{"serve"}, {"tui"}, {"mail", "send"}, {}} {
+	for _, args := range [][]string{{"serve"}, {"mail", "send"}, {}} {
 		if code := h.run(args...); code != 2 {
 			t.Errorf("%v: exit %d", args, code)
 		}
 	}
-	if h.run("tui"); !strings.Contains(h.err.String(), "not implemented yet") {
-		t.Errorf("tui: %q", h.err.String())
+	if code := h.run("tui"); code != 1 || !strings.Contains(h.err.String(), "needs a terminal") {
+		t.Errorf("tui in a pipe: exit %d, %q", code, h.err.String())
+	}
+	h.app.tty = true
+	if code := h.run("tui", "--api", "http://127.0.0.1:1"); code != 1 || !strings.Contains(h.err.String(), "fluyo login") {
+		t.Errorf("tui without login: exit %d, %q", code, h.err.String())
 	}
 	// Without a login there is no default server.
 	if h.run("serve"); !strings.Contains(h.err.String(), "--server <url> is required") {

@@ -28,9 +28,9 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo mcp login --tool T` | Signs AI tool `T` in with the device flow, under a client registration of its own |
 | `fluyo mcp enable \| disable \| status [--api URL]` | Lets AI tools use your mail through MCP, stops them, or shows which it is |
 | `fluyo mcp proxy --tool T` | The stdio bridge an AI tool starts; not for people |
-| `fluyo tui` | Not implemented yet; exit 2 |
+| `fluyo tui [--api URL]` | Triages mail from the keyboard in a terminal UI; see [Terminal UI](#terminal-ui) |
 
-Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error or not implemented.
+Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error.
 
 `fluyo` without arguments, `fluyo --help` and `fluyo version` greet you with the Fluyo wordmark
 when stdout is a terminal, in the accent colour on terminals with 24-bit colour (`COLORTERM`
@@ -67,6 +67,40 @@ to the mail server directly.
   `no message <id>`; other errors print the API's detail.
 - **Help:** `fluyo mail --help` lists the verbs; `fluyo mail <verb> --help` shows its flags and an
   example.
+
+## Terminal UI
+
+`fluyo tui` shows the streams on the left, the message list in the middle and the selected
+message on the right. Below 100 columns the reading pane folds away: Enter opens the message
+full-screen and Esc returns. Like `fluyo mail` it calls the Fluyo API (`--api`, else config key
+`api`) with `Fluyo-Client: cli`, so every action passes the same checks and lands in the audit log.
+It needs a terminal and a `fluyo login`.
+
+| Key | What it does |
+| --- | --- |
+| `j`/`k`, `↓`/`↑` | Move through the list; scroll an open message |
+| `tab`/`shift+tab`, `1`–`6` | Next or previous stream, or pick one: Inbox, New senders, Updates, Receipts, To reply, Keep |
+| `↵` | Open the message (`read-message`) |
+| `esc` | Back; ends a search |
+| `r` | Reply in a text area; `ctrl+s` sends (`reply`), `esc` cancels and asks first when text was typed |
+| `c` | New message: To, Cc, Subject and the text; `tab` moves between them, `ctrl+s` sends (`send-message`) |
+| `t` | Add the message to To reply, or take it out (`put-to-reply`, `delete-to-reply`) |
+| `p` | Add the message to Keep, or take it out (`put-keep`, `delete-keep`) |
+| `y` `u` `e` `x` | In New senders: the sender goes to Inbox, Updates or Receipts, or is blocked (`decide-sender`) |
+| `/` | Search all mail; the results replace the list until `esc` (`search`) |
+| `R` | Refresh every stream |
+| `?` | All keys |
+| `q`, `ctrl+c` | Quit |
+
+- **Loading:** at the start and after every change it loads the newest 50 messages of each stream
+  (`list-stream`, six calls); a count of `50+` means there are more. Moving through the list shows
+  the preview and reads nothing; `↵` reads the whole message.
+- **Text:** the text body; a message with only an HTML body shows it as plain text.
+- **Errors** show in the status bar with the API's message and HTTP status. The API returns no
+  request id to clients yet, so none is shown.
+- **Colour:** the design system's accent for the selection and the active stream, coloured labels
+  for To reply and Keep. `NO_COLOR` turns colour off; the labels then show as `[To reply]` and
+  `[Keep]`.
 
 ## Login
 
