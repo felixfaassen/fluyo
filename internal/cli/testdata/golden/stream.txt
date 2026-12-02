@@ -1,1 +1,1 @@
-Mail from news@fluyo.test now goes to papertrail
+Mail from news@fluyo.test now goes to receipts

@@ -32,10 +32,10 @@ type mailVerb struct {
 }
 
 var mailVerbs = []mailVerb{
-	{name: "list", args: "[--stream S] [--limit N] [--offset N]", summary: "newest messages in a stream (default imbox)",
-		example: "fluyo mail list --stream screener --limit 5", ops: []string{"list-stream"},
+	{name: "list", args: "[--stream S] [--limit N] [--offset N]", summary: "newest messages in a stream (default inbox)",
+		example: "fluyo mail list --stream newsenders --limit 5", ops: []string{"list-stream"},
 		flags: func(c *mailCmd) {
-			c.stream = c.String("stream", string(mail.Imbox), "imbox, screener, feed, papertrail, replylater or setaside")
+			c.stream = c.String("stream", string(mail.Inbox), "inbox, newsenders, updates, receipts, toreply or keep")
 			c.pageFlags()
 		}, run: (*app).mailList},
 	{name: "read", args: "<id>", summary: "headers, text body and attachments of a message", nargs: 1,
@@ -52,19 +52,19 @@ var mailVerbs = []mailVerb{
 		}, run: (*app).mailSend},
 	{name: "reply", args: "<id> [--body <text> | --body-file <path>]", summary: "reply to the sender; the body comes from stdin without a flag", nargs: 1,
 		example: `fluyo mail reply eaaaaab --body "Thanks!"`, ops: []string{"reply"}, flags: (*mailCmd).bodyFlags, run: (*app).mailReply},
-	{name: "screen", args: "<sender> in|out|feed|papertrail", summary: "decide on a sender waiting in the Screener", nargs: 2,
-		example: "fluyo mail screen news@example.com feed", ops: []string{"screen-sender"}, run: (*app).mailScreen},
-	{name: "stream", args: "<sender> imbox|feed|papertrail", summary: "change the stream a sender's mail goes to", nargs: 2,
-		example: "fluyo mail stream news@example.com papertrail", ops: []string{"move-sender"}, run: (*app).mailStream},
-	{name: "reply-later", args: "<id> [--off]", summary: "add a message to Reply Later, or take it out with --off", nargs: 1,
-		example: "fluyo mail reply-later eaaaaab", ops: []string{"put-reply-later", "delete-reply-later"},
+	{name: "decide", args: "<sender> in|updates|receipts|block", summary: "decide on a sender waiting in New senders", nargs: 2,
+		example: "fluyo mail decide news@example.com updates", ops: []string{"decide-sender"}, run: (*app).mailDecide},
+	{name: "stream", args: "<sender> inbox|updates|receipts", summary: "change the stream a sender's mail goes to", nargs: 2,
+		example: "fluyo mail stream news@example.com receipts", ops: []string{"move-sender"}, run: (*app).mailStream},
+	{name: "to-reply", args: "<id> [--off]", summary: "add a message to To reply, or take it out with --off", nargs: 1,
+		example: "fluyo mail to-reply eaaaaab", ops: []string{"put-to-reply", "delete-to-reply"},
 		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
-			return a.mailMark(ctx, c, (*client.Client).ReplyLater)
+			return a.mailMark(ctx, c, "To reply", (*client.Client).ToReply)
 		}},
-	{name: "set-aside", args: "<id> [--off]", summary: "add a message to Set Aside, or take it out with --off", nargs: 1,
-		example: "fluyo mail set-aside eaaaaab --off", ops: []string{"put-set-aside", "delete-set-aside"},
+	{name: "keep", args: "<id> [--off]", summary: "add a message to Keep, or take it out with --off", nargs: 1,
+		example: "fluyo mail keep eaaaaab --off", ops: []string{"put-keep", "delete-keep"},
 		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
-			return a.mailMark(ctx, c, (*client.Client).SetAside)
+			return a.mailMark(ctx, c, "Keep", (*client.Client).Keep)
 		}},
 }
 
@@ -355,13 +355,13 @@ func (a *app) bodyText(c *mailCmd) (string, error) {
 	return string(b), err
 }
 
-func (a *app) mailScreen(ctx context.Context, c *mailCmd) error {
+func (a *app) mailDecide(ctx context.Context, c *mailCmd) error {
 	cl, err := a.client(ctx, c)
 	if err != nil {
 		return err
 	}
-	return a.printDone(c, fmt.Sprintf("Screened %s: %s", c.args[0], c.args[1]),
-		cl.Screen(ctx, c.args[0], mail.Decision(c.args[1])))
+	return a.printDone(c, fmt.Sprintf("Decided on %s: %s", c.args[0], c.args[1]),
+		cl.Decide(ctx, c.args[0], mail.Decision(c.args[1])))
 }
 
 func (a *app) mailStream(ctx context.Context, c *mailCmd) error {
@@ -373,15 +373,14 @@ func (a *app) mailStream(ctx context.Context, c *mailCmd) error {
 		cl.MoveToStream(ctx, c.args[0], mail.Stream(c.args[1])))
 }
 
-func (a *app) mailMark(ctx context.Context, c *mailCmd, set func(*client.Client, context.Context, string, bool) error) error {
+func (a *app) mailMark(ctx context.Context, c *mailCmd, pile string, set func(*client.Client, context.Context, string, bool) error) error {
 	cl, err := a.client(ctx, c)
 	if err != nil {
 		return err
 	}
-	name := strings.ReplaceAll(c.verb.name, "-", " ")
-	done := "Added " + c.args[0] + " to " + name
+	done := "Added " + c.args[0] + " to " + pile
 	if *c.off {
-		done = "Took " + c.args[0] + " out of " + name
+		done = "Took " + c.args[0] + " out of " + pile
 	}
 	return a.printDone(c, done, set(cl, ctx, c.args[0], !*c.off))
 }

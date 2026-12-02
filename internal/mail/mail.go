@@ -27,16 +27,16 @@ type Stream string
 
 // The streams.
 const (
-	Imbox      Stream = "imbox"
-	Screener   Stream = "screener"
-	Feed       Stream = "feed"
-	PaperTrail Stream = "papertrail"
-	ReplyLater Stream = "replylater"
-	SetAside   Stream = "setaside"
+	Inbox      Stream = "inbox"
+	NewSenders Stream = "newsenders"
+	Updates    Stream = "updates"
+	Receipts   Stream = "receipts"
+	ToReply    Stream = "toreply"
+	Keep       Stream = "keep"
 )
 
 // Streams lists every stream, in display order.
-var Streams = []Stream{Imbox, Screener, Feed, PaperTrail, ReplyLater, SetAside}
+var Streams = []Stream{Inbox, NewSenders, Updates, Receipts, ToReply, Keep}
 
 // Mailbox keys: a role for the standard mailboxes, the folder name for Fluyo's own.
 const (
@@ -48,8 +48,8 @@ const (
 
 // mailboxOf maps a stream to its mailbox key.
 var mailboxOf = map[Stream]string{
-	Imbox: roleInbox, Screener: "Screener", Feed: "Feed", PaperTrail: "Paper Trail",
-	ReplyLater: "Reply Later", SetAside: "Set Aside",
+	Inbox: roleInbox, NewSenders: "New senders", Updates: "Updates", Receipts: "Receipts",
+	ToReply: "To reply", Keep: "Keep",
 }
 
 // Page selects a slice of a newest-first list.
@@ -255,14 +255,14 @@ func (m *Mail) get(ctx context.Context, id string, props []string) (email, error
 	return g.List[0], nil
 }
 
-// ReplyLater adds the message to Reply Later (on) or takes it out; it stays in its stream.
-func (m *Mail) ReplyLater(ctx context.Context, id string, on bool) error {
-	return m.mark(ctx, id, mailboxOf[ReplyLater], on)
+// ToReply adds the message to To reply (on) or takes it out; it stays in its stream.
+func (m *Mail) ToReply(ctx context.Context, id string, on bool) error {
+	return m.mark(ctx, id, mailboxOf[ToReply], on)
 }
 
-// SetAside adds the message to Set Aside (on) or takes it out; it stays in its stream.
-func (m *Mail) SetAside(ctx context.Context, id string, on bool) error {
-	return m.mark(ctx, id, mailboxOf[SetAside], on)
+// Keep adds the message to Keep (on) or takes it out; it stays in its stream.
+func (m *Mail) Keep(ctx context.Context, id string, on bool) error {
+	return m.mark(ctx, id, mailboxOf[Keep], on)
 }
 
 func (m *Mail) mark(ctx context.Context, id, key string, on bool) error {

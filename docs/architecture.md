@@ -82,7 +82,7 @@ CLI, TUI and MCP tools call the same functions, so an agent can do exactly what 
 overridden by a flag or the config file, and discovery only reads: it changes another tool's
 configuration after an explicit command.
 
-**Triage state lives in the mail store.** Screening, the three streams, reply-later and set-aside
+**Triage state lives in the mail store.** New senders, the three streams, To reply and Keep
 are JMAP keywords and mailboxes. Standard mail clients see them as folders, and Fluyo keeps no
 second copy of mail state. Bringing a message back on a date is the one feature that needs the
 scheduler.

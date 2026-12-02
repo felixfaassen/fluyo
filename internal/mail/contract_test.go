@@ -67,27 +67,27 @@ func TestMailContract(t *testing.T) {
 	a, b := newUser(t, hc, admin, "mailct-"+tag+"-a"), newUser(t, hc, admin, "mailct-"+tag+"-b")
 	page := mail.Page{Limit: 50}
 
-	// The first call creates the folders and the Sieve script, so b's next mail is screened.
-	if _, err := b.m.List(ctx, mail.Imbox, page); err != nil {
+	// The first call creates the folders and the Sieve script, so b's next mail waits in New senders.
+	if _, err := b.m.List(ctx, mail.Inbox, page); err != nil {
 		t.Fatalf("first List: %v", err)
 	}
-	s1 := "screen me " + tag
+	s1 := "new sender " + tag
 	send(t, a, b, s1)
-	id1 := waitIn(t, b, mail.Screener, s1)
+	id1 := waitIn(t, b, mail.NewSenders, s1)
 
 	msg, err := b.m.Read(ctx, id1)
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
 	if msg.Subject != s1 || len(msg.From) == 0 || msg.From[0].Email != a.addr || !strings.Contains(msg.Text, "body of "+s1) ||
-		!slices.Equal(msg.Streams, []mail.Stream{mail.Screener}) {
+		!slices.Equal(msg.Streams, []mail.Stream{mail.NewSenders}) {
 		t.Fatalf("Read: %+v", msg)
 	}
 	if _, err := b.m.Read(ctx, "nonexistent"); !errors.Is(err, mail.ErrNotFound) {
 		t.Fatalf("Read of a missing id: %v, want ErrNotFound", err)
 	}
 	retry(t, "Search finds the message", func() error {
-		res, err := b.m.Search(ctx, "screen "+tag, page)
+		res, err := b.m.Search(ctx, "sender "+tag, page)
 		if err != nil {
 			return err
 		}
@@ -97,55 +97,55 @@ func TestMailContract(t *testing.T) {
 		return nil
 	})
 
-	// Screen(feed): the waiting message moves, the next one is filed on delivery.
-	if err := b.m.Screen(ctx, strings.ToUpper(a.addr), mail.ScreenFeed); err != nil {
-		t.Fatalf("Screen feed: %v", err)
+	// Decide(updates): the waiting message moves, the next one is filed on delivery.
+	if err := b.m.Decide(ctx, strings.ToUpper(a.addr), mail.DecideUpdates); err != nil {
+		t.Fatalf("Decide updates: %v", err)
 	}
-	mustIn(t, b, mail.Feed, id1, true)
-	mustIn(t, b, mail.Screener, id1, false)
-	s2 := "feed delivery " + tag
+	mustIn(t, b, mail.Updates, id1, true)
+	mustIn(t, b, mail.NewSenders, id1, false)
+	s2 := "updates delivery " + tag
 	send(t, a, b, s2)
-	id2 := waitIn(t, b, mail.Feed, s2)
+	id2 := waitIn(t, b, mail.Updates, s2)
 
-	// MoveToStream(imbox) moves the filed mail and changes delivery.
-	if err := b.m.MoveToStream(ctx, a.addr, mail.Imbox); err != nil {
+	// MoveToStream(inbox) moves the filed mail and changes delivery.
+	if err := b.m.MoveToStream(ctx, a.addr, mail.Inbox); err != nil {
 		t.Fatalf("MoveToStream: %v", err)
 	}
-	mustIn(t, b, mail.Imbox, id1, true)
-	mustIn(t, b, mail.Imbox, id2, true)
-	mustIn(t, b, mail.Feed, id2, false)
-	s3 := "imbox delivery " + tag
+	mustIn(t, b, mail.Inbox, id1, true)
+	mustIn(t, b, mail.Inbox, id2, true)
+	mustIn(t, b, mail.Updates, id2, false)
+	s3 := "inbox delivery " + tag
 	send(t, a, b, s3)
-	id3 := waitIn(t, b, mail.Imbox, s3)
+	id3 := waitIn(t, b, mail.Inbox, s3)
 
 	// Pagination: two pages of one are two different, newest-first messages.
-	p1, err := b.m.List(ctx, mail.Imbox, mail.Page{Limit: 1})
+	p1, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1})
 	if err != nil || len(p1) != 1 || p1[0].ID != id3 {
 		t.Fatalf("page 1: %v %+v", err, p1)
 	}
-	p2, err := b.m.List(ctx, mail.Imbox, mail.Page{Offset: 1, Limit: 1})
+	p2, err := b.m.List(ctx, mail.Inbox, mail.Page{Offset: 1, Limit: 1})
 	if err != nil || len(p2) != 1 || p2[0].ID == id3 {
 		t.Fatalf("page 2: %v %+v", err, p2)
 	}
 
-	// Reply Later and Set Aside sit beside the stream.
+	// To reply and Keep sit beside the stream.
 	for _, c := range []struct {
 		s  mail.Stream
 		on func(context.Context, string, bool) error
-	}{{mail.ReplyLater, b.m.ReplyLater}, {mail.SetAside, b.m.SetAside}} {
+	}{{mail.ToReply, b.m.ToReply}, {mail.Keep, b.m.Keep}} {
 		if err := c.on(ctx, id3, true); err != nil {
 			t.Fatalf("%s on: %v", c.s, err)
 		}
 		mustIn(t, b, c.s, id3, true)
-		mustIn(t, b, mail.Imbox, id3, true)
+		mustIn(t, b, mail.Inbox, id3, true)
 		if err := c.on(ctx, id3, false); err != nil {
 			t.Fatalf("%s off: %v", c.s, err)
 		}
 		mustIn(t, b, c.s, id3, false)
-		mustIn(t, b, mail.Imbox, id3, true)
+		mustIn(t, b, mail.Inbox, id3, true)
 	}
-	if err := b.m.ReplyLater(ctx, "nonexistent", true); !errors.Is(err, mail.ErrNotFound) {
-		t.Fatalf("ReplyLater of a missing id: %v, want ErrNotFound", err)
+	if err := b.m.ToReply(ctx, "nonexistent", true); !errors.Is(err, mail.ErrNotFound) {
+		t.Fatalf("ToReply of a missing id: %v, want ErrNotFound", err)
 	}
 
 	// Reply threads: a sees In-Reply-To and References pointing at the original.
@@ -156,8 +156,8 @@ func TestMailContract(t *testing.T) {
 	if _, err := b.m.Reply(ctx, id3, mail.Draft{Text: "a reply"}); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
-	// a never screened b, so the reply waits in a's Screener.
-	rid := waitIn(t, a, mail.Screener, "Re: "+s3)
+	// a never decided on b, so the reply waits in a's New senders.
+	rid := waitIn(t, a, mail.NewSenders, "Re: "+s3)
 	r, err := a.m.Read(ctx, rid)
 	if err != nil {
 		t.Fatal(err)
@@ -166,19 +166,19 @@ func TestMailContract(t *testing.T) {
 		t.Fatalf("reply headers: in-reply-to %v references %v text %q, original %v", r.InReplyTo, r.References, r.Text, orig.MessageID)
 	}
 
-	// Screen(papertrail) and Screen(out) file the next deliveries.
-	if err := b.m.Screen(ctx, a.addr, mail.ScreenPaperTrail); err != nil {
+	// Decide(receipts) and Decide(block) file the next deliveries.
+	if err := b.m.Decide(ctx, a.addr, mail.DecideReceipts); err != nil {
 		t.Fatal(err)
 	}
 	s4 := "receipt " + tag
 	send(t, a, b, s4)
-	waitIn(t, b, mail.PaperTrail, s4)
-	if err := b.m.Screen(ctx, a.addr, mail.ScreenOut); err != nil {
+	waitIn(t, b, mail.Receipts, s4)
+	if err := b.m.Decide(ctx, a.addr, mail.DecideBlock); err != nil {
 		t.Fatal(err)
 	}
 	s5 := "unwanted " + tag
 	send(t, a, b, s5)
-	retry(t, "screened-out mail lands outside every stream", func() error {
+	retry(t, "blocked mail lands outside every stream", func() error {
 		res, err := b.m.Search(ctx, "unwanted "+tag, page)
 		if err != nil {
 			return err
@@ -202,7 +202,7 @@ func TestMailContract(t *testing.T) {
 	}, "0"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.m.List(ctx, mail.Imbox, page); err != nil {
+	if _, err := b.m.List(ctx, mail.Inbox, page); err != nil {
 		t.Fatal(err)
 	}
 	if !scriptActive(t, b) {
@@ -210,14 +210,14 @@ func TestMailContract(t *testing.T) {
 	}
 
 	// Input errors and a rejected token.
-	if err := b.m.Screen(ctx, "not an address", mail.ScreenIn); !errors.Is(err, mail.ErrInvalid) {
-		t.Fatalf("Screen with a bad sender: %v", err)
+	if err := b.m.Decide(ctx, "not an address", mail.DecideIn); !errors.Is(err, mail.ErrInvalid) {
+		t.Fatalf("Decide with a bad sender: %v", err)
 	}
 	if _, err := b.m.Send(ctx, mail.Draft{Text: "x"}); !errors.Is(err, mail.ErrInvalid) {
 		t.Fatalf("Send without recipients: %v", err)
 	}
 	bad := mail.New(&jmap.Client{HTTP: hc, Server: base, Token: "invalid"})
-	if _, err := bad.List(ctx, mail.Imbox, page); !errors.Is(err, jmap.ErrUnauthorized) {
+	if _, err := bad.List(ctx, mail.Inbox, page); !errors.Is(err, jmap.ErrUnauthorized) {
 		t.Fatalf("List with a bad token: %v", err)
 	}
 }
