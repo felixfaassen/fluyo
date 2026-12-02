@@ -24,16 +24,25 @@ openDesk are complete and heavy. See [research](research/2026-12-building-blocks
 | User | Needs |
 | --- | --- |
 | **Consultant or entrepreneur** working for several clients | Reach the right mail, file or deck in seconds, from a browser or phone |
-| **Agent** acting for that person (Claude or another model) | The same capabilities through CLI and MCP, with clear rules on what it may do unasked |
-| **Admin** of a 5–250 person organisation | Provision people, folders and signatures centrally; offboard cleanly; show evidence for ISO 27001 |
+| **AI agent** (Claude or another model) | A first-class user. It works on behalf of a person, within limits that person sets, or under its own account with its own address, groups and rights (a sales agent, for example). It has the same capabilities as a person through CLI and MCP |
+| **Admin** of a 5–250 person organisation | Provision people, agents, folders and signatures centrally; offboard cleanly; show evidence for ISO 27001 |
+| **Software engineer** | Host Fluyo themselves, script against the API and CLI, build integrations, and read code that is small enough to understand |
 
 The first user is Felix, alone, on a test domain beside Microsoft 365. Rebrave follows once the
 product holds up in daily use.
 
 ## Principles
 
-1. **Lean.** Cover the 90% of daily work with low friction and high speed. A feature that serves
-   the remaining 10% stays out.
+1. **Light and elegant.** Fluyo is beautiful, clean and fast, and it stays that way. Every choice
+   is weighed on security first, then performance, then simplicity.
+   - *Cover the 90%.* Daily work goes with low friction and high speed. A feature that serves the
+     remaining 10% stays out.
+   - *Convention over configuration.* Fluyo works well the moment it is installed. A setting
+     exists only when an organisation cannot do without it.
+   - *Every gram counts.* Each feature, dependency, screen and setting has to justify its weight,
+     the way a race-car builder shaves 300 grams off a part. Page load, binary size and memory
+     have budgets, and a change that exceeds one is reworked.
+   - *Secure by default.* The safe behaviour is the one that needs no action.
 2. **Agent-native.** Every capability exists in the API first; the web UI, CLI, TUI and MCP server
    are four views on that API.
 3. **Open standards.** IMAP, JMAP, SMTP, CalDAV, CardDAV, WebDAV, OIDC, WOPI. Outlook, Thunderbird
@@ -74,6 +83,8 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 | P12 | AI features are provider-agnostic: the model endpoint is configuration, hosted and self-hosted models both work, and switching provider needs no code change | M |
 | P13 | Fluyo runs fully with AI switched off | M |
 | P14 | The CLI discovers what is already there and configures itself: the instance from a mail address, the Kubernetes context, installed AI tools and local model runners. Flags and config override every discovered value | M |
+| P15 | Agents are users: an agent acts on behalf of a person within limits that person sets, or has its own account with its own rights. The audit log names the agent and the person it acted for | M |
+| P16 | Budgets for page load, binary size and memory are measured in CI | M |
 
 ### Mail
 
@@ -96,7 +107,10 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 | ID | Requirement | Prio |
 | --- | --- | --- |
 | C1 | Personal and shared calendars, synced over CalDAV; contacts over CardDAV | S |
-| C2 | Plan a meeting with colleagues using free/busy | S |
+| C2 | Colleagues see each other's events with their details; an event marked private shows as busy only | S |
+| C5 | Plan a meeting with colleagues in one step, with their calendars side by side | S |
+| C6 | Booking link: every person has a "book a meeting with me" page, added under their mail signature. They choose which time slots it offers; a visitor picks one and both calendars are updated | S |
+| C7 | Agents use the same booking: a person's agent offers and accepts slots on their behalf, and an outside agent books through the link or the API | S |
 | C3 | Invitations work with Outlook, Google and Apple recipients | S |
 | C4 | Every event can carry a meeting link created in one click | S |
 

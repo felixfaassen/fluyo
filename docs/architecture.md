@@ -42,7 +42,7 @@ An existing project stays only when it passes all four tests:
 | Office editing | **Engine: Collabora Online** | MPL-2.0 | Faithful .docx, .xlsx and .pptx rendering is decades of work. A black box behind WOPI |
 | Video | **Engine: LiveKit** | Apache-2.0 | One Go binary. WebRTC media routing is a specialism |
 | Drive | **Built: part of `fluyo serve`** | AGPL-3.0 | Existing drives bring their own concepts (spaces, personal drives, sync clients). The core is small; see [Drive](#drive) |
-| Web UI | **Built from scratch** | AGPL-3.0 | This is the product. Bulwark's JMAP calls serve as a reference |
+| Web UI | **Built from scratch**, designed in Claude Design before any screen is coded | AGPL-3.0 | This is the product. Bulwark's JMAP calls serve as a reference |
 | Meet screen | **Built: one page on LiveKit's SDK** | AGPL-3.0 | A room, video tiles, screen sharing |
 | Admin, CLI, TUI, MCP, audit | **Built** | AGPL-3.0 | The agent-native surface |
 | Chat | **Later, built small if needed** | — | A full chat platform outweighs its use for 25 people |
