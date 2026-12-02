@@ -24,6 +24,18 @@ Run every command from the repository root in zsh.
 
 ## Install
 
+Run the `fluyo` binary of the release you want (a release's assets, or `go build ./cmd/fluyo` for
+this checkout):
+
+```sh
+./fluyo upgrade
+```
+
+It prints the engine images running now and the ones this release installs, asks to continue
+(`--yes` skips the question), then runs this release's `deploy/install.sh` and
+`deploy/smoke-test.sh`, which the binary carries. `--context NAME` picks the cluster (default
+`rancher-desktop`, or `FLUYO_CONTEXT`). From a checkout, the scripts also run directly:
+
 ```sh
 sh deploy/install.sh
 ```
@@ -103,30 +115,95 @@ any other CLI command.
 
 ## Upgrade
 
-Every Stalwart release can carry manual steps, patch releases included (see the
-[Stalwart spike](research/2026-12-stalwart-spike.md#upgrade-v121-to-v122)).
+A Fluyo release fixes the `fluyo` binary and the image digest of every engine; the binary carries
+its own `deploy/`. Upgrading is running the `fluyo` of the target release:
 
-1. Read the release notes for every version between the running one and the target
-   (`gh api repos/stalwartlabs/stalwart/releases`) and list their manual steps.
-2. Change the `image:` line in [`deploy/stalwart/stalwart.yaml`](../deploy/stalwart/stalwart.yaml)
-   to the new tag and digest of the multi-architecture index.
-3. Apply it and wait for the rollout:
+1. Back up the data volume (next section). An engine may migrate its data store on upgrade, and
+   that migration may not reverse.
+2. Download the target release's binary for your platform and check it against `SHA256SUMS`
+   (see [Releases](release.md)).
+3. Run it:
 
    ```sh
-   sh deploy/install.sh
+   ./fluyo upgrade
    ```
 
-   The `Recreate` strategy stops the old pod before the new one starts, because RocksDB takes an
-   exclusive lock; mail is unreachable for those seconds.
-4. Check the version:
+   It shows the current and target image of each engine and asks to continue. The install
+   applies the manifests, runs the manual steps the engine's release notes demand (each once per
+   instance, recorded in ConfigMap `fluyo-steps`, printed as `done: step …`), and ends with the
+   smoke test. The `Recreate` strategy stops the old Stalwart pod before the new one starts,
+   because RocksDB takes an exclusive lock; mail is unreachable for those seconds.
+4. Check the versions:
 
    ```sh
+   ./fluyo version
    kubectl --context rancher-desktop -n fluyo exec deploy/stalwart -- /usr/local/bin/stalwart --version
    ```
 
-5. Run each manual step with `stalwart-cli` as above. For v1.2.2 that step was
-   `create Task/SpamFilterMaintenance --field maintenanceType=updateRules`.
-6. Run the smoke test.
+## Back up and restore the data volume
+
+From a checkout of this repository (the script reads the image from the running Deployment, so
+any checkout serves any release):
+
+```sh
+sh deploy/volume.sh backup stalwart-backup.tar
+sh deploy/volume.sh restore stalwart-backup.tar
+```
+
+The script scales Stalwart to zero, so RocksDB is consistent on disk, copies the whole volume
+`stalwart-data` as a tar file through a helper pod `stalwart-volume`, then starts Stalwart again
+and waits until it is ready. `backup` refuses to overwrite an existing file. `restore` deletes the
+volume's contents first and puts the file's in their place: every message received after the
+backup is gone. It takes `--context` like the install. Restore into the Stalwart version that made
+the backup, or one that reads its data.
+
+The tar file holds every mailbox in the clear; keep it as safe as the instance.
+
+Tried on Rancher Desktop: a backup on Stalwart v1.2.2, four upgrades back and forth (below), then a
+restore. The inbox of `smoke` held the messages of the backup again, and the smoke test passed.
+
+## Go back to the previous release
+
+Run the previous release's `fluyo` the same way:
+
+```sh
+./fluyo upgrade
+```
+
+It reapplies that release's manifests and digests and runs its smoke test. Steps already
+recorded in `fluyo-steps` stay recorded and do not run again on the next upgrade forward.
+
+The limit: going back runs the older engine on data the newer one wrote. That works when the
+newer release did not migrate the store, as between Stalwart v1.2.1 and v1.2.2 (tried on
+Rancher Desktop: back, forward, back and forward again, smoke test OK after each). When the
+release notes name a store migration, going back means restoring the backup taken before the
+upgrade:
+
+```sh
+./fluyo upgrade
+sh deploy/volume.sh restore stalwart-backup.tar
+```
+
+Run the first command with the previous release's binary.
+
+## Raise an engine version
+
+For Fluyo developers; the result reaches users in the next release.
+
+1. Read the release notes for every version between the pinned one and the target
+   (`gh api repos/stalwartlabs/stalwart/releases`) and list their manual steps, patch releases
+   included (see the [Stalwart spike](research/2026-12-stalwart-spike.md#upgrade-v121-to-v122)).
+2. Change the `image:` line in [`deploy/stalwart/stalwart.yaml`](../deploy/stalwart/stalwart.yaml)
+   to the new tag and digest of the multi-architecture index.
+3. Add each manual step to `deploy/install.sh` under step 10 as `once <key> <command>`, so
+   `fluyo upgrade` runs it once per instance.
+4. Open the pull request. CI's `contract` workflow installs the change on a clean kind cluster
+   and runs the contract tests (`contract/`) and the memory budget. Locally, after
+   `./fluyo upgrade`:
+
+   ```sh
+   go test -tags contract ./contract/...
+   ```
 
 ## Uninstall
 
