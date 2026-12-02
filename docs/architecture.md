@@ -200,7 +200,8 @@ AI enters Fluyo in two directions, and both are provider-agnostic.
 
 ## Licensing rule
 
-- Fluyo's own code is AGPL-3.0.
+- Fluyo's own code is AGPL-3.0. Fluyo is an open alternative to closed office suites, so anyone
+  who runs a modified Fluyo as a service for others shares those changes with its users.
 - Each engine runs unmodified as a separate service and is reached through its standard protocol.
   Each license then applies to its own service only.
 - Code copied into Fluyo comes from AGPL-compatible sources (AGPL, GPLv3, Apache-2.0, MIT, BSD,
