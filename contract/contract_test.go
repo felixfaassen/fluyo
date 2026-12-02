@@ -1,0 +1,274 @@
+//go:build contract
+
+// Package contract exercises exactly what Fluyo uses of Stalwart, against a running instance
+// that `fluyo upgrade` installed (its smoke test creates the account used here). Run:
+//
+//	go test -tags contract ./contract/...
+//
+// Environment, with the defaults of the local instance (docs/deploy.md):
+//
+//	FLUYO_URL         public URL                  https://mail.fluyo.test:31443
+//	FLUYO_CONNECT     address that URL's host:port is reached on   127.0.0.1:31443
+//	FLUYO_SUBMISSIONS SMTP submission over TLS    127.0.0.1:31465
+//	FLUYO_IMAPS       IMAP over TLS               127.0.0.1:31993
+//	FLUYO_DOMAIN      mail domain                 fluyo.test
+//	FLUYO_CONTEXT     kubectl context holding Secret fluyo/stalwart-smoke   rancher-desktop
+package contract
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/smtp"
+	"net/url"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/oidc"
+)
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+var (
+	base        = env("FLUYO_URL", "https://mail.fluyo.test:31443")
+	connect     = env("FLUYO_CONNECT", "127.0.0.1:31443")
+	submissions = env("FLUYO_SUBMISSIONS", "127.0.0.1:31465")
+	imaps       = env("FLUYO_IMAPS", "127.0.0.1:31993")
+	domain      = env("FLUYO_DOMAIN", "fluyo.test")
+	kubeContext = env("FLUYO_CONTEXT", "rancher-desktop")
+)
+
+// shortcut: the test instance has a self-signed certificate; verify it once instances get real TLS.
+var insecureTLS = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // test instance only
+
+func TestStalwartContract(t *testing.T) {
+	ctx := context.Background()
+	user, password := smokeAccount(t)
+	hc := httpClient(t)
+	step := func(name string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		t.Logf("OK %s", name)
+	}
+
+	p, err := oidc.Discover(ctx, hc, base)
+	step("OIDC discovery", err)
+	if strings.TrimRight(p.Issuer, "/") != base || p.RegistrationEndpoint == "" || p.RevocationEndpoint == "" {
+		t.Fatalf("OIDC discovery: issuer %q, registration %q, revocation %q", p.Issuer, p.RegistrationEndpoint, p.RevocationEndpoint)
+	}
+
+	oc := &oidc.Client{HTTP: hc, Provider: p, Sleep: oidc.SleepCtx, Now: time.Now}
+	oc.ClientID, err = oc.Register(ctx)
+	step("dynamic client registration", err)
+
+	d, err := oc.StartDevice(ctx)
+	step("device authorization", err)
+	step("device approval as "+user, approveDevice(hc, user, password, d.UserCode))
+	pollCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	tok, err := oc.PollDevice(pollCtx, d)
+	step("device token", err)
+
+	subject := fmt.Sprintf("fluyo-contract-%d", time.Now().UnixNano())
+	addr := user + "@" + domain
+	step("SMTP submission on "+submissions, sendMail(user, password, addr, subject))
+	step("IMAP on "+imaps+" finds the message", retry(func() error { return imapFind(user, password, subject) }))
+
+	jc := &jmap.Client{HTTP: hc, Server: base, Token: tok.AccessToken}
+	step("JMAP session", jc.Session(ctx))
+	step("JMAP Mailbox/query, Email/query, Email/get find the message", retry(func() error {
+		emails, err := jc.Inbox(ctx, 50)
+		if err != nil {
+			return err
+		}
+		for _, e := range emails {
+			if e.Subject == subject {
+				return nil
+			}
+		}
+		return errors.New("message not in the newest 50 of the inbox")
+	}))
+
+	tok, err = oc.Refresh(ctx, tok)
+	step("token refresh", err)
+	step("JMAP with the refreshed token", (&jmap.Client{HTTP: hc, Server: base, Token: tok.AccessToken}).Session(ctx))
+
+	step("token revocation", oc.Revoke(ctx, tok))
+	err = (&jmap.Client{HTTP: hc, Server: base, Token: tok.AccessToken}).Session(ctx)
+	if !errors.Is(err, jmap.ErrUnauthorized) {
+		t.Fatalf("access token after revocation: got %v, want %v", err, jmap.ErrUnauthorized)
+	}
+	t.Log("OK revocation ends the access token")
+}
+
+// smokeAccount reads the account that deploy/smoke-test.sh creates.
+func smokeAccount(t *testing.T) (string, string) {
+	get := func(key string) string {
+		out, err := exec.Command("kubectl", "--context", kubeContext, "-n", "fluyo", "get", "secret", "stalwart-smoke",
+			"-o", "jsonpath={.data."+key+"}").Output()
+		if err != nil {
+			t.Fatalf("reading Secret stalwart-smoke (run fluyo upgrade first): %v", err)
+		}
+		b, err := base64.StdEncoding.DecodeString(string(out))
+		if err != nil || len(b) == 0 {
+			t.Fatalf("Secret stalwart-smoke has no %s", key)
+		}
+		return string(b)
+	}
+	return get("username"), get("password")
+}
+
+// httpClient sends the public URL's host:port to the connect address and keeps the URL intact.
+func httpClient(t *testing.T) *http.Client {
+	u, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.TLSClientConfig = insecureTLS
+	dial := tr.DialContext
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr == u.Host {
+			addr = connect
+		}
+		return dial(ctx, network, addr)
+	}
+	return &http.Client{Transport: tr, Timeout: 30 * time.Second}
+}
+
+// approveDevice sends what Stalwart's /device page sends when the user approves the code.
+func approveDevice(hc *http.Client, user, password, code string) error {
+	body, _ := json.Marshal(map[string]any{
+		"type": "authDevice", "accountName": user, "accountSecret": password, "code": code, "consent": true,
+	})
+	resp, err := hc.Post(base+"/api/auth", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out struct {
+		Type string `json:"type"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("HTTP %d, type %q", resp.StatusCode, out.Type)
+	}
+	return nil
+}
+
+func sendMail(user, password, addr, subject string) error {
+	host, _, _ := net.SplitHostPort(submissions)
+	conn, err := tls.Dial("tcp", submissions, insecureTLS)
+	if err != nil {
+		return err
+	}
+	c, err := smtp.NewClient(conn, host)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = c.Close() }()
+	if err := c.Auth(smtp.PlainAuth("", user, password, host)); err != nil {
+		return err
+	}
+	if err := c.Mail(addr); err != nil {
+		return err
+	}
+	if err := c.Rcpt(addr); err != nil {
+		return err
+	}
+	w, err := c.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\nContract test.\r\n", addr, addr, subject); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return c.Quit()
+}
+
+// imapFind logs in, selects INBOX and searches for the subject; just enough IMAP for the contract.
+func imapFind(user, password, subject string) error {
+	conn, err := tls.Dial("tcp", imaps, insecureTLS)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	r := bufio.NewReader(conn)
+	if _, err := r.ReadString('\n'); err != nil {
+		return err
+	}
+	n := 0
+	cmd := func(line string) ([]string, error) {
+		n++
+		tag := fmt.Sprintf("a%d", n)
+		if _, err := fmt.Fprintf(conn, "%s %s\r\n", tag, line); err != nil {
+			return nil, err
+		}
+		var untagged []string
+		for {
+			l, err := r.ReadString('\n')
+			if err != nil {
+				return nil, err
+			}
+			l = strings.TrimRight(l, "\r\n")
+			if strings.HasPrefix(l, tag+" ") {
+				if !strings.HasPrefix(l, tag+" OK") {
+					return nil, fmt.Errorf("IMAP %s", strings.TrimPrefix(l, tag+" "))
+				}
+				return untagged, nil
+			}
+			untagged = append(untagged, l)
+		}
+	}
+	if _, err := cmd(fmt.Sprintf("LOGIN %q %q", user, password)); err != nil {
+		return err
+	}
+	if _, err := cmd("SELECT INBOX"); err != nil {
+		return err
+	}
+	lines, err := cmd(fmt.Sprintf("SEARCH SUBJECT %q", subject))
+	if err != nil {
+		return err
+	}
+	_, _ = cmd("LOGOUT")
+	for _, l := range lines {
+		if strings.HasPrefix(l, "* SEARCH ") && len(strings.Fields(l)) > 2 {
+			return nil
+		}
+	}
+	return errors.New("message not in INBOX")
+}
+
+// retry gives asynchronous delivery up to 30 seconds.
+func retry(f func() error) error {
+	var err error
+	for range 15 {
+		if err = f(); err == nil {
+			return nil
+		}
+		time.Sleep(2 * time.Second)
+	}
+	return err
+}

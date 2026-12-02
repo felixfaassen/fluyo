@@ -1,0 +1,37 @@
+name: release
+
+# Builds fluyo for every supported platform on a pushed v* tag and attaches the binaries and
+# SHA256SUMS to the GitHub release (`sofa release` creates it; a bare tag gets one here).
+# shortcut: binaries only; container images join this workflow when `fluyo serve` ships.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.4"
+      - name: Build
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os=${target%/*}
+            arch=${target#*/}
+            make build GOOS="$os" GOARCH="$arch" VERSION="$GITHUB_REF_NAME" OUT="dist/fluyo-$os-$arch"
+          done
+          cd dist
+          sha256sum fluyo-* >SHA256SUMS
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

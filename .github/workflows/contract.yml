@@ -1,0 +1,60 @@
+name: contract
+
+# Installs Fluyo on a clean kind cluster with `fluyo upgrade`, then runs the Stalwart contract
+# tests and checks the memory budget. Runs on every change to what Fluyo uses of Stalwart.
+on:
+  pull_request:
+    paths:
+      - deploy/**
+      - contract/**
+      - internal/oidc/**
+      - internal/jmap/**
+      - .github/workflows/contract.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Budget: Stalwart's memory working set after the contract run, in MiB.
+  STALWART_MEMORY_BUDGET_MIB: 400
+
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.4"
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          node_image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+          kubectl_version: v1.37.1
+          cluster_name: fluyo
+          config: contract/kind.yaml
+      - run: make build
+      - name: Install on the clean cluster
+        run: ./fluyo upgrade --yes --context kind-fluyo
+      - name: Contract tests
+        env:
+          FLUYO_CONTEXT: kind-fluyo
+        run: go test -tags contract -v -count=1 ./contract/...
+      # The container's cgroup gives the working set (usage minus inactive file cache, what
+      # `kubectl top` reports) without installing metrics-server, which kind lacks.
+      - name: Memory budget
+        run: |
+          stat=$(kubectl --context kind-fluyo -n fluyo exec deploy/stalwart -- cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.stat)
+          usage=$(printf '%s\n' "$stat" | head -n 1)
+          inactive=$(printf '%s\n' "$stat" | awk '$1 == "inactive_file" {print $2}')
+          mib=$(( (usage - inactive) / 1048576 ))
+          echo "Stalwart working set: $mib MiB (budget STALWART_MEMORY_BUDGET_MIB=$STALWART_MEMORY_BUDGET_MIB)"
+          if [ "$mib" -gt "$STALWART_MEMORY_BUDGET_MIB" ]; then
+            echo "::error::budget STALWART_MEMORY_BUDGET_MIB exceeded: Stalwart uses $mib MiB, budget $STALWART_MEMORY_BUDGET_MIB MiB"
+            exit 1
+          fi
+      - name: Stalwart log
+        if: failure()
+        run: kubectl --context kind-fluyo -n fluyo logs deploy/stalwart --tail=200

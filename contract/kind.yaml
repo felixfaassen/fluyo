@@ -1,0 +1,11 @@
+# The kind cluster of .github/workflows/contract.yml. It forwards the instance's NodePorts to
+# 127.0.0.1 on the runner, as Rancher Desktop does locally, so the scripts and tests run unchanged.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - {containerPort: 31080, hostPort: 31080}
+      - {containerPort: 31443, hostPort: 31443}
+      - {containerPort: 31465, hostPort: 31465}
+      - {containerPort: 31993, hostPort: 31993}
