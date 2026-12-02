@@ -21,7 +21,9 @@ import (
 
 	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/mail"
 	"github.com/felixfaassen/fluyo/internal/oidc"
+	apiserver "github.com/felixfaassen/fluyo/internal/server"
 )
 
 const keyringService = "fluyo"
@@ -32,7 +34,7 @@ Commands:
   login --server <url>          sign in with the device flow
   logout                        revoke the session and forget the token
   mail list [--limit N] [--json] newest messages in the inbox
-  serve                         run the Fluyo server (not implemented yet)
+  serve [--listen ADDR] [--server <url>]  run the Fluyo HTTP API
   tui                           terminal UI (not implemented yet)
 `
 
@@ -86,7 +88,9 @@ func (a *app) run(ctx context.Context, args []string) int {
 		err = a.logout(ctx)
 	case cmd == "mail list":
 		err = a.mailList(ctx, args[2:])
-	case args[0] == "serve", args[0] == "tui":
+	case args[0] == "serve":
+		err = a.serve(args[1:])
+	case args[0] == "tui":
 		_, _ = fmt.Fprintf(a.errOut, "fluyo %s: not implemented yet\n", args[0])
 		return 2
 	case args[0] == "help", args[0] == "-h", args[0] == "--help":
@@ -259,6 +263,39 @@ func (a *app) mailList(ctx context.Context, args []string) error {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", mark, it.ReceivedAt.Local().Format("2006-01-02 15:04"), from, it.Subject)
 	}
 	return tw.Flush()
+}
+
+// serve runs the HTTP API until the process ends; it is stateless, so a kill loses nothing.
+func (a *app) serve(args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(a.errOut)
+	listen := fs.String("listen", "127.0.0.1:8080", "address to listen on")
+	server := fs.String("server", "", "Stalwart URL (default: the server of the last `fluyo login`)")
+	if err := fs.Parse(args); err != nil {
+		return errUsage
+	}
+	s := strings.TrimRight(*server, "/")
+	if s == "" {
+		cfg, err := config.Load()
+		if err != nil {
+			return err
+		}
+		s = cfg.Server
+	}
+	if !strings.HasPrefix(s, "https://") && !strings.HasPrefix(s, "http://") {
+		_, _ = fmt.Fprintln(a.errOut, "fluyo serve: --server <url> is required when no `fluyo login` was done")
+		return errUsage
+	}
+	mux, _ := apiserver.New(func(tok string) apiserver.Mailer {
+		return mail.New(&jmap.Client{HTTP: a.http, Server: s, Token: tok})
+	})
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(a.out, "Serving the Fluyo API for %s on http://%s/api/v1/ (spec: /api/v1/openapi.json)\n", s, ln.Addr())
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	return srv.Serve(ln)
 }
 
 // accessToken returns the server and a valid access token, refreshing it when it has expired.

@@ -1,0 +1,210 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/mail"
+)
+
+var update = flag.Bool("update", false, "rewrite docs/api/openapi.json")
+
+const specFile = "../../docs/api/openapi.json"
+
+// fake records the calls and answers with err, or with one summary per page slot.
+type fake struct {
+	token string
+	err   error
+	calls []string
+}
+
+func (f *fake) List(_ context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, error) {
+	f.calls = append(f.calls, fmt.Sprintf("List %s %d %d", s, p.Offset, p.Limit))
+	return f.page(p)
+}
+
+func (f *fake) page(p mail.Page) ([]mail.Summary, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	var out []mail.Summary
+	for i := range min(p.Limit, 3) {
+		out = append(out, mail.Summary{ID: fmt.Sprint(p.Offset + i)})
+	}
+	return out, nil
+}
+
+func (f *fake) Read(_ context.Context, id string) (mail.Message, error) {
+	f.calls = append(f.calls, "Read "+id)
+	return mail.Message{Summary: mail.Summary{ID: id}}, f.err
+}
+
+func (f *fake) Search(_ context.Context, q string, p mail.Page) ([]mail.Summary, error) {
+	f.calls = append(f.calls, fmt.Sprintf("Search %s %d %d", q, p.Offset, p.Limit))
+	return f.page(p)
+}
+
+func (f *fake) Send(_ context.Context, d mail.Draft) (string, error) {
+	f.calls = append(f.calls, "Send "+d.To[0].Email)
+	return "new", f.err
+}
+
+func (f *fake) Reply(_ context.Context, id string, d mail.Draft) (string, error) {
+	f.calls = append(f.calls, "Reply "+id+" "+d.Text)
+	return "new", f.err
+}
+
+func (f *fake) Screen(_ context.Context, s string, d mail.Decision) error {
+	f.calls = append(f.calls, fmt.Sprintf("Screen %s %s", s, d))
+	return f.err
+}
+
+func (f *fake) MoveToStream(_ context.Context, s string, st mail.Stream) error {
+	f.calls = append(f.calls, fmt.Sprintf("MoveToStream %s %s", s, st))
+	return f.err
+}
+
+func (f *fake) ReplyLater(_ context.Context, id string, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("ReplyLater %s %v", id, on))
+	return f.err
+}
+
+func (f *fake) SetAside(_ context.Context, id string, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("SetAside %s %v", id, on))
+	return f.err
+}
+
+func serve(t *testing.T, f *fake, method, path, token, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	mux, _ := New(func(tok string) Mailer { f.token = tok; return f })
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestRoutes(t *testing.T) {
+	for _, c := range []struct {
+		method, path, body string
+		status             int
+		call               string
+	}{
+		{"GET", "/api/v1/mail/streams/feed", "", 200, "List feed 0 20"},
+		{"GET", "/api/v1/mail/streams/imbox?offset=40&limit=2", "", 200, "List imbox 40 2"},
+		{"GET", "/api/v1/mail/search?q=invoice&limit=5", "", 200, "Search invoice 0 5"},
+		{"GET", "/api/v1/mail/messages/m1", "", 200, "Read m1"},
+		{"POST", "/api/v1/mail/messages", `{"to":[{"email":"a@x.test"}],"subject":"hi","text":"x"}`, 201, "Send a@x.test"},
+		{"POST", "/api/v1/mail/messages/m1/reply", `{"text":"ok"}`, 201, "Reply m1 ok"},
+		{"PUT", "/api/v1/mail/messages/m1/reply-later", "", 204, "ReplyLater m1 true"},
+		{"DELETE", "/api/v1/mail/messages/m1/reply-later", "", 204, "ReplyLater m1 false"},
+		{"PUT", "/api/v1/mail/messages/m1/set-aside", "", 204, "SetAside m1 true"},
+		{"DELETE", "/api/v1/mail/messages/m1/set-aside", "", 204, "SetAside m1 false"},
+		{"POST", "/api/v1/mail/senders/screen", `{"sender":"a@x.test","decision":"feed"}`, 204, "Screen a@x.test feed"},
+		{"POST", "/api/v1/mail/senders/stream", `{"sender":"a@x.test","stream":"imbox"}`, 204, "MoveToStream a@x.test imbox"},
+	} {
+		t.Run(c.method+" "+c.path, func(t *testing.T) {
+			f := &fake{}
+			rec := serve(t, f, c.method, c.path, "tok", c.body)
+			if rec.Code != c.status || len(f.calls) != 1 || f.calls[0] != c.call || f.token != "tok" {
+				t.Fatalf("status %d calls %q token %q, want %d %q; body %s", rec.Code, f.calls, f.token, c.status, c.call, rec.Body)
+			}
+		})
+	}
+}
+
+func TestPagination(t *testing.T) {
+	rec := serve(t, &fake{}, "GET", "/api/v1/mail/streams/imbox?offset=10&limit=2", "tok", "")
+	var out struct{ Items []mail.Summary }
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out.Items) != 2 || out.Items[0].ID != "10" {
+		t.Fatalf("page: %v %s", err, rec.Body)
+	}
+	// An empty page is an empty array, never null.
+	rec = serve(t, &fake{}, "GET", "/api/v1/mail/search?q=x&limit=1&offset=0", "tok", "")
+	if !strings.Contains(rec.Body.String(), `"items":[`) {
+		t.Fatalf("items: %s", rec.Body)
+	}
+	for _, q := range []string{"limit=0", "limit=101", "offset=-1", "limit=x"} {
+		f := &fake{}
+		if rec := serve(t, f, "GET", "/api/v1/mail/streams/imbox?"+q, "tok", ""); rec.Code != 422 || len(f.calls) != 0 {
+			t.Errorf("%s: status %d calls %v, want 422 and no call", q, rec.Code, f.calls)
+		}
+	}
+	if rec := serve(t, &fake{}, "GET", "/api/v1/mail/streams/archive", "tok", ""); rec.Code != 422 {
+		t.Errorf("unknown stream: status %d, want 422", rec.Code)
+	}
+}
+
+func TestAuth(t *testing.T) {
+	f := &fake{}
+	rec := serve(t, f, "GET", "/api/v1/mail/streams/imbox", "", "")
+	if rec.Code != 401 || len(f.calls) != 0 || rec.Header().Get("WWW-Authenticate") != "Bearer" || !isJSON(rec) {
+		t.Fatalf("no token: %d %v %s", rec.Code, f.calls, rec.Body)
+	}
+	rec = serve(t, &fake{err: jmap.ErrUnauthorized}, "GET", "/api/v1/mail/streams/imbox", "expired", "")
+	if rec.Code != 401 || !strings.Contains(rec.Body.String(), "access token rejected") {
+		t.Fatalf("rejected token: %d %s", rec.Code, rec.Body)
+	}
+	// The spec needs no token.
+	if rec := serve(t, &fake{}, "GET", "/api/v1/openapi.json", "", ""); rec.Code != 200 {
+		t.Fatalf("openapi.json: %d", rec.Code)
+	}
+}
+
+func TestErrorMapping(t *testing.T) {
+	upstream := fmt.Errorf("%w: serverFail secret-detail", jmap.ErrServer)
+	for _, c := range []struct {
+		err    error
+		status int
+		detail string
+	}{
+		{mail.ErrNotFound, 404, "message not found"},
+		{fmt.Errorf("%w: sender must be a plain mail address", mail.ErrInvalid), 400, "sender must be a plain mail address"},
+		{upstream, 502, "mail server error"},
+		{errors.New("dial tcp: connection refused"), 502, "mail server error"},
+	} {
+		rec := serve(t, &fake{err: c.err}, "GET", "/api/v1/mail/messages/m1", "tok", "")
+		if rec.Code != c.status || !strings.Contains(rec.Body.String(), c.detail) || !isJSON(rec) ||
+			strings.Contains(rec.Body.String(), "secret-detail") || strings.Contains(rec.Body.String(), "refused") {
+			t.Errorf("%v: %d %s", c.err, rec.Code, rec.Body)
+		}
+	}
+}
+
+func isJSON(rec *httptest.ResponseRecorder) bool {
+	return json.Valid(rec.Body.Bytes()) && strings.Contains(rec.Header().Get("Content-Type"), "json")
+}
+
+// TestOpenAPIUpToDate fails when docs/api/openapi.json differs from the spec the code generates.
+// Regenerate with: make api
+func TestOpenAPIUpToDate(t *testing.T) {
+	_, api := New(nil)
+	b, err := json.MarshalIndent(api.OpenAPI(), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = append(b, '\n')
+	if *update {
+		if err := os.WriteFile(specFile, b, 0o644); err != nil { //nolint:gosec // a committed doc
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(specFile)
+	if err != nil || !bytes.Equal(got, b) {
+		t.Fatalf("%s is stale; run `make api` and commit it", specFile)
+	}
+}

@@ -1,4 +1,4 @@
-// Package jmap is a minimal JMAP Core and Mail client: the session and the inbox listing.
+// Package jmap is a minimal JMAP client: the session, the inbox listing and raw method calls.
 package jmap
 
 import (
@@ -18,7 +18,31 @@ var ErrUnauthorized = errors.New("jmap: unauthorized")
 // ErrServer is any other failed JMAP exchange; it carries a method error type at most, never a body.
 var ErrServer = errors.New("jmap: request failed")
 
-var using = []string{"urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"}
+var using = []string{
+	"urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission",
+	"urn:ietf:params:jmap:sieve", "urn:ietf:params:jmap:blob",
+}
+
+// Invocation is one JMAP method call: name, arguments and call id.
+type Invocation [3]any
+
+// Call sends calls in one request and returns the arguments of every response, in order.
+// A method-level error fails the whole call; set errors (notCreated, …) are the caller's to read.
+func (c *Client) Call(ctx context.Context, calls ...Invocation) ([]json.RawMessage, error) {
+	if c.apiURL == "" {
+		if err := c.Session(ctx); err != nil {
+			return nil, err
+		}
+	}
+	list := make([]any, len(calls))
+	for i, v := range calls {
+		list[i] = v[:]
+	}
+	return c.send(ctx, list)
+}
+
+// AccountID is the primary mail account of the session; empty before the first call.
+func (c *Client) AccountID() string { return c.accountID }
 
 // Client calls one JMAP server with a bearer token.
 type Client struct {
@@ -32,7 +56,7 @@ type Client struct {
 
 // Address is a JMAP EmailAddress.
 type Address struct {
-	Name  string `json:"name"`
+	Name  string `json:"name" required:"false"` // the required tag is for the API schema
 	Email string `json:"email"`
 }
 
@@ -105,18 +129,31 @@ func (c *Client) Inbox(ctx context.Context, limit int) ([]Email, error) {
 
 // call sends methodCalls and decodes the arguments of the last response into out.
 func (c *Client) call(ctx context.Context, calls []any, out any) error {
+	all, err := c.send(ctx, calls)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(all[len(all)-1], out); err != nil {
+		return fmt.Errorf("%w: invalid JSON", ErrServer)
+	}
+	return nil
+}
+
+// send posts methodCalls and returns the arguments of every response; never empty on success.
+func (c *Client) send(ctx context.Context, calls []any) ([]json.RawMessage, error) {
 	body, _ := json.Marshal(map[string]any{"using": using, "methodCalls": calls})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.apiURL, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	var resp struct {
 		MethodResponses [][3]json.RawMessage `json:"methodResponses"`
 	}
 	if err := c.do(req, &resp); err != nil {
-		return err
+		return nil, err
 	}
+	all := make([]json.RawMessage, 0, len(resp.MethodResponses))
 	for _, r := range resp.MethodResponses {
 		var name string
 		_ = json.Unmarshal(r[0], &name)
@@ -125,16 +162,14 @@ func (c *Client) call(ctx context.Context, calls []any, out any) error {
 				Type string `json:"type"`
 			}
 			_ = json.Unmarshal(r[1], &e)
-			return fmt.Errorf("%w: %s", ErrServer, e.Type)
+			return nil, fmt.Errorf("%w: %s", ErrServer, e.Type)
 		}
+		all = append(all, r[1])
 	}
-	if len(resp.MethodResponses) == 0 {
-		return fmt.Errorf("%w: empty response", ErrServer)
+	if len(all) == 0 {
+		return nil, fmt.Errorf("%w: empty response", ErrServer)
 	}
-	if err := json.Unmarshal(resp.MethodResponses[len(resp.MethodResponses)-1][1], out); err != nil {
-		return fmt.Errorf("%w: invalid JSON", ErrServer)
-	}
-	return nil
+	return all, nil
 }
 
 func (c *Client) do(req *http.Request, out any) error {

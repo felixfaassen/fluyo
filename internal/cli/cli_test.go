@@ -235,7 +235,11 @@ func TestStubsAndUsage(t *testing.T) {
 			t.Errorf("%v: exit %d", args, code)
 		}
 	}
-	if h.run("serve"); !strings.Contains(h.err.String(), "not implemented yet") {
+	if h.run("tui"); !strings.Contains(h.err.String(), "not implemented yet") {
+		t.Errorf("tui: %q", h.err.String())
+	}
+	// Without a login there is no default server.
+	if h.run("serve"); !strings.Contains(h.err.String(), "--server <url> is required") {
 		t.Errorf("serve: %q", h.err.String())
 	}
 	if code := h.run("login"); code != 2 {
