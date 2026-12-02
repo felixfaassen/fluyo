@@ -62,8 +62,8 @@ func (a *app) version(args []string) error {
 	fs := flag.NewFlagSet("version", flag.ContinueOnError)
 	fs.SetOutput(a.errOut)
 	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(args); err != nil {
-		return errUsage
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	es, err := engines()
 	if err != nil {
@@ -92,8 +92,8 @@ func (a *app) upgrade(ctx context.Context, args []string) error {
 	fs.SetOutput(a.errOut)
 	kctx := fs.String("context", envOr("FLUYO_CONTEXT", "rancher-desktop"), "kubectl context of the cluster")
 	yes := fs.Bool("yes", false, "apply without asking")
-	if err := fs.Parse(args); err != nil {
-		return errUsage
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	targets, err := engines()
 	if err != nil {

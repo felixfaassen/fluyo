@@ -23,7 +23,7 @@ import (
 	apiserver "github.com/felixfaassen/fluyo/internal/server"
 )
 
-var update = flag.Bool("update", false, "rewrite the golden files in testdata/golden")
+var update = flag.Bool("update", false, "rewrite the golden files in testdata/golden and docs/cli-reference.md")
 
 // stubMail answers the real API handlers from the fixtures in testdata/api; it runs under the fake's lock.
 type stubMail struct {

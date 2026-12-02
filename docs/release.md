@@ -1,14 +1,13 @@
 # Releases
 
-A Fluyo release is one version, `vX.Y.Z`, and one set of software: the `fluyo` binary embeds the
+A Fluyo release is one version, `X.Y.Z`, and one set of software: the `fluyo` binary embeds the
 `deploy/` manifests and scripts of its commit, so it fixes the image digest of every engine.
 Installing release X always gives the same software (see
 [Releases and upstream independence](architecture.md#releases-and-upstream-independence)).
 
 ## Cut a release
 
-The first tag, `v0.1.0`, is cut by hand, because `sofa release` needs a semver tag to start from.
-After that, from a clean `main`:
+From a clean `main`:
 
 ```sh
 sofa release --bump fix
@@ -16,11 +15,12 @@ sofa release --bump fix
 
 `--bump` takes `major`, `minor` or `fix`. `sofa release` derives the notes from the Conventional
 Commits since the last tag, writes them to `CHANGELOG.md`, and creates the GitHub release and its
-tag on `main`.
+tag `X.Y.Z` (no `v`) on `main`.
 
-The tag starts [`.github/workflows/release.yml`](../.github/workflows/release.yml). It builds
-`fluyo` with `make build` for four platforms, with the version stamped in, and attaches them to
-the release with their checksums:
+The tag starts [`.github/workflows/release.yml`](../.github/workflows/release.yml), which runs on
+tags `X.Y.Z` and `vX.Y.Z`. It builds `fluyo` with `make build` for four platforms, with the tag
+stamped in as the version exactly as written (`fluyo version` prints `fluyo 0.2.0`), and attaches
+them to the release with their checksums:
 
 | Asset | Platform |
 | --- | --- |
@@ -40,13 +40,13 @@ A tag pushed without a release gets an empty release from the workflow.
 ## Install a release
 
 ```sh
-gh release download v0.1.0 --repo felixfaassen/fluyo --pattern 'fluyo-darwin-arm64' --pattern SHA256SUMS
+gh release download v0.2.0 --repo felixfaassen/fluyo --pattern 'fluyo-darwin-arm64' --pattern SHA256SUMS
 shasum -a 256 --ignore-missing -c SHA256SUMS
 chmod +x fluyo-darwin-arm64
 ./fluyo-darwin-arm64 version
 ```
 
-The checksum line ends in `OK`. `version` prints the release and the image of each engine. Then
+Releases up to `v0.2.0` carry a `v` in their tag; later ones are `X.Y.Z`. The checksum line ends in `OK`. `version` prints the release and the image of each engine. Then
 upgrade or install the instance with `./fluyo-darwin-arm64 upgrade` (see [Deploy](deploy.md#upgrade)).
 
 ## What CI guards

@@ -74,7 +74,7 @@ CLI, TUI and MCP tools call the same functions, so an agent can do exactly what 
 | --- | --- |
 | The Fluyo instance and its endpoints | DNS SRV records and `.well-known` documents for JMAP, CalDAV, CardDAV and OIDC |
 | Login | OIDC device flow in the browser; the token goes into the operating system's keychain |
-| Cluster for `fluyo deploy` | The current `kubectl` context, with the detected distribution (Rancher Desktop, k3s, a cloud provider) |
+| Cluster for `fluyo upgrade` | The current `kubectl` context, with the detected distribution (Rancher Desktop, k3s, a cloud provider) |
 | AI tools on the machine | Config files of Claude Code, Claude Desktop and other MCP clients; `fluyo mcp install` registers the server in each one found |
 | Local model runners | A reachable Ollama or OpenAI-compatible endpoint on its default port |
 
@@ -83,8 +83,8 @@ overridden by a flag or the config file, and discovery only reads: it changes an
 configuration after an explicit command.
 
 **Triage state lives in the mail store.** New senders, the three streams, To reply and Keep
-are JMAP keywords and mailboxes. Standard mail clients see them as folders, and Fluyo keeps no
-second copy of mail state. Bringing a message back on a date is the one feature that needs the
+are mailboxes in Stalwart, and one Sieve script holds the sender decisions and files new mail on
+delivery. Standard mail clients see them as folders, and Fluyo keeps no second copy of mail state. Bringing a message back on a date is the one feature that needs the
 scheduler.
 
 **Audit from the first line.** Every action through API, CLI, MCP or web UI lands in one

@@ -64,12 +64,16 @@ type app struct {
 func Run(args []string, stdout, stderr io.Writer) int {
 	g := flag.NewFlagSet("fluyo", flag.ContinueOnError)
 	g.SetOutput(stderr)
-	g.Usage = func() { _, _ = fmt.Fprint(stderr, usage) }
+	g.Usage = func() {}
 	// Development aids for a server whose name does not resolve; hidden from the usage text.
 	var connectTo []string
 	g.Func("connect-to", "", func(v string) error { connectTo = append(connectTo, v); return nil })
 	insecure := g.Bool("insecure", false, "")
-	if err := g.Parse(args); err != nil {
+	if err := g.Parse(args); errors.Is(err, flag.ErrHelp) {
+		_, _ = fmt.Fprint(stdout, usage)
+		return 0
+	} else if err != nil {
+		_, _ = fmt.Fprint(stderr, usage)
 		return 2
 	}
 	hc, err := httpClient(connectTo, *insecure)
@@ -94,7 +98,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 	case "login":
 		err = a.login(ctx, args[1:])
 	case "logout":
-		err = a.logout(ctx)
+		err = a.logout(ctx, args[1:])
 	case "mail":
 		err = a.mail(ctx, args[1:])
 	case "doctor":
@@ -141,8 +145,8 @@ func (a *app) login(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
 	fs.SetOutput(a.errOut)
 	server := fs.String("server", "", "server URL, e.g. https://mail.example.com")
-	if err := fs.Parse(args); err != nil {
-		return errUsage
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -219,7 +223,12 @@ func (a *app) deviceFlow(ctx context.Context, oc *oidc.Client) (oidc.Token, erro
 	return tok, err
 }
 
-func (a *app) logout(ctx context.Context) error {
+func (a *app) logout(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("logout", flag.ContinueOnError)
+	fs.SetOutput(a.errOut)
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -248,11 +257,11 @@ func (a *app) serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(a.errOut)
 	listen := fs.String("listen", "127.0.0.1:8080", "address to listen on")
-	server := fs.String("server", "", "Stalwart URL (default: the server of the last `fluyo login`)")
+	server := fs.String("server", "", "Stalwart `url` (default: the server of the last fluyo login)")
 	data := fs.String("data", "", "directory of the audit log, agent grants and settings (default: the config directory)")
 	mcpMode := fs.String("mcp", "on", "serve MCP at /mcp: on or off")
-	if err := fs.Parse(args); err != nil {
-		return errUsage
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if *mcpMode != "on" && *mcpMode != "off" {
 		_, _ = fmt.Fprintln(a.errOut, "fluyo serve: --mcp is on or off")
@@ -293,6 +302,28 @@ func (a *app) serve(args []string) error {
 	_, _ = fmt.Fprintf(a.out, "Serving the Fluyo API for %s on http://%s/api/v1/ (spec: /api/v1/openapi.json, MCP: /mcp %s)\n", s, ln.Addr(), *mcpMode)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	return srv.Serve(ln)
+}
+
+// parseFlags parses fs; -h or --help prints "Usage: fluyo <name> [flags]" and the flags, and
+// returns errHelp, so every command answers --help with exit 0.
+func parseFlags(fs *flag.FlagSet, args []string) error {
+	fs.Usage = func() {
+		_, _ = fmt.Fprintf(fs.Output(), "Usage: fluyo %s [flags]\n", fs.Name())
+		n := 0
+		fs.VisitAll(func(*flag.Flag) { n++ })
+		if n > 0 {
+			_, _ = fmt.Fprint(fs.Output(), "\nFlags:\n")
+			fs.PrintDefaults()
+		}
+	}
+	err := fs.Parse(args)
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		return errHelp
+	case err != nil:
+		return errUsage
+	}
+	return nil
 }
 
 // accessToken returns the server and a valid access token, refreshing it when it has expired.

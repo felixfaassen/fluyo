@@ -43,23 +43,25 @@ func (a *app) mcp(ctx context.Context, args []string) error {
 	}
 	fs := flag.NewFlagSet("mcp "+args[0], flag.ContinueOnError)
 	fs.SetOutput(a.errOut)
-	tool := fs.String("tool", "", "AI tool: "+strings.Join(toolSlugs(), ", "))
+	toolFlag := func() *string { return fs.String("tool", "", "AI tool: "+strings.Join(toolSlugs(), ", ")) }
 	switch args[0] {
 	case "enable", "disable", "status":
 		base := apiFlag(fs)
-		if err := fs.Parse(args[1:]); err != nil {
-			return errUsage
+		if err := parseFlags(fs, args[1:]); err != nil {
+			return err
 		}
 		return a.mcpSwitch(ctx, args[0], *base)
 	case "install", "uninstall":
+		tool := toolFlag()
 		yes := fs.Bool("yes", false, "write without asking")
-		if err := fs.Parse(args[1:]); err != nil {
-			return errUsage
+		if err := parseFlags(fs, args[1:]); err != nil {
+			return err
 		}
 		return a.mcpInstall(ctx, args[0] == "install", *tool, *yes)
 	case "login", "proxy":
-		if err := fs.Parse(args[1:]); err != nil {
-			return errUsage
+		tool := toolFlag()
+		if err := parseFlags(fs, args[1:]); err != nil {
+			return err
 		}
 		if !contains(toolSlugs(), *tool) {
 			_, _ = fmt.Fprint(a.errOut, "fluyo mcp "+args[0]+": --tool is one of "+strings.Join(toolSlugs(), ", ")+"\n")

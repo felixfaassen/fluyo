@@ -12,3 +12,10 @@ fails while it exists.
 <!-- plandesk:start -->
 @.plandesk/skill.md
 <!-- plandesk:end -->
+
+## Documentation
+
+A PR that changes behaviour, the API, the CLI, MCP, deployment or the architecture updates the
+docs in `docs/` in the same PR. Generated docs (`docs/api/openapi.json`, `docs/mcp.md`,
+`docs/cli-reference.md`) are refreshed with `make docs`; `make test` fails while one is stale. A
+new doc gets a line in [`docs/README.md`](docs/README.md). The PR template's checklist asks for it.

@@ -6,6 +6,9 @@ build; see [Releases](release.md)); run the checks with `make check`
 
 ## Commands
 
+Every command and verb answers `--help` (or `-h`) with its usage and flags, exit 0. The
+[CLI reference](cli-reference.md) holds all of that help text in one page.
+
 | Command | What it does |
 | --- | --- |
 | `fluyo login <address>` | Finds the instance for a mail address (see [Discovery](#discovery)), then signs in like `--server` |
@@ -159,7 +162,7 @@ or a person acted for.
 operation: `list_stream`, `search`, `read_message`, `send_message`, `reply`, `decide_sender`,
 `move_sender`, and `to_reply` and `keep` with an `on` flag (default true; false takes the message
 off the pile). Their input schemas come from the OpenAPI document, so they take the API's names,
-enums and limits.
+enums and limits. [MCP tools](mcp.md) lists each tool with its arguments.
 
 - **One path for every client.** A tool call is an in-process request to the API with the
   caller's token and `Fluyo-Client: mcp`, so it is authenticated, checked against agent grants and

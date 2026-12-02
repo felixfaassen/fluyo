@@ -78,8 +78,8 @@ func (a *app) audit(ctx context.Context, args []string) error {
 	op := fs.String("operation", "", "only entries of this operation id")
 	limit := fs.Int("limit", 50, "number of entries")
 	asJSON := fs.Bool("json", false, "print a JSON array")
-	if err := fs.Parse(args); err != nil {
-		return errUsage
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	q := url.Values{"limit": {fmt.Sprint(*limit)}}
 	for k, v := range map[string]string{"since": *since, "until": *until, "agent": *agent, "operation": *op} {
@@ -121,6 +121,10 @@ const agentUsage = `Usage:
 `
 
 func (a *app) agent(ctx context.Context, args []string) error {
+	if len(args) > 0 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
+		_, _ = fmt.Fprint(a.out, agentUsage)
+		return errHelp
+	}
 	if len(args) == 0 || (args[0] != "list" && len(args) < 2) {
 		_, _ = fmt.Fprint(a.errOut, agentUsage)
 		return errUsage
@@ -130,7 +134,7 @@ func (a *app) agent(ctx context.Context, args []string) error {
 	base := apiFlag(fs)
 	rest := args[1:]
 	name := ""
-	if args[0] != "list" {
+	if args[0] != "list" && args[1] != "-h" && args[1] != "--help" {
 		name, rest = args[1], args[2:]
 	}
 	var cl *client.Client
@@ -142,8 +146,8 @@ func (a *app) agent(ctx context.Context, args []string) error {
 	case "grant":
 		allow := fs.String("allow", "", "comma-separated operation ids the agent may call")
 		clientID := fs.String("client", "", "OIDC client id the agent signs in with")
-		if err := fs.Parse(rest); err != nil {
-			return errUsage
+		if err := parseFlags(fs, rest); err != nil {
+			return err
 		}
 		if *clientID == "" {
 			_, _ = fmt.Fprint(a.errOut, "fluyo agent grant: --client is required\n"+agentUsage)
@@ -171,8 +175,8 @@ func (a *app) agent(ctx context.Context, args []string) error {
 		return nil
 	case "list":
 		asJSON := fs.Bool("json", false, "print a JSON array")
-		if err := fs.Parse(rest); err != nil {
-			return errUsage
+		if err := parseFlags(fs, rest); err != nil {
+			return err
 		}
 		if err := connect(); err != nil {
 			return err
@@ -191,8 +195,8 @@ func (a *app) agent(ctx context.Context, args []string) error {
 		}
 		return tw.Flush()
 	case "revoke":
-		if err := fs.Parse(rest); err != nil {
-			return errUsage
+		if err := parseFlags(fs, rest); err != nil {
+			return err
 		}
 		if err := connect(); err != nil {
 			return err
