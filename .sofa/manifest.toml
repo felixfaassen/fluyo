@@ -1,0 +1,177 @@
+# Written by sofa; do not edit. Every file sofa wrote: its part, the sofa version that wrote it
+# and the SHA-256 of its content. Under [merged], per part: its CLAUDE.md block, and the entries
+# (and objects and lists) it added to .claude/settings.json. `sofa check` compares against this.
+
+[files]
+[files.".sofa/docs/asking-the-user.md"]
+part = "process"
+version = "0.6.0"
+sha256 = "864e78b4693c2e16dbc4840bab6c9e27cb5b8f35f13df8e1f6bda6bfd528bc88"
+
+[files.".sofa/docs/coordinator-and-executors.md"]
+part = "process"
+version = "0.6.0"
+sha256 = "20c64cebd01626057a97b031a1cd206a316cd006fad232383b6c7ef244ca8bac"
+
+[files.".sofa/docs/engineering-principles.md"]
+part = "process"
+version = "0.6.0"
+sha256 = "72ff1a5760e210485a959e8024c11da1c304120b6fd958f736e9809271b5f506"
+
+[files.".sofa/docs/git-and-shell.md"]
+part = "process"
+version = "0.6.0"
+sha256 = "f3c4a871f4fac9a25d526631a1658d15887c12ac605748cbb86dac6852ccf6b6"
+
+[files.".sofa/docs/issues-prs-and-reviews.md"]
+part = "process"
+version = "0.6.0"
+sha256 = "4fdfe191c8ba8aa9ef7c40520398b223ebc7d737df80e0ede1ab877d54d45447"
+
+[files.".sofa/docs/lessons.md"]
+part = "process"
+version = "0.6.0"
+sha256 = "8461970bba0c99c0347e512f7741e0f57396c99b34378d49dd347367856b17c9"
+
+[files.".sofa/docs/ways-of-working.md"]
+part = "process"
+version = "0.6.0"
+sha256 = "7fb936ec0f7113dd02b9d33040c0138d6735c17c0ce1b3046ff0b536166d25bc"
+
+[merged]
+[merged.maint]
+version = "0.6.0"
+settings = []
+created = []
+block = true
+
+[merged.permissions]
+version = "0.6.0"
+settings = [
+    '{"at": ["permissions", "allow"], "item": "Bash(git:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh pr create:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh pr edit:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh pr comment:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh pr ready:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh pr view:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh pr list:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh pr diff:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh pr checks:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh pr status:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh issue create:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh issue edit:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh issue comment:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh issue view:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh issue list:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh issue status:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh run view:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh run list:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh run rerun:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh label list:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(gh search:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(sofa pane:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(cmux read-screen:*)"}',
+    '{"at": ["permissions", "allow"], "item": "Bash(pinrail submit:*)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git push * main)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git push * main *)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git push *:main)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git push *:main *)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git push *+main*)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git push *refs/heads/main*)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git push *--all*)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git push *--mirror*)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git * push * main)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git * push * main *)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git * push *:main)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git * push *:main *)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git * push *+main*)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git * push *refs/heads/main*)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git * push *--all*)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(git * push *--mirror*)"}',
+    '{"at": ["permissions", "deny"], "item": "Bash(gh pr merge:*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git -c *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git config *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * config *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git rebase *-x*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git rebase *--exec*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git submodule foreach*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git bisect run*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git filter-branch*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git grep *-O*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git grep *--open-files-in-pager*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git difftool *-x*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git difftool *--extcmd*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * rebase *-x*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * rebase *--exec*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * submodule foreach*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * bisect run*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * filter-branch*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * grep *-O*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * grep *--open-files-in-pager*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * difftool *-x*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * difftool *--extcmd*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * -c *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push origin)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push * HEAD)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push * HEAD *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push * @)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push * @ *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push *--no-verify*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push -f*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push * -f)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push * -f *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push --force*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push *--force*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push *--tags*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push *--follow-tags*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push --delete*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push *--delete*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push -d *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push * -d *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push * :**)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push * +*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push *--prune*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push -u origin)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git push --set-upstream origin)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push origin)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push * HEAD)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push * HEAD *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push * @)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push * @ *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push *--no-verify*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push -f*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push * -f)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push * -f *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push --force*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push *--force*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push *--tags*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push *--follow-tags*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push --delete*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push *--delete*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push -d *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push * -d *)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push * :**)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push * +*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push *--prune*)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push -u origin)"}',
+    '{"at": ["permissions", "ask"], "item": "Bash(git * push --set-upstream origin)"}',
+]
+created = ['["permissions"]', '["permissions", "allow"]', '["permissions", "deny"]', '["permissions", "ask"]']
+
+[merged.process]
+version = "0.6.0"
+settings = [
+    '{"at": ["extraKnownMarketplaces", "sofa", "source", "source"], "value": "github"}',
+    '{"at": ["extraKnownMarketplaces", "sofa", "source", "repo"], "value": "BasePulse/rebrave-sofa"}',
+    '{"at": ["extraKnownMarketplaces", "sofa", "source", "ref"], "value": "0.6.0"}',
+    '{"at": ["enabledPlugins", "process@sofa"], "value": true}',
+]
+created = [
+    '["extraKnownMarketplaces"]',
+    '["extraKnownMarketplaces", "sofa"]',
+    '["extraKnownMarketplaces", "sofa", "source"]',
+    '["enabledPlugins"]',
+]
+block = true

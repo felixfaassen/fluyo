@@ -1,0 +1,53 @@
+# SoFa configuration. A part is on when its section is here and `enabled` is not false.
+# Each part's settings are listed under it with their defaults, commented out.
+# `sofa config show` prints the effective configuration.
+sofa = ">=0.6"
+
+[process]
+# SoFa's ways of working: the factory docs, a CLAUDE.md block that loads them, the process plugin
+
+[release]
+# `sofa release`: versions, release candidates and notes from Conventional Commits
+# notes_language = "en"  # the language the notes are drafted in
+# notes_file = "CHANGELOG.md"  # the changelog the notes go into, from the repository root
+# areas = {}  # name = path prefix: groups the commit listing; the first match wins
+# prompt_file = ""  # a prompt replacing the default; {language} {commits} {version} {previous}
+# headings = { feat = "New features", perf = "Improvements", refactor = "Improvements", fix = "Bug fixes" }  # commit type = section heading, in display order
+
+[review]
+# Claude reviews each PR you open, on your machine (`sofa review`)
+# skill = "ponytail:ponytail-review"  # the skill that reviews
+# guides = []  # extra guidance: {paths = ["frontend/"], plugin = "owner/repo", ref = "tag"}, …
+
+[maint]
+# the maintenance bots' settings (rescue stacks, log scopes, report sections, Python pins) and the handoff rule
+# allow = []  # command prefixes the bots may run to diagnose and verify, e.g. 'uv run'
+
+# [maint.rescue]
+# the Dependabot rescue
+# stacks = []  # [{name, branches, paths, exclude, verify}]: first match on the PR branch
+
+# [maint.logs]
+# the log scan
+# grafana_url = ""  # the Grafana that fronts Loki
+# datasource = "loki"  # the Loki datasource's uid in Grafana
+# scopes = []  # [{name, selector, confidence}]: one LogQL query each
+# ignore = []  # [{pattern, reason}]: regexes over the normalized message
+# lookback_hours = 24.0  # the window a scan reads
+# max_lines = 500  # log lines fetched per scope
+# verify = []  # the commands a fix must pass before its PR
+
+# [maint.report]
+# the weekly report
+# title = "[maintenance-report] Week {week}"  # the issue title; {week} is the ISO week
+# sections = []  # [{title, command, instructions, timeout}]: the command prints JSON or Markdown
+
+# [maint.python]
+# the Python bump
+# version_file = ".python-version"  # the file holding the current version
+# image = "{version}-slim"  # the python image tag on Docker Hub that must exist
+# lock = "uv.lock"  # the uv lock to check and re-lock
+# pins = []  # [{file, pattern, table}]: each text pinning the version, {version} where it goes
+
+[permissions]
+# baseline Claude Code permissions: git, pushes to named branches, gh PR and issue verbs; no merges. The denies protect a branch named main only; a repo with another default branch gets no such protection
