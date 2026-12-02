@@ -77,8 +77,9 @@ to the mail server directly.
 - **Errors:** `application/problem+json` with a short `detail`: 400 bad input, 401, 404 unknown
   message, 422 invalid parameters, 502 the mail server failed. Mail server messages are never
   passed through.
-- **Triage** lives in Stalwart: the folders New senders, Updates, Receipts, To reply and Keep beside the Inbox,
-  and a Sieve script `fluyo` holding the sender decisions, which files new mail on delivery.
+- **Triage** lives in Stalwart: the folders New senders, Updates, Receipts, To reply and Keep
+  beside the Inbox, and a Sieve script `fluyo` holding the sender decisions, which files new mail
+  on delivery.
   Every IMAP or JMAP client sees the result as folders.
 
 Against the local instance (see [Deploy](deploy.md)):
