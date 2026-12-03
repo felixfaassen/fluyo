@@ -1,7 +1,7 @@
 # Web mail design
 
-The web mail is designed in Claude Design. Version 1 is approved; build each screen from its
-frame.
+The web mail is designed in Claude Design. Version 1 and the second round (rows 11 to 15) are
+approved; build each screen from its frame.
 
 - [Fluyo web mail canvas](https://claude.ai/artifact/HvwVykExZip4gMXzwmMpan): every screen as a
   frame, desktop at 1440 wide and phone at 390, built from the design system's components.
@@ -10,7 +10,7 @@ frame.
 
 ## Screens and issues
 
-The canvas has ten numbered rows. Each row maps to the issues that build it.
+The canvas has fifteen numbered rows. Each row maps to the issues that build it.
 
 | Row on the canvas | Issues |
 | --- | --- |
@@ -24,12 +24,26 @@ The canvas has ten numbered rows. Each row maps to the issues that build it.
 | 8. Files and signatures | #17, #18 |
 | 9. Empty, loading, error, and the Inbox on a phone | #14 |
 | 10. New components | the issue of the screen that uses each one; the action card with an Alma proposal, marked "Later", is #42 |
+| 11. Conversations | #57: one row per conversation, the conversation page with the reply field at the end |
+| 12. Archive, delete and move | #55: multi-select, undo, Archive and Trash with Restore, emptying the trash, folders |
+| 13. Search | #56 |
+| 14. The keyboard | #51: the selected row, the key sheet behind `?`, where the selection goes after an action |
+| 15. New components and layout tokens | #50 for the token frame; each component goes with the issue of the screen that uses it |
 
 ## Tokens: one source
 
 `tokens.json` in the design system holds every design value: colour, type, spacing, radius,
-shadow, easing, duration and transform. The web UI code reads it and every other place derives
-from it. Code uses a token by name and carries no literal colour, size or curve of its own.
+shadow, easing, duration, transform, size and layout. The web UI code reads it and every other
+place derives from it. Code uses a token by name and carries no literal colour, size or curve of
+its own.
+
+- `size`: control heights (`control-xs` to `control-l`), avatars (`avatar-xs` to `avatar-xl`),
+  icons (`icon-s`, `icon-m`, `icon-l`), `dot`, `badge`, `bar`, the phone tab pill and `hairline`.
+- `layout`: column widths and measures, from `sidebar-width` and `content-max` to `measure-body`,
+  plus `breakpoint-phone`, which media queries repeat literally.
+
+Both groups hold the values `web/src/design/layout.css` uses today, unchanged. Each component card
+names the tokens it uses.
 
 ## Changing the design later
 
