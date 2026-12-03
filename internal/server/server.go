@@ -315,8 +315,10 @@ func register(api huma.API, c Config) {
 		Summary: "Remind me: take a message out of its stream until a time", Tags: []string{"Triage"},
 		Description: "The message leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. " +
 			"At the time it comes back to the top of the Inbox, unread, with a new id. A second call changes the time. " +
-			"The first reminder of an account lets fluyo serve create a Stalwart API key for it, limited to reading and moving mail, " +
-			"so the scheduler can return the message while you are away; that is its own audit entry, create-scheduler-key.",
+			"The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key " +
+			"for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own " +
+			"audit entry, create-scheduler-key. Before that key exists a token request answers 409; a web session from before " +
+			"Remind me answers 403 and signs in again.",
 	}, func(ctx context.Context, in *struct {
 		MessageID
 		Body struct {
@@ -328,7 +330,7 @@ func register(api huma.API, c Config) {
 		}
 		x := m(ctx)
 		if err := schedulerKey(ctx, c, x); err != nil {
-			return nil, apiErr(ctx, err)
+			return nil, err // already an API error
 		}
 		return nil, apiErr(ctx, x.Remind(ctx, in.ID, in.Body.At))
 	})

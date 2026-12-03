@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
 // Request headers every client may send; they land in the audit entry.
@@ -245,24 +246,44 @@ func registerAudit(api huma.API, c Config) {
 	})
 }
 
-// schedulerKey creates the account's scheduler key on its first reminder, with the caller's own
-// token, and writes that as an audit entry of its own (create-scheduler-key).
+// errWebFirst: only the web session's token may create the key (oidc.WebScopes).
+var errWebFirst = errors.New("no scheduler key yet")
+
+// schedulerKey creates the account's scheduler key on its first reminder, with the web session's
+// token, and writes that as an audit entry of its own (create-scheduler-key). Before that key
+// exists, a reminder from the CLI or an agent is a 409; a web session from before the security
+// scope is a 403, and the web app asks the person to sign in again.
 func schedulerKey(ctx context.Context, c Config, x Mailer) error {
 	if c.Scheduler == nil {
 		return nil
 	}
+	web := ctx.Value(cookieKey{}) != nil
 	e, _ := ctx.Value(entryKey{}).(audit.Entry)
-	created, err := c.Scheduler.Ensure(ctx.Value(identityKey{}).(Identity).User, func() (string, error) { return x.SchedulerKey(ctx) })
+	created, err := c.Scheduler.Ensure(ctx.Value(identityKey{}).(Identity).User, func() (string, error) {
+		if !web {
+			return "", errWebFirst
+		}
+		return x.SchedulerKey(ctx)
+	})
+	if errors.Is(err, errWebFirst) {
+		return huma.Error409Conflict("Set your first reminder in the web app; after that Remind me works here too.")
+	}
 	if !created && err == nil {
 		return nil
 	}
 	e.Time, e.Operation, e.Targets, e.Status = time.Now().UTC(), "create-scheduler-key", nil, http.StatusCreated
-	if err != nil {
+	switch {
+	case errors.Is(err, mail.ErrForbidden):
+		e.Status, err = http.StatusForbidden, huma.Error403Forbidden("Sign in again to let Fluyo bring messages back.")
+	case err != nil:
 		e.Status = http.StatusBadGateway
 	}
 	if aerr := c.Log.Append(e); aerr != nil {
 		b, _ := json.Marshal(e)
 		slog.Error("AUDIT ENTRY NOT WRITTEN", "err", aerr, "entry", string(b))
+	}
+	if e.Status == http.StatusBadGateway {
+		return apiErr(ctx, err)
 	}
 	return err
 }

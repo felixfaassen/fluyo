@@ -57,7 +57,7 @@ to the mail server directly.
 | `clear updates\|receipts` | `clear-stream`: every message of the stream moves to the Archive folder (created when the account has none), where search still finds it; prints their ids |
 | `restore updates\|receipts <id>...` | `restore-stream`: undoes a clear for the given ids. An id that is not in the Archive folder stays where it is and is named as skipped |
 | `to-reply <id> [--off]`, `keep <id> [--off]` | `put-…` adds the message, `delete-…` with `--off` takes it out |
-| `remind <id> <when>`, `remind <id> --off` | `put-remind`: the message leaves its stream for Remind me and comes back to the top of the Inbox, unread and with a new id, at `<when>`: `later` (17:00 today), `tomorrow` (08:00), `next-week` (Monday 08:00), a duration such as `2h`, or a local time such as `"2026-12-14 08:00"`. `delete-remind` with `--off` brings it back now |
+| `remind <id> <when>`, `remind <id> --off` | `put-remind`: the message leaves its stream for Remind me and comes back to the top of the Inbox, unread and with a new id, at `<when>`: `later` (17:00 today), `tomorrow` (08:00), `next-week` (Monday 08:00), a duration such as `2h`, or a local time such as `"2026-12-14 08:00"`. `delete-remind` with `--off` brings it back now. The first reminder of an account is set in the web app; before that this fails with "Set your first reminder in the web app" (see the scheduler under [The HTTP API](#the-http-api)) |
 
 - **Where the API is:** `--api <url>` on any verb, else the config key `api`, the origin of
   `fluyo serve` (for example `http://127.0.0.1:8080`). With neither set the verb stops and names
@@ -163,8 +163,10 @@ It opens the device link in the browser; after Allow, `fluyo mail list` and `flu
 - **Remind me and the scheduler.** `fluyo serve` checks every minute for reminders that are due
   and brings them back to the top of the Inbox, also while the person is signed out and after a
   restart. It acts for the person with a Stalwart API key of their account, which their first
-  `put-remind` creates with their own token, whether a person, the web app or an agent sent it.
-  The key may only read and move mail and keep the Sieve script current; Stalwart refuses
+  reminder in the web app creates with the web session's token. Until then `put-remind` from the
+  CLI or an agent answers 409: "Set your first reminder in the web app; after that Remind me works
+  here too." A web session from before Remind me lacks the permission and answers 403; the web
+  app asks the person to sign in again. The key may only read and move mail and keep the Sieve script current; Stalwart refuses
   sending, identities and settings with it. The scheduler acts within the remind operation only:
   it returns due reminders and repairs the Sieve script, nothing else. Creating the key is the
   audit entry `create-scheduler-key`, and each message it returns is an entry `return-remind` with

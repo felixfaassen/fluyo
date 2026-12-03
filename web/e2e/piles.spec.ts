@@ -9,7 +9,7 @@ const msg = (id: string, name: string, email: string, subject: string): Msg =>
   ({ id, threadId: id, receivedAt: now, from: [{ name, email }], subject, preview: `About ${subject}`, unread: false });
 
 // A stubbed mail store: the streams, changed by the pile calls the way the API changes them.
-async function stub(page: Page) {
+async function stub(page: Page, opts: { forbidden?: boolean } = {}) {
   const store: Record<string, Msg[]> = { inbox: [], newsenders: [], updates: [], receipts: [], toreply: [], keep: [], remind: [] };
   const all = [msg("m1", "Ruben de Wit", "ruben@x.test", "Workshop on the 14th"), msg("m2", "Mark Jansen", "mark@x.test", "Quote for the mobility scan")];
   store.inbox = [...all];
@@ -32,6 +32,9 @@ async function stub(page: Page) {
     const pile = { "to-reply": "toreply", keep: "keep" }[action];
     if (pile && method === "PUT") put(pile, find(id));
     if (pile && method === "DELETE") drop(pile, id);
+    if (action === "remind" && method === "PUT" && opts.forbidden) {
+      return json(r, { title: "Forbidden", status: 403, detail: "Sign in again to let Fluyo bring messages back." }, 403);
+    }
     if (action === "remind" && method === "PUT") {
       find(id).remindAt = r.request().postDataJSON().at;
       drop("inbox", id);
@@ -99,4 +102,18 @@ test("Remind me takes a message out of the Inbox until tomorrow, and Bring back 
   await nav.getByRole("link", { name: /Inbox/ }).click();
   await expect(page.getByRole("link", { name: /Quote for the mobility scan/ })).toBeVisible();
   expect(calls).toEqual(["PUT remind m2", "DELETE remind m2"]);
+});
+
+test("a web session from before Remind me is asked to sign in again", async ({ page }) => {
+  const calls = await stub(page, { forbidden: true });
+
+  await page.goto("/message/m2");
+  await page.getByRole("button", { name: "Remind me" }).click();
+  const picker = page.getByRole("dialog", { name: "Remind me" });
+  await picker.getByRole("button", { name: "Remind me tomorrow" }).click();
+
+  await expect(page.getByRole("status")).toContainText("Sign in again to let Fluyo bring messages back.");
+  await page.getByRole("status").getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/auth\/login$/);
+  expect(calls).toEqual(["PUT remind m2"]);
 });

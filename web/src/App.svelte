@@ -81,7 +81,7 @@
       {#if toast.text}
         <div class="status fade-in" role="status">
           <span class="status-text">{toast.text}</span>
-          {#if toast.undo}<button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; u?.(); }}>Undo</button>{/if}
+          {#if toast.undo}<button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; u?.(); }}>{toast.label}</button>{/if}
         </div>
       {/if}
     </main>

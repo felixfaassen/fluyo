@@ -485,6 +485,12 @@ func retry(t *testing.T, what string, f func() error) {
 // newUser creates an account, removes it when the test ends, and signs it in with the device flow.
 func newUser(t *testing.T, hc *http.Client, admin, name string) user {
 	t.Helper()
+	return newScopedUser(t, hc, admin, name, "")
+}
+
+// newScopedUser signs in with scope (empty: the CLI's); oidc.WebScopes stands in for the web session.
+func newScopedUser(t *testing.T, hc *http.Client, admin, name, scope string) user {
+	t.Helper()
 	ctx := context.Background()
 	password := randHex(16)
 	var dom struct {
@@ -526,7 +532,7 @@ func newUser(t *testing.T, hc *http.Client, admin, name string) user {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oc := &oidc.Client{HTTP: hc, Provider: p, Sleep: oidc.SleepCtx, Now: time.Now}
+	oc := &oidc.Client{HTTP: hc, Provider: p, Sleep: oidc.SleepCtx, Now: time.Now, Scope: scope}
 	if oc.ClientID, err = oc.Register(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -643,7 +649,7 @@ func TestSchedulerKey(t *testing.T) {
 	ctx := context.Background()
 	hc := httpClient(t)
 	tag := randHex(4)
-	a, b := newUser(t, hc, adminAuth(t), "keyct-"+tag+"-a"), newUser(t, hc, adminAuth(t), "keyct-"+tag+"-b")
+	a, b := newUser(t, hc, adminAuth(t), "keyct-"+tag+"-a"), newScopedUser(t, hc, adminAuth(t), "keyct-"+tag+"-b", oidc.WebScopes)
 	if _, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1}); err != nil {
 		t.Fatal(err)
 	}

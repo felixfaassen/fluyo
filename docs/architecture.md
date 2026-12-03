@@ -108,7 +108,12 @@ A failure between the two leaves a duplicate, never a loss. The same run repairs
 script, so triage recovers from a vacation response turned on in another client within a minute.
 
 The scheduler acts while the person is signed out, so it holds a credential per account: a
-Stalwart API key the person's first reminder creates with their own token. Stalwart limits the
+Stalwart API key the person's first reminder in the web app creates. Creating a key needs
+Stalwart's security scope, so the web login asks for it on top of the mail scope
+(`oidc.WebScopes`): the web session token can manage the person's own credentials. That token
+stays in `fluyo serve`, the browser holds only the session cookie. CLI and agent tokens keep the
+mail scope only, so a reminder from them before the key exists answers 409 and points to the
+web app. Stalwart limits the
 key to reading and moving mail and to the Sieve script (`permissions: Replace`); it cannot send,
 read identities or change settings. The keys live in `scheduler.json` (mode 0600, written
 atomically) on the `fluyo-data` volume, so they survive a restart. A stolen copy of that volume

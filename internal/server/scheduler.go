@@ -23,7 +23,7 @@ type Returner interface {
 
 // Scheduler brings Remind me messages back to the Inbox when they are due, also while the person
 // is not signed in. It acts with a Stalwart API key per account, which the person's first
-// reminder creates with their own token and which can only read and move mail and keep the Sieve
+// reminder in the web app creates with the web session's token and which can only read and move mail and keep the Sieve
 // script current. The keys live in one file on the data volume, so a restart keeps them.
 type Scheduler struct {
 	Path string                    // keys file, mode 0600

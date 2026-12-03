@@ -143,7 +143,7 @@ changes mail. Put a message on the user's Keep pile, for things to keep at hand 
 
 ## remind
 
-changes mail. Remind the user of a message later: with on true (the default) and at (an RFC 3339 time in the future), the message leaves the Inbox for Remind me and comes back to the top of the Inbox, unread and with a new id, at that time. With on false the reminder is cancelled and the message is back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search.
+changes mail. Remind the user of a message later: with on true (the default) and at (an RFC 3339 time in the future), the message leaves the Inbox for Remind me and comes back to the top of the Inbox, unread and with a new id, at that time. With on false the reminder is cancelled and the message is back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search. The user's first reminder is set in the web app; before that this tool answers that it must be.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |

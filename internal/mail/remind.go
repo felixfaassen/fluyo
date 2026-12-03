@@ -178,7 +178,8 @@ var schedulerPermissions = []string{
 
 // SchedulerKey creates a Stalwart API key for this account, limited to schedulerPermissions, and
 // returns its secret. The scheduler of fluyo serve uses it to return reminders while the person
-// is away. Stalwart-specific: x:ApiKey is Stalwart's own object.
+// is away. Stalwart-specific: x:ApiKey is Stalwart's own object, and a token needs the scope in
+// oidc.WebScopes for it; without it SchedulerKey returns ErrForbidden.
 func (m *Mail) SchedulerKey(ctx context.Context) (string, error) {
 	perms := map[string]bool{}
 	for _, p := range schedulerPermissions {
@@ -188,6 +189,9 @@ func (m *Mail) SchedulerKey(ctx context.Context) (string, error) {
 		"description": "Fluyo scheduler: brings Remind me messages back",
 		"permissions": map[string]any{"@type": "Replace", "permissions": perms},
 	}}}, "0"})
+	if err != nil && strings.HasSuffix(err.Error(), ": forbidden") {
+		return "", ErrForbidden // the token lacks Stalwart's security scope
+	}
 	if err != nil {
 		return "", err
 	}

@@ -22,6 +22,9 @@ var ErrNotFound = errors.New("not found")
 // ErrInvalid is a mistake in the caller's input; its message is safe to show.
 var ErrInvalid = errors.New("invalid input")
 
+// ErrForbidden means the mail server refused the call for this token's permissions.
+var ErrForbidden = errors.New("forbidden")
+
 // Stream is a triage view, each backed by one mailbox.
 type Stream string
 

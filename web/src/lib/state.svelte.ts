@@ -75,16 +75,27 @@ export async function loadAll(first: Stream) {
   }
 }
 
-/** The status bar at the foot of the page: a short confirmation, with Undo when undo is given. */
-export const toast = $state<{ text: string; undo: (() => void) | null }>({ text: "", undo: null });
+/** The status bar at the foot of the page: a short confirmation, with a button (Undo, or label) when undo is given. */
+export const toast = $state<{ text: string; undo: (() => void) | null; label: string }>({ text: "", undo: null, label: "Undo" });
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-export function announce(text: string, undo: (() => void) | null = null) {
+export function announce(text: string, undo: (() => void) | null = null, label = "Undo") {
   toast.text = text;
   toast.undo = undo;
+  toast.label = label;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toast.text = "";
     toast.undo = null;
   }, undo ? 10000 : 6000);
+}
+
+/** A failed reminder. 403: a web session from before Remind me lacks the permission the scheduler key needs. */
+export function remindFailed(err: unknown, what = "set the reminder") {
+  const e = handle(err);
+  if (e.status === 403) {
+    announce("Sign in again to let Fluyo bring messages back.", () => location.assign("/auth/login"), "Sign in");
+    return;
+  }
+  announce(`Fluyo could not ${what}. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`);
 }

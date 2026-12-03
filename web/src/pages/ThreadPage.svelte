@@ -7,7 +7,7 @@
   import { api, type ApiError, type Message } from "../lib/api";
   import { fullTime, listTime, senderName } from "../lib/format";
   import { moment, nextInPile } from "../lib/remind";
-  import { announce, go, handle, lists, load, markSeen, nameOf, session } from "../lib/state.svelte";
+  import { announce, go, handle, lists, load, markSeen, nameOf, remindFailed, session } from "../lib/state.svelte";
 
   // focus is the focused reply mode of To reply: one message at a time with the reply box open;
   // after sending, the message leaves To reply and the next one opens.
@@ -152,8 +152,7 @@
       go("/");
       await reload();
     } catch (err) {
-      const e = handle(err);
-      announce(`Fluyo could not set the reminder. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`);
+      remindFailed(err);
     } finally {
       triaging = false;
     }

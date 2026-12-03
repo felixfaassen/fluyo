@@ -9,7 +9,7 @@
   import { api, type Summary } from "../lib/api";
   import { listTime, senderName } from "../lib/format";
   import { byDue, moment, pileSummary } from "../lib/remind";
-  import { announce, go, handle, lists, load, nameOf } from "../lib/state.svelte";
+  import { announce, go, handle, lists, load, nameOf, remindFailed } from "../lib/state.svelte";
 
   let { pile }: { pile: "toreply" | "keep" | "remind" } = $props();
   const list = $derived(lists[pile]);
@@ -91,8 +91,7 @@
       announce(`${senderName(m.from)}'s message comes back ${moment(at, new Date())}.`);
       await load("remind");
     } catch (err) {
-      const e = handle(err);
-      announce(`Fluyo could not change the time. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`);
+      remindFailed(err, "change the time");
     } finally {
       busy = "";
     }

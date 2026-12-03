@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,16 +47,40 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 	if c.Scheduler, err = OpenScheduler(path, open, c.Log, clock); err != nil {
 		t.Fatal(err)
 	}
+	s := newStalwart(t)
+	c.Web = &Web{
+		HTTP: s.Client(), Server: s.URL, PublicURL: "https://fluyo.test", ClientFile: filepath.Join(dir, "web-client.json"),
+		Who: c.Who, Now: time.Now,
+	}
+	mux, _ := New(c)
+	b := &browser{h: mux, cookies: map[string]*http.Cookie{}}
+	signIn(t, b, "good")
+	web := map[string]string{HeaderClient: "web"}
+	remind := `{"at":"2099-01-01T00:00:00Z"}`
 
-	// Two reminders from bob through an agent's client: one key, created on the first.
+	// Before the first web reminder, an agent's reminder asks for the web app and creates no key.
+	if rec := call(c, "PUT", "/api/v1/mail/messages/m1/remind", "tok", remind, map[string]string{HeaderClient: "mcp"}); rec.Code != 409 ||
+		!strings.Contains(rec.Body.String(), "Set your first reminder in the web app") {
+		t.Fatalf("agent before the key: %d %s", rec.Code, rec.Body)
+	}
+	// A web session from before the security scope: Stalwart refuses the key, the web app asks to sign in again.
+	f.err = mail.ErrForbidden
+	if rec := b.do("PUT", "/api/v1/mail/messages/m1/remind", web, remind); rec.Code != 403 {
+		t.Fatalf("web without the scope: %d %s", rec.Code, rec.Body)
+	}
+	f.err = nil
+
+	// Two reminders from bob in the web app: one key, created on the first; then the agent may.
 	for _, id := range []string{"m1", "m2"} {
-		if rec := call(c, "PUT", "/api/v1/mail/messages/"+id+"/remind", "tok", `{"at":"2099-01-01T00:00:00Z"}`,
-			map[string]string{HeaderClient: "mcp"}); rec.Code != 204 {
+		if rec := b.do("PUT", "/api/v1/mail/messages/"+id+"/remind", web, remind); rec.Code != 204 {
 			t.Fatalf("put-remind %s: %d %s", id, rec.Code, rec.Body)
 		}
 	}
-	if n := strings.Count(strings.Join(f.calls, " "), "SchedulerKey"); n != 1 {
-		t.Fatalf("SchedulerKey called %d times: %q", n, f.calls)
+	if rec := call(c, "PUT", "/api/v1/mail/messages/m2/remind", "tok", remind, map[string]string{HeaderClient: "mcp"}); rec.Code != 204 {
+		t.Fatalf("agent after the key: %d %s", rec.Code, rec.Body)
+	}
+	if n := strings.Count(strings.Join(f.calls, " "), "SchedulerKey"); n != 2 {
+		t.Fatalf("SchedulerKey called %d times, want the refused one and one more: %q", n, f.calls)
 	}
 	if rec := call(c, "PUT", "/api/v1/mail/messages/m1/remind", "tok", `{"at":"2001-01-01T00:00:00Z"}`, nil); rec.Code != 400 {
 		t.Errorf("a time in the past: %d, want 400", rec.Code)
@@ -91,8 +116,12 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 		ops = append(ops, e.Operation+" "+e.Client+" "+e.Actor+" "+strings.Join(e.Targets, ","))
 	}
 	want := []string{
-		"create-scheduler-key mcp bob@x.test ",
 		"put-remind mcp bob@x.test m1",
+		"create-scheduler-key web bob@x.test ",
+		"put-remind web bob@x.test m1",
+		"create-scheduler-key web bob@x.test ",
+		"put-remind web bob@x.test m1",
+		"put-remind web bob@x.test m2",
 		"put-remind mcp bob@x.test m2",
 		"put-remind api bob@x.test m1",
 		"return-remind scheduler bob@x.test m1,m1-back",
@@ -101,9 +130,9 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 	if strings.Join(ops, "\n") != strings.Join(want, "\n") {
 		t.Errorf("audit:\n%s\nwant:\n%s", strings.Join(ops, "\n"), strings.Join(want, "\n"))
 	}
-	b, _ := os.ReadFile(path) //nolint:gosec // G304: the test's temp file
-	if !strings.Contains(string(b), "key-secret") {
-		t.Errorf("keys file lacks the key: %s", b)
+	keys, _ := os.ReadFile(path) //nolint:gosec // G304: the test's temp file
+	if !strings.Contains(string(keys), "key-secret") {
+		t.Errorf("keys file lacks the key: %s", keys)
 	}
 
 	// A key Stalwart refuses is dropped; the next reminder creates a new one.
