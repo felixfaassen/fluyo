@@ -7,12 +7,12 @@
 //
 // Environment, with the defaults of the local instance (docs/deploy.md):
 //
-//	FLUYO_URL         public URL                  https://mail.fluyo.test:31443
+//	FLUYO_URL         public URL                  https://localhost:31443
 //	FLUYO_CONNECT     address that URL's host:port is reached on   127.0.0.1:31443
 //	FLUYO_SUBMISSIONS SMTP submission over TLS    127.0.0.1:31465
 //	FLUYO_IMAPS       IMAP over TLS               127.0.0.1:31993
 //	FLUYO_DOMAIN      mail domain                 fluyo.test
-//	FLUYO_CONTEXT     kubectl context holding Secret fluyo/stalwart-smoke   rancher-desktop
+//	FLUYO_CONTEXT     kubectl context holding Secret fluyo/stalwart-smoke and ConfigMap fluyo/fluyo-ca   rancher-desktop
 package contract
 
 import (
@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -46,7 +47,7 @@ func env(key, def string) string {
 }
 
 var (
-	base        = env("FLUYO_URL", "https://mail.fluyo.test:31443")
+	base        = env("FLUYO_URL", "https://localhost:31443")
 	connect     = env("FLUYO_CONNECT", "127.0.0.1:31443")
 	submissions = env("FLUYO_SUBMISSIONS", "127.0.0.1:31465")
 	imaps       = env("FLUYO_IMAPS", "127.0.0.1:31993")
@@ -54,13 +55,11 @@ var (
 	kubeContext = env("FLUYO_CONTEXT", "rancher-desktop")
 )
 
-// shortcut: the test instance has a self-signed certificate; verify it once instances get real TLS.
-var insecureTLS = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // test instance only
-
 func TestStalwartContract(t *testing.T) {
 	ctx := context.Background()
 	user, password := smokeAccount(t)
-	hc := httpClient(t)
+	tc := instanceTLS(t)
+	hc := httpClient(t, tc)
 	step := func(name string, err error) {
 		t.Helper()
 		if err != nil {
@@ -89,8 +88,8 @@ func TestStalwartContract(t *testing.T) {
 
 	subject := fmt.Sprintf("fluyo-contract-%d", time.Now().UnixNano())
 	addr := user + "@" + domain
-	step("SMTP submission on "+submissions, sendMail(user, password, addr, subject))
-	step("IMAP on "+imaps+" finds the message", retry(func() error { return imapFind(user, password, subject) }))
+	step("SMTP submission on "+submissions, sendMail(tc, user, password, addr, subject))
+	step("IMAP on "+imaps+" finds the message", retry(func() error { return imapFind(tc, user, password, subject) }))
 
 	jc := &jmap.Client{HTTP: hc, Server: base, Token: tok.AccessToken}
 	step("JMAP session", jc.Session(ctx))
@@ -136,14 +135,29 @@ func smokeAccount(t *testing.T) (string, string) {
 	return get("username"), get("password")
 }
 
+// instanceTLS trusts only the instance's own CA (ConfigMap fluyo-ca), so every check also proves
+// that its certificate verifies for the public host and for 127.0.0.1.
+func instanceTLS(t *testing.T) *tls.Config {
+	out, err := exec.Command("kubectl", "--context", kubeContext, "-n", "fluyo", "get", "configmap", "fluyo-ca",
+		"-o", `jsonpath={.data.ca\.crt}`).Output()
+	if err != nil {
+		t.Fatalf("reading ConfigMap fluyo-ca (run fluyo upgrade first): %v", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(out) {
+		t.Fatal("ConfigMap fluyo-ca holds no certificate")
+	}
+	return &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+}
+
 // httpClient sends the public URL's host:port to the connect address and keeps the URL intact.
-func httpClient(t *testing.T) *http.Client {
+func httpClient(t *testing.T, tc *tls.Config) *http.Client {
 	u, err := url.Parse(base)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.TLSClientConfig = insecureTLS
+	tr.TLSClientConfig = tc
 	dial := tr.DialContext
 	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		if addr == u.Host {
@@ -174,9 +188,9 @@ func approveDevice(hc *http.Client, user, password, code string) error {
 	return nil
 }
 
-func sendMail(user, password, addr, subject string) error {
+func sendMail(tc *tls.Config, user, password, addr, subject string) error {
 	host, _, _ := net.SplitHostPort(submissions)
-	conn, err := tls.Dial("tcp", submissions, insecureTLS)
+	conn, err := tls.Dial("tcp", submissions, tc)
 	if err != nil {
 		return err
 	}
@@ -208,8 +222,8 @@ func sendMail(user, password, addr, subject string) error {
 }
 
 // imapFind logs in, selects INBOX and searches for the subject; just enough IMAP for the contract.
-func imapFind(user, password, subject string) error {
-	conn, err := tls.Dial("tcp", imaps, insecureTLS)
+func imapFind(tc *tls.Config, user, password, subject string) error {
+	conn, err := tls.Dial("tcp", imaps, tc)
 	if err != nil {
 		return err
 	}

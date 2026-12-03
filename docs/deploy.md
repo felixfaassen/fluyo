@@ -18,7 +18,7 @@ Run every command from the repository root in zsh.
   | Port on 127.0.0.1 | Service |
   | --- | --- |
   | 31080 | HTTP: admin API, JMAP (`http://127.0.0.1:31080`) |
-  | 31443 | HTTPS: public URL, OIDC (`https://mail.fluyo.test:31443`) |
+  | 31443 | HTTPS: public URL, OIDC (`https://localhost:31443`) |
   | 31025 | SMTP (inbound mail) |
   | 31465 | SMTP submission over TLS |
   | 31993 | IMAP over TLS |
@@ -57,7 +57,7 @@ install restarts the API with a dev image, so a rebuilt image takes effect.
 The script applies the manifests with `kubectl apply -k deploy/`, waits for the rollout and
 configures Stalwart through its JMAP admin API. It prints one line per resource or setting with
 `created`, `changed` or `unchanged`, and ends with
-`ready: https://mail.fluyo.test:31443, API http://127.0.0.1:31880 …`.
+`ready: https://localhost:31443, API http://127.0.0.1:31880 …`.
 Running it again changes nothing and exits 0.
 
 Flags, each with an environment variable as an alternative:
@@ -67,19 +67,32 @@ Flags, each with an environment variable as an alternative:
 | `--context` | `FLUYO_CONTEXT` | `rancher-desktop` |
 | `--domain` | `FLUYO_DOMAIN` | `fluyo.test` |
 | `--hostname` | `FLUYO_HOSTNAME` | `mail.<domain>` |
+| `--public-host` | `FLUYO_PUBLIC_HOST` | `localhost` |
+
+The public host is the name the browser and the CLI reach the instance on; the host name is the
+mail server's own name (SMTP greeting, message ids).
 
 What the install sets up:
 
 - **Secrets, generated once and never overwritten:** `stalwart-admin` (keys `username` and
   `password`, the regular administrator) and `stalwart-recovery` (key `STALWART_RECOVERY_ADMIN`).
-- **ConfigMap `stalwart-instance`:** `STALWART_PUBLIC_URL=https://<hostname>:31443`, so the URLs
+- **ConfigMap `stalwart-instance`:** `STALWART_PUBLIC_URL=https://<public host>:31443`, so the URLs
   Stalwart advertises (JMAP session, OIDC issuer) carry the host name and port it is reached on.
 - **Administrator:** a fresh Stalwart has no account. On the first run the script sets
   `STALWART_RECOVERY_ADMIN` from the recovery Secret, creates the account `admin` with the Admin
   role, and removes the variable again. The running Deployment has no recovery administrator.
-- **ConfigMap `fluyo-instance`:** `FLUYO_CONNECT=<hostname>:31443:stalwart:443`. The JMAP
-  session names Stalwart by its public URL, which does not resolve inside the cluster, so the API
+- **ConfigMap `fluyo-instance`:** `FLUYO_CONNECT=<public host>:31443:stalwart:443`. The JMAP
+  session names Stalwart by its public URL, which inside the cluster is not Stalwart, so the API
   sends that host and port to the Stalwart Service (`fluyo --connect-to`).
+- **TLS certificate:** one certificate for HTTPS (31443), IMAP (31993) and SMTP submission
+  (31465), valid for `<public host>`, `<hostname>` and `127.0.0.1`. It comes from a CA the install
+  makes on this machine. That CA may sign only these names and the domain (X.509 name
+  constraints), and its private key is deleted right after signing, so trusting it trusts this
+  instance and nothing else. Secret `fluyo-tls` holds the certificate, its key and the CA
+  certificate; ConfigMap `fluyo-ca` holds the CA certificate for the CLI and the API. The
+  certificate lasts 825 days (the most macOS accepts); an install that finds it with under 30
+  days left, or missing a name, replaces CA and certificate together. Stalwart serves it as its
+  default certificate.
 - **The Fluyo API:** Deployment `fluyo` (one replica, `Recreate`, as one process writes the
   audit log), volume `fluyo-data` for the audit log, the agent grants and each person's settings,
   NodePort 31880, probes on `/healthz`. It serves MCP for AI tools at
@@ -87,8 +100,8 @@ What the install sets up:
   switches that off for everyone. See [Audit and agents](cli.md#audit-and-agents) and
   [MCP](cli.md#mcp).
 - **The web app** at `http://127.0.0.1:31880/`, served by the same API. Its sign-in goes through
-  Stalwart, so the browser must reach the public URL: add `127.0.0.1 mail.fluyo.test` to
-  `/etc/hosts` (or the host name you chose) and accept Stalwart's self-signed certificate once.
+  Stalwart on `https://localhost:31443`. The browser shows a certificate warning there once,
+  unless you trust the instance's CA (below).
   `--public-url=http://127.0.0.1:31880` in [`deploy/fluyo/fluyo.yaml`](../deploy/fluyo/fluyo.yaml)
   is the origin the browser opens; the web login registers `<public URL>/auth/callback` with
   Stalwart, so change it when the app is reached on another address. The default, without the
@@ -104,14 +117,37 @@ Read the admin password when you need it, for example for the web admin:
 kubectl --context rancher-desktop -n fluyo get secret stalwart-admin -o 'jsonpath={.data.password}' | base64 -d
 ```
 
-The host name does not resolve through DNS. `curl` reaches it with
-`--connect-to mail.fluyo.test:31443:127.0.0.1:31443`, which keeps the host name intact:
+Save the instance's CA certificate to check the server with it:
 
 ```sh
-curl -sk --connect-to mail.fluyo.test:31443:127.0.0.1:31443 https://mail.fluyo.test:31443/.well-known/openid-configuration | jq -r .issuer
+kubectl --context rancher-desktop -n fluyo get configmap fluyo-ca -o 'jsonpath={.data.ca\.crt}' > fluyo-ca.crt
+curl -s --cacert fluyo-ca.crt https://localhost:31443/.well-known/openid-configuration | jq -r .issuer
 ```
 
-This prints `https://mail.fluyo.test:31443`.
+This prints `https://localhost:31443`.
+
+**Trust the CA in the browser** (optional, macOS), so the sign-in page opens without a warning.
+It adds the CA to your login keychain and asks for your password:
+
+```sh
+security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db fluyo-ca.crt
+```
+
+The `fluyo` CLI needs none of this: `fluyo login` reads the CA itself (see
+[Login](cli.md#login)). Mail apps such as Apple Mail ask once to trust the certificate, or trust it
+through the keychain like the browser.
+
+### Upgrading an install from before localhost
+
+An instance installed by an earlier release calls itself `https://mail.fluyo.test:31443`. After
+`fluyo upgrade`:
+
+- Accounts and mail stay. Stalwart restarts once.
+- Everyone is signed out: the CLI, the terminal UI, AI tools and the web app. Tokens name the old
+  address. Sign in again with `fluyo login --server https://localhost:31443`; a command that
+  still uses the old address says so in one line.
+- The `127.0.0.1 mail.fluyo.test` line in `/etc/hosts` is no longer needed.
+- Apple Mail and other mail apps keep their settings and ask once to trust the new certificate.
 
 ## Smoke test
 
@@ -119,7 +155,8 @@ This prints `https://mail.fluyo.test:31443`.
 sh deploy/smoke-test.sh
 ```
 
-It takes the same flags as the install. It creates the account `smoke@<domain>` on the first run
+It takes the same flags as the install. Its TLS checks trust only the instance's own CA, so they
+also prove the certificate. It creates the account `smoke@<domain>` on the first run
 (password in Secret `stalwart-smoke`) and reuses it afterwards, then runs these checks, one line
 each:
 
@@ -128,7 +165,7 @@ OK    account smoke@fluyo.test logs in over JMAP
 OK    SMTP submission on port 31465
 OK    IMAP on port 31993 reads the message
 OK    JMAP finds the message
-OK    OIDC discovery at https://mail.fluyo.test:31443
+OK    OIDC discovery at https://localhost:31443
 OK    Fluyo API on port 31880
 all checks passed
 ```
@@ -229,7 +266,7 @@ For Fluyo developers; the result reaches users in the next release.
    included (see the [Stalwart spike](research/2026-12-stalwart-spike.md#upgrade-v121-to-v122)).
 2. Change the `image:` line in [`deploy/stalwart/stalwart.yaml`](../deploy/stalwart/stalwart.yaml)
    to the new tag and digest of the multi-architecture index.
-3. Add each manual step to `deploy/install.sh` under step 10 as `once <key> <command>`, so
+3. Add each manual step to `deploy/install.sh` under step 11 as `once <key> <command>`, so
    `fluyo upgrade` runs it once per instance.
 4. Open the pull request. CI's `contract` workflow installs the change on a clean kind cluster
    and runs the contract tests (`contract/`) and the memory budget. Locally, after
@@ -246,3 +283,6 @@ This deletes the instance and all its data, Secrets included:
 ```sh
 kubectl --context rancher-desktop delete namespace fluyo
 ```
+
+If you trusted its CA in the keychain, remove it in Keychain Access (certificate "Fluyo local
+CA").

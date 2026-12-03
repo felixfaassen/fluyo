@@ -1,6 +1,6 @@
 # The Fluyo API (`fluyo serve`), single replica, with the audit log and agent grants on its own
 # volume. The namespace comes from deploy/kustomization.yaml. deploy/install.sh creates the
-# ConfigMap `fluyo-instance`; ConfigMap `stalwart-instance` gives the public URL. See docs/deploy.md.
+# ConfigMaps `fluyo-instance` and `fluyo-ca`; ConfigMap `stalwart-instance` gives the public URL. See docs/deploy.md.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -37,12 +37,14 @@ spec:
           envFrom:
             - configMapRef: {name: stalwart-instance}
             - configMapRef: {name: fluyo-instance}
+          # Stalwart's certificate comes from the instance's own CA (ConfigMap fluyo-ca); Go reads
+          # its roots from this file, and the API talks to Stalwart only.
+          env:
+            - {name: SSL_CERT_FILE, value: /etc/fluyo-ca/ca.crt}
           # The JMAP session names Stalwart by its public URL, which does not resolve in the
           # cluster: --connect-to sends that host:port to the Service.
-          # shortcut: --insecure accepts Stalwart's self-signed certificate; drop it when the instance gets real TLS.
           args:
             - --connect-to=$(FLUYO_CONNECT)
-            - --insecure
             - serve
             - --listen=:8080
             - --server=$(STALWART_PUBLIC_URL)
@@ -64,9 +66,12 @@ spec:
             limits: {memory: 128Mi}
           volumeMounts:
             - {name: data, mountPath: /var/lib/fluyo}
+            - {name: ca, mountPath: /etc/fluyo-ca, readOnly: true}
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: fluyo-data}
+        - name: ca
+          configMap: {name: fluyo-ca}
 ---
 apiVersion: v1
 kind: Service

@@ -29,7 +29,7 @@ var apiBase = env("FLUYO_API", "http://127.0.0.1:31880")
 // with the right actor, that an agent's grant limits it, and that an agent with its own account
 // acts as itself. It creates two throwaway accounts and removes them at the end.
 func TestAPIAudit(t *testing.T) {
-	hc := httpClient(t)
+	hc := httpClient(t, instanceTLS(t))
 	resp, err := http.Get(apiBase + "/healthz")
 	if err != nil {
 		t.Fatalf("API on %s: %v", apiBase, err)

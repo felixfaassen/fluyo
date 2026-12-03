@@ -60,7 +60,8 @@ to the mail server directly.
 
 - **Where the API is:** `--api <url>` on any verb, else the config key `api`, the origin of
   `fluyo serve` (for example `http://127.0.0.1:8080`). With neither set the verb stops and names
-  both. For a local API, run `fluyo serve` and pass `--api http://127.0.0.1:8080`.
+  both. `fluyo login` to the local instance sets `api` to `http://127.0.0.1:31880` when it is
+  empty. For an API of your own, run `fluyo serve` and pass `--api http://127.0.0.1:8080`.
 - **Output:** a table or plain text for people. `--json` prints the API's response body for that
   operation as-is, indented, so the CLI's JSON and the API's JSON are the same shape (see
   [`docs/api/openapi.json`](api/openapi.json)); verbs whose operation returns no body print `{}`.
@@ -113,6 +114,20 @@ It needs a terminal and a `fluyo login`.
 
 ## Login
 
+The local instance (see [Deploy](deploy.md)) takes one command, no flags:
+
+```sh
+fluyo login --server https://localhost:31443
+```
+
+It opens the device link in the browser; after Allow, `fluyo mail list` and `fluyo tui` work.
+
+- **The local instance's certificate.** Its certificate comes from a CA of its own (see
+  [Deploy](deploy.md#install)). When a login or refresh against `localhost` or `127.0.0.1` meets a
+  certificate the system does not trust, the CLI reads that CA once from ConfigMap
+  `fluyo/fluyo-ca` with `kubectl` (context: config key `kube_context`, else `FLUYO_CONTEXT`,
+  else `rancher-desktop`), stores it, says so in one line and retries. The CA is trusted for that
+  host and port only, beside the system's roots.
 - The first login on a server registers a public client at its registration endpoint (Stalwart
   requires dynamic registration) and keeps the client id in the config file.
 - Scopes: `openid offline_access urn:ietf:params:oauth:scope:mail`.
@@ -149,7 +164,7 @@ Against the local instance (see [Deploy](deploy.md)), which already runs the API
 `http://127.0.0.1:31880`, or by hand:
 
 ```sh
-fluyo --connect-to mail.fluyo.test:31443:127.0.0.1:31443 --insecure serve --server https://mail.fluyo.test:31443
+fluyo serve --server https://localhost:31443
 ```
 
 `fluyo serve` asks Stalwart who each token belongs to (its token introspection, answered with the
@@ -299,12 +314,14 @@ Each discovered value can be set by a flag on `doctor` or a key in the config fi
 | --- | --- |
 | Access and refresh token | OS keychain, service `fluyo`, account = server URL; an AI tool's proxy uses account `<server URL> mcp <tool>` |
 | Server URL, client ids (the CLI's and each AI tool's) and the API URL (`api`) | `<user config dir>/fluyo/config.json` (macOS: `~/Library/Application Support/fluyo/config.json`); `FLUYO_CONFIG` overrides the path |
+| CA of a local instance, trusted for one server | `ca/<host>_<port>.pem` beside `config.json` |
 | Audit log, agent grants and settings of `fluyo serve` | `audit.jsonl`, `grants.json` and `settings.json` in `--data` (default: the config file's directory); in the cluster, volume `fluyo-data` |
 
 ## Development only
 
-Two hidden global flags, which also apply to discovery, reach a test server whose host name does not resolve, such as the
-Stalwart spike instance. They go before the command:
+The local instance needs none of this. Two hidden global flags, which also apply to discovery,
+reach another test server whose host name does not resolve or whose certificate nothing trusts,
+such as the Stalwart spike instance. They go before the command:
 
 ```sh
 fluyo --connect-to mail.fluyo.test:443:127.0.0.1:30443 --insecure login --server https://mail.fluyo.test
