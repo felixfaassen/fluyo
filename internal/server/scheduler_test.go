@@ -16,8 +16,15 @@ import (
 
 // fakeAccount holds reminders by message id and returns the due ones, as mail.ReturnDue does.
 type fakeAccount struct {
-	due     map[string]time.Time
-	refused bool
+	due      map[string]time.Time
+	refused  bool
+	followed []mail.Followed // what the next Follow reports
+}
+
+func (a *fakeAccount) Follow(context.Context, time.Time) ([]mail.Followed, error) {
+	out := a.followed
+	a.followed = nil
+	return out, nil
 }
 
 func (a *fakeAccount) ReturnDue(_ context.Context, now time.Time) ([]mail.Returned, error) {
@@ -100,6 +107,7 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 	if _, ok := accounts["key-secret"].due["m2"]; !ok || len(accounts["key-secret"].due) != 1 {
 		t.Fatalf("after the first tick: %v", accounts["key-secret"].due)
 	}
+	accounts["key-secret"].followed = []mail.Followed{{Rule: "end-remind", IDs: []string{"a1"}}, {Rule: "follow-keep", IDs: []string{"k3", "k4"}}}
 	now = now.Add(time.Hour)
 	s2.Tick(context.Background())
 	if len(accounts["key-secret"].due) != 0 {
@@ -126,6 +134,8 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 		"put-remind api bob@x.test m1",
 		"return-remind scheduler bob@x.test m1,m1-back",
 		"return-remind scheduler bob@x.test m2,m2-back",
+		"end-remind scheduler bob@x.test a1",
+		"follow-keep scheduler bob@x.test k3,k4",
 	}
 	if strings.Join(ops, "\n") != strings.Join(want, "\n") {
 		t.Errorf("audit:\n%s\nwant:\n%s", strings.Join(ops, "\n"), strings.Join(want, "\n"))
@@ -141,5 +151,19 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 	s3, _ := OpenScheduler(path, open, c.Log, clock)
 	if len(s3.keys) != 0 {
 		t.Errorf("refused key kept: %d keys", len(s3.keys))
+	}
+}
+
+// Without a scheduler key, reading a list applies Follow, and each change is a scheduler entry.
+func TestFollowOnList(t *testing.T) {
+	f := &fake{followed: []mail.Followed{{Rule: "follow-to-reply", IDs: []string{"m9"}}}}
+	c := config(t, f)
+	if rec := call(c, "GET", "/api/v1/mail/streams/inbox", "tok", "", nil); rec.Code != 200 {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	entries, err := c.Log.Entries(func(e audit.Entry) bool { return e.Client == "scheduler" })
+	if err != nil || len(entries) != 1 || entries[0].Operation != "follow-to-reply" || entries[0].Actor != "bob@x.test" ||
+		strings.Join(entries[0].Targets, ",") != "m9" {
+		t.Fatalf("scheduler entries: %+v %v", entries, err)
 	}
 }

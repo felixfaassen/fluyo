@@ -70,9 +70,12 @@ type Summary struct {
 	From       []jmap.Address `json:"from" doc:"Sender"`
 	Subject    string         `json:"subject" doc:"Subject line"`
 	Preview    string         `json:"preview" doc:"Start of the text body, at most 256 characters"`
-	Unread     bool           `json:"unread" doc:"True until the message is read"`
+	Unread     bool           `json:"unread" doc:"True until the message is read; in a list by conversation, while any message of the conversation is unread"`
 	RemindAt   *time.Time     `json:"remindAt,omitempty" doc:"When a message in Remind me comes back to the Inbox"`
 	Back       bool           `json:"back,omitempty" doc:"True for a message Remind me brought back to the Inbox, until it is marked seen"`
+	// Count and Participants are set in a list by conversation only.
+	Count        int            `json:"count,omitempty" doc:"List by conversation: the number of messages in the conversation, the user's own replies included"`
+	Participants []jmap.Address `json:"participants,omitempty" doc:"List by conversation: the senders in the conversation, oldest first, the user's own replies left out"`
 }
 
 // Attachment is the metadata of one attachment.
@@ -104,6 +107,7 @@ type Draft struct {
 	Bcc     []jmap.Address `json:"bcc,omitempty" doc:"Blind copy: they get the message, and no recipient sees their address"`
 	Subject string         `json:"subject,omitempty" doc:"Subject line; a reply defaults to Re: and the original subject"`
 	Text    string         `json:"text" doc:"Message text, plain"`
+	All     bool           `json:"all,omitempty" doc:"Reply only: answer everyone in the conversation. An empty To becomes the original's Reply-To or From and its To, an empty Cc its Cc, your own addresses left out"`
 }
 
 // Mail is one user's mail. Create it per caller with New; it is not safe for concurrent use.
@@ -167,16 +171,151 @@ func (e email) summary() Summary {
 	return s
 }
 
-// List returns a page of the stream, newest first.
+// List returns a page of the stream by conversation, newest first: one item per conversation,
+// the newest of its messages in the stream, with the count, the participants and the unread
+// state of the whole conversation. A new message in a conversation puts it on top.
 func (m *Mail) List(ctx context.Context, s Stream, p Page) ([]Summary, error) {
-	key, ok := mailboxOf[s]
-	if !ok {
-		return nil, fmt.Errorf("%w: unknown stream %q", ErrInvalid, s)
-	}
-	if err := m.ensure(ctx); err != nil {
+	box, err := m.streamBox(ctx, s)
+	if err != nil {
 		return nil, err
 	}
-	return m.query(ctx, map[string]any{"inMailbox": m.boxes[key]}, p)
+	if err := valid(p); err != nil {
+		return nil, err
+	}
+	res, err := m.c.Call(ctx,
+		jmap.Invocation{"Email/query", map[string]any{
+			"accountId": m.acct, "filter": map[string]any{"inMailbox": box}, "collapseThreads": true,
+			"position": p.Offset, "limit": p.Limit,
+			"sort": []any{map[string]any{"property": "receivedAt", "isAscending": false}},
+		}, "0"},
+		jmap.Invocation{"Email/get", map[string]any{
+			"accountId": m.acct, "properties": summaryProps,
+			"#ids": map[string]any{"resultOf": "0", "name": "Email/query", "path": "/ids"},
+		}, "1"},
+		jmap.Invocation{"Thread/get", map[string]any{
+			"accountId": m.acct, "#ids": map[string]any{"resultOf": "1", "name": "Email/get", "path": "/list/*/threadId"},
+		}, "2"},
+		jmap.Invocation{"Email/get", map[string]any{
+			"accountId": m.acct, "properties": threadProps,
+			"#ids": map[string]any{"resultOf": "2", "name": "Thread/get", "path": "/list/*/emailIds"},
+		}, "3"})
+	if err != nil {
+		return nil, err
+	}
+	var top, all struct {
+		List []email `json:"list"`
+	}
+	if err := errors.Join(decode(res[1], &top), decode(res[3], &all)); err != nil {
+		return nil, err
+	}
+	byThread := map[string][]email{}
+	for _, e := range all.List {
+		byThread[e.ThreadID] = append(byThread[e.ThreadID], e)
+	}
+	out := make([]Summary, 0, len(top.List))
+	for _, e := range top.List {
+		out = append(out, m.conversation(e.summary(), byThread[e.ThreadID]))
+	}
+	return out, nil
+}
+
+// ListMessages returns a page of the stream message by message, newest first.
+func (m *Mail) ListMessages(ctx context.Context, s Stream, p Page) ([]Summary, error) {
+	box, err := m.streamBox(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	return m.query(ctx, map[string]any{"inMailbox": box}, p)
+}
+
+func (m *Mail) streamBox(ctx context.Context, s Stream) (string, error) {
+	key, ok := mailboxOf[s]
+	if !ok {
+		return "", fmt.Errorf("%w: unknown stream %q", ErrInvalid, s)
+	}
+	if err := m.ensure(ctx); err != nil {
+		return "", err
+	}
+	return m.boxes[key], nil
+}
+
+func valid(p Page) error {
+	if p.Limit < 1 || p.Offset < 0 {
+		return fmt.Errorf("%w: page needs limit ≥ 1 and offset ≥ 0", ErrInvalid)
+	}
+	return nil
+}
+
+// threadProps are what conversation and the triage of a conversation read of each message.
+var threadProps = []string{"id", "blobId", "threadId", "receivedAt", "from", "keywords", "mailboxIds"}
+
+// conversation fills in what s, the newest message of a conversation in a list, says about the
+// whole conversation in msgs: the count, the participants and whether any of it is unread.
+func (m *Mail) conversation(s Summary, msgs []email) Summary {
+	slices.SortStableFunc(msgs, func(a, b email) int { return a.ReceivedAt.Compare(b.ReceivedAt) })
+	seen := map[string]bool{}
+	for _, e := range msgs {
+		if !m.visible(e) {
+			continue
+		}
+		s.Count++
+		if m.sentOnly(e) {
+			continue
+		}
+		s.Unread = s.Unread || !e.Keywords["$seen"]
+		for _, a := range e.From {
+			if k := strings.ToLower(a.Email); !seen[k] {
+				seen[k] = true
+				s.Participants = append(s.Participants, a)
+			}
+		}
+	}
+	if s.Count == 0 { // the thread could not be read: the message alone
+		s.Count = 1
+	}
+	if len(s.Participants) == 0 {
+		s.Participants = list(s.From)
+	}
+	return s
+}
+
+// visible is a message the conversation shows: no draft, not in the trash.
+func (m *Mail) visible(e email) bool {
+	return !e.Keywords["$draft"] && !e.MailboxIDs[m.boxes[roleTrash]]
+}
+
+// sentOnly is the user's own sent message, in the Sent folder and nowhere else.
+func (m *Mail) sentOnly(e email) bool {
+	return len(e.MailboxIDs) == 1 && e.MailboxIDs[m.boxes[roleSent]]
+}
+
+// received is a message of the conversation that triage acts on: visible and not the user's own.
+func (m *Mail) received(e email) bool { return m.visible(e) && !m.sentOnly(e) }
+
+// threadOf returns every message of the conversation message id belongs to.
+func (m *Mail) threadOf(ctx context.Context, id string) ([]email, error) {
+	res, err := m.c.Call(ctx,
+		jmap.Invocation{"Email/get", map[string]any{"accountId": m.acct, "ids": []string{id}, "properties": []string{"threadId"}}, "0"},
+		jmap.Invocation{"Thread/get", map[string]any{
+			"accountId": m.acct, "#ids": map[string]any{"resultOf": "0", "name": "Email/get", "path": "/list/*/threadId"},
+		}, "1"},
+		jmap.Invocation{"Email/get", map[string]any{
+			"accountId": m.acct, "properties": threadProps,
+			"#ids": map[string]any{"resultOf": "1", "name": "Thread/get", "path": "/list/*/emailIds"},
+		}, "2"})
+	if err != nil {
+		return nil, err
+	}
+	var g struct {
+		List []email `json:"list"`
+	}
+	if err := decode(res[2], &g); err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(g.List, func(e email) bool { return e.ID == id }) {
+		return nil, ErrNotFound
+	}
+	return g.List, nil
 }
 
 // Search runs a full-text search over all mail, newest first.
@@ -191,8 +330,8 @@ func (m *Mail) Search(ctx context.Context, q string, p Page) ([]Summary, error) 
 }
 
 func (m *Mail) query(ctx context.Context, filter map[string]any, p Page) ([]Summary, error) {
-	if p.Limit < 1 || p.Offset < 0 {
-		return nil, fmt.Errorf("%w: page needs limit ≥ 1 and offset ≥ 0", ErrInvalid)
+	if err := valid(p); err != nil {
+		return nil, err
 	}
 	res, err := m.c.Call(ctx,
 		jmap.Invocation{"Email/query", map[string]any{
@@ -274,17 +413,26 @@ func (m *Mail) Thread(ctx context.Context, id string) ([]Message, error) {
 	return out, nil
 }
 
-// Seen marks the message as seen (on) or unseen. Seeing a message Remind me brought back ends its
-// place at the top of the Inbox.
+// Seen marks the whole conversation of message id as seen (on), or message id alone as unseen.
+// Seeing a message Remind me brought back ends its place at the top of the Inbox.
 func (m *Mail) Seen(ctx context.Context, id string, on bool) error {
 	if err := m.ensure(ctx); err != nil {
 		return err
 	}
-	p := map[string]any{"keywords/$seen": nil} // null removes the keyword
-	if on {
-		p["keywords/$seen"], p["keywords/"+back] = true, nil
+	if !on {
+		return m.update(ctx, map[string]map[string]any{id: {"keywords/$seen": nil}}) // null removes the keyword
 	}
-	return m.update(ctx, map[string]map[string]any{id: p})
+	msgs, err := m.threadOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	patches := map[string]map[string]any{}
+	for _, e := range msgs {
+		if !e.Keywords["$seen"] || e.Keywords[back] {
+			patches[e.ID] = map[string]any{"keywords/$seen": true, "keywords/" + back: nil}
+		}
+	}
+	return m.update(ctx, patches)
 }
 
 func (m *Mail) message(e email) Message {
@@ -326,25 +474,37 @@ func (m *Mail) get(ctx context.Context, id string, props []string) (email, error
 	return g.List[0], nil
 }
 
-// ToReply adds the message to To reply (on) or takes it out; it stays in its stream.
+// ToReply adds the conversation of message id to To reply (on) or takes it out; it stays in its stream.
 func (m *Mail) ToReply(ctx context.Context, id string, on bool) error {
 	return m.mark(ctx, id, mailboxOf[ToReply], on)
 }
 
-// Keep adds the message to Keep (on) or takes it out; it stays in its stream.
+// Keep adds the conversation of message id to Keep (on) or takes it out; it stays in its stream.
 func (m *Mail) Keep(ctx context.Context, id string, on bool) error {
 	return m.mark(ctx, id, mailboxOf[Keep], on)
 }
 
+// mark puts every received message of the conversation in the mailbox, or takes every message
+// of it out. The user's own replies stay in Sent only.
 func (m *Mail) mark(ctx context.Context, id, key string, on bool) error {
 	if err := m.ensure(ctx); err != nil {
 		return err
 	}
-	var v any // JMAP removes a patched key whose value is null
-	if on {
-		v = true
+	msgs, err := m.threadOf(ctx, id)
+	if err != nil {
+		return err
 	}
-	return m.update(ctx, map[string]map[string]any{id: {"mailboxIds/" + m.boxes[key]: v}})
+	box := m.boxes[key]
+	patches := map[string]map[string]any{}
+	for _, e := range msgs {
+		switch {
+		case on && !e.MailboxIDs[box] && (m.received(e) || e.ID == id):
+			patches[e.ID] = map[string]any{"mailboxIds/" + box: true}
+		case !on && e.MailboxIDs[box]:
+			patches[e.ID] = map[string]any{"mailboxIds/" + box: nil} // JMAP removes a patched key whose value is null
+		}
+	}
+	return m.update(ctx, patches)
 }
 
 // update applies Email/set patches and maps the first failure.

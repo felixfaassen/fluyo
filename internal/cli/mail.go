@@ -33,7 +33,7 @@ type mailVerb struct {
 }
 
 var mailVerbs = []mailVerb{
-	{name: "list", args: "[--stream S] [--limit N] [--offset N]", summary: "newest messages in a stream (default inbox)",
+	{name: "list", args: "[--stream S] [--limit N] [--offset N]", summary: "newest conversations in a stream (default inbox), with the number of messages in each",
 		example: "fluyo mail list --stream newsenders --limit 5", ops: []string{"list-stream"},
 		flags: func(c *mailCmd) {
 			c.stream = c.String("stream", string(mail.Inbox), "inbox, newsenders, updates, receipts, toreply, keep or remind")
@@ -43,7 +43,7 @@ var mailVerbs = []mailVerb{
 		example: "fluyo mail read eaaaaab", ops: []string{"read-message"}, run: (*app).mailRead},
 	{name: "thread", args: "<thread-id>", summary: "every message of a conversation, oldest first, your sent replies included", nargs: 1,
 		example: "fluyo mail thread taaaaab", ops: []string{"read-thread"}, run: (*app).mailThread},
-	{name: "seen", args: "<id> [--off]", summary: "mark a message as seen, or as unseen with --off", nargs: 1,
+	{name: "seen", args: "<id> [--off]", summary: "mark the conversation of a message as seen, or the message as unseen with --off", nargs: 1,
 		example: "fluyo mail seen eaaaaab --off", ops: []string{"put-seen", "delete-seen"},
 		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
 			cl, err := a.client(ctx, c)
@@ -82,17 +82,17 @@ var mailVerbs = []mailVerb{
 		example: "fluyo mail clear updates", ops: []string{"clear-stream"}, run: (*app).mailClear},
 	{name: "restore", args: "updates|receipts <id>...", summary: "undo a clear: move these messages from the Archive folder back", nargs: -2,
 		example: "fluyo mail restore updates eaaaaab eaaaaac", ops: []string{"restore-stream"}, run: (*app).mailRestore},
-	{name: "to-reply", args: "<id> [--off]", summary: "add a message to To reply, or take it out with --off", nargs: 1,
+	{name: "to-reply", args: "<id> [--off]", summary: "add the conversation of a message to To reply, or take it out with --off", nargs: 1,
 		example: "fluyo mail to-reply eaaaaab", ops: []string{"put-to-reply", "delete-to-reply"},
 		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
 			return a.mailMark(ctx, c, "To reply", (*client.Client).ToReply)
 		}},
-	{name: "keep", args: "<id> [--off]", summary: "add a message to Keep, or take it out with --off", nargs: 1,
+	{name: "keep", args: "<id> [--off]", summary: "add the conversation of a message to Keep, or take it out with --off", nargs: 1,
 		example: "fluyo mail keep eaaaaab --off", ops: []string{"put-keep", "delete-keep"},
 		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
 			return a.mailMark(ctx, c, "Keep", (*client.Client).Keep)
 		}},
-	{name: "remind", args: "<id> <when> | <id> --off", summary: "take a message out of the Inbox until <when>: later, tomorrow, next-week, " +
+	{name: "remind", args: "<id> <when> | <id> --off", summary: "take the conversation of a message out of the Inbox until <when>: later, tomorrow, next-week, " +
 		"a duration such as 2h, or a time such as \"2026-12-14 08:00\"; --off brings it back now", nargs: -1,
 		example: "fluyo mail remind eaaaaab tomorrow", ops: []string{"put-remind", "delete-remind"},
 		flags: (*mailCmd).offFlag, run: (*app).mailRemind},
@@ -267,17 +267,18 @@ func (a *app) printList(c *mailCmd, items []mail.Summary, raw []byte, err error)
 	}
 	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
 	for _, it := range items {
-		mark, from := " ", ""
+		mark, subject := " ", it.Subject
 		if it.Unread {
 			mark = "*"
 		}
-		if len(it.From) > 0 {
-			from = it.From[0].Name
-			if from == "" {
-				from = it.From[0].Email
-			}
+		who := it.From
+		if len(it.Participants) > 0 { // a conversation: everyone who wrote in it
+			who = it.Participants
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", mark, it.ID, it.ReceivedAt.Local().Format("2006-01-02 15:04"), from, it.Subject)
+		if it.Count > 1 {
+			subject = fmt.Sprintf("%s (%d)", subject, it.Count)
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", mark, it.ID, it.ReceivedAt.Local().Format("2006-01-02 15:04"), names(who), subject)
 	}
 	return tw.Flush()
 }
@@ -332,6 +333,18 @@ func (a *app) printMessage(m mail.Message) {
 			_, _ = fmt.Fprintf(a.out, "  %s (%s, %d bytes)\n", at.Name, at.Type, at.Size)
 		}
 	}
+}
+
+// names is the names of l, or the address where a name is missing, comma-separated.
+func names(l []jmap.Address) string {
+	s := make([]string, len(l))
+	for i, x := range l {
+		s[i] = x.Name
+		if s[i] == "" {
+			s[i] = x.Email
+		}
+	}
+	return strings.Join(s, ", ")
 }
 
 func addrList(l []jmap.Address) string {

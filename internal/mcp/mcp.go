@@ -36,9 +36,10 @@ const streams = "Streams: inbox (Inbox), newsenders (New senders: first mail fro
 	"updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt)."
 
 var tools = []tool{
-	{name: "list_stream", ops: []string{"list-stream"}, readOnly: true, desc: "List the newest messages in one of the user's streams. " +
-		streams + " Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take. " +
-		"Page with offset and limit."},
+	{name: "list_stream", ops: []string{"list-stream"}, readOnly: true, desc: "List the newest conversations in one of the user's streams: " +
+		"one item per conversation, its newest message there, with count and participants. " +
+		streams + " Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take, " +
+		"its threadId what read_thread takes. by message lists every message on its own. Page with offset and limit."},
 	{name: "search", ops: []string{"search"}, readOnly: true, desc: "Full-text search over all of the user's mail, newest first. " +
 		"Use it to find a message by sender, subject or words in it; each item's id is what read_message takes."},
 	{name: "read_message", ops: []string{"read-message"}, readOnly: true, desc: "Read one message: headers, text body, " +
@@ -46,12 +47,13 @@ var tools = []tool{
 	{name: "read_thread", ops: []string{"read-thread"}, readOnly: true, desc: "Read a whole conversation, oldest first: " +
 		"every message with headers and text body, the user's own sent replies included. Take the id from the threadId " +
 		"field of a message in list_stream, search or read_message."},
-	{name: "seen", ops: []string{"put-seen", "delete-seen"}, desc: "Mark a message as seen (on true, the default) or " +
-		"as unseen (on false). Take the id from list_stream or search."},
+	{name: "seen", ops: []string{"put-seen", "delete-seen"}, desc: "Mark the whole conversation of a message as seen (on true, the default) or " +
+		"the message alone as unseen (on false). Take the id from list_stream or search."},
 	{name: "send_message", ops: []string{"send-message"}, desc: "Send a new mail from the user's own address. " +
 		"Only send what the user asked for; to answer a message use reply instead."},
 	{name: "reply", ops: []string{"reply"}, desc: "Reply to a message, in its thread. To defaults to the original's Reply-To " +
-		"or From, the subject to Re: and the original subject. Take the id from list_stream or search."},
+		"or From, the subject to Re: and the original subject; with all true it goes to everyone in the conversation. " +
+		"Take the id from list_stream or search."},
 	{name: "decide_sender", ops: []string{"decide-sender"}, desc: "Decide on a sender waiting in New senders: in (Inbox), " +
 		"updates (Updates), receipts (Receipts) or block (their mail goes to the trash). Applies to the mail waiting and to " +
 		"what they send later. Take the address from the from field of a message in newsenders. A sender of @ and a domain (@example.com) " +
@@ -67,15 +69,15 @@ var tools = []tool{
 		"Only clear when the user asked for it."},
 	{name: "restore_stream", ops: []string{"restore-stream"}, desc: "Undo clear_stream: move the given message ids from the " +
 		"Archive folder back into Updates or Receipts. Ids not in the Archive folder are skipped and returned."},
-	{name: "to_reply", ops: []string{"put-to-reply", "delete-to-reply"}, desc: "Put a message on the user's To reply pile " +
-		"(on true, the default) or take it off (on false). The message stays in its stream. Take the id from list_stream or search."},
-	{name: "keep", ops: []string{"put-keep", "delete-keep"}, desc: "Put a message on the user's Keep pile, for things to " +
-		"keep at hand (on true, the default), or take it off (on false). The message stays in its stream. " +
+	{name: "to_reply", ops: []string{"put-to-reply", "delete-to-reply"}, desc: "Put the conversation of a message on the user's To reply pile " +
+		"(on true, the default) or take it off (on false). It stays in its stream; a new message in it joins To reply. Take the id from list_stream or search."},
+	{name: "keep", ops: []string{"put-keep", "delete-keep"}, desc: "Put the conversation of a message on the user's Keep pile, for things to " +
+		"keep at hand (on true, the default), or take it off (on false). It stays in its stream; a new message in it joins Keep. " +
 		"Take the id from list_stream or search."},
-	{name: "remind", ops: []string{"put-remind", "delete-remind"}, desc: "Remind the user of a message later: with on true " +
-		"(the default) and at (an RFC 3339 time in the future), the message leaves the Inbox for Remind me and comes back to the " +
-		"top of the Inbox, unread and with a new id, at that time. With on false the reminder is cancelled and the message is " +
-		"back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search. " +
+	{name: "remind", ops: []string{"put-remind", "delete-remind"}, desc: "Remind the user of a conversation later: with on true " +
+		"(the default) and at (an RFC 3339 time in the future), the conversation leaves the Inbox for Remind me and comes back to the " +
+		"top of the Inbox, unread, at that time or when a new message arrives in it; its newest message gets a new id. " +
+		"With on false the reminder is cancelled and the conversation is back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search. " +
 		"The user's first reminder is set in the web app; before that this tool answers that it must be."},
 }
 

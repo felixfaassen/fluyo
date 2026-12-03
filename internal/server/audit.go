@@ -287,3 +287,17 @@ func schedulerKey(ctx context.Context, c Config, x Mailer) error {
 	}
 	return err
 }
+
+// follow applies mail.Follow on list-stream for an account the scheduler does not tick, so a new
+// message ends a reminder and joins To reply and Keep there too, each change a scheduler entry.
+// shortcut: without a scheduler key this runs only when a list is read, so the change waits for
+// the next look at a list; the first reminder in the web app creates the key and the tick.
+func follow(ctx context.Context, c Config, x Mailer) {
+	user := ctx.Value(identityKey{}).(Identity).User
+	if c.Scheduler != nil && c.Scheduler.Has(user) {
+		return
+	}
+	if err := followed(ctx, c.Log, time.Now, user, x); err != nil {
+		slog.Warn("following new messages on list", "err", err, "request_id", requestID(ctx)) // the list still loads
+	}
+}

@@ -77,6 +77,10 @@
       "Draft": {
         "additionalProperties": false,
         "properties": {
+          "all": {
+            "description": "Reply only: answer everyone in the conversation. An empty To becomes the original's Reply-To or From and its To, an empty Cc its Cc, your own addresses left out",
+            "type": "boolean"
+          },
           "bcc": {
             "description": "Blind copy: they get the message, and no recipient sees their address",
             "items": {
@@ -429,6 +433,11 @@
               "null"
             ]
           },
+          "count": {
+            "description": "List by conversation: the number of messages in the conversation, the user's own replies included",
+            "format": "int64",
+            "type": "integer"
+          },
           "from": {
             "description": "Sender",
             "items": {
@@ -457,6 +466,16 @@
             "description": "Message-ID header",
             "items": {
               "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "participants": {
+            "description": "List by conversation: the senders in the conversation, oldest first, the user's own replies left out",
+            "items": {
+              "$ref": "#/components/schemas/Address"
             },
             "type": [
               "array",
@@ -530,7 +549,7 @@
             ]
           },
           "unread": {
-            "description": "True until the message is read",
+            "description": "True until the message is read; in a list by conversation, while any message of the conversation is unread",
             "type": "boolean"
           }
         },
@@ -649,6 +668,11 @@
             "description": "True for a message Remind me brought back to the Inbox, until it is marked seen",
             "type": "boolean"
           },
+          "count": {
+            "description": "List by conversation: the number of messages in the conversation, the user's own replies included",
+            "format": "int64",
+            "type": "integer"
+          },
           "from": {
             "description": "Sender",
             "items": {
@@ -662,6 +686,16 @@
           "id": {
             "description": "Message id",
             "type": "string"
+          },
+          "participants": {
+            "description": "List by conversation: the senders in the conversation, oldest first, the user's own replies left out",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "preview": {
             "description": "Start of the text body, at most 256 characters",
@@ -686,7 +720,7 @@
             "type": "string"
           },
           "unread": {
-            "description": "True until the message is read",
+            "description": "True until the message is read; in a list by conversation, while any message of the conversation is unread",
             "type": "boolean"
           }
         },
@@ -704,6 +738,16 @@
       "ThreadOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "cc": {
+            "description": "Who that reply copies: the newest message's Cc, without you",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "items": {
             "description": "Oldest first",
             "items": {
@@ -713,10 +757,22 @@
               "array",
               "null"
             ]
+          },
+          "to": {
+            "description": "Who a reply to everyone at the end of the conversation goes to (reply with all): the newest message's sender and recipients, without you",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
-          "items"
+          "items",
+          "to",
+          "cc"
         ],
         "type": "object"
       },
@@ -1065,7 +1121,7 @@
     },
     "/api/v1/mail/messages/{id}/keep": {
       "delete": {
-        "description": "The message stays in its stream.",
+        "description": "Acts on every message of the conversation; your own replies stay in Sent. The conversation stays in its stream. A new message in a conversation on Keep joins it.",
         "operationId": "delete-keep",
         "parameters": [
           {
@@ -1095,13 +1151,13 @@
             "description": "Error"
           }
         },
-        "summary": "Take a message out of Keep",
+        "summary": "Take the conversation of a message out of Keep",
         "tags": [
           "Triage"
         ]
       },
       "put": {
-        "description": "The message stays in its stream.",
+        "description": "Acts on every message of the conversation; your own replies stay in Sent. The conversation stays in its stream. A new message in a conversation on Keep joins it.",
         "operationId": "put-keep",
         "parameters": [
           {
@@ -1131,7 +1187,7 @@
             "description": "Error"
           }
         },
-        "summary": "Add a message to Keep",
+        "summary": "Add the conversation of a message to Keep",
         "tags": [
           "Triage"
         ]
@@ -1139,7 +1195,7 @@
     },
     "/api/v1/mail/messages/{id}/remind": {
       "delete": {
-        "description": "The message keeps its id and its place by date. A message that is not in Remind me is an error.",
+        "description": "Its messages keep their ids and their place by date. A conversation that is not in Remind me is an error.",
         "operationId": "delete-remind",
         "parameters": [
           {
@@ -1169,13 +1225,13 @@
             "description": "Error"
           }
         },
-        "summary": "Cancel a reminder: the message goes back to the Inbox now",
+        "summary": "Cancel a reminder: the conversation goes back to the Inbox now",
         "tags": [
           "Triage"
         ]
       },
       "put": {
-        "description": "The message leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. At the time it comes back to the top of the Inbox, unread, with a new id. A second call changes the time. The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own audit entry, create-scheduler-key. Before that key exists a token request answers 409; a web session from before Remind me answers 403 and signs in again.",
+        "description": "The conversation leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. At the time it comes back to the top of the Inbox, unread: its newest message with a new id, the others in place. A new message in the conversation ends the reminder early. A second call changes the time. The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own audit entry, create-scheduler-key. Before that key exists a token request answers 409; a web session from before Remind me answers 403 and signs in again.",
         "operationId": "put-remind",
         "parameters": [
           {
@@ -1215,7 +1271,7 @@
             "description": "Error"
           }
         },
-        "summary": "Remind me: take a message out of its stream until a time",
+        "summary": "Remind me: take the conversation of a message out of its stream until a time",
         "tags": [
           "Triage"
         ]
@@ -1223,7 +1279,7 @@
     },
     "/api/v1/mail/messages/{id}/reply": {
       "post": {
-        "description": "To defaults to the original's Reply-To or From, Subject to Re: and the original subject.",
+        "description": "To defaults to the original's Reply-To or From, Subject to Re: and the original subject. With all, the reply goes to everyone in the conversation: the original's sender and recipients, its Cc in Cc, without you.",
         "operationId": "reply",
         "parameters": [
           {
@@ -1342,7 +1398,7 @@
             "description": "Error"
           }
         },
-        "summary": "Mark a message as seen",
+        "summary": "Mark the conversation of a message as seen",
         "tags": [
           "Mail"
         ]
@@ -1350,7 +1406,7 @@
     },
     "/api/v1/mail/messages/{id}/to-reply": {
       "delete": {
-        "description": "The message stays in its stream.",
+        "description": "Acts on every message of the conversation; your own replies stay in Sent. The conversation stays in its stream. A new message in a conversation on To reply joins it.",
         "operationId": "delete-to-reply",
         "parameters": [
           {
@@ -1380,13 +1436,13 @@
             "description": "Error"
           }
         },
-        "summary": "Take a message out of To reply",
+        "summary": "Take the conversation of a message out of To reply",
         "tags": [
           "Triage"
         ]
       },
       "put": {
-        "description": "The message stays in its stream.",
+        "description": "Acts on every message of the conversation; your own replies stay in Sent. The conversation stays in its stream. A new message in a conversation on To reply joins it.",
         "operationId": "put-to-reply",
         "parameters": [
           {
@@ -1416,7 +1472,7 @@
             "description": "Error"
           }
         },
-        "summary": "Add a message to To reply",
+        "summary": "Add the conversation of a message to To reply",
         "tags": [
           "Triage"
         ]
@@ -1602,15 +1658,16 @@
     },
     "/api/v1/mail/streams/{stream}": {
       "get": {
+        "description": "By conversation (the default): one item per conversation, the newest of its messages in the stream, with count, participants and the unread state of the whole conversation; a new message puts the conversation on top. by=message lists every message on its own.",
         "operationId": "list-stream",
         "parameters": [
           {
-            "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand. remind: Remind me, messages out of the Inbox until their remindAt.",
+            "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt.",
             "in": "path",
             "name": "stream",
             "required": true,
             "schema": {
-              "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand. remind: Remind me, messages out of the Inbox until their remindAt.",
+              "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt.",
               "enum": [
                 "inbox",
                 "newsenders",
@@ -1619,6 +1676,21 @@
                 "toreply",
                 "keep",
                 "remind"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "conversation: one item per conversation. message: one item per message.",
+            "explode": false,
+            "in": "query",
+            "name": "by",
+            "schema": {
+              "default": "conversation",
+              "description": "conversation: one item per conversation. message: one item per message.",
+              "enum": [
+                "conversation",
+                "message"
               ],
               "type": "string"
             }
@@ -1787,7 +1859,7 @@
     },
     "/api/v1/mail/threads/{id}": {
       "get": {
-        "description": "Includes the user's own sent replies; drafts and messages in the trash are left out.",
+        "description": "Includes the user's own sent replies; drafts and messages in the trash are left out. To and Cc say who a reply to everyone goes to.",
         "operationId": "read-thread",
         "parameters": [
           {

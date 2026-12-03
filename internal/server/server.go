@@ -24,6 +24,9 @@ import (
 // Mailer is what the API needs of one user's mail; *mail.Mail implements it.
 type Mailer interface {
 	List(ctx context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, error)
+	ListMessages(ctx context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, error)
+	Follow(ctx context.Context, now time.Time) ([]mail.Followed, error)
+	Everyone(ctx context.Context, id string) (to, cc []jmap.Address, err error)
 	Read(ctx context.Context, id string) (mail.Message, error)
 	Thread(ctx context.Context, id string) ([]mail.Message, error)
 	Seen(ctx context.Context, id string, on bool) error
@@ -159,7 +162,9 @@ func list(ctx context.Context, items []mail.Summary, err error) (*listOutput, er
 
 type threadOutput struct {
 	Body struct {
-		Items []mail.Message `json:"items" doc:"Oldest first"`
+		Items []mail.Message  `json:"items" doc:"Oldest first"`
+		To    []jmap.Address `json:"to" doc:"Who a reply to everyone at the end of the conversation goes to (reply with all): the newest message's sender and recipients, without you"`
+		Cc    []jmap.Address `json:"cc" doc:"Who that reply copies: the newest message's Cc, without you"`
 	}
 }
 
@@ -208,11 +213,21 @@ func register(api huma.API, c Config) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-stream", Method: http.MethodGet, Path: prefix + "/streams/{stream}",
 		Summary: "List a stream", Tags: []string{"Mail"},
+		Description: "By conversation (the default): one item per conversation, the newest of its messages in the stream, " +
+			"with count, participants and the unread state of the whole conversation; a new message puts the conversation on top. " +
+			"by=message lists every message on its own.",
 	}, func(ctx context.Context, in *struct {
-		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep,remind" doc:"Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand. remind: Remind me, messages out of the Inbox until their remindAt."`
+		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep,remind" doc:"Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt."`
+		By     string `query:"by" enum:"conversation,message" default:"conversation" doc:"conversation: one item per conversation. message: one item per message."`
 		PageParams
 	}) (*listOutput, error) {
-		items, err := m(ctx).List(ctx, mail.Stream(in.Stream), in.page())
+		x := m(ctx)
+		if in.By == "message" {
+			items, err := x.ListMessages(ctx, mail.Stream(in.Stream), in.page())
+			return list(ctx, items, err)
+		}
+		follow(ctx, c, x)
+		items, err := x.List(ctx, mail.Stream(in.Stream), in.page())
 		return list(ctx, items, err)
 	})
 
@@ -241,7 +256,8 @@ func register(api huma.API, c Config) {
 	huma.Register(api, huma.Operation{
 		OperationID: "read-thread", Method: http.MethodGet, Path: prefix + "/threads/{id}",
 		Summary: "Read a conversation: every message, oldest first", Tags: []string{"Mail"},
-		Description: "Includes the user's own sent replies; drafts and messages in the trash are left out.",
+		Description: "Includes the user's own sent replies; drafts and messages in the trash are left out. " +
+			"To and Cc say who a reply to everyone goes to.",
 	}, func(ctx context.Context, in *struct {
 		ID string `path:"id" maxLength:"255" doc:"Thread id, the threadId of any of its messages"`
 	}) (*threadOutput, error) {
@@ -251,11 +267,17 @@ func register(api huma.API, c Config) {
 		}
 		out := &threadOutput{}
 		out.Body.Items = items
+		out.Body.To, out.Body.Cc = []jmap.Address{}, []jmap.Address{}
+		if len(items) > 0 {
+			if out.Body.To, out.Body.Cc, err = m(ctx).Everyone(ctx, items[len(items)-1].ID); err != nil {
+				return nil, apiErr(ctx, err)
+			}
+		}
 		return out, nil
 	})
 
 	for _, on := range []bool{true, false} {
-		method, summary := http.MethodPut, "Mark a message as seen"
+		method, summary := http.MethodPut, "Mark the conversation of a message as seen"
 		if !on {
 			method, summary = http.MethodDelete, "Mark a message as unseen"
 		}
@@ -278,7 +300,8 @@ func register(api huma.API, c Config) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "reply", Method: http.MethodPost, Path: prefix + "/messages/{id}/reply", DefaultStatus: http.StatusCreated,
-		Summary: "Reply to a message", Description: "To defaults to the original's Reply-To or From, Subject to Re: and the original subject.",
+		Summary: "Reply to a message", Description: "To defaults to the original's Reply-To or From, Subject to Re: and the original subject. " +
+			"With all, the reply goes to everyone in the conversation: the original's sender and recipients, its Cc in Cc, without you.",
 		Tags: []string{"Mail"},
 	}, func(ctx context.Context, in *struct {
 		MessageID
@@ -296,14 +319,16 @@ func register(api huma.API, c Config) {
 		{"keep", "Keep", func(x Mailer) func(context.Context, string, bool) error { return x.Keep }},
 	} {
 		for _, on := range []bool{true, false} {
-			method, verb := http.MethodPut, "Add a message to "
+			method, verb := http.MethodPut, "Add the conversation of a message to "
 			if !on {
-				method, verb = http.MethodDelete, "Take a message out of "
+				method, verb = http.MethodDelete, "Take the conversation of a message out of "
 			}
 			huma.Register(api, huma.Operation{
 				OperationID: strings.ToLower(method) + "-" + mark.path, Method: method,
 				Path: prefix + "/messages/{id}/" + mark.path, DefaultStatus: http.StatusNoContent,
-				Summary: verb + mark.name, Description: "The message stays in its stream.", Tags: []string{"Triage"},
+				Summary: verb + mark.name, Tags: []string{"Triage"},
+				Description: "Acts on every message of the conversation; your own replies stay in Sent. The conversation stays in its stream. " +
+					"A new message in a conversation on " + mark.name + " joins it.",
 			}, func(ctx context.Context, in *MessageID) (*struct{}, error) {
 				return nil, apiErr(ctx, mark.set(m(ctx))(ctx, in.ID, on))
 			})
@@ -312,9 +337,10 @@ func register(api huma.API, c Config) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "put-remind", Method: http.MethodPut, Path: prefix + "/messages/{id}/remind", DefaultStatus: http.StatusNoContent,
-		Summary: "Remind me: take a message out of its stream until a time", Tags: []string{"Triage"},
-		Description: "The message leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. " +
-			"At the time it comes back to the top of the Inbox, unread, with a new id. A second call changes the time. " +
+		Summary: "Remind me: take the conversation of a message out of its stream until a time", Tags: []string{"Triage"},
+		Description: "The conversation leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. " +
+			"At the time it comes back to the top of the Inbox, unread: its newest message with a new id, the others in place. " +
+			"A new message in the conversation ends the reminder early. A second call changes the time. " +
 			"The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key " +
 			"for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own " +
 			"audit entry, create-scheduler-key. Before that key exists a token request answers 409; a web session from before " +
@@ -337,8 +363,8 @@ func register(api huma.API, c Config) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-remind", Method: http.MethodDelete, Path: prefix + "/messages/{id}/remind", DefaultStatus: http.StatusNoContent,
-		Summary: "Cancel a reminder: the message goes back to the Inbox now", Tags: []string{"Triage"},
-		Description: "The message keeps its id and its place by date. A message that is not in Remind me is an error.",
+		Summary: "Cancel a reminder: the conversation goes back to the Inbox now", Tags: []string{"Triage"},
+		Description: "Its messages keep their ids and their place by date. A conversation that is not in Remind me is an error.",
 	}, func(ctx context.Context, in *MessageID) (*struct{}, error) {
 		return nil, apiErr(ctx, m(ctx).Unremind(ctx, in.ID))
 	})

@@ -25,9 +25,25 @@ const specFile = "../../docs/api/openapi.json"
 
 // fake records the calls and answers with err, or with one summary per page slot.
 type fake struct {
-	token string
-	err   error
-	calls []string
+	token    string
+	err      error
+	calls    []string
+	followed []mail.Followed // what Follow reports
+}
+
+func (f *fake) ListMessages(_ context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, error) {
+	f.calls = append(f.calls, fmt.Sprintf("ListMessages %s %d %d", s, p.Offset, p.Limit))
+	return f.page(p)
+}
+
+func (f *fake) Follow(context.Context, time.Time) ([]mail.Followed, error) {
+	f.calls = append(f.calls, "Follow")
+	return f.followed, nil
+}
+
+func (f *fake) Everyone(_ context.Context, id string) (to, cc []jmap.Address, err error) {
+	f.calls = append(f.calls, "Everyone "+id)
+	return []jmap.Address{{Email: "ruben@example.nl"}}, nil, f.err
 }
 
 func (f *fake) List(_ context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, error) {
@@ -184,11 +200,12 @@ func TestRoutes(t *testing.T) {
 		status             int
 		call               string
 	}{
-		{"GET", "/api/v1/mail/streams/updates", "", 200, "List updates 0 20"},
-		{"GET", "/api/v1/mail/streams/inbox?offset=40&limit=2", "", 200, "List inbox 40 2"},
+		{"GET", "/api/v1/mail/streams/updates", "", 200, "Follow; List updates 0 20"},
+		{"GET", "/api/v1/mail/streams/inbox?offset=40&limit=2", "", 200, "Follow; List inbox 40 2"},
+		{"GET", "/api/v1/mail/streams/keep?by=message", "", 200, "ListMessages keep 0 20"},
 		{"GET", "/api/v1/mail/search?q=invoice&limit=5", "", 200, "Search invoice 0 5"},
 		{"GET", "/api/v1/mail/messages/m1", "", 200, "Read m1"},
-		{"GET", "/api/v1/mail/threads/t1", "", 200, "Thread t1"},
+		{"GET", "/api/v1/mail/threads/t1", "", 200, "Thread t1; Everyone b"},
 		{"PUT", "/api/v1/mail/messages/m1/seen", "", 204, "Seen m1 true"},
 		{"DELETE", "/api/v1/mail/messages/m1/seen", "", 204, "Seen m1 false"},
 		{"POST", "/api/v1/mail/messages", `{"to":[{"email":"a@x.test"}],"subject":"hi","text":"x"}`, 201, "Send a@x.test"},
@@ -209,7 +226,7 @@ func TestRoutes(t *testing.T) {
 		t.Run(c.method+" "+c.path, func(t *testing.T) {
 			f := &fake{}
 			rec := serve(t, f, c.method, c.path, "tok", c.body)
-			if rec.Code != c.status || len(f.calls) != 1 || f.calls[0] != c.call || f.token != "tok" {
+			if rec.Code != c.status || strings.Join(f.calls, "; ") != c.call || f.token != "tok" {
 				t.Fatalf("status %d calls %q token %q, want %d %q; body %s", rec.Code, f.calls, f.token, c.status, c.call, rec.Body)
 			}
 		})

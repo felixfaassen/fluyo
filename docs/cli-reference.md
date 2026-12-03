@@ -44,10 +44,10 @@ Usage: fluyo logout [flags]
 Usage: fluyo mail <verb> [flags]
 
 Verbs:
-  list      newest messages in a stream (default inbox)
+  list      newest conversations in a stream (default inbox), with the number of messages in each
   read      headers, text body and attachments of a message
   thread    every message of a conversation, oldest first, your sent replies included
-  seen      mark a message as seen, or as unseen with --off
+  seen      mark the conversation of a message as seen, or the message as unseen with --off
   search    full-text search over all mail
   send      send a new message; the body comes from stdin without --body or --body-file
   reply     reply to the sender; the body comes from stdin without a flag
@@ -56,9 +56,9 @@ Verbs:
   undecide  undo the decision on a sender: their mail waits in New senders again
   clear     move every message of Updates or Receipts to the Archive folder; prints their ids
   restore   undo a clear: move these messages from the Archive folder back
-  to-reply  add a message to To reply, or take it out with --off
-  keep      add a message to Keep, or take it out with --off
-  remind    take a message out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings it back now
+  to-reply  add the conversation of a message to To reply, or take it out with --off
+  keep      add the conversation of a message to Keep, or take it out with --off
+  remind    take the conversation of a message out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings it back now
 
 Every verb takes --json and --api <url>. `fluyo mail <verb> --help` shows its flags.
 ```
@@ -68,7 +68,7 @@ Every verb takes --json and --api <url>. `fluyo mail <verb> --help` shows its fl
 ```
 Usage: fluyo mail list [--stream S] [--limit N] [--offset N]
 
-newest messages in a stream (default inbox).
+newest conversations in a stream (default inbox), with the number of messages in each.
 
 Example:
   fluyo mail list --stream newsenders --limit 5
@@ -125,7 +125,7 @@ Flags:
 ```
 Usage: fluyo mail seen <id> [--off]
 
-mark a message as seen, or as unseen with --off.
+mark the conversation of a message as seen, or the message as unseen with --off.
 
 Example:
   fluyo mail seen eaaaaab --off
@@ -302,7 +302,7 @@ Flags:
 ```
 Usage: fluyo mail to-reply <id> [--off]
 
-add a message to To reply, or take it out with --off.
+add the conversation of a message to To reply, or take it out with --off.
 
 Example:
   fluyo mail to-reply eaaaaab
@@ -321,7 +321,7 @@ Flags:
 ```
 Usage: fluyo mail keep <id> [--off]
 
-add a message to Keep, or take it out with --off.
+add the conversation of a message to Keep, or take it out with --off.
 
 Example:
   fluyo mail keep eaaaaab --off
@@ -340,7 +340,7 @@ Flags:
 ```
 Usage: fluyo mail remind <id> <when> | <id> --off
 
-take a message out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings it back now.
+take the conversation of a message out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings it back now.
 
 Example:
   fluyo mail remind eaaaaab tomorrow

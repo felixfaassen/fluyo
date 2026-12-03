@@ -19,6 +19,7 @@ import (
 // Returner is what the scheduler needs of one account's mail; *mail.Mail implements it.
 type Returner interface {
 	ReturnDue(ctx context.Context, now time.Time) ([]mail.Returned, error)
+	Follow(ctx context.Context, now time.Time) ([]mail.Followed, error)
 }
 
 // Scheduler brings Remind me messages back to the Inbox when they are due, also while the person
@@ -77,6 +78,13 @@ func (s *Scheduler) Ensure(account string, create func() (string, error)) (creat
 	return true, nil
 }
 
+// Has reports whether the scheduler holds a key for account.
+func (s *Scheduler) Has(account string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.keys[account] != ""
+}
+
 func (s *Scheduler) drop(account string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -113,8 +121,34 @@ func (s *Scheduler) Run(ctx context.Context, every time.Duration) {
 	}
 }
 
+// audit writes one scheduler entry with the person as actor.
+func (s *Scheduler) audit(account, op string, targets ...string) {
+	appendScheduler(s.Log, s.Now, account, op, targets)
+}
+
+func appendScheduler(log *audit.Log, now func() time.Time, account, op string, targets []string) {
+	e := audit.Entry{Time: now().UTC(), Actor: account, Client: "scheduler", Operation: op, Targets: targets, Status: 200}
+	if err := log.Append(e); err != nil {
+		b, _ := json.Marshal(e)
+		slog.Error("AUDIT ENTRY NOT WRITTEN", "err", err, "entry", string(b))
+	}
+}
+
+// followed runs Follow for account and writes an audit entry per change.
+func followed(ctx context.Context, log *audit.Log, now func() time.Time, account string, x interface {
+	Follow(context.Context, time.Time) ([]mail.Followed, error)
+}) error {
+	got, err := x.Follow(ctx, now())
+	for _, f := range got {
+		appendScheduler(log, now, account, f.Rule, f.IDs)
+	}
+	return err
+}
+
 // Tick returns the due reminders of every account with a key, one account after another, and
-// writes an audit entry per returned message. A key Stalwart refuses is dropped.
+// writes an audit entry per returned message. Then it applies Follow: a new message ends a
+// conversation's reminder and joins To reply and Keep, each change its own audit entry. A key
+// Stalwart refuses is dropped.
 func (s *Scheduler) Tick(ctx context.Context) {
 	s.mu.Lock()
 	keys := make(map[string]string, len(s.keys))
@@ -123,14 +157,13 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	}
 	s.mu.Unlock()
 	for account, key := range keys {
-		got, err := s.Open(key).ReturnDue(ctx, s.Now())
+		x := s.Open(key)
+		got, err := x.ReturnDue(ctx, s.Now())
 		for _, r := range got {
-			e := audit.Entry{Time: s.Now().UTC(), Actor: account, Client: "scheduler", Operation: "return-remind",
-				Targets: []string{r.Old, r.New}, Status: 200}
-			if err := s.Log.Append(e); err != nil {
-				b, _ := json.Marshal(e)
-				slog.Error("AUDIT ENTRY NOT WRITTEN", "err", err, "entry", string(b))
-			}
+			s.audit(account, "return-remind", r.Old, r.New)
+		}
+		if err == nil {
+			err = followed(ctx, s.Log, s.Now, account, x)
 		}
 		switch {
 		case errors.Is(err, jmap.ErrUnauthorized):

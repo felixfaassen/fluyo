@@ -12,13 +12,14 @@ Each tool's arguments are the API operation's own parameters, with its names, en
 
 ## list_stream
 
-read-only. List the newest messages in one of the user's streams. Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt). Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take. Page with offset and limit.
+read-only. List the newest conversations in one of the user's streams: one item per conversation, its newest message there, with count and participants. Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt). Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take, its threadId what read_thread takes. by message lists every message on its own. Page with offset and limit.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
+| `by` | string | no | `conversation`, `message`; default conversation | conversation: one item per conversation. message: one item per message. |
 | `limit` | integer | no | default 20; minimum 1; maximum 100 | Number of messages to return |
 | `offset` | integer | no | default 0; minimum 0 | Number of messages to skip |
-| `stream` | string | yes | `inbox`, `newsenders`, `updates`, `receipts`, `toreply`, `keep`, `remind` | Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand. remind: Remind me, messages out of the Inbox until their remindAt. |
+| `stream` | string | yes | `inbox`, `newsenders`, `updates`, `receipts`, `toreply`, `keep`, `remind` | Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt. |
 
 ## search
 
@@ -48,7 +49,7 @@ read-only. Read a whole conversation, oldest first: every message with headers a
 
 ## seen
 
-changes mail. Mark a message as seen (on true, the default) or as unseen (on false). Take the id from list_stream or search.
+changes mail. Mark the whole conversation of a message as seen (on true, the default) or the message alone as unseen (on false). Take the id from list_stream or search.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
@@ -61,6 +62,7 @@ changes mail. Send a new mail from the user's own address. Only send what the us
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
+| `all` | boolean | no |  | Reply only: answer everyone in the conversation. An empty To becomes the original's Reply-To or From and its To, an empty Cc its Cc, your own addresses left out |
 | `bcc` | array of object {email, name} | no |  | Blind copy: they get the message, and no recipient sees their address |
 | `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
 | `subject` | string | no |  | Subject line; a reply defaults to Re: and the original subject |
@@ -69,10 +71,11 @@ changes mail. Send a new mail from the user's own address. Only send what the us
 
 ## reply
 
-changes mail. Reply to a message, in its thread. To defaults to the original's Reply-To or From, the subject to Re: and the original subject. Take the id from list_stream or search.
+changes mail. Reply to a message, in its thread. To defaults to the original's Reply-To or From, the subject to Re: and the original subject; with all true it goes to everyone in the conversation. Take the id from list_stream or search.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
+| `all` | boolean | no |  | Reply only: answer everyone in the conversation. An empty To becomes the original's Reply-To or From and its To, an empty Cc its Cc, your own addresses left out |
 | `bcc` | array of object {email, name} | no |  | Blind copy: they get the message, and no recipient sees their address |
 | `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
 | `id` | string | yes | maxLength 255 | Message id |
@@ -125,7 +128,7 @@ changes mail. Undo clear_stream: move the given message ids from the Archive fol
 
 ## to_reply
 
-changes mail. Put a message on the user's To reply pile (on true, the default) or take it off (on false). The message stays in its stream. Take the id from list_stream or search.
+changes mail. Put the conversation of a message on the user's To reply pile (on true, the default) or take it off (on false). It stays in its stream; a new message in it joins To reply. Take the id from list_stream or search.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
@@ -134,7 +137,7 @@ changes mail. Put a message on the user's To reply pile (on true, the default) o
 
 ## keep
 
-changes mail. Put a message on the user's Keep pile, for things to keep at hand (on true, the default), or take it off (on false). The message stays in its stream. Take the id from list_stream or search.
+changes mail. Put the conversation of a message on the user's Keep pile, for things to keep at hand (on true, the default), or take it off (on false). It stays in its stream; a new message in it joins Keep. Take the id from list_stream or search.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
@@ -143,7 +146,7 @@ changes mail. Put a message on the user's Keep pile, for things to keep at hand 
 
 ## remind
 
-changes mail. Remind the user of a message later: with on true (the default) and at (an RFC 3339 time in the future), the message leaves the Inbox for Remind me and comes back to the top of the Inbox, unread and with a new id, at that time. With on false the reminder is cancelled and the message is back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search. The user's first reminder is set in the web app; before that this tool answers that it must be.
+changes mail. Remind the user of a conversation later: with on true (the default) and at (an RFC 3339 time in the future), the conversation leaves the Inbox for Remind me and comes back to the top of the Inbox, unread, at that time or when a new message arrives in it; its newest message gets a new id. With on false the reminder is cancelled and the conversation is back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search. The user's first reminder is set in the web app; before that this tool answers that it must be.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |

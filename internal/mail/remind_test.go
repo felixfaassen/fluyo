@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -41,8 +42,11 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 		}
 		var req struct{ MethodCalls [][3]json.RawMessage }
 		_ = json.NewDecoder(r.Body).Decode(&req)
+		for _, e := range f.emails {
+			e.ThreadID = threadOf(e) // a message without a thread is a conversation of its own
+		}
 		var out []any
-		var lastIDs []string
+		results := map[string]any{} // call id → result, for back-references
 		for _, c := range req.MethodCalls {
 			var name, id string
 			var args map[string]any
@@ -63,26 +67,49 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 			case "SieveScript/set":
 				res = map[string]any{"created": map[string]any{"s": map[string]any{"id": "sc"}}, "newState": "s2"}
 			case "Email/query":
-				box := args["filter"].(map[string]any)["inMailbox"].(string)
-				lastIDs = []string{}
-				for k, e := range f.emails {
-					if e.MailboxIDs[box] {
-						lastIDs = append(lastIDs, k)
+				var l []*email
+				for _, e := range f.emails {
+					if match(args["filter"].(map[string]any), e) {
+						l = append(l, e)
 					}
 				}
-				res = map[string]any{"ids": lastIDs}
+				slices.SortFunc(l, func(a, b *email) int {
+					if c := b.ReceivedAt.Compare(a.ReceivedAt); c != 0 {
+						return c
+					}
+					return strings.Compare(a.ID, b.ID)
+				})
+				ids, threads := []string{}, map[string]bool{}
+				for _, e := range l {
+					if args["collapseThreads"] == true {
+						if threads[threadOf(e)] {
+							continue
+						}
+						threads[threadOf(e)] = true
+					}
+					ids = append(ids, e.ID)
+				}
+				res = map[string]any{"ids": ids}
 			case "Email/get":
-				ids := lastIDs
-				if l, ok := args["ids"].([]any); ok {
-					ids = nil
-					for _, v := range l {
-						ids = append(ids, v.(string))
-					}
-				}
 				list := []any{}
-				for _, k := range ids {
+				for _, k := range idsOf(args, results) {
 					if e := f.emails[k]; e != nil {
 						list = append(list, e)
+					}
+				}
+				res = map[string]any{"list": list}
+			case "Thread/get":
+				list := []any{}
+				for _, t := range idsOf(args, results) {
+					var ids []string
+					for _, e := range f.emails {
+						if threadOf(e) == t {
+							ids = append(ids, e.ID)
+						}
+					}
+					slices.Sort(ids)
+					if ids != nil {
+						list = append(list, map[string]any{"id": t, "emailIds": ids})
 					}
 				}
 				res = map[string]any{"list": list}
@@ -149,12 +176,88 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 			default:
 				t.Errorf("unexpected method %s", name)
 			}
+			// A round trip through JSON, as a real server's result would look to a back-reference.
+			b, _ := json.Marshal(res)
+			var generic any
+			_ = json.Unmarshal(b, &generic)
+			results[id] = generic
 			out = append(out, []any{name, res, id})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"methodResponses": out})
 	}))
 	t.Cleanup(srv.Close)
 	return New(&jmap.Client{HTTP: srv.Client(), Server: srv.URL, Token: "t"})
+}
+
+// threadOf is a fake message's thread: its ThreadID, or its own id when it has none.
+func threadOf(e *email) string {
+	if e.ThreadID != "" {
+		return e.ThreadID
+	}
+	return e.ID
+}
+
+// match evaluates the JMAP filters Fluyo sends: inMailbox, after and AND/OR operators.
+func match(f map[string]any, e *email) bool {
+	if op, ok := f["operator"].(string); ok {
+		for _, c := range f["conditions"].([]any) {
+			m := match(c.(map[string]any), e)
+			if op == "OR" && m {
+				return true
+			}
+			if op == "AND" && !m {
+				return false
+			}
+		}
+		return op == "AND"
+	}
+	if box, ok := f["inMailbox"].(string); ok && !e.MailboxIDs[box] {
+		return false
+	}
+	if after, ok := f["after"].(string); ok {
+		t, _ := time.Parse(time.RFC3339, after)
+		if !e.ReceivedAt.After(t) {
+			return false
+		}
+	}
+	return true
+}
+
+// idsOf reads the ids of a get call, or resolves its back-reference ("/ids" or "/list/*/<prop>").
+func idsOf(args map[string]any, results map[string]any) []string {
+	var out []string
+	if l, ok := args["ids"].([]any); ok {
+		for _, v := range l {
+			out = append(out, v.(string))
+		}
+		return out
+	}
+	ref, ok := args["#ids"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	r := results[ref["resultOf"].(string)].(map[string]any)
+	path := ref["path"].(string)
+	if path == "/ids" {
+		for _, v := range r["ids"].([]any) {
+			out = append(out, v.(string))
+		}
+		return out
+	}
+	prop := strings.TrimPrefix(path, "/list/*/")
+	for _, it := range r["list"].([]any) {
+		switch v := it.(map[string]any)[prop].(type) {
+		case string:
+			if v != "" && !slices.Contains(out, v) {
+				out = append(out, v)
+			}
+		case []any:
+			for _, x := range v {
+				out = append(out, x.(string))
+			}
+		}
+	}
+	return out
 }
 
 func TestRemindAndReturn(t *testing.T) {
