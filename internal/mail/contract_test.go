@@ -694,6 +694,29 @@ func TestSchedulerKey(t *testing.T) {
 	if _, err := km.Send(ctx, mail.Draft{To: []jmap.Address{{Email: a.addr}}, Subject: "no", Text: "no"}); err == nil {
 		t.Error("the scheduler key could send mail")
 	}
+
+	// A CLI-scope token may not create a key: Stalwart's answer maps to ErrForbidden.
+	if _, err := a.m.SchedulerKey(ctx); !errors.Is(err, mail.ErrForbidden) {
+		t.Errorf("SchedulerKey with the CLI scope: %v, want ErrForbidden", err)
+	}
+
+	// A revoked key: the scheduler's next run gets ErrUnauthorized, which drops the key.
+	res, err := b.jc.Call(ctx, jmap.Invocation{"x:ApiKey/get", map[string]any{}, "0"})
+	if err != nil {
+		t.Fatalf("listing keys: %v", err)
+	}
+	var keys struct {
+		List []struct{ ID string } `json:"list"`
+	}
+	if err := json.Unmarshal(res[0], &keys); err != nil || len(keys.List) != 1 {
+		t.Fatalf("keys: %v %s", err, res[0])
+	}
+	if _, err := b.jc.Call(ctx, jmap.Invocation{"x:ApiKey/set", map[string]any{"destroy": []string{keys.List[0].ID}}, "0"}); err != nil {
+		t.Fatalf("revoking the key: %v", err)
+	}
+	if _, err := km.ReturnDue(ctx, time.Now()); !errors.Is(err, jmap.ErrUnauthorized) {
+		t.Errorf("ReturnDue with a revoked key: %v, want ErrUnauthorized", err)
+	}
 }
 
 // TestReturnDueDestroyRefused forces a failed destroy with a key that lacks jmapEmailDestroy: the
