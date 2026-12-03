@@ -135,7 +135,10 @@ in place of a bearer token. A request with the cookie counts as `Fluyo-Client: w
 header says, and is audited with the signed-in person as the actor. A write (any method other than
 GET or HEAD) with the cookie also needs the header `Fluyo-Client: web`: a cross-site form cannot
 set it, so it is the CSRF guard. When the access token has expired, the server refreshes it with
-the refresh token; when that fails, the session ends and the app shows the login screen.
+the refresh token; when that fails, the session ends and the app shows the login screen. One
+session refreshes one request at a time, so parallel requests share one refresh, also when
+Stalwart rotates refresh tokens. A session unused for 30 days, the default life of Stalwart's
+refresh tokens, ends and is dropped at the next login.
 
 Sessions live in the memory of `fluyo serve`, keyed by a random id: a restart signs everyone out,
 and they do not span replicas. They move to the audit volume or to Stalwart when `fluyo serve`

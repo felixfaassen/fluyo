@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,10 @@ type stalwart struct {
 	mu        sync.Mutex
 	registers int
 	forms     []url.Values // token and revoke requests, in order
+	// rotate makes every refresh issue a new refresh token and refuse the old one, as Stalwart may.
+	rotate    bool
+	live      string // the one refresh token rotate accepts
+	refreshes int
 }
 
 func newStalwart(t *testing.T) *stalwart {
@@ -44,7 +49,20 @@ func newStalwart(t *testing.T) *stalwart {
 				_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
 				return
 			}
-			_, _ = io.WriteString(w, `{"access_token":"tok-`+r.PostForm.Get("grant_type")+`","refresh_token":"ref","expires_in":3600}`)
+			ref := "ref"
+			if r.PostForm.Get("grant_type") == "refresh_token" {
+				s.refreshes++
+				if s.rotate {
+					if r.PostForm.Get("refresh_token") != s.live {
+						w.WriteHeader(http.StatusBadRequest)
+						_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
+						return
+					}
+					ref = fmt.Sprintf("ref-%d", s.refreshes)
+					s.live = ref
+				}
+			}
+			_, _ = io.WriteString(w, `{"access_token":"tok-`+r.PostForm.Get("grant_type")+`","refresh_token":"`+ref+`","expires_in":3600}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -202,6 +220,49 @@ func TestWebRefreshAndLogout(t *testing.T) {
 	b.cookies[sessionCookie] = &old
 	if rec := b.do("GET", "/api/v1/mail/streams/inbox", nil); rec.Code != 401 {
 		t.Fatalf("old cookie after logout: %d", rec.Code)
+	}
+}
+
+// Two requests on an expired session (two tabs, or read-thread and put-seen) refresh once and both
+// go through, even when Stalwart rotates refresh tokens.
+func TestWebConcurrentRefresh(t *testing.T) {
+	b, s, c, now := webSetup(t)
+	s.rotate, s.live = true, "ref"
+	signIn(t, b, "good")
+	*now = now.Add(2 * time.Hour)
+	var wg sync.WaitGroup
+	got := make([]string, 2)
+	for i := range got {
+		wg.Go(func() {
+			req := httptest.NewRequest("GET", "/auth/me", nil)
+			req.AddCookie(b.cookies[sessionCookie])
+			got[i], _, _ = c.Web.token(req)
+		})
+	}
+	wg.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.refreshes != 1 || got[0] != "tok-refresh_token" || got[1] != "tok-refresh_token" {
+		t.Fatalf("refreshes %d, tokens %q", s.refreshes, got)
+	}
+}
+
+// A session idle for longer than a refresh token lives is gone, and a new login prunes it from the map.
+func TestWebIdleSession(t *testing.T) {
+	b, _, c, now := webSetup(t)
+	signIn(t, b, "good")
+	old := *b.cookies[sessionCookie]
+	*now = now.Add(sessionIdle + time.Hour)
+	signIn(t, b, "good")
+	c.Web.mu.Lock()
+	n := len(c.Web.sessions)
+	c.Web.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("%d sessions after a new login, want the idle one pruned", n)
+	}
+	b.cookies[sessionCookie] = &old
+	if rec := b.do("GET", "/auth/me", nil); rec.Code != 401 {
+		t.Fatalf("idle session: %d", rec.Code)
 	}
 }
 

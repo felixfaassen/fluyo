@@ -48,10 +48,19 @@ type pendingLogin struct {
 	expires  time.Time
 }
 
+// sessionIdle ends a session nobody used for this long: Stalwart's refresh tokens live 30 days by default,
+// so the session could not refresh after it anyway.
+// shortcut: a fixed 30 days, read Stalwart's oauth.expiry.refresh-token when an instance changes it
+const sessionIdle = 30 * 24 * time.Hour
+
 // shortcut: sessions are lost on restart and do not span replicas, move to the audit volume or Stalwart when fluyo serve runs more than one replica
 type session struct {
 	user string
-	tok  oidc.Token
+	used time.Time // last request, guarded by Web.mu
+
+	mu    sync.Mutex // serializes the refresh: with rotating refresh tokens a second refresh would fail
+	tok   oidc.Token
+	ended bool // the refresh failed and the session is gone
 }
 
 func (w *Web) redirect() string { return strings.TrimRight(w.PublicURL, "/") + "/auth/callback" }
@@ -176,8 +185,14 @@ func (w *Web) callback(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sid := random()
+	now := w.Now()
 	w.mu.Lock()
-	w.sessions[sid] = &session{user: id.User, tok: tok}
+	for k, s := range w.sessions {
+		if now.Sub(s.used) > sessionIdle {
+			delete(w.sessions, k)
+		}
+	}
+	w.sessions[sid] = &session{user: id.User, tok: tok, used: now}
 	w.mu.Unlock()
 	w.setCookie(rw, sessionCookie, sid, "/", 0, http.SameSiteStrictMode)
 	http.Redirect(rw, r, "/", http.StatusFound)
@@ -190,31 +205,43 @@ func (w *Web) token(r *http.Request) (string, string, bool) {
 	if err != nil || c.Value == "" {
 		return "", "", false
 	}
+	now := w.Now()
 	w.mu.Lock()
 	s, ok := w.sessions[c.Value]
-	var tok oidc.Token
+	if ok && now.Sub(s.used) > sessionIdle {
+		delete(w.sessions, c.Value)
+		ok = false
+	}
 	if ok {
-		tok = s.tok
+		s.used = now
 	}
 	w.mu.Unlock()
 	if !ok {
 		return "", "", false
 	}
-	if tok.Expired(w.Now()) {
+	// A request that waited here uses the token the first one fetched.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ended {
+		return "", "", false
+	}
+	if s.tok.Expired(now) {
 		oc, err := w.client(r.Context())
+		var tok oidc.Token
 		if err == nil {
-			tok, err = oc.Refresh(r.Context(), tok)
+			tok, err = oc.Refresh(r.Context(), s.tok)
 		}
-		w.mu.Lock()
-		defer w.mu.Unlock()
 		if err != nil {
 			slog.Info("web session ended: refresh failed", "user", s.user, "err", err)
+			s.ended = true
+			w.mu.Lock()
 			delete(w.sessions, c.Value)
+			w.mu.Unlock()
 			return "", "", false
 		}
 		s.tok = tok
 	}
-	return tok.AccessToken, s.user, true
+	return s.tok.AccessToken, s.user, true
 }
 
 func (w *Web) me(rw http.ResponseWriter, r *http.Request) {
@@ -239,8 +266,11 @@ func (w *Web) logout(rw http.ResponseWriter, r *http.Request) {
 		w.mu.Unlock()
 		// Stalwart's end-session endpoint revokes nothing; revoking the refresh token deletes the grant.
 		if ok {
+			s.mu.Lock() // a refresh in flight finishes first, so the newest refresh token is revoked
+			tok := s.tok
+			s.mu.Unlock()
 			if oc, err := w.client(r.Context()); err == nil {
-				err = oc.Revoke(r.Context(), s.tok)
+				err = oc.Revoke(r.Context(), tok)
 				if err != nil {
 					slog.Warn("web logout: revoke failed", "user", s.user, "err", err)
 				}
