@@ -22,6 +22,7 @@ export const streams: { key: Stream; name: string }[] = [
   { key: "newsenders", name: "New senders" },
   { key: "toreply", name: "To reply" },
   { key: "keep", name: "Keep" },
+  { key: "remind", name: "Remind me" },
 ];
 
 export const nameOf = (s: Stream) => streams.find((x) => x.key === s)?.name ?? s;
@@ -40,7 +41,7 @@ export const lists = $state(
 
 /** Shows message id as read in every loaded list, once the API has marked it seen. */
 export function markSeen(id: string) {
-  for (const s of streams) for (const m of lists[s.key].items) if (m.id === id) m.unread = false;
+  for (const s of streams) for (const m of lists[s.key].items) if (m.id === id) [m.unread, m.back] = [false, false];
 }
 
 // A 401 means the session ended: back to the login screen.

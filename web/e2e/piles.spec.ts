@@ -1,0 +1,101 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+const json = (route: Route, body: unknown, status = 200) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+const now = new Date().toISOString();
+type Msg = { id: string; threadId: string; receivedAt: string; from: { name: string; email: string }[]; subject: string; preview: string; unread: boolean; remindAt?: string };
+const msg = (id: string, name: string, email: string, subject: string): Msg =>
+  ({ id, threadId: id, receivedAt: now, from: [{ name, email }], subject, preview: `About ${subject}`, unread: false });
+
+// A stubbed mail store: the streams, changed by the pile calls the way the API changes them.
+async function stub(page: Page) {
+  const store: Record<string, Msg[]> = { inbox: [], newsenders: [], updates: [], receipts: [], toreply: [], keep: [], remind: [] };
+  const all = [msg("m1", "Ruben de Wit", "ruben@x.test", "Workshop on the 14th"), msg("m2", "Mark Jansen", "mark@x.test", "Quote for the mobility scan")];
+  store.inbox = [...all];
+  const calls: string[] = [];
+  const find = (id: string) => all.find((m) => m.id === id)!;
+  const streamsOf = (id: string) => Object.keys(store).filter((s) => store[s].some((m) => m.id === id));
+  const full = (m: Msg) => ({ ...m, to: [], cc: [], replyTo: [], text: "Could you send the agenda?", attachments: [], streams: streamsOf(m.id) });
+  const put = (s: string, m: Msg) => (store[s] = [m, ...store[s].filter((x) => x.id !== m.id)]);
+  const drop = (s: string, id: string) => (store[s] = store[s].filter((x) => x.id !== id));
+
+  await page.route("**/auth/me", (r) => json(r, { user: "felix" }));
+  await page.route("**/api/v1/mail/streams/*", (r) => json(r, { items: store[new URL(r.request().url()).pathname.split("/").pop()!] }));
+  await page.route("**/api/v1/mail/threads/*", (r) => json(r, { items: [full(find(new URL(r.request().url()).pathname.split("/").pop()!))] }));
+  await page.route("**/api/v1/mail/messages/**", (r) => {
+    const [, id, action] = new URL(r.request().url()).pathname.match(/messages\/([^/]+)\/?(.*)$/)!;
+    const method = r.request().method();
+    if (!action) return json(r, full(find(id)));
+    calls.push(`${method} ${action} ${id}`);
+    if (action === "reply") return json(r, { id: "sent1" }, 201);
+    if (action === "to-reply") (method === "PUT" ? put("toreply", find(id)) : drop("toreply", id));
+    if (action === "keep") (method === "PUT" ? put("keep", find(id)) : drop("keep", id));
+    if (action === "remind" && method === "PUT") {
+      find(id).remindAt = r.request().postDataJSON().at;
+      drop("inbox", id);
+      put("remind", find(id));
+    }
+    if (action === "remind" && method === "DELETE") {
+      delete find(id).remindAt;
+      drop("remind", id);
+      put("inbox", find(id));
+    }
+    return r.fulfill({ status: 204 });
+  });
+  return calls;
+}
+
+test("a message goes on To reply, is answered in focused mode and leaves the pile", async ({ page }) => {
+  const calls = await stub(page);
+  const nav = page.getByRole("navigation", { name: "Mail" });
+
+  await page.goto("/message/m1");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workshop on the 14th");
+  await page.getByRole("button", { name: "To reply" }).click();
+  await expect(page.getByRole("button", { name: "To reply" })).toHaveAttribute("aria-pressed", "true");
+  await expect(nav.getByRole("link", { name: /To reply/ })).toContainText("1");
+
+  await nav.getByRole("link", { name: /To reply/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("To reply");
+  await expect(page.getByText("1 message waits for your answer. The oldest is from today.")).toBeVisible();
+  await page.getByTestId("pile-item").getByRole("link", { name: "Reply" }).click();
+
+  // Focused mode: the thread with the reply box already open.
+  await expect(page).toHaveURL(/\/reply\/m1$/);
+  await expect(page.getByText("1 of 1 on To reply")).toBeVisible();
+  await page.getByLabel("Message").fill("The agenda follows on Thursday.");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  await expect(page).toHaveURL(/\/stream\/toreply$/);
+  await expect(page.getByText("All caught up")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("That was the last one on To reply.");
+  expect(calls).toEqual(["PUT to-reply m1", "POST reply m1", "PUT keep m1", "DELETE to-reply m1"]);
+});
+
+test("Remind me takes a message out of the Inbox until tomorrow, and Bring back now cancels it", async ({ page }) => {
+  const calls = await stub(page);
+  const nav = page.getByRole("navigation", { name: "Mail" });
+
+  await page.goto("/message/m2");
+  await page.getByRole("button", { name: "Remind me" }).click();
+  const picker = page.getByRole("dialog", { name: "Remind me" });
+  await picker.getByRole("button", { name: /Tomorrow/ }).click();
+  await picker.getByRole("button", { name: "Remind me tomorrow" }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("status")).toContainText("Mark Jansen's message comes back tomorrow at 08:00.");
+  await expect(page.getByRole("link", { name: /Quote for the mobility scan/ })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: /Remind me/ })).toContainText("1");
+
+  await nav.getByRole("link", { name: /Remind me/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Remind me");
+  await expect(page.getByTestId("pile-item")).toContainText("Comes back tomorrow at 08:00");
+  await page.getByRole("button", { name: "Bring back now" }).click();
+  await expect(page.getByText("No reminders waiting")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Mark Jansen's message is back in your Inbox.");
+
+  await nav.getByRole("link", { name: /Inbox/ }).click();
+  await expect(page.getByRole("link", { name: /Quote for the mobility scan/ })).toBeVisible();
+  expect(calls).toEqual(["PUT remind m2", "DELETE remind m2"]);
+});

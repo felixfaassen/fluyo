@@ -2,7 +2,7 @@
   import { go } from "../lib/state.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
 
-  // Without href the item is a placeholder for a place a later release builds (Remind me).
+  // Without href the item is a placeholder for a place a later release builds.
   let { href, icon, label, current = false, count = 0, badge = false }: {
     href?: string; icon: IconName; label: string; current?: boolean; count?: number; badge?: boolean;
   } = $props();
