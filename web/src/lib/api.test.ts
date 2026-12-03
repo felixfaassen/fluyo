@@ -35,9 +35,16 @@ describe("api", () => {
     expect(await api.keep("m1")).toBeUndefined();
   });
 
+  it("posts a reply to everyone with all", async () => {
+    const fn = stub(201, { id: "new" });
+    await api.reply("m1", "Thanks", true);
+    expect((fn.mock.calls[0] as unknown as [string, RequestInit])[1].body).toBe('{"text":"Thanks","all":true}');
+  });
+
   it("reads a thread's items and marks a message seen with PUT", async () => {
-    let fn = stub(200, { items: [{ id: "a" }, { id: "b" }] });
-    expect(await api.thread("t 1")).toEqual([{ id: "a" }, { id: "b" }]);
+    const t = { items: [{ id: "a" }, { id: "b" }], to: [{ email: "r@x.test" }], cc: [] };
+    let fn = stub(200, t);
+    expect(await api.thread("t 1")).toEqual(t);
     expect(fn.mock.calls[0]).toEqual(["/api/v1/mail/threads/t%201", expect.anything()]);
     fn = stub(204, undefined);
     await api.seen("m1");
