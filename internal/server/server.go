@@ -1,6 +1,6 @@
 // Package server is the HTTP API of `fluyo serve`: a thin layer over internal/mail that writes
-// every operation to the audit log. Each request carries the caller's Stalwart access token;
-// the server keeps no sessions, only the audit log and the agent grants.
+// every operation to the audit log. Each request carries the caller's Stalwart access token, or
+// the session cookie of the web login (Web), which stands for a token the server keeps.
 package server
 
 import (
@@ -24,6 +24,8 @@ import (
 type Mailer interface {
 	List(ctx context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, error)
 	Read(ctx context.Context, id string) (mail.Message, error)
+	Thread(ctx context.Context, id string) ([]mail.Message, error)
+	Seen(ctx context.Context, id string, on bool) error
 	Search(ctx context.Context, q string, p mail.Page) ([]mail.Summary, error)
 	Send(ctx context.Context, d mail.Draft) (string, error)
 	Reply(ctx context.Context, id string, d mail.Draft) (string, error)
@@ -36,7 +38,10 @@ type Mailer interface {
 // Opener returns the mail of the user who owns the access token.
 type Opener func(token string) Mailer
 
-type tokenKey struct{}
+type (
+	tokenKey  struct{}
+	cookieKey struct{} // the request authenticated with the web session cookie
+)
 
 const prefix = "/api/v1/mail"
 
@@ -48,13 +53,17 @@ type Config struct {
 	Grants *audit.Grants
 	// Settings holds each person's settings; nil serves the defaults and refuses changes.
 	Settings *audit.Settings
+	// Web is the browser login; nil serves no /auth routes and accepts bearer tokens only.
+	Web *Web
 }
 
 // New builds the API. The OpenAPI document is served at /api/v1/openapi.json, liveness at /healthz.
 func New(c Config) (*http.ServeMux, huma.API) {
 	cfg := huma.DefaultConfig("Fluyo API", "1.0.0")
 	cfg.Info.Description = "Mail for the Fluyo CLI, TUI, MCP server and web UI. " +
-		"Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains.\n\n" +
+		"Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains. " +
+		"The web app authenticates with the session cookie of its login (`/auth/login`) instead; " +
+		"such a request counts as `Fluyo-Client: web`, and a write with it must send that header.\n\n" +
 		"Every operation is written to the caller's audit log (`GET /api/v1/audit`). Clients may send:\n\n" +
 		"- `Fluyo-Client`: `cli`, `mcp`, `web` or `api` (the default).\n" +
 		"- `Fluyo-Agent`: the agent acting. An agent acts for a person with a token issued to its own OIDC client, " +
@@ -78,16 +87,31 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	api := humago.New(mux, cfg)
 	api.UseMiddleware(withRequestID, func(ctx huma.Context, next func(huma.Context)) {
 		tok, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
-		if !ok || strings.TrimSpace(tok) == "" {
-			ctx.SetHeader("WWW-Authenticate", "Bearer")
-			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing bearer token")
+		if ok && strings.TrimSpace(tok) != "" {
+			next(huma.WithValue(ctx, tokenKey{}, tok))
 			return
 		}
-		next(huma.WithValue(ctx, tokenKey{}, tok))
+		if c.Web != nil {
+			r, _ := humago.Unwrap(ctx)
+			if tok, _, ok := c.Web.token(r); ok {
+				// The custom header is the CSRF guard: a cross-site form cannot set it.
+				if m := ctx.Method(); m != http.MethodGet && m != http.MethodHead && ctx.Header(HeaderClient) != "web" {
+					_ = huma.WriteErr(api, ctx, http.StatusForbidden, HeaderClient+": web is required with the session cookie")
+					return
+				}
+				next(huma.WithValue(huma.WithValue(ctx, tokenKey{}, tok), cookieKey{}, true))
+				return
+			}
+		}
+		ctx.SetHeader("WWW-Authenticate", "Bearer")
+		_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing bearer token")
 	}, auditor(api, c))
 	register(api, c.Open)
 	registerAudit(api, c)
 	registerSettings(api, c)
+	if c.Web != nil {
+		c.Web.Register(mux)
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		if err := c.Log.Err(); err != nil {
 			http.Error(w, "audit log unavailable", http.StatusServiceUnavailable)
@@ -122,6 +146,12 @@ func list(ctx context.Context, items []mail.Summary, err error) (*listOutput, er
 		out.Body.Items = []mail.Summary{}
 	}
 	return out, nil
+}
+
+type threadOutput struct {
+	Body struct {
+		Items []mail.Message `json:"items" doc:"Oldest first"`
+	}
 }
 
 type idOutput struct {
@@ -180,6 +210,36 @@ func register(api huma.API, open Opener) {
 		}
 		return &struct{ Body mail.Message }{msg}, nil
 	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "read-thread", Method: http.MethodGet, Path: prefix + "/threads/{id}",
+		Summary: "Read a conversation: every message, oldest first", Tags: []string{"Mail"},
+		Description: "Includes the user's own sent replies; drafts and messages in the trash are left out.",
+	}, func(ctx context.Context, in *struct {
+		ID string `path:"id" maxLength:"255" doc:"Thread id, the threadId of any of its messages"`
+	}) (*threadOutput, error) {
+		items, err := m(ctx).Thread(ctx, in.ID)
+		if err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		out := &threadOutput{}
+		out.Body.Items = items
+		return out, nil
+	})
+
+	for _, on := range []bool{true, false} {
+		method, summary := http.MethodPut, "Mark a message as seen"
+		if !on {
+			method, summary = http.MethodDelete, "Mark a message as unseen"
+		}
+		huma.Register(api, huma.Operation{
+			OperationID: strings.ToLower(method) + "-seen", Method: method,
+			Path: prefix + "/messages/{id}/seen", DefaultStatus: http.StatusNoContent,
+			Summary: summary, Tags: []string{"Mail"},
+		}, func(ctx context.Context, in *MessageID) (*struct{}, error) {
+			return nil, apiErr(ctx, m(ctx).Seen(ctx, in.ID, on))
+		})
+	}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "send-message", Method: http.MethodPost, Path: prefix + "/messages", DefaultStatus: http.StatusCreated,

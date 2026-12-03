@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, api } from "./api";
+
+function stub(status: number, body: unknown, headers: Record<string, string> = {}) {
+  const fn = vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status, headers }));
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("api", () => {
+  it("sends the cookie and Fluyo-Client: web, and returns the items", async () => {
+    const fn = stub(200, { items: [{ id: "m1" }] });
+    expect(await api.list("inbox", 10)).toEqual([{ id: "m1" }]);
+    const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/v1/mail/streams/inbox?limit=10");
+    expect(init.credentials).toBe("same-origin");
+    expect(new Headers(init.headers).get("Fluyo-Client")).toBe("web");
+    expect(new Headers(init.headers).get("Authorization")).toBeNull();
+  });
+
+  it("posts a reply as JSON with the escaped id", async () => {
+    const fn = stub(201, { id: "new" });
+    expect(await api.reply("a/b", "Thanks")).toEqual({ id: "new" });
+    const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/v1/mail/messages/a%2Fb/reply");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe('{"text":"Thanks"}');
+    expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
+  });
+
+  it("returns nothing on 204", async () => {
+    stub(204, undefined);
+    expect(await api.keep("m1")).toBeUndefined();
+  });
+
+  it("reads a thread's items and marks a message seen with PUT", async () => {
+    let fn = stub(200, { items: [{ id: "a" }, { id: "b" }] });
+    expect(await api.thread("t 1")).toEqual([{ id: "a" }, { id: "b" }]);
+    expect(fn.mock.calls[0]).toEqual(["/api/v1/mail/threads/t%201", expect.anything()]);
+    fn = stub(204, undefined);
+    await api.seen("m1");
+    const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect([url, init.method]).toEqual(["/api/v1/mail/messages/m1/seen", "PUT"]);
+  });
+
+  it("turns an error body into ApiError with the request id", async () => {
+    stub(502, { detail: "mail server error", request_id: "9c41e07b2a5d" });
+    const err = await api.read("m1").catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 502, message: "mail server error", requestId: "9c41e07b2a5d" });
+  });
+
+  it("falls back to the request id header for a plain-text error", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("not signed in", { status: 401, headers: { "Fluyo-Request-Id": "abc" } })));
+    await expect(api.me()).rejects.toMatchObject({ status: 401, requestId: "abc" });
+  });
+
+  it("reports an unreachable server as status 0", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("network"); }));
+    await expect(api.me()).rejects.toMatchObject({ status: 0 });
+  });
+});

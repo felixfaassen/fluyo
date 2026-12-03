@@ -106,6 +106,44 @@ as the reference.
 **Deployment.** `deploy/` holds the Kubernetes manifests for the whole instance, pinned to exact
 engine versions. Rancher Desktop is the first target; any EU provider follows.
 
+## Web app and web login
+
+The web app is a Svelte 5 single-page app in `web/`, built with Vite into `internal/web/dist` and
+embedded in the `fluyo` binary. `fluyo serve` serves it at `/`: a path without a file of its own
+(`/stream/keep`, `/message/<id>`) gets `index.html`, while `/api/`, `/auth/`, `/mcp` and
+`/healthz` never fall back to it. The app calls the same API as the CLI and MCP, so every action
+lands in the audit log, with client `web`. Its look comes from the design system's `tokens.json`,
+copied unchanged into `web/src/design/`; see [Web mail design](design.md) and
+[`web/README.md`](../web/README.md).
+
+Opening a message reads it (`read-message`), marks it seen when it was unread (`put-seen`) and
+loads its whole conversation (`read-thread`), the person's own sent replies included. The CLI's
+`fluyo mail read` and the TUI leave the seen state alone; `fluyo mail seen` sets it.
+
+**The browser holds no token.** `fluyo serve` runs the OIDC authorization code flow with PKCE
+against Stalwart itself and keeps the tokens:
+
+| Route | What it does |
+| --- | --- |
+| `GET /auth/login` | Registers the web client with Stalwart on first use (redirect URI `<--public-url>/auth/callback`, kept in `web-client.json` in the data directory), remembers a PKCE verifier under a random state, sets the short-lived `fluyo_login` cookie (`SameSite=Lax`, bound to that state) and redirects to Stalwart's sign-in page |
+| `GET /auth/callback` | Checks the state against the cookie, trades the code and verifier for tokens, asks Stalwart who signed in, starts a session and sets the `fluyo_session` cookie (`HttpOnly`, `SameSite=Strict`, and `Secure` when `--public-url` is https); on failure it redirects to `/login?error=denied`, `expired` or `unavailable` |
+| `GET /auth/me` | `{"user": "<account>"}` for a live session, 401 otherwise |
+| `POST /auth/logout` | Ends the session, revokes the grant at Stalwart's `/auth/revoke` and clears the cookie; needs `Fluyo-Client: web` |
+
+These are browser routes and stay out of the OpenAPI document. The API accepts the session cookie
+in place of a bearer token. A request with the cookie counts as `Fluyo-Client: web`, whatever the
+header says, and is audited with the signed-in person as the actor. A write (any method other than
+GET or HEAD) with the cookie also needs the header `Fluyo-Client: web`: a cross-site form cannot
+set it, so it is the CSRF guard. When the access token has expired, the server refreshes it with
+the refresh token; when that fails, the session ends and the app shows the login screen. One
+session refreshes one request at a time, so parallel requests share one refresh, also when
+Stalwart rotates refresh tokens. A session unused for 30 days, the default life of Stalwart's
+refresh tokens, ends and is dropped at the next login.
+
+Sessions live in the memory of `fluyo serve`, keyed by a random id: a restart signs everyone out,
+and they do not span replicas. They move to the audit volume or to Stalwart when `fluyo serve`
+runs more than one replica.
+
 ## Drive
 
 The drive works like a company network drive: one tree that everybody recognises.

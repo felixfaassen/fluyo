@@ -120,6 +120,24 @@ func (s *stubMail) Read(_ context.Context, id string) (mail.Message, error) {
 	return m, nil
 }
 
+func (s *stubMail) Thread(_ context.Context, id string) ([]mail.Message, error) {
+	if err := s.record("Thread " + id); err != nil {
+		return nil, err
+	}
+	if id != "taaaaab" {
+		return nil, mail.ErrNotFound
+	}
+	var m mail.Message
+	if err := json.Unmarshal(s.f.fixture("api/message.json"), &m); err != nil {
+		s.f.t.Fatal(err)
+	}
+	return []mail.Message{m, m}, nil
+}
+
+func (s *stubMail) Seen(_ context.Context, id string, on bool) error {
+	return s.record(fmt.Sprintf("Seen %s %t", id, on))
+}
+
 func (s *stubMail) Send(_ context.Context, d mail.Draft) (string, error) {
 	return "sent-1", s.record("Send " + mustJSON(d))
 }
@@ -180,6 +198,9 @@ func TestMailVerbs(t *testing.T) {
 		{"list-json", []string{"list", "--stream", "newsenders", "--limit", "5", "--offset", "2", "--json"}, "", "List newsenders 2 5"},
 		{"read", []string{"read", "eaaaaab"}, "", "Read eaaaaab"},
 		{"read-json", []string{"read", "--json", "eaaaaab"}, "", "Read eaaaaab"},
+		{"thread", []string{"thread", "taaaaab"}, "", "Thread taaaaab"},
+		{"seen", []string{"seen", "eaaaaab"}, "", "Seen eaaaaab true"},
+		{"seen-off", []string{"seen", "eaaaaab", "--off"}, "", "Seen eaaaaab false"},
 		{"search", []string{"search", "spike", "--limit", "2"}, "", "Search spike 0 2"},
 		{"search-json", []string{"search", "--json", "spike"}, "", "Search spike 0 20"},
 		{"send", []string{"send", "--to", "Alice Test <alice@fluyo.test>, carol@fluyo.test", "--cc", "dan@fluyo.test", "--bcc", "erin@fluyo.test", "--subject", "Hi", "--body", "Hello"}, "",

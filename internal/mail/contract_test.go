@@ -153,8 +153,36 @@ func TestMailContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.m.Reply(ctx, id3, mail.Draft{Text: "a reply"}); err != nil {
+	sentID, err := b.m.Reply(ctx, id3, mail.Draft{Text: "a reply"})
+	if err != nil {
 		t.Fatalf("Reply: %v", err)
+	}
+	// Thread: b's conversation holds the original and b's own sent reply, oldest first.
+	retry(t, "Thread shows the original and the sent reply", func() error {
+		th, err := b.m.Thread(ctx, orig.ThreadID)
+		if err != nil {
+			return err
+		}
+		ids := make([]string, len(th))
+		for i, x := range th {
+			ids[i] = x.ID
+		}
+		if !slices.Equal(ids, []string{id3, sentID}) || th[1].Text != "a reply" {
+			return fmt.Errorf("thread %v, want [%s %s]", ids, id3, sentID)
+		}
+		return nil
+	})
+	if _, err := b.m.Thread(ctx, "nonexistent"); !errors.Is(err, mail.ErrNotFound) {
+		t.Fatalf("Thread of a missing id: %v, want ErrNotFound", err)
+	}
+	// Seen sets and clears $seen.
+	for _, on := range []bool{true, false} {
+		if err := b.m.Seen(ctx, id3, on); err != nil {
+			t.Fatalf("Seen %v: %v", on, err)
+		}
+		if m, err := b.m.Read(ctx, id3); err != nil || m.Unread == on {
+			t.Fatalf("after Seen %v: unread %v, %v", on, m.Unread, err)
+		}
 	}
 	// a never decided on b, so the reply waits in a's New senders.
 	rid := waitIn(t, a, mail.NewSenders, "Re: "+s3)

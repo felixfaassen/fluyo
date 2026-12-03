@@ -1,0 +1,42 @@
+/* Layout dimensions from the approved canvas that tokens.json does not hold: column widths, control
+   and avatar sizes, and the phone breakpoint. This file and tokens.json are the only places in
+   web/src with literal sizes (scripts/check-tokens.js). */
+
+:root {
+  --sidebar-width: 232px;
+  --page-basis: 560px;
+  --content-max: 860px;
+  --thread-max: 760px;
+  --measure-body: 62ch;
+  --measure-text: 46ch;
+  --control-s: 36px;
+  --control-m: 40px;
+  --control-l: 44px;
+  --avatar-xs: 22px;
+  --avatar-s: 28px;
+  --avatar-m: 32px;
+  --avatar-l: 40px;
+  --avatar-xl: 44px;
+  --icon-s: 15px;
+  --icon-m: 18px;
+  --icon-l: 22px;
+  --dot: 8px;
+  --badge: 22px;
+  --bar: 12px;
+  --tab-pill-w: 48px;
+  --tab-pill-h: 28px;
+  --hairline: 1px;
+  --pile-min: 300px;
+  --status-bottom: var(--space-6);
+}
+
+/* The phone layout: no sidebar, a top bar and the tab bar at the bottom. */
+.phone-only { display: none; }
+@media (max-width: 720px) {
+  .desktop-only { display: none !important; }
+  .phone-only { display: flex; }
+  :root { --status-bottom: calc(var(--space-16) * 1.5); }
+  .page { padding: var(--space-3) var(--space-4) calc(var(--space-16) * 2); }
+  .column { gap: var(--space-6); }
+  .page-title { font-size: var(--display-m-size); line-height: var(--display-m-line); letter-spacing: var(--display-m-tracking); }
+}

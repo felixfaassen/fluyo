@@ -23,6 +23,7 @@ import (
 	"github.com/felixfaassen/fluyo/internal/mcp"
 	"github.com/felixfaassen/fluyo/internal/oidc"
 	apiserver "github.com/felixfaassen/fluyo/internal/server"
+	"github.com/felixfaassen/fluyo/internal/web"
 )
 
 const keyringService = "fluyo"
@@ -37,7 +38,7 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off]  run the Fluyo HTTP API and MCP server
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL]  run the Fluyo API, MCP server and web app
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
@@ -264,6 +265,7 @@ func (a *app) serve(args []string) error {
 	server := fs.String("server", "", "Stalwart `url` (default: the server of the last fluyo login)")
 	data := fs.String("data", "", "directory of the audit log, agent grants and settings (default: the config directory)")
 	mcpMode := fs.String("mcp", "on", "serve MCP at /mcp: on or off")
+	public := fs.String("public-url", "", "origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -287,7 +289,12 @@ func (a *app) serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *public == "" {
+		*public = publicURL(*listen)
+	}
+	c.Web.PublicURL = strings.TrimRight(*public, "/")
 	mux, api := apiserver.New(c)
+	mux.Handle("/", web.Handler())
 	if *mcpMode == "on" {
 		h, err := mcp.Handler(mcp.Config{API: api, Handler: mux, Who: c.Who, Enabled: c.MCPEnabled, Version: Version})
 		if err != nil {
@@ -303,9 +310,17 @@ func (a *app) serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(a.out, "Serving the Fluyo API for %s on http://%s/api/v1/ (spec: /api/v1/openapi.json, MCP: /mcp %s)\n", s, ln.Addr(), *mcpMode)
+	_, _ = fmt.Fprintf(a.out, "Serving the Fluyo API for %s on http://%s/api/v1/ (spec: /api/v1/openapi.json, MCP: /mcp %s, web app: %s/)\n", s, ln.Addr(), *mcpMode, c.Web.PublicURL)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	return srv.Serve(ln)
+}
+
+// publicURL is the default --public-url: the listen address over http, 127.0.0.1 for an empty host.
+func publicURL(listen string) string {
+	if strings.HasPrefix(listen, ":") {
+		listen = "127.0.0.1" + listen
+	}
+	return "http://" + listen
 }
 
 // parseFlags parses fs; -h or --help prints "Usage: fluyo <name> [flags]" and the flags, and

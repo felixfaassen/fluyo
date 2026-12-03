@@ -33,6 +33,10 @@ func (f *fake) Read(_ context.Context, id string) (mail.Message, error) {
 	}
 	return mail.Message{Summary: mail.Summary{ID: id}}, f.err
 }
+func (f *fake) Thread(_ context.Context, id string) ([]mail.Message, error) {
+	return []mail.Message{{Summary: mail.Summary{ID: "m1", ThreadID: id}}}, f.err
+}
+func (f *fake) Seen(context.Context, string, bool) error                          { return f.err }
 func (f *fake) Search(context.Context, string, mail.Page) ([]mail.Summary, error) { return nil, f.err }
 func (f *fake) Send(context.Context, mail.Draft) (string, error)                  { return "new", f.err }
 func (f *fake) Reply(context.Context, string, mail.Draft) (string, error)         { return "new", f.err }

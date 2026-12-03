@@ -1,10 +1,11 @@
-.PHONY: check vet lint test terms build api docs image
+.PHONY: check vet lint test terms web web-check web-e2e build api docs image
 
 VERSION ?= dev
 OUT ?= fluyo
 ARCH ?= $(shell go env GOARCH)
 
-check: vet lint test terms
+# The web app is built first: the Go packages embed web/dist.
+check: web vet lint test terms web-check
 
 # The contract tag brings contract/ into vet and lint; its tests run only against an instance.
 vet:
@@ -20,6 +21,22 @@ test:
 terms:
 	sh scripts/check-terms.sh
 
+# The web app (web/): dependencies from the lockfile, then the static build in web/dist that the
+# binary embeds. Node's version is in web/.nvmrc.
+web/node_modules/.package-lock.json: web/package-lock.json
+	npm --prefix web ci
+
+web: web/node_modules/.package-lock.json
+	npm --prefix web run build
+
+# Lint, type check, unit tests and the token check (no design value outside tokens.json).
+web-check: web/node_modules/.package-lock.json
+	npm --prefix web run check
+
+# The browser test (Playwright, Chromium) against the built app with the API stubbed.
+web-e2e: web
+	npm --prefix web run e2e
+
 # Regenerates docs/api/openapi.json from the handlers; `make test` fails while it is stale.
 api:
 	go test ./internal/server -run TestOpenAPIUpToDate -update
@@ -31,7 +48,7 @@ docs: api
 	go test ./internal/cli -run TestCLIReferenceUpToDate -update
 
 # The release build: static and stripped, with the version stamped in. GOOS and GOARCH pick the target.
-build:
+build: web
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/felixfaassen/fluyo/internal/cli.Version=$(VERSION)" -o $(OUT) ./cmd/fluyo
 
 # The API image for this machine's architecture, tagged with VERSION; deploy/install.sh runs a dev

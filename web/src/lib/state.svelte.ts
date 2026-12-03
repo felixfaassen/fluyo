@@ -1,0 +1,75 @@
+import { api, ApiError, type Stream, type Summary } from "./api";
+
+/** The page the app shows, from the address bar: /, /stream/<stream>, /message/<id> or /login. */
+export const route = $state({ path: location.pathname, search: location.search });
+
+export function go(path: string) {
+  history.pushState(null, "", path);
+  route.path = location.pathname;
+  route.search = location.search;
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener("popstate", () => {
+  route.path = location.pathname;
+  route.search = location.search;
+});
+
+export const streams: { key: Stream; name: string }[] = [
+  { key: "inbox", name: "Inbox" },
+  { key: "updates", name: "Updates" },
+  { key: "receipts", name: "Receipts" },
+  { key: "newsenders", name: "New senders" },
+  { key: "toreply", name: "To reply" },
+  { key: "keep", name: "Keep" },
+];
+
+export const nameOf = (s: Stream) => streams.find((x) => x.key === s)?.name ?? s;
+
+interface List {
+  items: Summary[];
+  loading: boolean;
+  error: ApiError | null;
+}
+
+export const session = $state({ user: "", checked: false });
+
+export const lists = $state(
+  Object.fromEntries(streams.map((s) => [s.key, { items: [], loading: false, error: null }])) as unknown as Record<Stream, List>,
+);
+
+/** Shows message id as read in every loaded list, once the API has marked it seen. */
+export function markSeen(id: string) {
+  for (const s of streams) for (const m of lists[s.key].items) if (m.id === id) m.unread = false;
+}
+
+// A 401 means the session ended: back to the login screen.
+export function handle(err: unknown): ApiError {
+  const e = err instanceof ApiError ? err : new ApiError(0, String(err), "");
+  if (e.status === 401) {
+    session.user = "";
+    go("/login");
+  }
+  return e;
+}
+
+export async function load(stream: Stream) {
+  const l = lists[stream];
+  l.loading = true;
+  l.error = null;
+  try {
+    l.items = await api.list(stream);
+  } catch (err) {
+    l.error = handle(err);
+  } finally {
+    l.loading = false;
+  }
+}
+
+/** Loads the open stream first, then the others one by one: Stalwart refuses an account's calls beyond a few at once. */
+export async function loadAll(first: Stream) {
+  await load(first);
+  for (const s of streams) {
+    if (s.key !== first && session.user) await load(s.key);
+  }
+}

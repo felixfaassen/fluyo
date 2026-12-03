@@ -50,6 +50,16 @@ func (f *fake) Read(_ context.Context, id string) (mail.Message, error) {
 	return mail.Message{Summary: mail.Summary{ID: id}}, f.err
 }
 
+func (f *fake) Thread(_ context.Context, id string) ([]mail.Message, error) {
+	f.calls = append(f.calls, "Thread "+id)
+	return []mail.Message{{Summary: mail.Summary{ID: "a", ThreadID: id}}, {Summary: mail.Summary{ID: "b", ThreadID: id}}}, f.err
+}
+
+func (f *fake) Seen(_ context.Context, id string, on bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("Seen %s %v", id, on))
+	return f.err
+}
+
 func (f *fake) Search(_ context.Context, q string, p mail.Page) ([]mail.Summary, error) {
 	f.calls = append(f.calls, fmt.Sprintf("Search %s %d %d", q, p.Offset, p.Limit))
 	return f.page(p)
@@ -147,6 +157,9 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/api/v1/mail/streams/inbox?offset=40&limit=2", "", 200, "List inbox 40 2"},
 		{"GET", "/api/v1/mail/search?q=invoice&limit=5", "", 200, "Search invoice 0 5"},
 		{"GET", "/api/v1/mail/messages/m1", "", 200, "Read m1"},
+		{"GET", "/api/v1/mail/threads/t1", "", 200, "Thread t1"},
+		{"PUT", "/api/v1/mail/messages/m1/seen", "", 204, "Seen m1 true"},
+		{"DELETE", "/api/v1/mail/messages/m1/seen", "", 204, "Seen m1 false"},
 		{"POST", "/api/v1/mail/messages", `{"to":[{"email":"a@x.test"}],"subject":"hi","text":"x"}`, 201, "Send a@x.test"},
 		{"POST", "/api/v1/mail/messages/m1/reply", `{"text":"ok"}`, 201, "Reply m1 ok"},
 		{"PUT", "/api/v1/mail/messages/m1/to-reply", "", 204, "ToReply m1 true"},

@@ -15,7 +15,7 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off]  run the Fluyo HTTP API and MCP server
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL]  run the Fluyo API, MCP server and web app
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
@@ -46,6 +46,8 @@ Usage: fluyo mail <verb> [flags]
 Verbs:
   list      newest messages in a stream (default inbox)
   read      headers, text body and attachments of a message
+  thread    every message of a conversation, oldest first, your sent replies included
+  seen      mark a message as seen, or as unseen with --off
   search    full-text search over all mail
   send      send a new message; the body comes from stdin without --body or --body-file
   reply     reply to the sender; the body comes from stdin without a flag
@@ -95,6 +97,42 @@ Flags:
     	Fluyo API url (default: config key "api")
   -json
     	print the API's JSON
+```
+
+## fluyo mail thread
+
+```
+Usage: fluyo mail thread <thread-id>
+
+every message of a conversation, oldest first, your sent replies included.
+
+Example:
+  fluyo mail thread taaaaab
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail seen
+
+```
+Usage: fluyo mail seen <id> [--off]
+
+mark a message as seen, or as unseen with --off.
+
+Example:
+  fluyo mail seen eaaaaab --off
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -off
+    	take the message out instead
 ```
 
 ## fluyo mail search
@@ -296,6 +334,8 @@ Flags:
     	address to listen on (default "127.0.0.1:8080")
   -mcp string
     	serve MCP at /mcp: on or off (default "on")
+  -public-url string
+    	origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)
   -server url
     	Stalwart url (default: the server of the last fluyo login)
 ```

@@ -208,16 +208,74 @@ func (m *Mail) query(ctx context.Context, filter map[string]any, p Page) ([]Summ
 	return out, nil
 }
 
+var messageProps = slices.Concat(summaryProps, []string{"to", "cc", "replyTo", "mailboxIds", "messageId",
+	"inReplyTo", "references", "textBody", "bodyValues", "attachments"})
+
 // Read returns one message with its text body and attachment metadata.
 func (m *Mail) Read(ctx context.Context, id string) (Message, error) {
 	if err := m.ensure(ctx); err != nil {
 		return Message{}, err
 	}
-	e, err := m.get(ctx, id, slices.Concat(summaryProps, []string{"to", "cc", "replyTo", "mailboxIds", "messageId",
-		"inReplyTo", "references", "textBody", "bodyValues", "attachments"}))
+	e, err := m.get(ctx, id, messageProps)
 	if err != nil {
 		return Message{}, err
 	}
+	return m.message(e), nil
+}
+
+// Thread returns every message of a conversation, oldest first, the user's own sent replies
+// included. Drafts and messages in the trash are left out.
+func (m *Mail) Thread(ctx context.Context, id string) ([]Message, error) {
+	if err := m.ensure(ctx); err != nil {
+		return nil, err
+	}
+	res, err := m.c.Call(ctx,
+		jmap.Invocation{"Thread/get", map[string]any{"accountId": m.acct, "ids": []string{id}}, "0"},
+		jmap.Invocation{"Email/get", map[string]any{
+			"accountId": m.acct, "properties": messageProps, "fetchTextBodyValues": true,
+			"#ids": map[string]any{"resultOf": "0", "name": "Thread/get", "path": "/list/*/emailIds"},
+		}, "1"})
+	if err != nil {
+		return nil, err
+	}
+	var th struct {
+		List []struct{} `json:"list"`
+	}
+	if err := decode(res[0], &th); err != nil {
+		return nil, err
+	}
+	if len(th.List) == 0 {
+		return nil, ErrNotFound
+	}
+	var g struct {
+		List []email `json:"list"`
+	}
+	if err := decode(res[1], &g); err != nil {
+		return nil, err
+	}
+	out := []Message{}
+	for _, e := range g.List {
+		if !e.Keywords["$draft"] && !e.MailboxIDs[m.boxes[roleTrash]] {
+			out = append(out, m.message(e))
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Message) int { return a.ReceivedAt.Compare(b.ReceivedAt) })
+	return out, nil
+}
+
+// Seen marks the message as seen (on) or unseen.
+func (m *Mail) Seen(ctx context.Context, id string, on bool) error {
+	if err := m.ensure(ctx); err != nil {
+		return err
+	}
+	var v any // null removes the keyword
+	if on {
+		v = true
+	}
+	return m.update(ctx, map[string]map[string]any{id: {"keywords/$seen": v}})
+}
+
+func (m *Mail) message(e email) Message {
 	msg := Message{Summary: e.summary(), To: list(e.To), Cc: list(e.Cc), ReplyTo: list(e.ReplyTo),
 		MessageID: list(e.MessageID), InReplyTo: list(e.InReplyTo), References: list(e.References),
 		Attachments: []Attachment{}, Streams: []Stream{}}
@@ -234,7 +292,7 @@ func (m *Mail) Read(ctx context.Context, id string) (Message, error) {
 			msg.Streams = append(msg.Streams, s)
 		}
 	}
-	return msg, nil
+	return msg
 }
 
 func (m *Mail) get(ctx context.Context, id string, props []string) (email, error) {
