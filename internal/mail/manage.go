@@ -43,12 +43,13 @@ type Before struct {
 	ID         string   `json:"id" doc:"Message id"`
 	MailboxIDs []string `json:"mailboxIds" doc:"The mailboxes the message was in"`
 	Seen       bool     `json:"seen" doc:"Whether the message was read"`
+	Marks      []string `json:"marks,omitempty" doc:"The pile keywords the message had ($fluyo-toreply, $fluyo-keep): the piles Restore puts it back on"`
 }
 
 // Outcome is what an action did to one conversation of a selection.
 type Outcome struct {
 	ID    string `json:"id" doc:"The message id as given"`
-	Error string `json:"error,omitempty" doc:"Empty when the conversation changed; else what went wrong (not found, mail server error)"`
+	Error string `json:"error,omitempty" doc:"Empty when the conversation changed; else why not: not found, why restore refused it, the mail server could not change it, or not tried (after a server failure)"`
 }
 
 // Folder is a mailbox a person can see and move mail to.
@@ -78,8 +79,8 @@ func (m *Mail) Manage(ctx context.Context, a Action, ids []string, folder string
 	case Delete:
 		target = m.boxes[roleTrash]
 	case Move:
-		if _, ok := m.names[folder]; !ok || folder == m.boxes[roleDrafts] || folder == m.boxes[roleSent] {
-			return nil, nil, fmt.Errorf("%w: folder must be the id of a mailbox other than Drafts and Sent", ErrInvalid)
+		if _, ok := m.names[folder]; !ok || m.own()[folder] {
+			return nil, nil, fmt.Errorf("%w: folder must be the id of a mailbox from list-folders", ErrInvalid)
 		}
 		target = folder
 	}
@@ -92,17 +93,27 @@ func (m *Mail) Manage(ctx context.Context, a Action, ids []string, folder string
 	}
 	outcomes := make([]Outcome, 0, len(ids))
 	befores := []Before{}
+	stop := false
 	for _, id := range ids {
+		o := Outcome{ID: id}
+		if stop {
+			o.Error = "not tried"
+			outcomes = append(outcomes, o)
+			continue
+		}
 		patches, before, err := m.plan(ctx, a, id, target, st)
 		if err == nil {
 			err = m.update(ctx, patches)
 		}
-		o := Outcome{ID: id}
+		// Every error stays on its own id, so the undo list of what already changed always reaches the caller.
 		switch {
 		case errors.Is(err, ErrNotFound):
 			o.Error = "not found"
+		case errors.Is(err, ErrInvalid):
+			o.Error = strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
 		case err != nil:
-			return outcomes, befores, err // the server failed: stop, and say what changed so far
+			o.Error = "the mail server could not change it"
+			stop = true // the server failed: the rest waits for a retry
 		default:
 			befores = append(befores, before...)
 		}
@@ -221,14 +232,20 @@ func (m *Mail) streamOf(e email, st senders) string {
 }
 
 func (m *Mail) before(e email) Before {
-	return Before{ID: e.ID, MailboxIDs: slices.Sorted(maps.Keys(e.MailboxIDs)), Seen: e.Keywords["$seen"]}
+	b := Before{ID: e.ID, MailboxIDs: slices.Sorted(maps.Keys(e.MailboxIDs)), Seen: e.Keywords["$seen"]}
+	for _, kw := range slices.Sorted(maps.Values(pileMarks)) {
+		if e.Keywords[kw] {
+			b.Marks = append(b.Marks, kw)
+		}
+	}
+	return b
 }
 
 // maxUndo bounds the messages one Undo puts back.
 const maxUndo = 10000
 
-// Undo puts messages back as Before says they were: in those mailboxes, read or unread. A
-// message that is gone is skipped.
+// Undo puts messages back as Before says they were: in those mailboxes, read or unread, with
+// those pile marks. A message that is gone fails the undo; the batches before its batch stay applied.
 func (m *Mail) Undo(ctx context.Context, before []Before) error {
 	if len(before) > maxUndo {
 		return fmt.Errorf("%w: at most %d messages per undo", ErrInvalid, maxUndo)
@@ -254,6 +271,12 @@ func (m *Mail) Undo(ctx context.Context, before []Before) error {
 		}
 		for _, kw := range pileMarks {
 			p["keywords/"+kw] = nil
+		}
+		for _, kw := range b.Marks {
+			if !slices.Contains(slices.Collect(maps.Values(pileMarks)), kw) {
+				return fmt.Errorf("%w: %q is no pile mark", ErrInvalid, kw)
+			}
+			p["keywords/"+kw] = true
 		}
 		patches[b.ID] = p
 	}
@@ -377,10 +400,7 @@ func (m *Mail) Folders(ctx context.Context) ([]Folder, error) {
 	if err := decode(res[0], &g); err != nil {
 		return nil, err
 	}
-	own := map[string]bool{m.boxes[roleDrafts]: true, m.boxes[roleSent]: true}
-	for _, s := range Streams[1:] {
-		own[m.boxes[mailboxOf[s]]] = true
-	}
+	own := m.own()
 	out := []Folder{}
 	for _, f := range g.List {
 		if !own[f.ID] {
@@ -389,6 +409,16 @@ func (m *Mail) Folders(ctx context.Context) ([]Folder, error) {
 	}
 	slices.SortStableFunc(out, func(a, b Folder) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return out, nil
+}
+
+// own is the set of mailboxes that are no folder to move mail to: Drafts, Sent, and Fluyo's
+// streams and piles past the Inbox, which carry their own logic (Remind me's due time, for one).
+func (m *Mail) own() map[string]bool {
+	own := map[string]bool{m.boxes[roleDrafts]: true, m.boxes[roleSent]: true}
+	for _, s := range Streams[1:] {
+		own[m.boxes[mailboxOf[s]]] = true
+	}
+	return own
 }
 
 // ListFolder lists the mailbox id by conversation, newest first, like List.

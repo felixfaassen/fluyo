@@ -74,8 +74,54 @@ func TestDeleteRestoreKeepsPiles(t *testing.T) {
 	if !slices.Equal(boxesOf(r1), []string{"in", "kp"}) || r1.Keywords["$fluyo-keep"] || r1.Keywords[blocked] {
 		t.Errorf("restored r1: %+v, want the Inbox and Keep again", r1)
 	}
-	if _, _, err := m.Manage(ctx, Restore, []string{"m1"}, ""); !errors.Is(err, ErrInvalid) {
-		t.Errorf("restoring a message in the Inbox: %v", err)
+	if out, _, err := m.Manage(ctx, Restore, []string{"m1"}, ""); err != nil || out[0].Error == "" {
+		t.Errorf("restoring a message in the Inbox: %v %+v, want an error on its outcome", err, out)
+	}
+}
+
+// Undo puts the pile marks back, so a Restore after it still finds the piles: archive a Keep
+// conversation, delete it from the Archive, undo, restore.
+func TestUndoKeepsPileMarks(t *testing.T) {
+	ctx := context.Background()
+	f := workshop()
+	f.emails["r1"].MailboxIDs["kp"] = true
+	m := f.serve(t)
+	if _, _, err := m.Manage(ctx, Archive, []string{"r1"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	_, before, err := m.Manage(ctx, Delete, []string{"r1"}, "")
+	if err != nil || !slices.ContainsFunc(before, func(b Before) bool { return b.ID == "r1" && slices.Contains(b.Marks, "$fluyo-keep") }) {
+		t.Fatalf("delete from the Archive: %v %+v", err, before)
+	}
+	if err := m.Undo(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	if !f.emails["r1"].Keywords["$fluyo-keep"] {
+		t.Fatalf("undo dropped the Keep mark: %+v", f.emails["r1"])
+	}
+	if out, _, err := m.Manage(ctx, Restore, []string{"r1"}, ""); err != nil || out[0].Error != "" {
+		t.Fatalf("restore: %v %+v", err, out)
+	}
+	if !f.emails["r1"].MailboxIDs["kp"] {
+		t.Errorf("restored r1 %+v, want Keep again", f.emails["r1"])
+	}
+	if err := m.Undo(ctx, []Before{{ID: "r1", MailboxIDs: []string{"in"}, Marks: []string{"$seen"}}}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("undo with a keyword that is no pile mark: %v", err)
+	}
+}
+
+// A server failure stays on its id: what changed before it keeps its undo list, the rest is not tried.
+func TestManageServerFailure(t *testing.T) {
+	ctx := context.Background()
+	f := workshop()
+	f.failUpdate = "i1"
+	m := f.serve(t)
+	out, before, err := m.Manage(ctx, Archive, []string{"m1", "i1", "r1"}, "")
+	if err != nil || len(out) != 3 || out[0].Error != "" || out[1].Error == "" || out[2].Error != "not tried" {
+		t.Fatalf("archive with a failing server: %v %+v", err, out)
+	}
+	if len(before) != 2 {
+		t.Errorf("before %+v, want the conversation of m1", before)
 	}
 }
 
@@ -101,8 +147,10 @@ func TestSelectionAndMove(t *testing.T) {
 	if len(before) != 3 || !f.emails["i1"].MailboxIDs["fo"] || f.emails["i1"].MailboxIDs["in"] {
 		t.Fatalf("before %d, i1 %+v", len(before), f.emails["i1"])
 	}
-	if _, _, err := m.Manage(ctx, Move, []string{"m1"}, "se"); !errors.Is(err, ErrInvalid) {
-		t.Errorf("moving into Sent: %v", err)
+	for _, box := range []string{"se", "kp"} {
+		if _, _, err := m.Manage(ctx, Move, []string{"m1"}, box); !errors.Is(err, ErrInvalid) {
+			t.Errorf("moving into %s: %v", box, err)
+		}
 	}
 	if got, err := m.ListFolder(ctx, "fo", Page{Limit: 10}); err != nil || len(got) != 2 {
 		t.Errorf("the folder lists both conversations: %v %+v", err, got)

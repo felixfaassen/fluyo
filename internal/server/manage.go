@@ -16,6 +16,18 @@ type manageOutput struct {
 	}
 }
 
+type foldersOutput struct {
+	Body struct {
+		Items []mail.Folder `json:"items" doc:"By name"`
+	}
+}
+
+type emptyOutput struct {
+	Body struct {
+		Deleted int `json:"deleted" doc:"Number of messages deleted for good"`
+	}
+}
+
 type undoOutput struct {
 	Body struct {
 		Undo []mail.Before `json:"undo" doc:"Every message that changed as it was before; send it to undo to put them back"`
@@ -141,20 +153,12 @@ func registerManage(api huma.API, m func(context.Context) Mailer) {
 		OperationID: "list-folders", Method: http.MethodGet, Path: prefix + "/folders",
 		Summary: "List the folders", Tags: []string{"Manage"},
 		Description: "The Inbox, the Archive, the trash, Junk and every folder made in any mail client, by name; Fluyo's streams, Drafts and Sent are left out.",
-	}, func(ctx context.Context, _ *struct{}) (*struct {
-		Body struct {
-			Items []mail.Folder `json:"items" doc:"By name"`
-		}
-	}, error) {
+	}, func(ctx context.Context, _ *struct{}) (*foldersOutput, error) {
 		items, err := m(ctx).Folders(ctx)
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}
-		out := &struct {
-			Body struct {
-				Items []mail.Folder `json:"items" doc:"By name"`
-			}
-		}{}
+		out := &foldersOutput{}
 		out.Body.Items = items
 		return out, nil
 	})
@@ -175,20 +179,12 @@ func registerManage(api huma.API, m func(context.Context) Mailer) {
 		OperationID: "empty-trash", Method: http.MethodPost, Path: prefix + "/trash/empty",
 		Summary: "Empty the trash", Tags: []string{"Manage"},
 		Description: "Deletes every message in the trash for good; there is no undo. A message that is in another folder too only leaves the trash.",
-	}, func(ctx context.Context, _ *struct{}) (*struct {
-		Body struct {
-			Deleted int `json:"deleted" doc:"Number of messages deleted for good"`
-		}
-	}, error) {
+	}, func(ctx context.Context, _ *struct{}) (*emptyOutput, error) {
 		n, err := m(ctx).EmptyTrash(ctx)
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}
-		out := &struct {
-			Body struct {
-				Deleted int `json:"deleted" doc:"Number of messages deleted for good"`
-			}
-		}{}
+		out := &emptyOutput{}
 		out.Body.Deleted = n
 		return out, nil
 	})

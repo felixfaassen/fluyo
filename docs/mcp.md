@@ -224,7 +224,7 @@ changes mail. Undo archive, delete, mark_spam, mark_unread, move, restore, delet
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `undo` | array of object {id, mailboxIds, seen} | yes | minItems 1; maxItems 10000 | The undo list an action returned |
+| `undo` | array of object {id, mailboxIds, marks, seen} | yes | minItems 1; maxItems 10000 | The undo list an action returned |
 
 ## delete_message
 

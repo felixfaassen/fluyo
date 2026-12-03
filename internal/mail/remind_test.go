@@ -21,6 +21,7 @@ type fakeStore struct {
 	next        int
 	failDestroy bool
 	failImport  string // the blob id whose import is refused
+	failUpdate  string // the message id whose update the server fails
 	calls       []string
 	extraBoxes  []map[string]any // mailboxes created with Mailbox/set
 	sent        []map[string]any // emails created with Email/set and submitted
@@ -186,6 +187,10 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 				if u, ok := args["update"].(map[string]any); ok {
 					for k, p := range u {
 						e := f.emails[k]
+						if k == f.failUpdate {
+							notUpdated[k] = map[string]any{"type": "serverFail"}
+							continue
+						}
 						boxes, kw := maps.Clone(e.MailboxIDs), maps.Clone(e.Keywords)
 						for path, v := range p.(map[string]any) {
 							kind, key, patch := strings.Cut(path, "/")

@@ -64,6 +64,16 @@
               "null"
             ]
           },
+          "marks": {
+            "description": "The pile keywords the message had ($fluyo-toreply, $fluyo-keep): the piles Restore puts it back on",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "seen": {
             "description": "Whether the message was read",
             "type": "boolean"
@@ -154,7 +164,7 @@
         ],
         "type": "object"
       },
-      "Empty-trashResponse": {
+      "EmptyOutputBody": {
         "additionalProperties": false,
         "properties": {
           "deleted": {
@@ -341,6 +351,25 @@
         ],
         "type": "object"
       },
+      "FoldersOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "By name",
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Grant": {
         "additionalProperties": false,
         "properties": {
@@ -427,25 +456,6 @@
             "description": "Newest first",
             "items": {
               "$ref": "#/components/schemas/Entry"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
-      "List-foldersResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "description": "By name",
-            "items": {
-              "$ref": "#/components/schemas/Folder"
             },
             "type": [
               "array",
@@ -745,7 +755,7 @@
         "additionalProperties": false,
         "properties": {
           "error": {
-            "description": "Empty when the conversation changed; else what went wrong (not found, mail server error)",
+            "description": "Empty when the conversation changed; else why not: not found, why restore refused it, the mail server could not change it, or not tried (after a server failure)",
             "type": "string"
           },
           "id": {
@@ -1515,7 +1525,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List-foldersResponse"
+                  "$ref": "#/components/schemas/FoldersOutputBody"
                 }
               }
             },
@@ -2642,7 +2652,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Empty-trashResponse"
+                  "$ref": "#/components/schemas/EmptyOutputBody"
                 }
               }
             },

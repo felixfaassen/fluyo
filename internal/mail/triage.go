@@ -546,11 +546,6 @@ func (m *Mail) move(ctx context.Context, who string, own map[string]bool, target
 // archiveName is the folder cleared mail goes to when the account has no archive mailbox yet.
 const archiveName = "Archive"
 
-// archive returns the id of the account's archive mailbox and creates it when it is missing.
-func (m *Mail) archive(ctx context.Context) (string, error) {
-	return m.special(ctx, "archive", archiveName)
-}
-
 // clearable checks that s is a stream Clear empties and returns its mailbox key.
 func clearable(s Stream) (string, error) {
 	if s != Updates && s != Receipts {
@@ -569,7 +564,7 @@ func (m *Mail) Clear(ctx context.Context, s Stream) ([]string, error) {
 	if err := m.ensure(ctx); err != nil {
 		return nil, err
 	}
-	arch, err := m.archive(ctx)
+	arch, err := m.special(ctx, "archive", archiveName)
 	if err != nil {
 		return nil, err
 	}
