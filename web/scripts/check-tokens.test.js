@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { definedNames, problems } from "./check-tokens.js";
+import { breakpointProblems, definedNames, problems } from "./check-tokens.js";
 
 const defined = definedNames(
   { color: { tokens: [{ name: "ink" }, { name: "status.reply.bg" }] }, type: { families: { sans: "x" }, groups: [{ styles: [{ name: "body" }] }] } },
@@ -25,5 +25,12 @@ describe("check-tokens", () => {
 
   it("finds a var() that no token defines", () => {
     expect(problems("color: var(--inc);", defined)).toEqual([[1, "var(--inc) is not a token or layout dimension"]]);
+  });
+
+  it("checks media query widths against layout.breakpoint-phone", () => {
+    const tokens = { layout: { tokens: [{ name: "breakpoint-phone", value: "720px" }] } };
+    expect(breakpointProblems("@media (max-width: 720px) {", tokens)).toEqual([]);
+    expect(breakpointProblems("@media (prefers-reduced-motion: reduce) {", tokens)).toEqual([]);
+    expect(breakpointProblems("a\n@media (max-width: 760px) {", tokens)).toEqual([[2, "media query width 760px is not layout.breakpoint-phone (720px)"]]);
   });
 });

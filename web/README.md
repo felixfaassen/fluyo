@@ -40,11 +40,14 @@ test.
 [`src/design/tokens.json`](src/design/tokens.json) is the design system's file, copied unchanged.
 Vite turns it into CSS custom properties at build time (`virtual:tokens.css`, from
 [`src/design/tokens.ts`](src/design/tokens.ts)): `--ink`, `--space-4`, `--radius-card`,
-`--status-reply-bg`, `--font-sans`, and per type style `--body-size` and the class `.t-body`.
+`--status-reply-bg`, `--control-m`, `--sidebar-width`, `--font-sans`, and per type style
+`--body-size` and the class `.t-body`.
 
-Code uses them by name. Layout dimensions of the canvas that tokens.json does not hold (the
-sidebar width, avatar and control sizes, the phone breakpoint) live in
-[`src/design/layout.css`](src/design/layout.css). `scripts/check-tokens.js` fails on a literal
-colour, size, duration or curve anywhere else in `src/`, and on a `var(--name)` neither file
-defines. A new design value goes into the design system first, as [design.md](../docs/design.md)
+Code uses them by name. Sizes live in tokens.json too: control, avatar and icon sizes in the `size`
+group, column widths and the phone breakpoint in the `layout` group.
+[`src/design/layout.css`](src/design/layout.css) holds only the phone layout, whose media query
+repeats `layout.breakpoint-phone` literally because CSS variables do not work there.
+`scripts/check-tokens.js` fails on a literal colour, size, duration or curve anywhere else in
+`src/`, on a `var(--name)` that neither file defines, and on a media query width other than the
+breakpoint token. A new design value goes into the design system first, as [design.md](../docs/design.md)
 describes.
