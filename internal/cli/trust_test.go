@@ -2,7 +2,10 @@ package cli
 
 import (
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -85,6 +88,25 @@ func TestCATransportRefreshFailsOnce(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("refresh called %d times, want 1", calls)
+	}
+}
+
+func TestMovedServer(t *testing.T) {
+	ts, ct, _ := caServer(t)
+	_, certErr := (&http.Client{Transport: ct}).Get(ts.URL) //nolint:bodyclose // the request fails
+	dnsErr := &net.DNSError{Err: "no such host", Name: "mail.fluyo.test", IsNotFound: true}
+	for name, c := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"certificate":  {certErr, true},
+		"no such host": {fmt.Errorf("discover: %w", dnsErr), true},
+		"dns timeout":  {&net.DNSError{Err: "timeout", IsTimeout: true}, false},
+		"other":        {errors.New("connection refused"), false},
+	} {
+		if got := movedServer(c.err); got != c.want {
+			t.Errorf("%s: movedServer = %v, want %v", name, got, c.want)
+		}
 	}
 }
 

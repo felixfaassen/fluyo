@@ -372,9 +372,8 @@ func (a *app) accessToken(ctx context.Context) (string, string, error) {
 		return cfg.Server, tok.AccessToken, nil
 	}
 	p, err := oidc.Discover(ctx, a.http, cfg.Server)
-	// A server name that no longer resolves: as after the local instance moved to localhost.
-	if de := (*net.DNSError)(nil); errors.As(err, &de) && de.IsNotFound {
-		return "", "", errLogin
+	if movedServer(err) {
+		return "", "", fmt.Errorf("%s no longer answers under its name; if it was the local instance, it moved: run `fluyo login --server %s`", cfg.Server, localServer)
 	}
 	if err != nil {
 		return "", "", err
@@ -388,6 +387,14 @@ func (a *app) accessToken(ctx context.Context) (string, string, error) {
 		return "", "", err
 	}
 	return cfg.Server, tok.AccessToken, saveToken(cfg.Server, tok)
+}
+
+// movedServer: the name does not resolve, or answers with a certificate for another name or CA,
+// as a CLI still on https://mail.fluyo.test:31443 sees after the local instance moved to localhost.
+func movedServer(err error) bool {
+	var de *net.DNSError
+	var ve *tls.CertificateVerificationError
+	return errors.As(err, &de) && de.IsNotFound || errors.As(err, &ve)
 }
 
 func (a *app) oidc(p oidc.Provider, clientID string) *oidc.Client {
