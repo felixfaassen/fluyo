@@ -58,6 +58,7 @@ Verbs:
   restore   undo a clear: move these messages from the Archive folder back
   to-reply  add a message to To reply, or take it out with --off
   keep      add a message to Keep, or take it out with --off
+  remind    take a message out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings it back now
 
 Every verb takes --json and --api <url>. `fluyo mail <verb> --help` shows its flags.
 ```
@@ -82,7 +83,7 @@ Flags:
   -offset int
     	number of messages to skip
   -stream string
-    	inbox, newsenders, updates, receipts, toreply or keep (default "inbox")
+    	inbox, newsenders, updates, receipts, toreply, keep or remind (default "inbox")
 ```
 
 ## fluyo mail read
@@ -334,6 +335,25 @@ Flags:
     	take the message out instead
 ```
 
+## fluyo mail remind
+
+```
+Usage: fluyo mail remind <id> <when> | <id> --off
+
+take a message out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings it back now.
+
+Example:
+  fluyo mail remind eaaaaab tomorrow
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -off
+    	take the message out instead
+```
+
 ## fluyo doctor
 
 ```
@@ -383,7 +403,7 @@ Usage: fluyo serve [flags]
 
 Flags:
   -data string
-    	directory of the audit log, agent grants and settings (default: the config directory)
+    	directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)
   -listen string
     	address to listen on (default "127.0.0.1:8080")
   -mcp string

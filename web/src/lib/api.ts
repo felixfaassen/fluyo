@@ -1,7 +1,7 @@
 // The web app's client of the Fluyo API. It sends the session cookie (never a token: the browser
 // holds none) and Fluyo-Client: web on every call, which the API requires on writes as the CSRF guard.
 
-export type Stream = "inbox" | "newsenders" | "updates" | "receipts" | "toreply" | "keep";
+export type Stream = "inbox" | "newsenders" | "updates" | "receipts" | "toreply" | "keep" | "remind";
 
 export interface Address {
   name?: string;
@@ -16,6 +16,10 @@ export interface Summary {
   subject: string;
   preview: string;
   unread: boolean;
+  /** When a message in Remind me comes back. */
+  remindAt?: string;
+  /** Remind me brought it back; true until it is opened. */
+  back?: boolean;
 }
 
 export interface Message extends Summary {
@@ -95,7 +99,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ text }),
     }),
+  /** Puts a message on To reply or Keep (on), or takes it off. */
+  pile: (pile: "to-reply" | "keep", id: string, on = true) =>
+    call<void>(`${mail}/messages/${encodeURIComponent(id)}/${pile}`, { method: on ? "PUT" : "DELETE" }),
   keep: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/keep`, { method: "PUT" }),
+  remind: (id: string, at: Date) =>
+    call<void>(`${mail}/messages/${encodeURIComponent(id)}/remind`, { method: "PUT", body: JSON.stringify({ at: at.toISOString() }) }),
+  unremind: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/remind`, { method: "DELETE" }),
   decide: (sender: string, decision: Decision) => call<void>(`${mail}/senders/decide`, post({ sender, decision })),
   undecide: (sender: string) => call<void>(`${mail}/senders/undecide`, post({ sender })),
   moveSender: (sender: string, stream: "inbox" | "updates" | "receipts") =>

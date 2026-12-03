@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -47,6 +48,9 @@ func (f *fake) Clear(context.Context, mail.Stream) ([]string, error)            
 func (f *fake) Restore(context.Context, mail.Stream, []string) ([]string, error)  { return nil, f.err }
 func (f *fake) ToReply(context.Context, string, bool) error                       { return f.err }
 func (f *fake) Keep(context.Context, string, bool) error                          { return f.err }
+func (f *fake) Remind(context.Context, string, time.Time) error                   { return f.err }
+func (f *fake) Unremind(context.Context, string) error                            { return f.err }
+func (f *fake) SchedulerKey(context.Context) (string, error)                      { return "k", f.err }
 
 type env struct {
 	url    string

@@ -1,7 +1,7 @@
  fluyo · Inbox                                                                          fluyo.local
 ╭─ Keys ───────────────────────────────────────────────────────────────────────────────────────────╮
 │ j/k ↓/↑       move; scroll a message                                                             │
-│ tab ⇧tab 1–6  switch stream                                                                      │
+│ tab ⇧tab 1–7  switch stream                                                                      │
 │ ↵             open the message                                                                   │
 │ esc           back; end a search                                                                 │
 │ r             reply; ctrl+s sends                                                                │

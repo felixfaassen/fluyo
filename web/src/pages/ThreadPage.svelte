@@ -1,13 +1,17 @@
 <script lang="ts">
   import Avatar from "../components/Avatar.svelte";
+  import DatePicker from "../components/DatePicker.svelte";
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
   import { api, type ApiError, type Message } from "../lib/api";
   import { fullTime, listTime, senderName } from "../lib/format";
-  import { announce, go, handle, load, markSeen, nameOf, session } from "../lib/state.svelte";
+  import { moment, nextInPile } from "../lib/remind";
+  import { announce, go, handle, lists, load, markSeen, nameOf, remindFailed, session } from "../lib/state.svelte";
 
-  let { id, onsent }: { id: string; onsent: (text: string) => void } = $props();
+  // focus is the focused reply mode of To reply: one message at a time with the reply box open;
+  // after sending, the message leaves To reply and the next one opens.
+  let { id, onsent, focus = false }: { id: string; onsent: (text: string) => void; focus?: boolean } = $props();
 
   let msg = $state<Message | null>(null);
   let thread = $state<Message[]>([]);
@@ -42,7 +46,8 @@
   }
   $effect(() => {
     void id;
-    replying = false;
+    replying = focus;
+    picking = false;
     expanded = {};
     fetchMessage();
   });
@@ -64,6 +69,10 @@
       text = "";
       replying = false;
       onsent(`Reply to ${who} sent.${keep ? " The conversation is in Keep." : ""}`);
+      if (focus) {
+        await next(msg.id);
+        return;
+      }
       expanded[sent.id] = true;
       try {
         thread = await api.thread(msg.threadId);
@@ -75,6 +84,92 @@
       sendError = handle(err);
     } finally {
       sending = false;
+    }
+  }
+
+  // Focused reply: take the answered message off To reply and open the next one in the pile.
+  async function next(done: string) {
+    const before = lists.toreply.items.map((m) => m.id);
+    try {
+      await api.pile("to-reply", done, false);
+    } catch (err) {
+      handle(err); // the reply is sent; the message stays on To reply
+    }
+    await load("toreply");
+    if (keep) load("keep");
+    const left = lists.toreply.items.map((m) => m.id);
+    const after = nextInPile(before, done, left);
+    if (after) go(`/reply/${encodeURIComponent(after)}`);
+    else {
+      go("/stream/toreply");
+      onsent(`Reply to ${who} sent. That was the last one on To reply.`);
+    }
+  }
+  const position = $derived.by(() => {
+    const ids = lists.toreply.items.map((m) => m.id);
+    const i = ids.indexOf(id);
+    return i < 0 ? "" : `${i + 1} of ${ids.length} on To reply`;
+  });
+
+  // Triage on the open message: To reply and Keep toggle, Remind me takes it out until a moment.
+  const on = (s: "toreply" | "keep" | "remind") => !!msg?.streams?.includes(s);
+  let picking = $state(false);
+  let triaging = $state(false);
+  async function toggle(s: "toreply" | "keep") {
+    if (!msg || triaging) return;
+    triaging = true;
+    const set = !on(s);
+    try {
+      await api.pile(s === "toreply" ? "to-reply" : "keep", msg.id, set);
+      msg.streams = set ? [...(msg.streams ?? []), s] : (msg.streams ?? []).filter((x) => x !== s);
+      announce(set ? `Added to ${nameOf(s)}.` : `Taken out of ${nameOf(s)}.`);
+      await load(s);
+    } catch (err) {
+      const e = handle(err);
+      announce(`Fluyo could not change ${nameOf(s)}. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`);
+    } finally {
+      triaging = false;
+    }
+  }
+  async function reload() {
+    for (const s of ["inbox", "remind", ...(msg?.streams ?? [])] as const) await load(s);
+  }
+  async function remind(at: Date) {
+    if (!msg || triaging) return;
+    triaging = true;
+    const m = msg;
+    try {
+      await api.remind(m.id, at);
+      picking = false;
+      announce(`${who}'s message comes back ${moment(at, new Date())}.`, async () => {
+        try {
+          await api.unremind(m.id);
+        } catch (err) {
+          handle(err);
+        }
+        await reload();
+      });
+      go("/");
+      await reload();
+    } catch (err) {
+      remindFailed(err);
+    } finally {
+      triaging = false;
+    }
+  }
+  async function bringBack() {
+    if (!msg || triaging) return;
+    triaging = true;
+    try {
+      await api.unremind(msg.id);
+      msg.streams = [...(msg.streams ?? []).filter((x) => x !== "remind"), "inbox"];
+      announce(`${who}'s message is back in your Inbox.`);
+      await reload();
+    } catch (err) {
+      const e = handle(err);
+      announce(`Fluyo could not bring it back. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`);
+    } finally {
+      triaging = false;
     }
   }
 
@@ -97,13 +192,14 @@
 
   function back(e: MouseEvent) {
     e.preventDefault();
-    go("/");
+    go(focus ? "/stream/toreply" : "/");
   }
 </script>
 
 <div class="column column-thread">
   <div class="bar">
-    <a href="/" onclick={back} class="back focus"><Icon name="back" />Inbox</a>
+    <a href={focus ? "/stream/toreply" : "/"} onclick={back} class="back focus"><Icon name="back" />{focus ? "To reply" : "Inbox"}</a>
+    {#if focus && position}<span class="t-small muted">{position}</span>{/if}
     {#if msg}
       <div class="tools">
         <button type="button" class="btn press focus" onclick={() => (replying = true)}><Icon name="reply" />Reply</button>
@@ -124,6 +220,21 @@
       </div>
     {/if}
   </div>
+
+  {#if msg}
+    <div class="triage" role="group" aria-label="Triage">
+      <button type="button" class="btn press focus" aria-pressed={on("toreply")} class:pressed={on("toreply")} disabled={triaging} onclick={() => toggle("toreply")}><Icon name="toreply" />To reply</button>
+      <button type="button" class="btn press focus" aria-pressed={on("keep")} class:pressed={on("keep")} disabled={triaging} onclick={() => toggle("keep")}><Icon name="keep" />Keep</button>
+      {#if on("remind")}
+        <button type="button" class="btn press focus" disabled={triaging} onclick={bringBack}><Icon name="remind" />Bring back now</button>
+      {:else}
+        <span class="anchor">
+          <button type="button" class="btn press focus" aria-expanded={picking} onclick={() => (picking = !picking)}><Icon name="remind" />Remind me</button>
+          {#if picking}<div class="pop"><DatePicker busy={triaging} onpick={remind} oncancel={() => (picking = false)} /></div>{/if}
+        </span>
+      {/if}
+    </div>
+  {/if}
 
   {#if error}
     <States title="This conversation did not load" text="Fluyo could not fetch these messages. Nothing is lost. Try again in a moment." art="unplugged" {error} onretry={fetchMessage} action="Back to Inbox" href="/" />
@@ -199,7 +310,11 @@
 
 <style>
   .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
-  .tools { display: flex; align-items: center; gap: var(--space-2); }
+  .tools { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+  .triage { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .pressed { background: var(--accent-tint); border-color: transparent; color: var(--accent-ink); }
+  .anchor { position: relative; }
+  .pop { position: absolute; left: 0; top: calc(100% + var(--space-2)); z-index: 4; }
   .more { position: relative; }
   .more summary { list-style: none; }
   .more summary::-webkit-details-marker { display: none; }

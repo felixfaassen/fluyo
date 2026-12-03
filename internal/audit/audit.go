@@ -25,9 +25,9 @@ type Entry struct {
 	Actor       string    `json:"actor" doc:"Account the access token belongs to"`
 	Agent       string    `json:"agent,omitempty" doc:"Agent that acted; empty for a person"`
 	OnBehalfOf  string    `json:"onBehalfOf,omitempty" doc:"Person the agent acted for; empty when the agent has its own account"`
-	Client      string    `json:"client" doc:"cli, mcp, web or api"`
+	Client      string    `json:"client" doc:"cli, mcp, web or api; scheduler for a Remind me message the scheduler of fluyo serve brought back"`
 	ClientID    string    `json:"clientId,omitempty" doc:"OIDC client id of the access token"`
-	Operation   string    `json:"operation" doc:"OpenAPI operation id"`
+	Operation   string    `json:"operation" doc:"OpenAPI operation id; create-scheduler-key when a first reminder created the account's scheduler key, return-remind when the scheduler brought a message back (targets: the old and the new message id)"`
 	Targets     []string  `json:"targets,omitempty" doc:"Message ids and sender addresses acted on; decide-sender adds the decision (in, updates, receipts or block)"`
 	Instruction string    `json:"instruction,omitempty" doc:"The instruction the agent was given"`
 	Status      int       `json:"status" doc:"HTTP status of the outcome"`

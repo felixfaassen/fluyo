@@ -22,6 +22,9 @@ var ErrNotFound = errors.New("not found")
 // ErrInvalid is a mistake in the caller's input; its message is safe to show.
 var ErrInvalid = errors.New("invalid input")
 
+// ErrForbidden means the mail server refused the call for this token's permissions.
+var ErrForbidden = errors.New("forbidden")
+
 // Stream is a triage view, each backed by one mailbox.
 type Stream string
 
@@ -33,10 +36,11 @@ const (
 	Receipts   Stream = "receipts"
 	ToReply    Stream = "toreply"
 	Keep       Stream = "keep"
+	Remind     Stream = "remind"
 )
 
 // Streams lists every stream, in display order.
-var Streams = []Stream{Inbox, NewSenders, Updates, Receipts, ToReply, Keep}
+var Streams = []Stream{Inbox, NewSenders, Updates, Receipts, ToReply, Keep, Remind}
 
 // Mailbox keys: a role for the standard mailboxes, the folder name for Fluyo's own.
 const (
@@ -49,7 +53,7 @@ const (
 // mailboxOf maps a stream to its mailbox key.
 var mailboxOf = map[Stream]string{
 	Inbox: roleInbox, NewSenders: "New senders", Updates: "Updates", Receipts: "Receipts",
-	ToReply: "To reply", Keep: "Keep",
+	ToReply: "To reply", Keep: "Keep", Remind: "Remind me",
 }
 
 // Page selects a slice of a newest-first list.
@@ -67,6 +71,8 @@ type Summary struct {
 	Subject    string         `json:"subject" doc:"Subject line"`
 	Preview    string         `json:"preview" doc:"Start of the text body, at most 256 characters"`
 	Unread     bool           `json:"unread" doc:"True until the message is read"`
+	RemindAt   *time.Time     `json:"remindAt,omitempty" doc:"When a message in Remind me comes back to the Inbox"`
+	Back       bool           `json:"back,omitempty" doc:"True for a message Remind me brought back to the Inbox, until it is marked seen"`
 }
 
 // Attachment is the metadata of one attachment.
@@ -88,7 +94,7 @@ type Message struct {
 	References  []string       `json:"references" doc:"Message-IDs of the conversation so far"`
 	Text        string         `json:"text" doc:"Text body"`
 	Attachments []Attachment   `json:"attachments" doc:"Attachment metadata; the content is not included"`
-	Streams     []Stream       `json:"streams" doc:"Streams the message is in: inbox, newsenders, updates, receipts, toreply or keep"`
+	Streams     []Stream       `json:"streams" doc:"Streams the message is in: inbox, newsenders, updates, receipts, toreply, keep or remind"`
 }
 
 // Draft is a message to send. Reply fills To and Subject from the original when they are empty.
@@ -116,6 +122,7 @@ var summaryProps = []string{"id", "threadId", "receivedAt", "from", "subject", "
 
 type email struct {
 	ID         string          `json:"id"`
+	BlobID     string          `json:"blobId"`
 	ThreadID   string          `json:"threadId"`
 	ReceivedAt time.Time       `json:"receivedAt"`
 	From       []jmap.Address  `json:"from"`
@@ -152,8 +159,12 @@ func list[T any](l []T) []T {
 }
 
 func (e email) summary() Summary {
-	return Summary{ID: e.ID, ThreadID: e.ThreadID, ReceivedAt: e.ReceivedAt, From: list(e.From),
-		Subject: e.Subject, Preview: e.Preview, Unread: !e.Keywords["$seen"]}
+	s := Summary{ID: e.ID, ThreadID: e.ThreadID, ReceivedAt: e.ReceivedAt, From: list(e.From),
+		Subject: e.Subject, Preview: e.Preview, Unread: !e.Keywords["$seen"], Back: e.Keywords[back] && !e.Keywords["$seen"]}
+	if at, ok := remindAt(e.Keywords); ok {
+		s.RemindAt = &at
+	}
+	return s
 }
 
 // List returns a page of the stream, newest first.
@@ -263,16 +274,17 @@ func (m *Mail) Thread(ctx context.Context, id string) ([]Message, error) {
 	return out, nil
 }
 
-// Seen marks the message as seen (on) or unseen.
+// Seen marks the message as seen (on) or unseen. Seeing a message Remind me brought back ends its
+// place at the top of the Inbox.
 func (m *Mail) Seen(ctx context.Context, id string, on bool) error {
 	if err := m.ensure(ctx); err != nil {
 		return err
 	}
-	var v any // null removes the keyword
+	p := map[string]any{"keywords/$seen": nil} // null removes the keyword
 	if on {
-		v = true
+		p["keywords/$seen"], p["keywords/"+back] = true, nil
 	}
-	return m.update(ctx, map[string]map[string]any{id: {"keywords/$seen": v}})
+	return m.update(ctx, map[string]map[string]any{id: p})
 }
 
 func (m *Mail) message(e email) Message {

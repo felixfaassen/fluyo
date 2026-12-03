@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -32,7 +33,7 @@ type tool struct {
 }
 
 const streams = "Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), " +
-	"updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep)."
+	"updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt)."
 
 var tools = []tool{
 	{name: "list_stream", ops: []string{"list-stream"}, readOnly: true, desc: "List the newest messages in one of the user's streams. " +
@@ -69,6 +70,11 @@ var tools = []tool{
 	{name: "keep", ops: []string{"put-keep", "delete-keep"}, desc: "Put a message on the user's Keep pile, for things to " +
 		"keep at hand (on true, the default), or take it off (on false). The message stays in its stream. " +
 		"Take the id from list_stream or search."},
+	{name: "remind", ops: []string{"put-remind", "delete-remind"}, desc: "Remind the user of a message later: with on true " +
+		"(the default) and at (an RFC 3339 time in the future), the message leaves the Inbox for Remind me and comes back to the " +
+		"top of the Inbox, unread and with a new id, at that time. With on false the reminder is cancelled and the message is " +
+		"back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search. " +
+		"The user's first reminder is set in the web app; before that this tool answers that it must be."},
 }
 
 // Config is what /mcp runs on.
@@ -192,6 +198,14 @@ func build(api huma.API) ([]def, error) {
 		}
 		schema := schemas[t.ops[0]]
 		if len(t.ops) == 2 {
+			// A field only the first operation takes (remind's at) is required only when on is true.
+			var both []string
+			for _, r := range schema["required"].([]string) {
+				if slices.Contains(schemas[t.ops[1]]["required"].([]string), r) {
+					both = append(both, r)
+				}
+			}
+			schema["required"] = both
 			schema["properties"].(map[string]any)["on"] = map[string]any{"type": "boolean", "default": true,
 				"description": "true puts the message on the pile, false takes it off"}
 		}
@@ -270,6 +284,11 @@ func (c Config) call(d def) sdk.ToolHandler {
 		if on, ok := args["on"].(bool); ok && len(d.ops) == 2 {
 			if !on {
 				x = d.ops[1]
+				for k := range args {
+					if d.ops[0].body[k] && !x.body[k] {
+						delete(args, k) // remind's at, which cancelling does not need
+					}
+				}
 			}
 			delete(args, "on")
 		}

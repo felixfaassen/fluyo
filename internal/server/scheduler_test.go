@@ -1,0 +1,145 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/mail"
+)
+
+// fakeAccount holds reminders by message id and returns the due ones, as mail.ReturnDue does.
+type fakeAccount struct {
+	due     map[string]time.Time
+	refused bool
+}
+
+func (a *fakeAccount) ReturnDue(_ context.Context, now time.Time) ([]mail.Returned, error) {
+	if a.refused {
+		return nil, jmap.ErrUnauthorized
+	}
+	var out []mail.Returned
+	for id, at := range a.due {
+		if !at.After(now) {
+			out = append(out, mail.Returned{Old: id, New: id + "-back"})
+			delete(a.due, id)
+		}
+	}
+	return out, nil
+}
+
+func TestSchedulerKeyAndReturn(t *testing.T) {
+	f := &fake{}
+	c := config(t, f)
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	accounts := map[string]*fakeAccount{"key-secret": {due: map[string]time.Time{}}}
+	open := func(key string) Returner { return accounts[key] }
+	path := filepath.Join(dir, "scheduler.json")
+	var err error
+	if c.Scheduler, err = OpenScheduler(path, open, c.Log, clock); err != nil {
+		t.Fatal(err)
+	}
+	s := newStalwart(t)
+	c.Web = &Web{
+		HTTP: s.Client(), Server: s.URL, PublicURL: "https://fluyo.test", ClientFile: filepath.Join(dir, "web-client.json"),
+		Who: c.Who, Now: time.Now,
+	}
+	mux, _ := New(c)
+	b := &browser{h: mux, cookies: map[string]*http.Cookie{}}
+	signIn(t, b, "good")
+	web := map[string]string{HeaderClient: "web"}
+	remind := `{"at":"2099-01-01T00:00:00Z"}`
+
+	// Before the first web reminder, an agent's reminder asks for the web app and creates no key.
+	if rec := call(c, "PUT", "/api/v1/mail/messages/m1/remind", "tok", remind, map[string]string{HeaderClient: "mcp"}); rec.Code != 409 ||
+		!strings.Contains(rec.Body.String(), "Set your first reminder in the web app") {
+		t.Fatalf("agent before the key: %d %s", rec.Code, rec.Body)
+	}
+	// A web session from before the security scope: Stalwart refuses the key, the web app asks to sign in again.
+	f.err = mail.ErrForbidden
+	if rec := b.do("PUT", "/api/v1/mail/messages/m1/remind", web, remind); rec.Code != 403 {
+		t.Fatalf("web without the scope: %d %s", rec.Code, rec.Body)
+	}
+	f.err = nil
+
+	// Two reminders from bob in the web app: one key, created on the first; then the agent may.
+	for _, id := range []string{"m1", "m2"} {
+		if rec := b.do("PUT", "/api/v1/mail/messages/"+id+"/remind", web, remind); rec.Code != 204 {
+			t.Fatalf("put-remind %s: %d %s", id, rec.Code, rec.Body)
+		}
+	}
+	if rec := call(c, "PUT", "/api/v1/mail/messages/m2/remind", "tok", remind, map[string]string{HeaderClient: "mcp"}); rec.Code != 204 {
+		t.Fatalf("agent after the key: %d %s", rec.Code, rec.Body)
+	}
+	if n := strings.Count(strings.Join(f.calls, " "), "SchedulerKey"); n != 2 {
+		t.Fatalf("SchedulerKey called %d times, want the refused one and one more: %q", n, f.calls)
+	}
+	if rec := call(c, "PUT", "/api/v1/mail/messages/m1/remind", "tok", `{"at":"2001-01-01T00:00:00Z"}`, nil); rec.Code != 400 {
+		t.Errorf("a time in the past: %d, want 400", rec.Code)
+	}
+	st, err := os.Stat(path)
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("keys file: %v %v", st, err)
+	}
+
+	// A restart reads the key back; the scheduler returns what is due and leaves the rest.
+	accounts["key-secret"].due = map[string]time.Time{"m1": now.Add(-time.Minute), "m2": now.Add(time.Hour)}
+	s2, err := OpenScheduler(path, open, c.Log, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2.Tick(context.Background())
+	if _, ok := accounts["key-secret"].due["m2"]; !ok || len(accounts["key-secret"].due) != 1 {
+		t.Fatalf("after the first tick: %v", accounts["key-secret"].due)
+	}
+	now = now.Add(time.Hour)
+	s2.Tick(context.Background())
+	if len(accounts["key-secret"].due) != 0 {
+		t.Fatalf("m2 did not come back: %v", accounts["key-secret"].due)
+	}
+
+	entries, err := c.Log.Entries(func(audit.Entry) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ops []string
+	for i := len(entries) - 1; i >= 0; i-- { // oldest first
+		e := entries[i]
+		ops = append(ops, e.Operation+" "+e.Client+" "+e.Actor+" "+strings.Join(e.Targets, ","))
+	}
+	want := []string{
+		"put-remind mcp bob@x.test m1",
+		"create-scheduler-key web bob@x.test ",
+		"put-remind web bob@x.test m1",
+		"create-scheduler-key web bob@x.test ",
+		"put-remind web bob@x.test m1",
+		"put-remind web bob@x.test m2",
+		"put-remind mcp bob@x.test m2",
+		"put-remind api bob@x.test m1",
+		"return-remind scheduler bob@x.test m1,m1-back",
+		"return-remind scheduler bob@x.test m2,m2-back",
+	}
+	if strings.Join(ops, "\n") != strings.Join(want, "\n") {
+		t.Errorf("audit:\n%s\nwant:\n%s", strings.Join(ops, "\n"), strings.Join(want, "\n"))
+	}
+	keys, _ := os.ReadFile(path) //nolint:gosec // G304: the test's temp file
+	if !strings.Contains(string(keys), "key-secret") {
+		t.Errorf("keys file lacks the key: %s", keys)
+	}
+
+	// A key Stalwart refuses is dropped; the next reminder creates a new one.
+	accounts["key-secret"].refused = true
+	s2.Tick(context.Background())
+	s3, _ := OpenScheduler(path, open, c.Log, clock)
+	if len(s3.keys) != 0 {
+		t.Errorf("refused key kept: %d keys", len(s3.keys))
+	}
+}

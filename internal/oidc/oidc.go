@@ -20,6 +20,10 @@ import (
 // /auth/device that the client did not list at registration.
 const Scopes = "openid offline_access urn:ietf:params:oauth:scope:mail"
 
+// WebScopes adds Stalwart's security scope for the server-held web session only: with it the
+// session creates the person's scheduler key (Remind me). CLI and agent tokens keep Scopes.
+const WebScopes = Scopes + " urn:stalwart:oauth:scope:security"
+
 // Provider holds the endpoints from the discovery document.
 type Provider struct {
 	Issuer               string `json:"issuer"`
@@ -65,6 +69,8 @@ type Client struct {
 	HTTP     *http.Client
 	Provider Provider
 	ClientID string
+	// Scope is what the client registers and asks for; empty means Scopes.
+	Scope string
 	// Sleep waits between device-flow polls; tests replace it.
 	Sleep func(context.Context, time.Duration) error
 	Now   func() time.Time
@@ -105,7 +111,7 @@ func (c *Client) register(ctx context.Context, name, redirect string, grants ...
 		"grant_types":                grants,
 		"response_types":             []string{"code"},
 		"token_endpoint_auth_method": "none",
-		"scope":                      Scopes,
+		"scope":                      c.scope(),
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Provider.RegistrationEndpoint, bytes.NewReader(body))
 	if err != nil {
@@ -127,8 +133,15 @@ func (c *Client) register(ctx context.Context, name, redirect string, grants ...
 // StartDevice begins the device flow.
 func (c *Client) StartDevice(ctx context.Context) (DeviceAuth, error) {
 	var d DeviceAuth
-	err := c.form(ctx, c.Provider.DeviceEndpoint, url.Values{"scope": {Scopes}}, &d)
+	err := c.form(ctx, c.Provider.DeviceEndpoint, url.Values{"scope": {c.scope()}}, &d)
 	return d, err
+}
+
+func (c *Client) scope() string {
+	if c.Scope == "" {
+		return Scopes
+	}
+	return c.Scope
 }
 
 // PollDevice polls the token endpoint until the user approves, denies or the code expires.
@@ -162,7 +175,7 @@ func (c *Client) PollDevice(ctx context.Context, d DeviceAuth) (Token, error) {
 func (c *Client) AuthURL(redirect, state, challenge string) string {
 	v := url.Values{
 		"response_type": {"code"}, "client_id": {c.ClientID}, "redirect_uri": {redirect},
-		"scope": {Scopes}, "state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
+		"scope": {c.scope()}, "state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
 	}
 	return c.Provider.AuthEndpoint + "?" + v.Encode()
 }

@@ -485,6 +485,12 @@ func retry(t *testing.T, what string, f func() error) {
 // newUser creates an account, removes it when the test ends, and signs it in with the device flow.
 func newUser(t *testing.T, hc *http.Client, admin, name string) user {
 	t.Helper()
+	return newScopedUser(t, hc, admin, name, "")
+}
+
+// newScopedUser signs in with scope (empty: the CLI's); oidc.WebScopes stands in for the web session.
+func newScopedUser(t *testing.T, hc *http.Client, admin, name, scope string) user {
+	t.Helper()
 	ctx := context.Background()
 	password := randHex(16)
 	var dom struct {
@@ -526,7 +532,7 @@ func newUser(t *testing.T, hc *http.Client, admin, name string) user {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oc := &oidc.Client{HTTP: hc, Provider: p, Sleep: oidc.SleepCtx, Now: time.Now}
+	oc := &oidc.Client{HTTP: hc, Provider: p, Sleep: oidc.SleepCtx, Now: time.Now, Scope: scope}
 	if oc.ClientID, err = oc.Register(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -635,4 +641,136 @@ func randHex(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// TestSchedulerKey proves the narrowed scheduler key does what ReturnDue needs, including the
+// Sieve repair after another client activated a different script, and cannot send.
+func TestSchedulerKey(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	tag := randHex(4)
+	a, b := newUser(t, hc, adminAuth(t), "keyct-"+tag+"-a"), newScopedUser(t, hc, adminAuth(t), "keyct-"+tag+"-b", oidc.WebScopes)
+	if _, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1}); err != nil {
+		t.Fatal(err)
+	}
+	key, err := b.m.SchedulerKey(ctx)
+	if err != nil {
+		t.Fatalf("SchedulerKey: %v", err)
+	}
+	km := mail.New(&jmap.Client{HTTP: hc, Server: base, Token: key})
+
+	subject := "remind " + tag
+	send(t, a, b, subject)
+	id := waitIn(t, b, mail.NewSenders, subject)
+	if err := b.m.Remind(ctx, id, time.Now().Add(2*time.Second)); err != nil {
+		t.Fatalf("Remind: %v", err)
+	}
+	mustIn(t, b, mail.Remind, id, true)
+	mustIn(t, b, mail.NewSenders, id, false)
+	// Another client turns its own script on; the scheduler's run makes Fluyo's active again.
+	if _, err := b.jc.Call(ctx, jmap.Invocation{"SieveScript/set", map[string]any{
+		"accountId": b.jc.AccountID(), "onSuccessDeactivateScript": true}, "0"}); err != nil {
+		t.Fatalf("deactivate: %v", err)
+	}
+	time.Sleep(3 * time.Second)
+	got, err := km.ReturnDue(ctx, time.Now())
+	if err != nil || len(got) != 1 || got[0].Old != id {
+		t.Fatalf("ReturnDue with the key: %v %v", got, err)
+	}
+	if !scriptActive(t, b) {
+		t.Error("the scheduler run did not reactivate the Sieve script")
+	}
+	inbox, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1})
+	if err != nil || len(inbox) != 1 || inbox[0].ID != got[0].New || !inbox[0].Unread || !inbox[0].Back {
+		t.Fatalf("top of the Inbox: %+v %v", inbox, err)
+	}
+	mustIn(t, b, mail.Remind, got[0].New, false)
+	if err := b.m.Seen(ctx, got[0].New, true); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1}); len(l) != 1 || l[0].Back {
+		t.Errorf("opening it ends Back for you: %+v", l)
+	}
+	if _, err := km.Send(ctx, mail.Draft{To: []jmap.Address{{Email: a.addr}}, Subject: "no", Text: "no"}); err == nil {
+		t.Error("the scheduler key could send mail")
+	}
+
+	// A CLI-scope token may not create a key: Stalwart's answer maps to ErrForbidden.
+	if _, err := a.m.SchedulerKey(ctx); !errors.Is(err, mail.ErrForbidden) {
+		t.Errorf("SchedulerKey with the CLI scope: %v, want ErrForbidden", err)
+	}
+
+	// A revoked key: the scheduler's next run gets ErrUnauthorized, which drops the key.
+	res, err := b.jc.Call(ctx, jmap.Invocation{"x:ApiKey/get", map[string]any{}, "0"})
+	if err != nil {
+		t.Fatalf("listing keys: %v", err)
+	}
+	var keys struct {
+		List []struct{ ID string } `json:"list"`
+	}
+	if err := json.Unmarshal(res[0], &keys); err != nil || len(keys.List) != 1 {
+		t.Fatalf("keys: %v %s", err, res[0])
+	}
+	if _, err := b.jc.Call(ctx, jmap.Invocation{"x:ApiKey/set", map[string]any{"destroy": []string{keys.List[0].ID}}, "0"}); err != nil {
+		t.Fatalf("revoking the key: %v", err)
+	}
+	if _, err := km.ReturnDue(ctx, time.Now()); !errors.Is(err, jmap.ErrUnauthorized) {
+		t.Errorf("ReturnDue with a revoked key: %v, want ErrUnauthorized", err)
+	}
+}
+
+// TestReturnDueDestroyRefused forces a failed destroy with a key that lacks jmapEmailDestroy: the
+// copy is in the Inbox, the original moves to the trash without its reminder, and the next run
+// imports nothing again.
+func TestReturnDueDestroyRefused(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	tag := randHex(4)
+	a, b := newUser(t, hc, adminAuth(t), "destct-"+tag+"-a"), newScopedUser(t, hc, adminAuth(t), "destct-"+tag+"-b", oidc.WebScopes)
+	perms := map[string]bool{}
+	for _, p := range []string{"authenticate", "jmapMailboxGet", "jmapMailboxCreate", "jmapEmailGet", "jmapEmailQuery",
+		"jmapEmailUpdate", "jmapEmailImport", "jmapBlobGet", "jmapBlobUpload", "jmapThreadGet", "jmapSieveScriptGet",
+		"jmapSieveScriptCreate", "jmapSieveScriptUpdate", "jmapSieveScriptValidate"} {
+		perms[p] = true
+	}
+	res, err := b.jc.Call(ctx, jmap.Invocation{"x:ApiKey/set", map[string]any{"create": map[string]any{"k": map[string]any{
+		"description": "Fluyo contract test: no destroy",
+		"permissions": map[string]any{"@type": "Replace", "permissions": perms},
+	}}}, "0"})
+	if err != nil {
+		t.Fatalf("key without destroy: %v", err)
+	}
+	var created struct {
+		Created map[string]struct{ Secret string } `json:"created"`
+	}
+	if err := json.Unmarshal(res[0], &created); err != nil || created.Created["k"].Secret == "" {
+		t.Fatalf("key without destroy: %v %s", err, res[0])
+	}
+	km := mail.New(&jmap.Client{HTTP: hc, Server: base, Token: created.Created["k"].Secret})
+	if _, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1}); err != nil { // sets up the streams before mail arrives
+		t.Fatal(err)
+	}
+
+	subject := "destroy refused " + tag
+	send(t, a, b, subject)
+	id := waitIn(t, b, mail.NewSenders, subject)
+	if err := b.m.Remind(ctx, id, time.Now().Add(time.Second)); err != nil {
+		t.Fatalf("Remind: %v", err)
+	}
+	time.Sleep(2 * time.Second)
+	if _, err := km.ReturnDue(ctx, time.Now()); err == nil {
+		t.Fatal("a refused destroy must report an error")
+	}
+	inbox, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 5})
+	if err != nil || len(inbox) != 1 || inbox[0].Subject != subject || inbox[0].ID == id {
+		t.Fatalf("the copy in the Inbox: %+v %v", inbox, err)
+	}
+	mustIn(t, b, mail.Remind, id, false)
+	got, err := km.ReturnDue(ctx, time.Now())
+	if err != nil || len(got) != 0 {
+		t.Fatalf("second run: %v %v", got, err)
+	}
+	if l, _ := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 5}); len(l) != 1 {
+		t.Fatalf("a second copy in the Inbox: %+v", l)
+	}
 }
