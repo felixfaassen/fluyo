@@ -15,7 +15,7 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off]  run the Fluyo HTTP API and MCP server
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL]  run the Fluyo API, MCP server and web app
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
@@ -296,6 +296,8 @@ Flags:
     	address to listen on (default "127.0.0.1:8080")
   -mcp string
     	serve MCP at /mcp: on or off (default "on")
+  -public-url string
+    	origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)
   -server url
     	Stalwart url (default: the server of the last fluyo login)
 ```

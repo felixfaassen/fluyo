@@ -637,7 +637,7 @@
     }
   },
   "info": {
-    "description": "Mail for the Fluyo CLI, TUI, MCP server and web UI. Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains.\n\nEvery operation is written to the caller's audit log (`GET /api/v1/audit`). Clients may send:\n\n- `Fluyo-Client`: `cli`, `mcp`, `web` or `api` (the default).\n- `Fluyo-Agent`: the agent acting. An agent acts for a person with a token issued to its own OIDC client, which the person bound to it with `PUT /api/v1/agents/{name}`; the header must name that agent.\n- `Fluyo-Instruction`: the instruction behind the action, at most 1000 characters.\n\nEvery response carries a `Fluyo-Request-Id` header; an error body repeats it as `request_id`. The server log and the audit entry name the same id.",
+    "description": "Mail for the Fluyo CLI, TUI, MCP server and web UI. Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains. The web app authenticates with the session cookie of its login (`/auth/login`) instead; such a request counts as `Fluyo-Client: web`, and a write with it must send that header.\n\nEvery operation is written to the caller's audit log (`GET /api/v1/audit`). Clients may send:\n\n- `Fluyo-Client`: `cli`, `mcp`, `web` or `api` (the default).\n- `Fluyo-Agent`: the agent acting. An agent acts for a person with a token issued to its own OIDC client, which the person bound to it with `PUT /api/v1/agents/{name}`; the header must name that agent.\n- `Fluyo-Instruction`: the instruction behind the action, at most 1000 characters.\n\nEvery response carries a `Fluyo-Request-Id` header; an error body repeats it as `request_id`. The server log and the audit entry name the same id.",
     "title": "Fluyo API",
     "version": "1.0.0"
   },

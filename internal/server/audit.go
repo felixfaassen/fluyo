@@ -74,6 +74,9 @@ func auditor(api huma.API, c Config) func(huma.Context, func(huma.Context)) {
 		if e.Client == "" {
 			e.Client = "api"
 		}
+		if ctx.Context().Value(cookieKey{}) != nil {
+			e.Client = "web" // only the web app holds the session cookie
+		}
 		if !slices.Contains(clients, e.Client) {
 			status, msg, e.Client = http.StatusBadRequest, HeaderClient+" must be one of cli, mcp, web, api", "api"
 		}

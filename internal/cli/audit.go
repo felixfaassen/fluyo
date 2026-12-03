@@ -40,12 +40,16 @@ func (a *app) serveConfig(server, data string) (apiserver.Config, error) {
 	if err != nil {
 		return apiserver.Config{}, err
 	}
+	who := apiserver.Introspect(a.http, server, a.now)
 	return apiserver.Config{
 		Settings: settings,
+		Web: &apiserver.Web{
+			HTTP: a.http, Server: server, ClientFile: filepath.Join(data, "web-client.json"), Who: who, Now: a.now,
+		},
 		Open: func(tok string) apiserver.Mailer {
 			return mail.New(&jmap.Client{HTTP: a.http, Server: server, Token: tok})
 		},
-		Who: apiserver.Introspect(a.http, server, a.now), Log: log, Grants: grants,
+		Who: who, Log: log, Grants: grants,
 	}, nil
 }
 

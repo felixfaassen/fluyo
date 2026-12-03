@@ -1,5 +1,6 @@
-// Package oidc implements the OIDC calls the CLI needs against Stalwart's built-in provider:
-// discovery, dynamic client registration, the device flow, refresh and revocation.
+// Package oidc implements the OIDC calls Fluyo needs against Stalwart's built-in provider:
+// discovery, dynamic client registration, the device flow (CLI), the authorization code flow
+// with PKCE (web login in fluyo serve), refresh and revocation.
 package oidc
 
 import (
@@ -22,6 +23,7 @@ const Scopes = "openid offline_access urn:ietf:params:oauth:scope:mail"
 // Provider holds the endpoints from the discovery document.
 type Provider struct {
 	Issuer               string `json:"issuer"`
+	AuthEndpoint         string `json:"authorization_endpoint"`
 	TokenEndpoint        string `json:"token_endpoint"`
 	RegistrationEndpoint string `json:"registration_endpoint"`
 	DeviceEndpoint       string `json:"device_authorization_endpoint"`
@@ -84,13 +86,23 @@ func Discover(ctx context.Context, hc *http.Client, server string) (Provider, er
 	return p, nil
 }
 
-// Register creates a public client. Stalwart requires authorization_code among grant_types and
-// a redirect URI even for a device-flow client.
+// Register creates the CLI's public client. Stalwart requires authorization_code among
+// grant_types and a redirect URI even for a device-flow client.
 func (c *Client) Register(ctx context.Context) (string, error) {
+	return c.register(ctx, "fluyo CLI", "http://127.0.0.1/callback",
+		"authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code")
+}
+
+// RegisterWeb creates the public client of the web login, which Stalwart sends back to redirect.
+func (c *Client) RegisterWeb(ctx context.Context, redirect string) (string, error) {
+	return c.register(ctx, "fluyo web", redirect, "authorization_code", "refresh_token")
+}
+
+func (c *Client) register(ctx context.Context, name, redirect string, grants ...string) (string, error) {
 	body, _ := json.Marshal(map[string]any{
-		"client_name":                "fluyo CLI",
-		"redirect_uris":              []string{"http://127.0.0.1/callback"},
-		"grant_types":                []string{"authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"},
+		"client_name":                name,
+		"redirect_uris":              []string{redirect},
+		"grant_types":                grants,
 		"response_types":             []string{"code"},
 		"token_endpoint_auth_method": "none",
 		"scope":                      Scopes,
@@ -143,6 +155,23 @@ func (c *Client) PollDevice(ctx context.Context, d DeviceAuth) (Token, error) {
 		}
 		return t, err
 	}
+}
+
+// AuthURL is where the browser signs in: the authorization endpoint with state and the S256
+// challenge of a PKCE verifier.
+func (c *Client) AuthURL(redirect, state, challenge string) string {
+	v := url.Values{
+		"response_type": {"code"}, "client_id": {c.ClientID}, "redirect_uri": {redirect},
+		"scope": {Scopes}, "state": {state}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
+	}
+	return c.Provider.AuthEndpoint + "?" + v.Encode()
+}
+
+// Exchange trades an authorization code and its PKCE verifier for tokens.
+func (c *Client) Exchange(ctx context.Context, code, verifier, redirect string) (Token, error) {
+	return c.token(ctx, url.Values{
+		"grant_type": {"authorization_code"}, "code": {code}, "code_verifier": {verifier}, "redirect_uri": {redirect},
+	})
 }
 
 // Refresh exchanges a refresh token for a new access token. Stalwart may omit a new refresh
