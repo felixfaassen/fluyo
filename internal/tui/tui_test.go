@@ -39,6 +39,8 @@ type fakeAPI struct {
 func newFake() *fakeAPI {
 	anna := msg("a1", "Anna de Vries", "anna@example.com", "Offerte Q1", time.Date(2026, 12, 2, 9, 12, 0, 0, time.UTC), true)
 	joost := msg("j1", "Joost Bakker", "joost@example.com", "Planning", time.Date(2026, 12, 1, 14, 0, 0, 0, time.UTC), false)
+	// A conversation of three: the list shows everyone who wrote and the count.
+	joost.Count, joost.Participants = 3, []jmap.Address{{Name: "Joost Bakker", Email: "joost@example.com"}, {Name: "Ilse Smit", Email: "ilse@example.com"}}
 	mila := msg("m1", "Mila Jansen", "mila@example.com", "Contract", time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC), false)
 	sam := msg("s1", "Sam Peters", "sam@example.com", "Lunch vrijdag", time.Date(2026, 11, 20, 12, 30, 0, 0, time.UTC), false)
 	news := msg("n1", "", "news@shop.example", "Welkom", time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC), true)

@@ -12,7 +12,18 @@
       ],
       "subject": "unread one",
       "preview": "Are you there?",
-      "unread": true
+      "unread": true,
+      "count": 3,
+      "participants": [
+        {
+          "name": "",
+          "email": "carol@fluyo.test"
+        },
+        {
+          "name": "Dave Test",
+          "email": "dave@fluyo.test"
+        }
+      ]
     },
     {
       "id": "eaaaaab",

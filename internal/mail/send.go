@@ -26,9 +26,20 @@ func (m *Mail) Reply(ctx context.Context, id string, d Draft) (string, error) {
 	if err := m.ensure(ctx); err != nil {
 		return "", err
 	}
-	o, err := m.get(ctx, id, []string{"from", "replyTo", "subject", "messageId", "references"})
+	o, err := m.get(ctx, id, []string{"from", "to", "cc", "replyTo", "subject", "messageId", "references"})
 	if err != nil {
 		return "", err
+	}
+	if len(d.To) == 0 && d.All {
+		ids, err := m.identities(ctx)
+		if err != nil {
+			return "", err
+		}
+		to, cc := everyone(o, ids)
+		d.To = to
+		if len(d.Cc) == 0 {
+			d.Cc = cc
+		}
 	}
 	if len(d.To) == 0 {
 		d.To = o.ReplyTo
@@ -45,26 +56,80 @@ func (m *Mail) Reply(ctx context.Context, id string, d Draft) (string, error) {
 	return m.submit(ctx, d, o.MessageID, append(o.References, o.MessageID...))
 }
 
+// Everyone returns who a reply to everyone in the conversation of message id goes to: To is
+// the sender (or Reply-To) and the recipients of message id, Cc its Cc, the user's own
+// addresses left out.
+func (m *Mail) Everyone(ctx context.Context, id string) (to, cc []jmap.Address, err error) {
+	if err := m.ensure(ctx); err != nil {
+		return nil, nil, err
+	}
+	o, err := m.get(ctx, id, []string{"from", "to", "cc", "replyTo"})
+	if err != nil {
+		return nil, nil, err
+	}
+	ids, err := m.identities(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	to, cc = everyone(o, ids)
+	return list(to), list(cc), nil
+}
+
+// everyone is the reply-to-all recipients of o: To its Reply-To or From and its To, Cc its Cc,
+// without the addresses of ids and each address once.
+func everyone(o email, ids []identity) (to, cc []jmap.Address) {
+	seen := map[string]bool{}
+	for _, i := range ids {
+		seen[strings.ToLower(i.Email)] = true
+	}
+	pick := func(l []jmap.Address) (out []jmap.Address) {
+		for _, a := range l {
+			if k := strings.ToLower(a.Email); !seen[k] {
+				seen[k] = true
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+	first := o.ReplyTo
+	if len(first) == 0 {
+		first = o.From
+	}
+	to = pick(append(append([]jmap.Address{}, first...), o.To...))
+	return to, pick(o.Cc)
+}
+
+type identity struct {
+	ID, Name, Email string
+}
+
+// identities returns the account's sending identities; the first one sends.
+func (m *Mail) identities(ctx context.Context) ([]identity, error) {
+	res, err := m.c.Call(ctx, jmap.Invocation{"Identity/get", map[string]any{"accountId": m.acct}, "0"})
+	if err != nil {
+		return nil, err
+	}
+	var ids struct {
+		List []identity `json:"list"`
+	}
+	if err := decode(res[0], &ids); err != nil {
+		return nil, err
+	}
+	if len(ids.List) == 0 {
+		return nil, fmt.Errorf("%w: account has no sending identity", jmap.ErrServer)
+	}
+	return ids.List, nil
+}
+
 func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string) (string, error) {
 	if err := validDraft(d); err != nil {
 		return "", err
 	}
-	res, err := m.c.Call(ctx, jmap.Invocation{"Identity/get", map[string]any{"accountId": m.acct}, "0"})
+	ids, err := m.identities(ctx)
 	if err != nil {
 		return "", err
 	}
-	var ids struct {
-		List []struct {
-			ID, Name, Email string
-		} `json:"list"`
-	}
-	if err := decode(res[0], &ids); err != nil {
-		return "", err
-	}
-	if len(ids.List) == 0 {
-		return "", fmt.Errorf("%w: account has no sending identity", jmap.ErrServer)
-	}
-	me := ids.List[0]
+	me := ids[0]
 	e := map[string]any{
 		"mailboxIds": map[string]bool{m.boxes[roleDrafts]: true},
 		"keywords":   map[string]bool{"$draft": true, "$seen": true},
@@ -90,7 +155,7 @@ func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string) (s
 		}
 		submission["envelope"] = map[string]any{"mailFrom": map[string]string{"email": me.Email}, "rcptTo": rcpt}
 	}
-	res, err = m.c.Call(ctx,
+	res, err := m.c.Call(ctx,
 		jmap.Invocation{"Email/set", map[string]any{"accountId": m.acct, "create": map[string]any{"e": e}}, "0"},
 		jmap.Invocation{"EmailSubmission/set", map[string]any{
 			"accountId": m.acct,

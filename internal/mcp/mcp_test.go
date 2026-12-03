@@ -51,6 +51,13 @@ func (f *fake) Keep(context.Context, string, bool) error                        
 func (f *fake) Remind(context.Context, string, time.Time) error                   { return f.err }
 func (f *fake) Unremind(context.Context, string) error                            { return f.err }
 func (f *fake) SchedulerKey(context.Context) (string, error)                      { return "k", f.err }
+func (f *fake) ListMessages(context.Context, mail.Stream, mail.Page) ([]mail.Summary, error) {
+	return []mail.Summary{{ID: "m1", Subject: "hi"}}, f.err
+}
+func (f *fake) Follow(context.Context, time.Time) ([]mail.Followed, error) { return nil, nil }
+func (f *fake) Everyone(context.Context, string) ([]jmap.Address, []jmap.Address, error) {
+	return nil, nil, f.err
+}
 
 type env struct {
 	url    string

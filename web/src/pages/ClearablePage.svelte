@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
   import InlineHint from "../components/InlineHint.svelte";
-  import MessageRow from "../components/MessageRow.svelte";
+  import ConversationRow from "../components/ConversationRow.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
   import { api } from "../lib/api";
@@ -97,9 +97,9 @@
       <section aria-label={s.label} class="group">
         <h2 class="section-title">{s.label}</h2>
         {#if s.card}
-          <div class="card">{#each s.items as m, i (m.id)}<MessageRow {m} first={i === 0} />{/each}</div>
+          <div class="card">{#each s.items as m, i (m.id)}<ConversationRow {m} first={i === 0} />{/each}</div>
         {:else}
-          <div class="rows">{#each s.items as m (m.id)}<MessageRow {m} />{/each}</div>
+          <div class="rows">{#each s.items as m (m.id)}<ConversationRow {m} />{/each}</div>
         {/if}
       </section>
     {/each}

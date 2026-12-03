@@ -99,6 +99,19 @@ func (s *stubMail) List(_ context.Context, st mail.Stream, p mail.Page) ([]mail.
 	return s.summaries()
 }
 
+func (s *stubMail) ListMessages(_ context.Context, st mail.Stream, p mail.Page) ([]mail.Summary, error) {
+	if err := s.record(fmt.Sprintf("ListMessages %s %d %d", st, p.Offset, p.Limit)); err != nil {
+		return nil, err
+	}
+	return s.summaries()
+}
+
+func (s *stubMail) Follow(context.Context, time.Time) ([]mail.Followed, error) { return nil, nil }
+
+func (s *stubMail) Everyone(context.Context, string) ([]jmap.Address, []jmap.Address, error) {
+	return []jmap.Address{}, []jmap.Address{}, nil
+}
+
 func (s *stubMail) Search(_ context.Context, q string, p mail.Page) ([]mail.Summary, error) {
 	if err := s.record(fmt.Sprintf("Search %s %d %d", q, p.Offset, p.Limit)); err != nil {
 		return nil, err

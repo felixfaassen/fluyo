@@ -55,3 +55,19 @@ export function tint(name: string): number {
   for (const ch of name) sum += ch.codePointAt(0) ?? 0;
   return sum % 5;
 }
+
+/** Names in a sentence: "Ruben", "Ruben and Marloes", "Ruben, Marloes and Ines". */
+export function andList(names: string[]): string {
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The first name of an address: its name's first word, or the part before the @. */
+export function shortName(a: Address): string {
+  return a.name ? a.name.split(/\s+/)[0] : a.email.split("@")[0];
+}
+
+/**
+ * How many messages of a conversation of n fold into one "n earlier messages" line: those between
+ * the first and the two newest, when there are two or more of them.
+ */
+export const folded = (n: number): number => (n - 3 >= 2 ? n - 3 : 0);

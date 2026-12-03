@@ -1,4 +1,5 @@
 [
-  {"id": "eaaaaac", "threadId": "t2", "receivedAt": "2026-12-02T16:10:00Z", "from": [{"email": "carol@fluyo.test"}], "subject": "unread one", "preview": "Are you there?", "unread": true},
+  {"id": "eaaaaac", "threadId": "t2", "receivedAt": "2026-12-02T16:10:00Z", "from": [{"email": "carol@fluyo.test"}], "subject": "unread one", "preview": "Are you there?", "unread": true,
+   "count": 3, "participants": [{"email": "carol@fluyo.test"}, {"name": "Dave Test", "email": "dave@fluyo.test"}]},
   {"id": "eaaaaab", "threadId": "t1", "receivedAt": "2026-12-02T15:55:52Z", "from": [{"name": "Alice Test", "email": "alice@fluyo.test"}], "subject": "spike message 1", "preview": "Hello Bob", "unread": false}
 ]

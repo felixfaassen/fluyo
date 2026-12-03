@@ -20,6 +20,17 @@ export interface Summary {
   remindAt?: string;
   /** Remind me brought it back; true until it is opened. */
   back?: boolean;
+  /** In a list by conversation: the messages in the conversation. */
+  count?: number;
+  /** In a list by conversation: everyone who wrote in it, oldest first, without the user. */
+  participants?: Address[];
+}
+
+/** A conversation: its messages oldest first, and who a reply to everyone goes to. */
+export interface Thread {
+  items: Message[];
+  to: Address[];
+  cc: Address[];
 }
 
 export interface Message extends Summary {
@@ -91,15 +102,15 @@ export const api = {
   list: async (stream: Stream, limit = 50) =>
     (await call<{ items: Summary[] }>(`${mail}/streams/${stream}?limit=${limit}`)).items,
   read: (id: string) => call<Message>(`${mail}/messages/${encodeURIComponent(id)}`),
-  thread: async (threadId: string) =>
-    (await call<{ items: Message[] }>(`${mail}/threads/${encodeURIComponent(threadId)}`)).items,
+  thread: (threadId: string) => call<Thread>(`${mail}/threads/${encodeURIComponent(threadId)}`),
   seen: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/seen`, { method: "PUT" }),
-  reply: (id: string, text: string) =>
+  /** Replies to message id; with all, to everyone in the conversation. */
+  reply: (id: string, text: string, all = false) =>
     call<{ id: string }>(`${mail}/messages/${encodeURIComponent(id)}/reply`, {
       method: "POST",
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(all ? { text, all } : { text }),
     }),
-  /** Puts a message on To reply or Keep (on), or takes it off. */
+  /** Puts the conversation of a message on To reply or Keep (on), or takes it off. */
   pile: (pile: "to-reply" | "keep", id: string, on = true) =>
     call<void>(`${mail}/messages/${encodeURIComponent(id)}/${pile}`, { method: on ? "PUT" : "DELETE" }),
   keep: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/keep`, { method: "PUT" }),

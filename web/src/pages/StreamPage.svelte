@@ -1,11 +1,11 @@
 <script lang="ts">
   import Avatar from "../components/Avatar.svelte";
   import Icon from "../components/Icon.svelte";
-  import MessageRow from "../components/MessageRow.svelte";
+  import ConversationRow from "../components/ConversationRow.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
   import type { Stream } from "../lib/api";
-  import { firstName, greeting, longDate, senderName } from "../lib/format";
+  import { firstName, greeting, longDate } from "../lib/format";
   import { go, lists, load, nameOf, session, streams } from "../lib/state.svelte";
 
   // The Inbox greets and shows the piles; the other streams show their list, read-only for now.
@@ -17,9 +17,10 @@
   const fresh = $derived(list.items.filter((m) => m.unread && !back.includes(m)));
   const seen = $derived(list.items.filter((m) => !m.unread && !back.includes(m)));
   const now = new Date();
+  // A pile names everyone in its conversations, once each.
   const piles = $derived(
     (["toreply", "keep"] as const)
-      .map((k) => ({ key: k, items: lists[k].items }))
+      .map((k) => ({ key: k, items: lists[k].items, people: [...new Set(lists[k].items.flatMap((m) => (m.participants?.length ? m.participants : (m.from ?? [])).map((a) => a.name || a.email)))] }))
       .filter((p) => p.items.length > 0),
   );
 
@@ -80,10 +81,10 @@
             <Icon name={p.key} class="icon-l accent" />
             <span class="pile-text">
               <span class="t-body-strong">{nameOf(p.key)} <span class="muted">{p.items.length}</span></span>
-              <span class="t-small muted ellipsis">{[...new Set(p.items.map((m) => senderName(m.from)))].join(", ")}</span>
+              <span class="t-small muted ellipsis">{p.people.join(", ")}</span>
             </span>
             <span class="faces" aria-hidden="true">
-              {#each [...new Set(p.items.map((m) => senderName(m.from)))].slice(0, 3) as name (name)}<Avatar person={name} size="s" />{/each}
+              {#each p.people.slice(0, 3) as name (name)}<Avatar person={name} size="s" />{/each}
             </span>
           </a>
         {/each}
@@ -94,7 +95,7 @@
         <h2 id="back-h" class="section-title">Back for you</h2>
         <p class="t-small muted">You asked to see {back.length === 1 ? "this" : "these"} again. {back.length === 1 ? "It stays" : "They stay"} at the top until you open {back.length === 1 ? "it" : "them"}.</p>
         <div class="card">
-          {#each back as m, i (m.id)}<MessageRow {m} first={i === 0} />{/each}
+          {#each back as m, i (m.id)}<ConversationRow {m} first={i === 0} {stream} />{/each}
         </div>
       </section>
     {/if}
@@ -102,14 +103,14 @@
       <section aria-labelledby="new-h" class="group">
         <h2 id="new-h" class="section-title">New for you</h2>
         <div class="card">
-          {#each fresh as m, i (m.id)}<MessageRow {m} first={i === 0} />{/each}
+          {#each fresh as m, i (m.id)}<ConversationRow {m} first={i === 0} {stream} />{/each}
         </div>
       </section>
     {/if}
     {#if seen.length}
       <section aria-labelledby="seen-h" class="group seen">
         <h2 id="seen-h" class="section-title">Seen</h2>
-        {#each seen as m (m.id)}<MessageRow {m} />{/each}
+        {#each seen as m (m.id)}<ConversationRow {m} {stream} />{/each}
       </section>
     {/if}
   {/if}

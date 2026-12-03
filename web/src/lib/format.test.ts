@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { firstName, greeting, initials, listTime, longDate, senderName, tint } from "./format";
+import { andList, firstName, folded, greeting, initials, listTime, longDate, senderName, shortName, tint } from "./format";
 
 const now = new Date(2026, 11, 2, 10, 30); // Wednesday 2 December 2026
 
 describe("format", () => {
+  it("names the people of a conversation", () => {
+    expect(andList([])).toBe("");
+    expect(andList(["Ruben"])).toBe("Ruben");
+    expect(andList(["Ruben", "Marloes"])).toBe("Ruben and Marloes");
+    expect(andList(["Ruben", "Marloes", "Ines"])).toBe("Ruben, Marloes and Ines");
+    expect(shortName({ name: "Ruben de Wit", email: "r@x.test" })).toBe("Ruben");
+    expect(shortName({ email: "news@x.test" })).toBe("news");
+  });
+
+  it("folds the middle of a long conversation", () => {
+    expect([1, 2, 3, 4, 5, 6].map(folded)).toEqual([0, 0, 0, 0, 2, 3]);
+  });
+
   it("greets by the time of day", () => {
     expect(greeting(new Date(2026, 11, 2, 9))).toBe("Good morning");
     expect(greeting(new Date(2026, 11, 2, 12))).toBe("Good afternoon");

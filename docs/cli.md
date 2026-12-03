@@ -44,10 +44,10 @@ to the mail server directly.
 
 | Verb | API operation |
 | --- | --- |
-| `list [--stream S] [--limit N] [--offset N]` | `list-stream`; `S` is `inbox` (default), `newsenders`, `updates`, `receipts`, `toreply`, `keep` or `remind` |
+| `list [--stream S] [--limit N] [--offset N]` | `list-stream`, one line per conversation: its newest message in the stream, everyone who wrote in it, and the subject with the number of messages, as `Planning (3)`. `S` is `inbox` (default), `newsenders`, `updates`, `receipts`, `toreply`, `keep` or `remind` |
 | `read <id>` | `read-message`: headers, text body, attachment names and sizes. Reading does not mark the message seen |
 | `thread <thread-id>` | `read-thread`: every message of the conversation, oldest first, your own sent replies included; the thread id is a message's `threadId` |
-| `seen <id> [--off]` | `put-seen` marks the message seen, `delete-seen` with `--off` unseen |
+| `seen <id> [--off]` | `put-seen` marks the whole conversation of the message seen, `delete-seen` with `--off` the message alone unseen |
 | `search <text> [--limit N] [--offset N]` | `search` |
 | `send --to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> \| --body-file <path>]` | `send-message`. Repeat `--to`, `--cc` and `--bcc` or separate addresses with commas; `"Name <addr>"` works. Without `--body` or `--body-file` the body comes from stdin. Bcc recipients get the message through the mail envelope only: no copy carries a Bcc header, so no recipient sees them, and the Sent copy does not list them either |
 | `reply <id> [--bcc <addr>...] [--body <text> \| --body-file <path>]` | `reply`, to the original's Reply-To or From |
@@ -56,8 +56,8 @@ to the mail server directly.
 | `undecide <sender\|@domain>` | `undecide-sender`: the sender's next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. From the trash only mail the block decision moved there comes back; a message you deleted stays deleted. Undoing a domain leaves addresses with their own decision alone; undoing an address whose domain has a decision files its mail by the domain's |
 | `clear updates\|receipts` | `clear-stream`: every message of the stream moves to the Archive folder (created when the account has none), where search still finds it; prints their ids |
 | `restore updates\|receipts <id>...` | `restore-stream`: undoes a clear for the given ids. An id that is not in the Archive folder stays where it is and is named as skipped |
-| `to-reply <id> [--off]`, `keep <id> [--off]` | `put-…` adds the message, `delete-…` with `--off` takes it out |
-| `remind <id> <when>`, `remind <id> --off` | `put-remind`: the message leaves its stream for Remind me and comes back to the top of the Inbox, unread and with a new id, at `<when>`: `later` (17:00 today), `tomorrow` (08:00), `next-week` (Monday 08:00), a duration such as `2h`, or a local time such as `"2026-12-14 08:00"`. `delete-remind` with `--off` brings it back now. The first reminder of an account is set in the web app; before that this fails with "Set your first reminder in the web app" (see the scheduler under [The HTTP API](#the-http-api)) |
+| `to-reply <id> [--off]`, `keep <id> [--off]` | `put-…` adds the conversation of the message, `delete-…` with `--off` takes it out. A new message in the conversation joins it |
+| `remind <id> <when>`, `remind <id> --off` | `put-remind`: the conversation of the message leaves its stream for Remind me and comes back to the top of the Inbox, unread, at `<when>` or when a new message arrives in it; its newest message gets a new id. `<when>` is `later` (17:00 today), `tomorrow` (08:00), `next-week` (Monday 08:00), a duration such as `2h`, or a local time such as `"2026-12-14 08:00"`. `delete-remind` with `--off` brings it back now. The first reminder of an account is set in the web app; before that this fails with "Set your first reminder in the web app" (see the scheduler under [The HTTP API](#the-http-api)) |
 
 - **Where the API is:** `--api <url>` on any verb, else the config key `api`, the origin of
   `fluyo serve` (for example `http://127.0.0.1:8080`). With neither set the verb stops and names
@@ -160,6 +160,12 @@ It opens the device link in the browser; after Allow, `fluyo mail list` and `flu
   Remind me beside the Inbox, and a Sieve script `fluyo` holding the sender decisions, which files
   new mail on delivery. A reminder's time is the keyword `$fluyo-remind-<unix seconds>` on the
   message. Every IMAP or JMAP client sees the result as folders.
+- **Conversations.** `list-stream` lists one item per conversation (JMAP `collapseThreads`): the
+  newest of its messages in the stream, with `count`, `participants` and the unread state of the
+  whole conversation, so a new message puts the conversation on top. `?by=message` lists every
+  message on its own, and `search` stays per message. To reply, Keep, Remind me and `put-seen`
+  act on every message of the conversation; the user's own replies stay in Sent only. A reply with
+  `all` goes to everyone in the conversation, and `read-thread` says who that is (`to`, `cc`).
 - **Remind me and the scheduler.** `fluyo serve` checks every minute for reminders that are due
   and brings them back to the top of the Inbox, also while the person is signed out and after a
   restart. It acts for the person with a Stalwart API key of their account, which their first
@@ -168,9 +174,17 @@ It opens the device link in the browser; after Allow, `fluyo mail list` and `flu
   here too." A web session from before Remind me lacks the permission and answers 403; the web
   app asks the person to sign in again. The key may only read and move mail and keep the Sieve script current; Stalwart refuses
   sending, identities and settings with it. The scheduler acts within the remind operation only:
-  it returns due reminders and repairs the Sieve script, nothing else. Creating the key is the
-  audit entry `create-scheduler-key`, and each message it returns is an entry `return-remind` with
-  client `scheduler`, the person as actor, and the old and the new message id as targets. The
+  it returns due reminders, follows new messages (below) and repairs the Sieve script, nothing
+  else. Creating the key is the audit entry `create-scheduler-key`, and each message it returns is
+  an entry `return-remind` with client `scheduler`, the person as actor, and the old and the new
+  message id as targets. A due conversation comes back whole: its newest message with a new id,
+  the older ones in place (the same id twice).
+- **A new message in a conversation** ends its reminder (entry `end-remind`) and joins To reply
+  or Keep when the conversation is there (`follow-to-reply`, `follow-keep`), each with client
+  `scheduler`, the person as actor, and the changed message ids as targets. The scheduler does this
+  every minute for accounts with a key; for an account without one it happens when a list is read
+  (`list-stream`), at most once a minute, so it waits for the next look at a list. Messages received more than 48 hours
+  before the check are left alone. The
   person or the admin revokes the key in Stalwart ("Fluyo scheduler"); the next reminder creates
   a new one.
 

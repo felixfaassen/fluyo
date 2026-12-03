@@ -178,20 +178,28 @@ func (m Model) row(it mail.Summary, sel bool, w int) string {
 		marker = "▸ "
 	}
 	fw := min(18, w/4)
-	from := ansi.Truncate(sender(it.From), fw, "…")
+	who := sender(it.From)
+	if len(it.Participants) > 0 { // a conversation: everyone who wrote in it
+		who = firstNames(it.Participants)
+	}
+	from := ansi.Truncate(who, fw, "…")
 	from += strings.Repeat(" ", fw+1-ansi.StringWidth(from))
 	if it.Unread {
 		from = bold.Render(from)
 	}
 	pills := ""
-	if m.in(mail.ToReply, it.ID) && m.current() != mail.ToReply {
+	if m.in(mail.ToReply, it) && m.current() != mail.ToReply {
 		pills += m.pill(pillReply, "To reply") + " "
 	}
-	if m.in(mail.Keep, it.ID) && m.current() != mail.Keep {
+	if m.in(mail.Keep, it) && m.current() != mail.Keep {
 		pills += m.pill(pillKeep, "Keep") + " "
 	}
 	date := shortDate(it.ReceivedAt, m.now())
-	left := ansi.Truncate(marker+from+pills+it.Subject, max(0, w-len(date)-1), "…")
+	subject := it.Subject
+	if it.Count > 1 {
+		subject = fmt.Sprintf("%s (%d)", subject, it.Count)
+	}
+	left := ansi.Truncate(marker+from+pills+subject, max(0, w-len(date)-1), "…")
 	line := left + strings.Repeat(" ", max(1, w-ansi.StringWidth(left)-len(date))) + quiet.Render(date)
 	if sel {
 		line = accent.Render(ansi.Strip(line))
@@ -246,6 +254,15 @@ func (m Model) pane(w, h int) []string {
 func header(s mail.Summary, now time.Time) []string {
 	date := s.ReceivedAt.In(now.Location()).Format("2 Jan 15:04")
 	return []string{bold.Render(sender(s.From)), s.Subject, quiet.Render(date)}
+}
+
+// firstNames is the first names in l, or the address where a name is missing, comma-separated.
+func firstNames(l []jmap.Address) string {
+	s := make([]string, len(l))
+	for i, a := range l {
+		s[i], _, _ = strings.Cut(sender([]jmap.Address{a}), " ")
+	}
+	return strings.Join(s, ", ")
 }
 
 func sender(l []jmap.Address) string {

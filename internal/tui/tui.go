@@ -167,9 +167,11 @@ func (m Model) selected() *mail.Summary {
 }
 
 // in reports whether message id is in stream s, as far as the loaded list shows.
-func (m Model) in(s mail.Stream, id string) bool {
+// in reports whether the conversation of it is in stream s: lists hold one item per
+// conversation, and its newest message there may be another one than it.
+func (m Model) in(s mail.Stream, it mail.Summary) bool {
 	for _, x := range m.lists[s] {
-		if x.ID == id {
+		if x.ID == it.ID || it.ThreadID != "" && x.ThreadID == it.ThreadID {
 			return true
 		}
 	}
@@ -333,7 +335,7 @@ func (m Model) browseKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if k == "p" {
 				s, name, set = mail.Keep, "Keep", m.api.Keep
 			}
-			on, id := !m.in(s, sel.ID), sel.ID
+			on, id := !m.in(s, *sel), sel.ID
 			text := "Added to " + name
 			if !on {
 				text = "Took out of " + name
