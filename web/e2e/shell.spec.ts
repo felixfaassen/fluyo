@@ -80,6 +80,30 @@ test("the Inbox lists conversations, one opens folded with the reply at the end,
   await expect(page.getByTestId("reply-field")).toBeVisible();
 });
 
+test("the opened message stays open when the user's own replies come after it", async ({ page }) => {
+  const msg = (id: string, from: typeof ruben, text: string, at: string) =>
+    ({ id, threadId: "t3", receivedAt: at, from: [from], subject: "Freight routes", preview: text, unread: false, to: [felix], cc: [], text, attachments: [], streams: from === felix ? [] : ["inbox"] });
+  const thread = [
+    msg("m1", ruben, "First draft of the routes.", day(6)),
+    msg("m2", ruben, "Second draft.", day(5)),
+    msg("m3", ruben, "Third draft.", day(4)),
+    msg("m4", ruben, "The final routes are attached.", day(3)),
+    msg("s1", felix, "Thanks, reading them now.", day(2)),
+    msg("s2", felix, "Looks good to me.", day(1)),
+  ];
+  await page.route("**/auth/me", (r) => json(r, { user: "felix" }));
+  await page.route("**/api/v1/mail/streams/*", (r) => json(r, { items: [] }));
+  await page.route("**/api/v1/mail/messages/m4", (r) => json(r, thread[3]));
+  await page.route("**/api/v1/mail/threads/t3", (r) => json(r, { items: thread, to: [ruben], cc: [] }));
+
+  await page.goto("/message/m4");
+  await expect(page.getByText("The final routes are attached.")).toBeVisible();
+  await expect(page.getByTestId("fold")).toHaveText("2 earlier messages");
+  // m1 and s1 collapsed, m2 and m3 folded, m4 and the newest open.
+  await expect(page.getByTestId("collapsed")).toHaveCount(2);
+  await expect(page.getByRole("article")).toHaveCount(2);
+});
+
 test("a failed Inbox shows Try again and the request id", async ({ page }) => {
   await page.route("**/auth/me", (r) => json(r, { user: "felix" }));
   await page.route("**/api/v1/mail/streams/*", (r) => json(r, { detail: "mail server error", request_id: "9c41e07b2a5d" }, 502));

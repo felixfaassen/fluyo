@@ -75,7 +75,12 @@
   // Everyone in the conversation but the user, by full name: "Ruben de Wit and Marloes Visser".
   const people = $derived(to.length ? andList([...to, ...cc].map((a) => a.name || a.email)) : who);
   const toLine = $derived(to.length ? to : (msg?.from ?? []));
-  const hidden = $derived(unfolded ? 0 : folded(conversation.length));
+  // The fold stops before the opened message, which may sit before the user's own later replies.
+  const at = $derived(conversation.findIndex((m) => m.id === msg?.id));
+  const hidden = $derived.by(() => {
+    const n = unfolded ? 0 : Math.min(folded(conversation.length), Math.max(0, at - 1));
+    return n >= 2 ? n : 0; // a fold of one message hides nothing worth folding
+  });
 
   async function send(e: SubmitEvent) {
     e.preventDefault();
