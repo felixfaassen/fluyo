@@ -105,6 +105,26 @@ func (c *Client) MoveToStream(ctx context.Context, sender string, s mail.Stream)
 	return err
 }
 
+// Undecide undoes the decision on a sender.
+func (c *Client) Undecide(ctx context.Context, sender string) error {
+	_, err := c.do(ctx, "undecide-sender", "", http.MethodPost, "/mail/senders/undecide", map[string]string{"sender": sender}, nil)
+	return err
+}
+
+// Clear moves every message of Updates or Receipts to the Archive folder and returns their ids.
+func (c *Client) Clear(ctx context.Context, s mail.Stream) ([]string, []byte, error) {
+	var out struct{ IDs []string }
+	raw, err := c.do(ctx, "clear-stream", "", http.MethodPost, "/mail/streams/"+url.PathEscape(string(s))+"/clear", nil, &out)
+	return out.IDs, raw, err
+}
+
+// Restore moves cleared messages back into the stream and returns the ids it skipped.
+func (c *Client) Restore(ctx context.Context, s mail.Stream, ids []string) ([]string, []byte, error) {
+	var out struct{ IDs []string }
+	raw, err := c.do(ctx, "restore-stream", "", http.MethodPost, "/mail/streams/"+url.PathEscape(string(s))+"/restore", map[string][]string{"ids": ids}, &out)
+	return out.IDs, raw, err
+}
+
 // ToReply adds message id to To reply, or takes it out when on is false.
 func (c *Client) ToReply(ctx context.Context, id string, on bool) error {
 	return c.mark(ctx, "to-reply", id, on)

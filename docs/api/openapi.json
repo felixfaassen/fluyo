@@ -169,7 +169,7 @@
             "type": "integer"
           },
           "targets": {
-            "description": "Message ids and sender addresses acted on",
+            "description": "Message ids and sender addresses acted on; decide-sender adds the decision (in, updates, receipts or block)",
             "items": {
               "type": "string"
             },
@@ -328,6 +328,25 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "IdsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "clear-stream: the ids of the cleared messages. restore-stream: the ids that were not in the Archive folder and stayed where they were.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ids"
         ],
         "type": "object"
       },
@@ -577,6 +596,27 @@
         ],
         "type": "object"
       },
+      "Restore-streamRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "Message ids, as clear-stream returned them",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
       "Summary": {
         "additionalProperties": false,
         "properties": {
@@ -643,6 +683,21 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "Undecide-senderRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "sender": {
+            "description": "Sender address",
+            "format": "email",
+            "maxLength": 320,
+            "type": "string"
+          }
+        },
+        "required": [
+          "sender"
         ],
         "type": "object"
       }
@@ -1391,6 +1446,41 @@
         ]
       }
     },
+    "/api/v1/mail/senders/undecide": {
+      "post": {
+        "description": "The sender's next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. From the trash only the mail a block decision moved there comes back; messages the user deleted stay deleted.",
+        "operationId": "undecide-sender",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Undecide-senderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Undo the decision on a sender",
+        "tags": [
+          "Triage"
+        ]
+      }
+    },
     "/api/v1/mail/streams/{stream}": {
       "get": {
         "operationId": "list-stream",
@@ -1466,6 +1556,112 @@
         "summary": "List a stream",
         "tags": [
           "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/streams/{stream}/clear": {
+      "post": {
+        "description": "Moves every message of the stream to the Archive folder, where search still finds it. The ids in the response undo it with restore-stream.",
+        "operationId": "clear-stream",
+        "parameters": [
+          {
+            "description": "updates: Updates. receipts: Receipts.",
+            "in": "path",
+            "name": "stream",
+            "required": true,
+            "schema": {
+              "description": "updates: Updates. receipts: Receipts.",
+              "enum": [
+                "updates",
+                "receipts"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Clear Updates or Receipts",
+        "tags": [
+          "Triage"
+        ]
+      }
+    },
+    "/api/v1/mail/streams/{stream}/restore": {
+      "post": {
+        "description": "Moves the given messages from the Archive folder back into the stream. An id that is not in the Archive folder is not moved and comes back in the response.",
+        "operationId": "restore-stream",
+        "parameters": [
+          {
+            "description": "updates: Updates. receipts: Receipts.",
+            "in": "path",
+            "name": "stream",
+            "required": true,
+            "schema": {
+              "description": "updates: Updates. receipts: Receipts.",
+              "enum": [
+                "updates",
+                "receipts"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Restore-streamRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Undo clearing Updates or Receipts",
+        "tags": [
+          "Triage"
         ]
       }
     },

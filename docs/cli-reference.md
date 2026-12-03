@@ -53,6 +53,9 @@ Verbs:
   reply     reply to the sender; the body comes from stdin without a flag
   decide    decide on a sender waiting in New senders
   stream    change the stream a sender's mail goes to
+  undecide  undo the decision on a sender: their mail waits in New senders again
+  clear     move every message of Updates or Receipts to the Archive folder; prints their ids
+  restore   undo a clear: move these messages from the Archive folder back
   to-reply  add a message to To reply, or take it out with --off
   keep      add a message to Keep, or take it out with --off
 
@@ -234,6 +237,57 @@ change the stream a sender's mail goes to.
 
 Example:
   fluyo mail stream news@example.com receipts
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail undecide
+
+```
+Usage: fluyo mail undecide <sender>
+
+undo the decision on a sender: their mail waits in New senders again.
+
+Example:
+  fluyo mail undecide news@example.com
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail clear
+
+```
+Usage: fluyo mail clear updates|receipts
+
+move every message of Updates or Receipts to the Archive folder; prints their ids.
+
+Example:
+  fluyo mail clear updates
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail restore
+
+```
+Usage: fluyo mail restore updates|receipts <id>...
+
+undo a clear: move these messages from the Archive folder back.
+
+Example:
+  fluyo mail restore updates eaaaaab eaaaaac
 
 Flags:
   -api url

@@ -85,6 +85,21 @@ func (f *fake) MoveToStream(_ context.Context, s string, st mail.Stream) error {
 	return f.err
 }
 
+func (f *fake) Undecide(_ context.Context, s string) error {
+	f.calls = append(f.calls, "Undecide "+s)
+	return f.err
+}
+
+func (f *fake) Clear(_ context.Context, st mail.Stream) ([]string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("Clear %s", st))
+	return []string{"m1", "m2"}, f.err
+}
+
+func (f *fake) Restore(_ context.Context, st mail.Stream, ids []string) ([]string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("Restore %s %s", st, strings.Join(ids, ",")))
+	return nil, f.err
+}
+
 func (f *fake) ToReply(_ context.Context, id string, on bool) error {
 	f.calls = append(f.calls, fmt.Sprintf("ToReply %s %v", id, on))
 	return f.err
@@ -168,6 +183,9 @@ func TestRoutes(t *testing.T) {
 		{"DELETE", "/api/v1/mail/messages/m1/keep", "", 204, "Keep m1 false"},
 		{"POST", "/api/v1/mail/senders/decide", `{"sender":"a@x.test","decision":"updates"}`, 204, "Decide a@x.test updates"},
 		{"POST", "/api/v1/mail/senders/stream", `{"sender":"a@x.test","stream":"inbox"}`, 204, "MoveToStream a@x.test inbox"},
+		{"POST", "/api/v1/mail/senders/undecide", `{"sender":"a@x.test"}`, 204, "Undecide a@x.test"},
+		{"POST", "/api/v1/mail/streams/updates/clear", "", 200, "Clear updates"},
+		{"POST", "/api/v1/mail/streams/receipts/restore", `{"ids":["m1","m2"]}`, 200, "Restore receipts m1,m2"},
 	} {
 		t.Run(c.method+" "+c.path, func(t *testing.T) {
 			f := &fake{}
@@ -195,6 +213,14 @@ func TestPagination(t *testing.T) {
 		if rec := serve(t, f, "GET", "/api/v1/mail/streams/inbox?"+q, "tok", ""); rec.Code != 422 || len(f.calls) != 0 {
 			t.Errorf("%s: status %d calls %v, want 422 and no call", q, rec.Code, f.calls)
 		}
+	}
+	for _, p := range []string{"/api/v1/mail/streams/inbox/clear", "/api/v1/mail/streams/keep/clear"} {
+		if rec := serve(t, &fake{}, "POST", p, "tok", ""); rec.Code != 422 {
+			t.Errorf("%s: status %d, want 422", p, rec.Code)
+		}
+	}
+	if rec := serve(t, &fake{}, "POST", "/api/v1/mail/streams/updates/restore", "tok", `{"ids":[]}`); rec.Code != 422 {
+		t.Errorf("restore without ids: status %d, want 422", rec.Code)
 	}
 	if rec := serve(t, &fake{}, "GET", "/api/v1/mail/streams/archive", "tok", ""); rec.Code != 422 {
 		t.Errorf("unknown stream: status %d, want 422", rec.Code)

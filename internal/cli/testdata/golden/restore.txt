@@ -1,0 +1,2 @@
+Restored 1 messages to updates
+Skipped gone: not in the Archive folder

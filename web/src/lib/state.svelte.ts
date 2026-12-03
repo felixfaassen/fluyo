@@ -73,3 +73,17 @@ export async function loadAll(first: Stream) {
     if (s.key !== first && session.user) await load(s.key);
   }
 }
+
+/** The status bar at the foot of the page: a short confirmation, with Undo when undo is given. */
+export const toast = $state<{ text: string; undo: (() => void) | null }>({ text: "", undo: null });
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+export function announce(text: string, undo: (() => void) | null = null) {
+  toast.text = text;
+  toast.undo = undo;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.text = "";
+    toast.undo = null;
+  }, undo ? 10000 : 6000);
+}

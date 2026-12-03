@@ -66,7 +66,7 @@ func TestEntryFields(t *testing.T) {
 	all := entries(t, c)
 	decide, send := all[1], all[0]
 	if decide.Client != "mcp" || decide.Instruction != "file the newsletter under updates" || decide.Operation != "decide-sender" ||
-		decide.Status != 204 || decide.ClientID != "cli-client" || strings.Join(decide.Targets, ",") != "a@x.test" ||
+		decide.Status != 204 || decide.ClientID != "cli-client" || strings.Join(decide.Targets, ",") != "a@x.test,updates" ||
 		decide.Agent != "" || decide.OnBehalfOf != "" {
 		t.Errorf("decide entry: %+v", decide)
 	}

@@ -98,6 +98,31 @@ changes mail. Change the stream a sender's mail goes to: inbox, updates or recei
 | `sender` | string | yes | maxLength 320 | Sender address |
 | `stream` | string | yes | `inbox`, `updates`, `receipts` | Where the sender's mail goes from now on. inbox: the Inbox. updates: Updates, for newsletters and notifications. receipts: Receipts, for orders, invoices and confirmations. |
 
+## undecide_sender
+
+changes mail. Undo the decision on a sender: their next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. Use it when the user changes their mind right after decide_sender.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `sender` | string | yes | maxLength 320 | Sender address |
+
+## clear_stream
+
+changes mail. Clear Updates or Receipts: every message moves to the Archive folder, where search still finds it. Returns the ids; keep them, restore_stream with those ids undoes it. Only clear when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `stream` | string | yes | `updates`, `receipts` | updates: Updates. receipts: Receipts. |
+
+## restore_stream
+
+changes mail. Undo clear_stream: move the given message ids from the Archive folder back into Updates or Receipts. Ids not in the Archive folder are skipped and returned.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `ids` | array of string | yes | minItems 1; maxItems 10000 | Message ids, as clear-stream returned them |
+| `stream` | string | yes | `updates`, `receipts` | updates: Updates. receipts: Receipts. |
+
 ## to_reply
 
 changes mail. Put a message on the user's To reply pile (on true, the default) or take it off (on false). The message stays in its stream. Take the id from list_stream or search.
