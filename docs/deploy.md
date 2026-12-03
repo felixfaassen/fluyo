@@ -22,7 +22,7 @@ Run every command from the repository root in zsh.
   | 31025 | SMTP (inbound mail) |
   | 31465 | SMTP submission over TLS |
   | 31993 | IMAP over TLS |
-  | 31880 | Fluyo API (`http://127.0.0.1:31880/api/v1/`) |
+  | 31880 | Fluyo API and web app (`http://127.0.0.1:31880/`) |
 
 ## Install
 
@@ -86,6 +86,14 @@ What the install sets up:
   `http://127.0.0.1:31880/mcp`; `--mcp=off` in [`deploy/fluyo/fluyo.yaml`](../deploy/fluyo/fluyo.yaml)
   switches that off for everyone. See [Audit and agents](cli.md#audit-and-agents) and
   [MCP](cli.md#mcp).
+- **The web app** at `http://127.0.0.1:31880/`, served by the same API. Its sign-in goes through
+  Stalwart, so the browser must reach the public URL: add `127.0.0.1 mail.fluyo.test` to
+  `/etc/hosts` (or the host name you chose) and accept Stalwart's self-signed certificate once.
+  `--public-url=http://127.0.0.1:31880` in [`deploy/fluyo/fluyo.yaml`](../deploy/fluyo/fluyo.yaml)
+  is the origin the browser opens; the web login registers `<public URL>/auth/callback` with
+  Stalwart, so change it when the app is reached on another address. The default, without the
+  flag, is `http://` plus the `--listen` address. Sessions live in memory: restarting the API signs
+  everyone out of the web app.
 - **Domain** `<domain>` with automatic DKIM management, **hostname** `<hostname>` as the server's
   default host name, and a **console log tracer** in place of the default log file, so
   `kubectl --context rancher-desktop -n fluyo logs deploy/stalwart` shows the server log.

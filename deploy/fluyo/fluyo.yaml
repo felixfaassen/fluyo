@@ -47,6 +47,8 @@ spec:
             - --listen=:8080
             - --server=$(STALWART_PUBLIC_URL)
             - --data=/var/lib/fluyo
+            # The origin browsers open the web app on (the NodePort below); the web login's callback.
+            - --public-url=http://127.0.0.1:31880
             # MCP for AI tools at /mcp; set off to switch it off for every user of this instance.
             - --mcp=on
           ports:

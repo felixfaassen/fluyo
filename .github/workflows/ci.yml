@@ -20,11 +20,23 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.4"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15.0
           install-only: true
+      # Builds the web app first, then the Go checks and the web checks.
       - run: make check
+      - name: Page-load budget
+        run: npm --prefix web run budget
+      - name: Browser test
+        run: |
+          npx --prefix web playwright install --with-deps chromium
+          npm --prefix web run e2e
       - name: Binary size budget
         run: |
           make build GOOS=linux GOARCH=amd64 OUT=fluyo-linux-amd64

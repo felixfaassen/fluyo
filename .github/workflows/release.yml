@@ -1,7 +1,7 @@
 name: release
 
-# Builds fluyo for every supported platform on a pushed release tag (X.Y.Z as `sofa release`
-# creates it, or vX.Y.Z), attaches the binaries and SHA256SUMS to the GitHub release (`sofa
+# Builds fluyo, with the web app embedded, for every supported platform on a pushed release tag
+# (X.Y.Z as `sofa release` creates it, or vX.Y.Z), attaches the binaries and SHA256SUMS to the GitHub release (`sofa
 # release` creates it; a bare tag gets one here), and pushes the API image
 # ghcr.io/felixfaassen/fluyo:<tag> built from the Linux binaries.
 on:
@@ -20,6 +20,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.4"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Build
         run: |
           mkdir -p dist
