@@ -1,0 +1,81 @@
+/* Global styles and the shared pieces of the design system's components. Every value is a token
+   (virtual:tokens.css) or a layout dimension (design/layout.css). */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--body-size);
+  line-height: var(--body-line);
+}
+a { color: var(--accent); }
+a:hover { color: var(--accent-hover); }
+h1, h2, p { margin: 0; }
+button { font: inherit; }
+
+.muted { color: var(--muted); }
+.mono { font-family: var(--font-mono); font-size: var(--mono-size); font-weight: var(--mono-weight); }
+.sr { position: absolute; width: var(--hairline); height: var(--hairline); overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon { width: var(--icon-s); height: var(--icon-s); flex: none; }
+.icon-m { width: var(--icon-m); height: var(--icon-m); flex: none; }
+.icon-l { width: var(--icon-l); height: var(--icon-l); flex: none; }
+
+/* Interaction layer (the design system's bundle.css). */
+.press {
+  transition: transform var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+.press:active { transform: var(--press); }
+.lift { transition: transform var(--duration-base) var(--ease-out), box-shadow var(--duration-base) var(--ease-out); }
+.lift:hover { transform: var(--lift); box-shadow: var(--shadow-raised); }
+.lift:active { transform: var(--press); }
+.focus:focus-visible { outline: none; border-color: var(--ink) !important; box-shadow: var(--focus-ring); }
+.focus-within:focus-within { border-color: var(--ink) !important; box-shadow: var(--focus-ring); }
+.row-hover { transition: background-color var(--duration-fast) var(--ease-out); }
+.row-hover:hover { background-color: var(--surface); }
+.fade-in { animation: fade-in var(--duration-slow) var(--ease-out) both; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(var(--space-1)); } to { opacity: 1; transform: none; } }
+.pop-in { animation: pop-in var(--duration-slow) var(--ease-out) both; }
+@keyframes pop-in { from { opacity: 0; transform: var(--pop-from); } to { opacity: 1; transform: none; } }
+.pulse { animation: pulse calc(var(--duration-slow) * 6) var(--ease-out) infinite alternate; }
+@keyframes pulse { from { opacity: 1; } to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) {
+  .press, .lift, .row-hover { transition: none; }
+  .lift:hover, .lift:active, .press:active { transform: none; }
+  .fade-in, .pop-in, .pulse { animation: none; }
+}
+
+/* Button: primary, quiet and ghost, in sizes s, m and l. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control-m); padding: 0 var(--space-4);
+  border: var(--hairline) solid var(--border-control); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--ink);
+  font-size: var(--small-size); font-weight: var(--ui-weight); line-height: 1;
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.btn:hover { color: var(--ink); }
+.btn-s { min-height: var(--control-s); padding: 0 var(--space-3); }
+.btn-l { min-height: var(--control-l); padding: 0 var(--space-5); font-size: var(--ui-size); }
+.btn-primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: var(--body-strong-weight); }
+.btn-primary:hover { background: var(--accent-hover); color: var(--on-accent); }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: .55; cursor: default; }
+
+.card { border-radius: var(--radius-card); background: var(--surface); border: var(--hairline) solid var(--border); }
+.section-title { font-size: var(--section-size); font-weight: var(--section-weight); line-height: var(--section-line); color: var(--label); }
+
+/* The page column next to the sidebar. */
+.page { flex: 999 1 var(--page-basis); min-width: 0; padding: var(--space-14) var(--space-16) var(--space-16); }
+.column { max-width: var(--content-max); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-10); }
+.column-thread { max-width: var(--thread-max); gap: var(--space-7); }
+.back {
+  display: inline-flex; align-items: center; gap: var(--space-2); align-self: flex-start;
+  min-height: var(--control-l); padding: 0 var(--space-2) 0 0;
+  border: var(--hairline) solid transparent; border-radius: var(--radius-input);
+  text-decoration: none; font-size: var(--ui-size); font-weight: var(--ui-weight);
+}

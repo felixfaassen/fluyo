@@ -1,0 +1,83 @@
+// The web app's client of the Fluyo API. It sends the session cookie (never a token: the browser
+// holds none) and Fluyo-Client: web on every call, which the API requires on writes as the CSRF guard.
+
+export type Stream = "inbox" | "newsenders" | "updates" | "receipts" | "toreply" | "keep";
+
+export interface Address {
+  name?: string;
+  email: string;
+}
+
+export interface Summary {
+  id: string;
+  threadId: string;
+  receivedAt: string;
+  from: Address[] | null;
+  subject: string;
+  preview: string;
+  unread: boolean;
+}
+
+export interface Message extends Summary {
+  to: Address[] | null;
+  cc: Address[] | null;
+  replyTo: Address[] | null;
+  text: string;
+  attachments: { name: string; type: string; size: number }[] | null;
+  streams: Stream[] | null;
+}
+
+/** ApiError carries the status and the request id the server log and audit entry name. */
+export class ApiError extends Error {
+  status: number;
+  requestId: string;
+  constructor(status: number, message: string, requestId: string) {
+    super(message);
+    this.status = status;
+    this.requestId = requestId;
+  }
+}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Fluyo-Client", "web");
+  headers.set("Accept", "application/json");
+  if (init.body !== undefined) headers.set("Content-Type", "application/json");
+  let res: Response;
+  try {
+    res = await fetch(path, { ...init, headers, credentials: "same-origin" });
+  } catch {
+    throw new ApiError(0, "Fluyo could not be reached.", "");
+  }
+  const requestId = res.headers.get("Fluyo-Request-Id") ?? "";
+  if (!res.ok) {
+    let detail = res.statusText;
+    let id = requestId;
+    try {
+      const body = await res.json();
+      detail = body.detail ?? detail;
+      id = body.request_id ?? id;
+    } catch {
+      // Not JSON: /auth answers in plain text.
+    }
+    throw new ApiError(res.status, detail, id);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+const mail = "/api/v1/mail";
+
+export const api = {
+  me: () => call<{ user: string }>("/auth/me"),
+  logout: () => call<void>("/auth/logout", { method: "POST" }),
+  list: async (stream: Stream, limit = 50) =>
+    (await call<{ items: Summary[] }>(`${mail}/streams/${stream}?limit=${limit}`)).items,
+  read: (id: string) => call<Message>(`${mail}/messages/${encodeURIComponent(id)}`),
+  reply: (id: string, text: string) =>
+    call<{ id: string }>(`${mail}/messages/${encodeURIComponent(id)}/reply`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+  keep: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/keep`, { method: "PUT" }),
+};

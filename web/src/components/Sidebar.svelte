@@ -1,0 +1,57 @@
+<script lang="ts">
+  import type { Stream } from "../lib/api";
+  import { lists, session } from "../lib/state.svelte";
+  import Avatar from "./Avatar.svelte";
+  import Icon from "./Icon.svelte";
+  import NavItem from "./NavItem.svelte";
+
+  let { active, onlogout }: { active: Stream | ""; onlogout: () => void } = $props();
+
+  const count = (s: Stream) => lists[s].items.length;
+  const unread = $derived(lists.inbox.items.filter((m) => m.unread).length);
+</script>
+
+<nav aria-label="Mail" class="sidebar">
+  <span class="wordmark t-wordmark"><Icon name="wave" class="icon-l" />fluyo</span>
+
+  <div class="group">
+    <span class="section-title label">Streams</span>
+    <div class="items">
+      <NavItem href="/" icon="inbox" label="Inbox" current={active === "inbox"} count={unread} />
+      <NavItem href="/stream/updates" icon="updates" label="Updates" current={active === "updates"} />
+      <NavItem href="/stream/receipts" icon="receipts" label="Receipts" current={active === "receipts"} />
+      <NavItem href="/stream/newsenders" icon="newsenders" label="New senders" current={active === "newsenders"} count={count("newsenders")} badge />
+    </div>
+  </div>
+
+  <div class="group">
+    <span class="section-title label">Piles</span>
+    <div class="items">
+      <NavItem href="/stream/toreply" icon="toreply" label="To reply" current={active === "toreply"} count={count("toreply")} />
+      <NavItem href="/stream/keep" icon="keep" label="Keep" current={active === "keep"} count={count("keep")} />
+      <NavItem icon="remind" label="Remind me" />
+    </div>
+  </div>
+
+  <div class="me">
+    <Avatar person={session.user} size="m" self />
+    <span class="who t-ui ellipsis">{session.user}</span>
+    <button type="button" class="btn btn-ghost btn-s press focus" onclick={onlogout}>Sign out</button>
+  </div>
+</nav>
+
+<style>
+  .sidebar {
+    position: sticky; top: 0; min-height: 100vh;
+    display: flex; flex-direction: column; gap: var(--space-7);
+    padding: var(--space-7) var(--space-5);
+    background: var(--ground-sidebar);
+  }
+  .wordmark { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); }
+  .wordmark :global(svg) { color: var(--accent); }
+  .group { display: flex; flex-direction: column; gap: var(--space-2); }
+  .label { padding: 0 var(--space-3); }
+  .items { display: flex; flex-direction: column; gap: var(--hairline); }
+  .me { margin-top: auto; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1); }
+  .who { flex: 1; min-width: 0; }
+</style>

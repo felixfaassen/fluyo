@@ -1,0 +1,193 @@
+<script lang="ts">
+  import Avatar from "../components/Avatar.svelte";
+  import Icon from "../components/Icon.svelte";
+  import Skeleton from "../components/Skeleton.svelte";
+  import States from "../components/States.svelte";
+  import { api, type ApiError, type Message, type Summary } from "../lib/api";
+  import { earlier, fullTime, listTime, senderName } from "../lib/format";
+  import { go, handle, load, loaded, session } from "../lib/state.svelte";
+
+  let { id, onsent }: { id: string; onsent: (text: string) => void } = $props();
+
+  let msg = $state<Message | null>(null);
+  let error = $state<ApiError | null>(null);
+  let opened = $state<Record<string, Message | "loading">>({});
+  let replying = $state(false);
+  let text = $state("");
+  let keep = $state(true);
+  let sending = $state(false);
+  let sendError = $state<ApiError | null>(null);
+
+  async function fetchMessage() {
+    msg = null;
+    error = null;
+    try {
+      msg = await api.read(id);
+    } catch (err) {
+      error = handle(err);
+    }
+  }
+  $effect(() => {
+    void id;
+    replying = false;
+    opened = {};
+    fetchMessage();
+  });
+
+  const before = $derived(msg ? earlier(loaded(), msg) : []);
+  const who = $derived(msg ? senderName(msg.from) : "");
+  const first = $derived(who.split(" ")[0]);
+  const people = $derived(msg ? new Set([who, ...before.map((m) => senderName(m.from))]).size : 0);
+
+  async function expand(m: Summary) {
+    if (opened[m.id]) return;
+    opened[m.id] = "loading";
+    try {
+      opened[m.id] = await api.read(m.id);
+    } catch (err) {
+      delete opened[m.id];
+      handle(err);
+    }
+  }
+
+  async function send(e: SubmitEvent) {
+    e.preventDefault();
+    if (!msg || !text.trim() || sending) return;
+    sending = true;
+    sendError = null;
+    try {
+      await api.reply(msg.id, text);
+      if (keep) await api.keep(msg.id);
+      text = "";
+      replying = false;
+      onsent(`Reply to ${who} sent.${keep ? " The conversation is in Keep." : ""}`);
+      if (keep) load("keep");
+    } catch (err) {
+      sendError = handle(err);
+    } finally {
+      sending = false;
+    }
+  }
+
+  function back(e: MouseEvent) {
+    e.preventDefault();
+    go("/");
+  }
+</script>
+
+<div class="column column-thread">
+  <div class="bar">
+    <a href="/" onclick={back} class="back focus"><Icon name="back" />Inbox</a>
+    {#if msg}<button type="button" class="btn press focus" onclick={() => (replying = true)}><Icon name="reply" />Reply</button>{/if}
+  </div>
+
+  {#if error}
+    <States title="This conversation did not load" text="Fluyo could not fetch these messages. Nothing is lost. Try again in a moment." art="unplugged" {error} onretry={fetchMessage} action="Back to Inbox" href="/" />
+  {:else if !msg}
+    <div aria-busy="true" class="stack">
+      <div class="bar-skeleton pulse" aria-hidden="true"></div>
+      <Skeleton variant="thread" label="Loading the conversation" />
+    </div>
+  {:else}
+    <header class="head">
+      <h1 class="t-display-l subject">{msg.subject || "(no subject)"}</h1>
+      <p class="t-small muted">{before.length + 1} {before.length ? "messages" : "message"} with {people > 1 ? `${people} people` : who}</p>
+    </header>
+
+    <div class="stack">
+      {#each before as m (m.id)}
+        {@const full = opened[m.id]}
+        {#if full && full !== "loading"}
+          {@render article(full)}
+        {:else}
+          <button type="button" class="collapsed card lift focus" onclick={() => expand(m)} aria-busy={full === "loading"} data-testid="earlier">
+            <Avatar person={senderName(m.from)} size="m" />
+            <span class="ellipsis"><span class="name">{senderName(m.from)}</span><span class="muted"> · {m.preview}</span></span>
+            <span class="t-small muted">{listTime(m.receivedAt, new Date())}</span>
+          </button>
+        {/if}
+      {/each}
+      {@render article(msg)}
+    </div>
+
+    {#if replying}
+      <form class="composer card focus-within" aria-label={`Reply to ${who}`} onsubmit={send}>
+        <div class="to t-ui muted">
+          <span>To</span>
+          <span class="chip"><Avatar person={who} size="xs" />{who}</span>
+        </div>
+        <div class="rule"></div>
+        <label for="reply-body" class="sr">Message</label>
+        <!-- svelte-ignore a11y_autofocus -->
+        <textarea id="reply-body" rows="9" class="body focus" bind:value={text} autofocus></textarea>
+        {#if sendError}
+          <p class="t-small error" role="alert">Couldn't send. Try again in a moment.{#if sendError.requestId} Request id <span class="mono">{sendError.requestId}</span>{/if}</p>
+        {/if}
+        <div class="actions">
+          <button type="submit" class="btn btn-primary btn-l press focus" disabled={sending || !text.trim()}><Icon name="send" />{sending ? "Sending" : "Send"}</button>
+          <label class="keep t-small"><input type="checkbox" bind:checked={keep} class="focus" />Move to Keep after sending</label>
+          <button type="button" class="btn btn-ghost btn-s press focus discard" onclick={() => { replying = false; text = ""; }}>Discard</button>
+        </div>
+      </form>
+    {:else}
+      <button type="button" class="prompt lift focus" onclick={() => (replying = true)}>
+        <Avatar person={session.user} size="m" self />
+        <span>Reply to {first}</span>
+      </button>
+    {/if}
+  {/if}
+</div>
+
+{#snippet article(m: Message)}
+  <article class="message card">
+    <div class="from">
+      <Avatar person={senderName(m.from)} size="xl" />
+      <span class="who">
+        <span class="t-body-strong">{senderName(m.from)}</span>
+        <span class="t-small muted ellipsis">{m.from?.[0]?.email ?? ""}{m.to?.length ? ` · to ${m.to.map((a) => a.name || a.email).join(", ")}` : ""}</span>
+      </span>
+      <span class="t-small muted">{fullTime(m.receivedAt, new Date())}</span>
+    </div>
+    <div class="t-body-l text">{m.text}</div>
+    {#if m.attachments?.length}
+      <div class="files">{#each m.attachments as f (f.name)}<span class="file t-small"><Icon name="attach" />{f.name}</span>{/each}</div>
+    {/if}
+  </article>
+{/snippet}
+
+<style>
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+  .bar-skeleton { width: 70%; height: var(--space-8); border-radius: var(--radius-pill); background: var(--divider); }
+  .head { display: flex; flex-direction: column; gap: var(--space-2); }
+  .subject { text-wrap: balance; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-3); }
+  .collapsed {
+    display: grid; grid-template-columns: var(--avatar-m) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center;
+    padding: var(--space-3) var(--space-5); color: var(--ink-2); text-align: left; cursor: pointer; font: inherit;
+  }
+  .name { font-weight: var(--ui-weight); color: var(--ink); }
+  .message { padding: var(--space-7) var(--space-8) var(--space-8); display: flex; flex-direction: column; gap: var(--space-6); }
+  .from { display: grid; grid-template-columns: var(--avatar-xl) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; }
+  .who { display: flex; flex-direction: column; min-width: 0; }
+  .text { max-width: var(--measure-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .files { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .file { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-s); padding: 0 var(--space-3); border-radius: var(--radius-pill); background: var(--surface-chip); color: var(--ink-2); }
+  .prompt {
+    display: flex; align-items: center; gap: var(--space-3); min-height: calc(var(--control-l) + var(--space-5)); padding: 0 var(--space-5);
+    border-radius: var(--radius-card); border: var(--hairline) dashed var(--border-dashed); background: transparent;
+    color: var(--muted); font: inherit; text-align: left; cursor: pointer;
+  }
+  .composer { padding: var(--space-6) var(--space-7); border-color: var(--accent); display: flex; flex-direction: column; gap: var(--space-4); }
+  .to { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+  .chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1); border-radius: var(--radius-pill); background: var(--surface-chip); color: var(--ink); }
+  .rule { height: var(--hairline); background: var(--divider); }
+  .body {
+    width: 100%; padding: var(--space-2); resize: vertical; border: var(--hairline) solid transparent; border-radius: var(--radius-input);
+    font-family: inherit; font-size: var(--body-l-size); line-height: var(--body-l-line); color: var(--ink); background: transparent;
+  }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  .keep { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-l); color: var(--ink-2); cursor: pointer; }
+  .keep input { accent-color: var(--accent); margin: 0; }
+  .discard { margin-left: auto; }
+  .error { color: var(--status-remind-fg); }
+</style>
