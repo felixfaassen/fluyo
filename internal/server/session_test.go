@@ -136,6 +136,20 @@ func TestWebLogin(t *testing.T) {
 	}
 }
 
+func TestWebCookieSecure(t *testing.T) {
+	for _, c := range []struct {
+		public string
+		secure bool
+	}{{"https://fluyo.example", true}, {"http://127.0.0.1:31880", false}} {
+		rec := httptest.NewRecorder()
+		(&Web{PublicURL: c.public}).setCookie(rec, sessionCookie, "v", "/", 60, http.SameSiteStrictMode)
+		sc := rec.Result().Cookies()[0]
+		if sc.Secure != c.secure || !sc.HttpOnly || sc.SameSite != http.SameSiteStrictMode {
+			t.Errorf("%s: cookie %+v, want Secure %v, HttpOnly and SameSite=Strict", c.public, sc, c.secure)
+		}
+	}
+}
+
 func TestWebLoginFailures(t *testing.T) {
 	b, _, _, _ := webSetup(t)
 	if rec := signIn(t, b, "bad"); rec.Header().Get("Location") != "/login?error=denied" || b.cookies[sessionCookie] != nil {

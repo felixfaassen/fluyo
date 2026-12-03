@@ -94,10 +94,10 @@ func random() string {
 }
 
 func (w *Web) setCookie(rw http.ResponseWriter, name, value, path string, maxAge int, same http.SameSite) {
-	http.SetCookie(rw, &http.Cookie{ //nolint:gosec // G124: Secure and HttpOnly always; SameSite is Strict or, for the login state, Lax
-
+	// Secure only on an https public URL: a browser drops a Secure cookie that arrives over plain http (Safari on 127.0.0.1 does).
+	http.SetCookie(rw, &http.Cookie{ //nolint:gosec // G124: Secure whenever the public URL is https; HttpOnly always; SameSite is Strict or, for the login state, Lax
 		Name: name, Value: value, Path: path, MaxAge: maxAge,
-		HttpOnly: true, Secure: true, SameSite: same,
+		HttpOnly: true, Secure: strings.HasPrefix(w.PublicURL, "https://"), SameSite: same,
 	})
 }
 
