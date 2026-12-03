@@ -19,6 +19,7 @@ type fakeStore struct {
 	emails      map[string]*email
 	next        int
 	failDestroy bool
+	failImport  string // the blob id whose import is refused
 	calls       []string
 }
 
@@ -87,6 +88,10 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 				res = map[string]any{"list": list}
 			case "Email/import":
 				e := args["emails"].(map[string]any)["e"].(map[string]any)
+				if e["blobId"] == f.failImport {
+					res = map[string]any{"notCreated": map[string]any{"e": map[string]any{"type": "overQuota"}}}
+					break
+				}
 				f.next++
 				nid := "n" + strconv.Itoa(f.next)
 				ne := &email{ID: nid, BlobID: e["blobId"].(string), MailboxIDs: map[string]bool{}, Keywords: map[string]bool{}}
@@ -246,4 +251,36 @@ func countRemind(kw map[string]bool) int {
 		}
 	}
 	return n
+}
+
+// Back for you ends once the message is read, also when another client read it.
+func TestBackOnlyWhileUnread(t *testing.T) {
+	if !(email{Keywords: map[string]bool{back: true}}).summary().Back {
+		t.Error("an unread returned message is not Back")
+	}
+	if (email{Keywords: map[string]bool{back: true, "$seen": true}}).summary().Back {
+		t.Error("a returned message read elsewhere is still Back")
+	}
+}
+
+// A message that fails to import waits for the next run; the other due messages still come back.
+func TestReturnDueImportFails(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	due := map[string]bool{remindPrefix + strconv.FormatInt(now.Unix(), 10): true}
+	f := &fakeStore{failImport: "b1", emails: map[string]*email{
+		"one": {ID: "one", BlobID: "b1", MailboxIDs: map[string]bool{"rm": true}, Keywords: maps.Clone(due)},
+		"two": {ID: "two", BlobID: "b2", MailboxIDs: map[string]bool{"rm": true}, Keywords: maps.Clone(due)},
+	}}
+	m := f.serve(t)
+	got, err := m.ReturnDue(ctx, now)
+	if err == nil || !strings.Contains(err.Error(), "import one") {
+		t.Fatalf("the failed import is not reported: %v", err)
+	}
+	if len(got) != 1 || got[0].Old != "two" {
+		t.Fatalf("the second message did not return: %+v", got)
+	}
+	if o := f.emails["one"]; !o.MailboxIDs["rm"] || countRemind(o.Keywords) != 1 {
+		t.Fatalf("the failed one must stay due for the next run: %+v", o)
+	}
 }

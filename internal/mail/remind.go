@@ -126,6 +126,7 @@ func (m *Mail) ReturnDue(ctx context.Context, now time.Time) ([]Returned, error)
 		}
 	}
 	out := []Returned{}
+	var failed []error // a message that fails to import waits for the next run; the others still return
 	for _, e := range due {
 		boxes := maps.Clone(e.MailboxIDs)
 		delete(boxes, box)
@@ -139,15 +140,15 @@ func (m *Mail) ReturnDue(ctx context.Context, now time.Time) ([]Returned, error)
 		res, err := m.c.Call(ctx, jmap.Invocation{"Email/import", map[string]any{"accountId": m.acct, "emails": map[string]any{
 			"e": map[string]any{"blobId": e.BlobID, "mailboxIds": boxes, "keywords": kw, "receivedAt": now.UTC().Format(time.RFC3339)},
 		}}, "0"})
-		if err != nil {
-			return out, err
-		}
 		var s setResult
-		if err := decode(res[0], &s); err != nil {
-			return out, err
+		if err == nil {
+			if err = decode(res[0], &s); err == nil {
+				err = s.err()
+			}
 		}
-		if err := s.err(); err != nil {
-			return out, err
+		if err != nil {
+			failed = append(failed, fmt.Errorf("import %s: %w", e.ID, err))
+			continue
 		}
 		nid := s.Created["e"].ID
 		res, err = m.c.Call(ctx, jmap.Invocation{"Email/set", map[string]any{"accountId": m.acct, "destroy": []string{e.ID}}, "0"})
@@ -162,11 +163,11 @@ func (m *Mail) ReturnDue(ctx context.Context, now time.Time) ([]Returned, error)
 			// import it again (a message keeps at least one mailbox, RFC 8621).
 			p := map[string]any{"mailboxIds": map[string]bool{m.boxes[roleTrash]: true}}
 			dropRemind(p, e.Keywords)
-			return out, errors.Join(err, m.update(ctx, map[string]map[string]any{e.ID: p}))
+			return out, errors.Join(append(failed, err, m.update(ctx, map[string]map[string]any{e.ID: p}))...)
 		}
 		out = append(out, Returned{Old: e.ID, New: nid})
 	}
-	return out, nil
+	return out, errors.Join(failed...)
 }
 
 // schedulerPermissions are all a scheduler key may do: read and move mail, and keep the Sieve
