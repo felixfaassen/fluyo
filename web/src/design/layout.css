@@ -9,6 +9,7 @@
   --thread-max: 760px;
   --measure-body: 62ch;
   --measure-text: 46ch;
+  --control-xs: 32px;
   --control-s: 36px;
   --control-m: 40px;
   --control-l: 44px;
@@ -27,6 +28,9 @@
   --tab-pill-h: 28px;
   --hairline: 1px;
   --pile-min: 300px;
+  --hint-text-basis: 260px;
+  --today-max: 560px;
+  --header-text-basis: 420px;
   --status-bottom: var(--space-6);
 }
 

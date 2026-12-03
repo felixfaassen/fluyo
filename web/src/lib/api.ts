@@ -66,7 +66,20 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
+export type Decision = "in" | "updates" | "receipts" | "block";
+
+/** One entry of the person's audit log; targets hold the sender and, for decide-sender, the decision. */
+export interface AuditEntry {
+  time: string;
+  operation: string;
+  agent?: string;
+  targets?: string[] | null;
+  status: number;
+}
+
 const mail = "/api/v1/mail";
+const post = (body?: unknown) =>
+  ({ method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }) as RequestInit;
 
 export const api = {
   me: () => call<{ user: string }>("/auth/me"),
@@ -83,4 +96,13 @@ export const api = {
       body: JSON.stringify({ text }),
     }),
   keep: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/keep`, { method: "PUT" }),
+  decide: (sender: string, decision: Decision) => call<void>(`${mail}/senders/decide`, post({ sender, decision })),
+  undecide: (sender: string) => call<void>(`${mail}/senders/undecide`, post({ sender })),
+  moveSender: (sender: string, stream: "inbox" | "updates" | "receipts") =>
+    call<void>(`${mail}/senders/stream`, post({ sender, stream })),
+  /** Moves every message of the stream to the Archive folder; the ids undo it with restore. */
+  clear: async (stream: "updates" | "receipts") => (await call<{ ids: string[] }>(`${mail}/streams/${stream}/clear`, post())).ids,
+  restore: (stream: "updates" | "receipts", ids: string[]) => call<{ ids: string[] }>(`${mail}/streams/${stream}/restore`, post({ ids })),
+  audit: async (operation: string, since: Date) =>
+    (await call<{ items: AuditEntry[] }>(`/api/v1/audit?operation=${operation}&since=${encodeURIComponent(since.toISOString())}&limit=1000`)).items,
 };

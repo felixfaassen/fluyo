@@ -5,7 +5,7 @@
   import States from "../components/States.svelte";
   import { api, type ApiError, type Message } from "../lib/api";
   import { fullTime, listTime, senderName } from "../lib/format";
-  import { go, handle, load, markSeen, session } from "../lib/state.svelte";
+  import { announce, go, handle, load, markSeen, nameOf, session } from "../lib/state.svelte";
 
   let { id, onsent }: { id: string; onsent: (text: string) => void } = $props();
 
@@ -78,6 +78,23 @@
     }
   }
 
+  // More actions: where this sender's mail goes from now on, the move-sender of the API.
+  let menu = $state<HTMLDetailsElement>();
+  const targets = ["inbox", "updates", "receipts"] as const;
+  async function moveSender(to: (typeof targets)[number]) {
+    if (menu) menu.open = false;
+    const addr = msg?.from?.[0]?.email;
+    if (!addr) return;
+    try {
+      await api.moveSender(addr, to);
+      announce(`Mail from ${who} goes to ${nameOf(to)} from now on.`);
+      for (const s of ["newsenders", ...targets] as const) await load(s);
+    } catch (err) {
+      const e = handle(err);
+      announce(`Fluyo could not move ${who}. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`);
+    }
+  }
+
   function back(e: MouseEvent) {
     e.preventDefault();
     go("/");
@@ -87,7 +104,25 @@
 <div class="column column-thread">
   <div class="bar">
     <a href="/" onclick={back} class="back focus"><Icon name="back" />Inbox</a>
-    {#if msg}<button type="button" class="btn press focus" onclick={() => (replying = true)}><Icon name="reply" />Reply</button>{/if}
+    {#if msg}
+      <div class="tools">
+        <button type="button" class="btn press focus" onclick={() => (replying = true)}><Icon name="reply" />Reply</button>
+        {#if msg.from?.[0]?.email}
+          <details class="more" bind:this={menu}>
+            <summary class="btn icon-btn press focus" aria-label="More actions"><Icon name="more" class="icon-m" /></summary>
+            <div class="menu card" role="group" aria-label={`Where mail from ${who} goes`}>
+              <span class="t-small muted menu-title">Mail from {who} goes to</span>
+              {#each targets as t (t)}
+                {@const here = msg.streams?.includes(t)}
+                <button type="button" class="item row-hover focus" disabled={here} onclick={() => moveSender(t)}>
+                  <Icon name={t} />{nameOf(t)}{#if here}<span class="t-small muted"> · now</span>{/if}
+                </button>
+              {/each}
+            </div>
+          </details>
+        {/if}
+      </div>
+    {/if}
   </div>
 
   {#if error}
@@ -164,6 +199,22 @@
 
 <style>
   .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+  .tools { display: flex; align-items: center; gap: var(--space-2); }
+  .more { position: relative; }
+  .more summary { list-style: none; }
+  .more summary::-webkit-details-marker { display: none; }
+  .icon-btn { width: var(--control-m); padding: 0; }
+  .menu {
+    position: absolute; right: 0; top: calc(100% + var(--space-2)); z-index: 4; min-width: max-content;
+    display: flex; flex-direction: column; padding: var(--space-2); box-shadow: var(--shadow-raised);
+  }
+  .menu-title { padding: var(--space-2) var(--space-3); }
+  .item {
+    display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-m); padding: 0 var(--space-3);
+    border: var(--hairline) solid transparent; border-radius: var(--radius-input); background: transparent; color: var(--ink);
+    font-size: var(--ui-size); text-align: left; cursor: pointer;
+  }
+  .item[disabled] { color: var(--muted); cursor: default; }
   .bar-skeleton { width: 70%; height: var(--space-8); border-radius: var(--radius-pill); background: var(--divider); }
   .head { display: flex; flex-direction: column; gap: var(--space-2); }
   .subject { text-wrap: balance; }

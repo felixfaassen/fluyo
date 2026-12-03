@@ -53,6 +53,9 @@ to the mail server directly.
 | `reply <id> [--bcc <addr>...] [--body <text> \| --body-file <path>]` | `reply`, to the original's Reply-To or From |
 | `decide <sender> in\|updates\|receipts\|block` | `decide-sender` |
 | `stream <sender> inbox\|updates\|receipts` | `move-sender` |
+| `undecide <sender>` | `undecide-sender`: the sender's next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. From the trash only mail the block decision moved there comes back; a message you deleted stays deleted |
+| `clear updates\|receipts` | `clear-stream`: every message of the stream moves to the Archive folder (created when the account has none), where search still finds it; prints their ids |
+| `restore updates\|receipts <id>...` | `restore-stream`: undoes a clear for the given ids. An id that is not in the Archive folder stays where it is and is named as skipped |
 | `to-reply <id> [--off]`, `keep <id> [--off]` | `put-…` adds the message, `delete-…` with `--off` takes it out |
 
 - **Where the API is:** `--api <url>` on any verb, else the config key `api`, the origin of
@@ -208,7 +211,7 @@ or a person acted for.
 `fluyo serve` serves the Mail and Triage operations of the API as MCP tools at `/mcp`
 (Streamable HTTP, stateless, built with the official Go SDK). Each tool is named after its
 operation: `list_stream`, `search`, `read_message`, `send_message`, `reply`, `decide_sender`,
-`move_sender`, and `to_reply` and `keep` with an `on` flag (default true; false takes the message
+`move_sender`, `undecide_sender`, `clear_stream`, `restore_stream`, and `to_reply` and `keep` with an `on` flag (default true; false takes the message
 off the pile). Their input schemas come from the OpenAPI document, so they take the API's names,
 enums and limits. [MCP tools](mcp.md) lists each tool with its arguments.
 
@@ -236,7 +239,7 @@ fluyo mcp install            # shows the change per file, asks, keeps a .bak of 
 fluyo mcp login --tool claude-code
 fluyo mcp enable
 fluyo agent grant claude-code --client <id printed by mcp login> \
-  --allow list-stream,search,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,decide-sender,move-sender
+  --allow list-stream,search,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream
 ```
 
 `fluyo mcp install` writes a `fluyo` entry for the proxy into each tool's own config file (the

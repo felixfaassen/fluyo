@@ -3,8 +3,10 @@
   import Icon from "./components/Icon.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import { api, type Stream } from "./lib/api";
-  import { go, handle, loadAll, route, session, streams } from "./lib/state.svelte";
+  import { announce, go, handle, loadAll, route, session, streams, toast } from "./lib/state.svelte";
+  import ClearablePage from "./pages/ClearablePage.svelte";
   import Login from "./pages/Login.svelte";
+  import NewSendersPage from "./pages/NewSendersPage.svelte";
   import StreamPage from "./pages/StreamPage.svelte";
   import ThreadPage from "./pages/ThreadPage.svelte";
 
@@ -16,14 +18,6 @@
     return { page: "stream" as const, stream: s && streams.some((x) => x.key === s) ? s : ("inbox" as Stream) };
   });
   const active = $derived(view.page === "stream" ? view.stream : view.page === "thread" ? "inbox" : "");
-
-  let status = $state("");
-  let statusTimer: ReturnType<typeof setTimeout> | undefined;
-  function announce(text: string) {
-    status = text;
-    clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => (status = ""), 6000);
-  }
 
   // Who is signed in decides between the login screen and the shell.
   $effect(() => {
@@ -74,10 +68,19 @@
       </div>
       {#if view.page === "thread"}
         <ThreadPage id={view.id} onsent={announce} />
+      {:else if view.stream === "newsenders"}
+        <NewSendersPage />
+      {:else if view.stream === "updates" || view.stream === "receipts"}
+        <ClearablePage stream={view.stream} />
       {:else}
         <StreamPage stream={view.stream} />
       {/if}
-      {#if status}<div class="status fade-in" role="status">{status}</div>{/if}
+      {#if toast.text}
+        <div class="status fade-in" role="status">
+          <span class="status-text">{toast.text}</span>
+          {#if toast.undo}<button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; u?.(); }}>Undo</button>{/if}
+        </div>
+      {/if}
     </main>
     <nav aria-label="Main" class="tabbar phone-only">
       {#each tabs as t (t.key)}
@@ -98,10 +101,16 @@
   .wordmark :global(svg) { color: var(--accent); }
   .me { padding: var(--space-1); border: var(--hairline) solid transparent; border-radius: var(--radius-pill); background: transparent; cursor: pointer; }
   .status {
-    position: fixed; left: 50%; bottom: var(--status-bottom); transform: translateX(-50%);
-    max-width: calc(100% - var(--space-8)); padding: var(--space-3) var(--space-6);
+    position: fixed; left: 50%; bottom: var(--status-bottom); transform: translateX(-50%); z-index: 6;
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+    width: max-content; max-width: calc(100% - var(--space-8)); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
     border-radius: var(--radius-card); background: var(--toast); color: var(--on-toast); box-shadow: var(--shadow-toast);
     font-size: var(--ui-size);
+  }
+  .status-text { flex: 1 1 auto; }
+  .undo {
+    min-height: var(--control-s); padding: 0 var(--space-4); border: var(--hairline) solid var(--toast-border); border-radius: var(--radius-pill);
+    background: transparent; color: var(--on-toast); font-size: var(--small-size); font-weight: var(--ui-weight); cursor: pointer;
   }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;

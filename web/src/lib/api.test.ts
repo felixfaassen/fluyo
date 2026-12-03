@@ -45,6 +45,25 @@ describe("api", () => {
     expect([url, init.method]).toEqual(["/api/v1/mail/messages/m1/seen", "PUT"]);
   });
 
+  it("posts the triage calls with their bodies", async () => {
+    let fn = stub(204, undefined);
+    await api.decide("eva@x.test", "updates");
+    await api.undecide("eva@x.test");
+    await api.moveSender("eva@x.test", "receipts");
+    const sent = (fn.mock.calls as unknown as [string, RequestInit][]).map(([u, i]) => [u, i.method, i.body]);
+    expect(sent).toEqual([
+      ["/api/v1/mail/senders/decide", "POST", '{"sender":"eva@x.test","decision":"updates"}'],
+      ["/api/v1/mail/senders/undecide", "POST", '{"sender":"eva@x.test"}'],
+      ["/api/v1/mail/senders/stream", "POST", '{"sender":"eva@x.test","stream":"receipts"}'],
+    ]);
+    fn = stub(200, { ids: ["m1", "m2"] });
+    expect(await api.clear("updates")).toEqual(["m1", "m2"]);
+    expect(fn.mock.calls[0]).toEqual(["/api/v1/mail/streams/updates/clear", expect.objectContaining({ method: "POST", body: undefined })]);
+    fn = stub(200, { ids: [] });
+    expect(await api.restore("receipts", ["m1"])).toEqual({ ids: [] });
+    expect((fn.mock.calls[0] as unknown as [string, RequestInit])[1].body).toBe('{"ids":["m1"]}');
+  });
+
   it("turns an error body into ApiError with the request id", async () => {
     stub(502, { detail: "mail server error", request_id: "9c41e07b2a5d" });
     const err = await api.read("m1").catch((e) => e);
