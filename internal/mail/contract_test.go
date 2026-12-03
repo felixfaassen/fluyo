@@ -695,3 +695,59 @@ func TestSchedulerKey(t *testing.T) {
 		t.Error("the scheduler key could send mail")
 	}
 }
+
+// TestReturnDueDestroyRefused forces a failed destroy with a key that lacks jmapEmailDestroy: the
+// copy is in the Inbox, the original moves to the trash without its reminder, and the next run
+// imports nothing again.
+func TestReturnDueDestroyRefused(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	tag := randHex(4)
+	a, b := newUser(t, hc, adminAuth(t), "destct-"+tag+"-a"), newScopedUser(t, hc, adminAuth(t), "destct-"+tag+"-b", oidc.WebScopes)
+	perms := map[string]bool{}
+	for _, p := range []string{"authenticate", "jmapMailboxGet", "jmapMailboxCreate", "jmapEmailGet", "jmapEmailQuery",
+		"jmapEmailUpdate", "jmapEmailImport", "jmapBlobGet", "jmapBlobUpload", "jmapThreadGet", "jmapSieveScriptGet",
+		"jmapSieveScriptCreate", "jmapSieveScriptUpdate", "jmapSieveScriptValidate"} {
+		perms[p] = true
+	}
+	res, err := b.jc.Call(ctx, jmap.Invocation{"x:ApiKey/set", map[string]any{"create": map[string]any{"k": map[string]any{
+		"description": "Fluyo contract test: no destroy",
+		"permissions": map[string]any{"@type": "Replace", "permissions": perms},
+	}}}, "0"})
+	if err != nil {
+		t.Fatalf("key without destroy: %v", err)
+	}
+	var created struct {
+		Created map[string]struct{ Secret string } `json:"created"`
+	}
+	if err := json.Unmarshal(res[0], &created); err != nil || created.Created["k"].Secret == "" {
+		t.Fatalf("key without destroy: %v %s", err, res[0])
+	}
+	km := mail.New(&jmap.Client{HTTP: hc, Server: base, Token: created.Created["k"].Secret})
+	if _, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1}); err != nil { // sets up the streams before mail arrives
+		t.Fatal(err)
+	}
+
+	subject := "destroy refused " + tag
+	send(t, a, b, subject)
+	id := waitIn(t, b, mail.NewSenders, subject)
+	if err := b.m.Remind(ctx, id, time.Now().Add(time.Second)); err != nil {
+		t.Fatalf("Remind: %v", err)
+	}
+	time.Sleep(2 * time.Second)
+	if _, err := km.ReturnDue(ctx, time.Now()); err == nil {
+		t.Fatal("a refused destroy must report an error")
+	}
+	inbox, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 5})
+	if err != nil || len(inbox) != 1 || inbox[0].Subject != subject || inbox[0].ID == id {
+		t.Fatalf("the copy in the Inbox: %+v %v", inbox, err)
+	}
+	mustIn(t, b, mail.Remind, id, false)
+	got, err := km.ReturnDue(ctx, time.Now())
+	if err != nil || len(got) != 0 {
+		t.Fatalf("second run: %v %v", got, err)
+	}
+	if l, _ := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 5}); len(l) != 1 {
+		t.Fatalf("a second copy in the Inbox: %+v", l)
+	}
+}

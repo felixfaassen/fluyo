@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -109,24 +110,37 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 						}
 					}
 				}
+				notUpdated := map[string]any{}
 				if u, ok := args["update"].(map[string]any); ok {
 					for k, p := range u {
 						e := f.emails[k]
+						boxes, kw := maps.Clone(e.MailboxIDs), maps.Clone(e.Keywords)
 						for path, v := range p.(map[string]any) {
-							kind, key, _ := strings.Cut(path, "/")
-							m := e.Keywords
+							kind, key, patch := strings.Cut(path, "/")
+							m := kw
 							if kind == "mailboxIds" {
-								m = e.MailboxIDs
+								m = boxes
 							}
-							if v == nil {
+							switch {
+							case !patch: // the whole property
+								clear(m)
+								for b := range v.(map[string]any) {
+									m[b] = true
+								}
+							case v == nil:
 								delete(m, key)
-							} else {
+							default:
 								m[key] = true
 							}
 						}
+						if len(boxes) == 0 { // RFC 8621: a message is in at least one mailbox
+							notUpdated[k] = map[string]any{"type": "invalidProperties"}
+							continue
+						}
+						e.MailboxIDs, e.Keywords = boxes, kw
 					}
 				}
-				res = map[string]any{"notDestroyed": notDestroyed}
+				res = map[string]any{"notDestroyed": notDestroyed, "notUpdated": notUpdated}
 			default:
 				t.Errorf("unexpected method %s", name)
 			}
@@ -215,8 +229,8 @@ func TestReturnDueDestroyFails(t *testing.T) {
 	if len(f.emails) != 2 {
 		t.Fatalf("want the original and its copy, have %d messages", len(f.emails))
 	}
-	if o := f.emails["due"]; o.MailboxIDs["rm"] || countRemind(o.Keywords) != 0 {
-		t.Fatalf("the original stays due: %+v", o)
+	if o := f.emails["due"]; len(o.MailboxIDs) != 1 || !o.MailboxIDs["tr"] || countRemind(o.Keywords) != 0 {
+		t.Fatalf("the original is not in the trash alone, without its reminder: %+v", o)
 	}
 	got, err := m.ReturnDue(ctx, now.Add(time.Minute))
 	if err != nil || len(got) != 0 || len(f.emails) != 2 {

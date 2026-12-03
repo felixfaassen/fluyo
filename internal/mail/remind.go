@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"strconv"
@@ -157,11 +158,11 @@ func (m *Mail) ReturnDue(ctx context.Context, now time.Time) ([]Returned, error)
 			}
 		}
 		if err != nil {
-			// The copy is in the Inbox; the original must not come back again on the next run.
-			p := map[string]any{"mailboxIds/" + box: nil}
+			// The copy is in the Inbox; the original goes to the trash so the next run does not
+			// import it again (a message keeps at least one mailbox, RFC 8621).
+			p := map[string]any{"mailboxIds": map[string]bool{m.boxes[roleTrash]: true}}
 			dropRemind(p, e.Keywords)
-			_ = m.update(ctx, map[string]map[string]any{e.ID: p})
-			return out, err
+			return out, errors.Join(err, m.update(ctx, map[string]map[string]any{e.ID: p}))
 		}
 		out = append(out, Returned{Old: e.ID, New: nid})
 	}
