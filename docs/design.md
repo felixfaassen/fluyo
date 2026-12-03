@@ -15,7 +15,7 @@ The canvas has ten numbered rows. Each row maps to the issues that build it.
 | Row on the canvas | Issues |
 | --- | --- |
 | 1. Inbox and reading | #14 |
-| 2. New senders | #15 |
+| 2. New senders | #15; the decide page and the domain choice are #47 |
 | 3. Shared components | #14 |
 | 4. Updates, Receipts and the reading view | #15; the reading view is #40 |
 | 5. A thread and writing | #14, #16 |

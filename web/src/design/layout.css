@@ -7,6 +7,8 @@
   --page-basis: 560px;
   --content-max: 860px;
   --thread-max: 760px;
+  --decide-max: 1040px;
+  --decide-col-min: 380px;
   --measure-body: 62ch;
   --measure-text: 46ch;
   --control-xs: 32px;

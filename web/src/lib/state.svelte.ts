@@ -1,6 +1,7 @@
-import { api, ApiError, type Stream, type Summary } from "./api";
+import { api, ApiError, type Decision, type Stream, type Summary } from "./api";
+import { decisionText, isFrom } from "./triage";
 
-/** The page the app shows, from the address bar: /, /stream/<stream>, /message/<id> or /login. */
+/** The page the app shows, from the address bar: /, /stream/<stream>, /message/<id>, /sender/<addr> or /login. */
 export const route = $state({ path: location.pathname, search: location.search });
 
 export function go(path: string) {
@@ -86,4 +87,35 @@ export function announce(text: string, undo: (() => void) | null = null) {
     toast.text = "";
     toast.undo = null;
   }, undo ? 10000 : 6000);
+}
+
+const streamOf: Partial<Record<Decision, Stream>> = { in: "inbox", updates: "updates", receipts: "receipts" };
+
+/** Decides on who, an address or "@" and a domain, and takes their mail out of New senders, with Undo in the status bar. */
+export async function decideSender(who: string, name: string, d: Decision): Promise<boolean> {
+  try {
+    await api.decide(who, d);
+    lists.newsenders.items = lists.newsenders.items.filter((m) => !isFrom(m, who));
+    announce(`Mail from ${name} ${decisionText[d]} from now on.`, () => undecideSender(who, name, d));
+    const s = streamOf[d];
+    if (s) await load(s);
+    return true;
+  } catch (err) {
+    const e = handle(err);
+    announce(`Fluyo could not save that for ${name}. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`);
+    return false;
+  }
+}
+
+async function undecideSender(who: string, name: string, d: Decision) {
+  try {
+    await api.undecide(who);
+    announce(`Mail from ${name} waits in New senders again.`);
+    await load("newsenders");
+    const s = streamOf[d];
+    if (s) await load(s);
+  } catch (err) {
+    handle(err);
+    announce(`Fluyo could not undo that for ${name}. Try again in a moment.`);
+  }
 }
