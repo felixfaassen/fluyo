@@ -250,6 +250,102 @@ func TestMailContract(t *testing.T) {
 	}
 }
 
+// TestUndoContract: Undecide brings a sender's mail back to New senders, a block's trash too,
+// never what the person deleted; Clear archives a stream and Restore undoes it.
+func TestUndoContract(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	admin := adminAuth(t)
+	tag := randHex(4)
+	a, b := newUser(t, hc, admin, "undoct-"+tag+"-a"), newUser(t, hc, admin, "undoct-"+tag+"-b")
+	if _, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1}); err != nil {
+		t.Fatal(err)
+	}
+	inNoStream := func(id string) {
+		t.Helper()
+		if m, err := b.m.Read(ctx, id); err != nil || len(m.Streams) != 0 {
+			t.Fatalf("%s: streams %v, %v; want none", id, m.Streams, err)
+		}
+	}
+
+	// Block, then undo: the blocked mail comes back from the trash.
+	s1 := "first " + tag
+	send(t, a, b, s1)
+	id1 := waitIn(t, b, mail.NewSenders, s1)
+	if err := b.m.Decide(ctx, a.addr, mail.DecideBlock); err != nil {
+		t.Fatal(err)
+	}
+	inNoStream(id1)
+	if err := b.m.Undecide(ctx, a.addr); err != nil {
+		t.Fatalf("Undecide after block: %v", err)
+	}
+	mustIn(t, b, mail.NewSenders, id1, true)
+
+	// Let in, the person deletes a message, then undo: the deleted one stays in the trash.
+	if err := b.m.Decide(ctx, a.addr, mail.DecideIn); err != nil {
+		t.Fatal(err)
+	}
+	s2 := "second " + tag
+	send(t, a, b, s2)
+	id2 := waitIn(t, b, mail.Inbox, s2)
+	trashMessage(t, b, id2)
+	if err := b.m.Undecide(ctx, a.addr); err != nil {
+		t.Fatalf("Undecide after let in: %v", err)
+	}
+	mustIn(t, b, mail.NewSenders, id1, true)
+	mustIn(t, b, mail.Inbox, id1, false)
+	inNoStream(id2)
+	s3 := "third " + tag
+	send(t, a, b, s3)
+	id3 := waitIn(t, b, mail.NewSenders, s3)
+
+	// Clear Updates: everything leaves the stream and stays readable; Restore puts back only archived ids.
+	if err := b.m.Decide(ctx, a.addr, mail.DecideUpdates); err != nil {
+		t.Fatal(err)
+	}
+	mustIn(t, b, mail.Updates, id3, true)
+	ids, err := b.m.Clear(ctx, mail.Updates)
+	if err != nil || !slices.Contains(ids, id1) || !slices.Contains(ids, id3) {
+		t.Fatalf("Clear: %v %v", ids, err)
+	}
+	mustIn(t, b, mail.Updates, id1, false)
+	inNoStream(id3)
+	skipped, err := b.m.Restore(ctx, mail.Updates, []string{id1, id3, id2, "nonexistent"})
+	if err != nil || !slices.Equal(skipped, []string{id2, "nonexistent"}) {
+		t.Fatalf("Restore: skipped %v, %v", skipped, err)
+	}
+	mustIn(t, b, mail.Updates, id1, true)
+	mustIn(t, b, mail.Updates, id3, true)
+	inNoStream(id2)
+	if _, err := b.m.Clear(ctx, mail.Inbox); !errors.Is(err, mail.ErrInvalid) {
+		t.Fatalf("Clear inbox: %v, want ErrInvalid", err)
+	}
+}
+
+// trashMessage moves a message to the trash the way a mail client's delete does.
+func trashMessage(t *testing.T, u user, id string) {
+	t.Helper()
+	ctx := context.Background()
+	acct := u.jc.AccountID()
+	res, err := u.jc.Call(ctx, jmap.Invocation{"Mailbox/query", map[string]any{
+		"accountId": acct, "filter": map[string]any{"role": "trash"},
+	}, "0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var q struct {
+		IDs []string `json:"ids"`
+	}
+	if err := json.Unmarshal(res[0], &q); err != nil || len(q.IDs) != 1 {
+		t.Fatalf("trash mailbox: %v %s", err, res[0])
+	}
+	if _, err := u.jc.Call(ctx, jmap.Invocation{"Email/set", map[string]any{
+		"accountId": acct, "update": map[string]any{id: map[string]any{"mailboxIds": map[string]bool{q.IDs[0]: true}}},
+	}, "0"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestBcc: a Bcc recipient gets the message, and the To and Cc copies carry no Bcc header and
 // no trace of the Bcc address.
 func TestBcc(t *testing.T) {

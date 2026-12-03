@@ -56,6 +56,14 @@ var tools = []tool{
 		"what they send later. Take the address from the from field of a message in newsenders."},
 	{name: "move_sender", ops: []string{"move-sender"}, desc: "Change the stream a sender's mail goes to: inbox, updates or " +
 		"receipts. Applies to new mail and to their mail already in a stream."},
+	{name: "undecide_sender", ops: []string{"undecide-sender"}, desc: "Undo the decision on a sender: their next mail waits in " +
+		"New senders again, and so does their mail in the Inbox, Updates and Receipts. Use it when the user changes their mind " +
+		"right after decide_sender."},
+	{name: "clear_stream", ops: []string{"clear-stream"}, desc: "Clear Updates or Receipts: every message moves to the Archive " +
+		"folder, where search still finds it. Returns the ids; keep them, restore_stream with those ids undoes it. " +
+		"Only clear when the user asked for it."},
+	{name: "restore_stream", ops: []string{"restore-stream"}, desc: "Undo clear_stream: move the given message ids from the " +
+		"Archive folder back into Updates or Receipts. Ids not in the Archive folder are skipped and returned."},
 	{name: "to_reply", ops: []string{"put-to-reply", "delete-to-reply"}, desc: "Put a message on the user's To reply pile " +
 		"(on true, the default) or take it off (on false). The message stays in its stream. Take the id from list_stream or search."},
 	{name: "keep", ops: []string{"put-keep", "delete-keep"}, desc: "Put a message on the user's Keep pile, for things to " +

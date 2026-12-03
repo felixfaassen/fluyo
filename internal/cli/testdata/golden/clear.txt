@@ -1,0 +1,3 @@
+Cleared 2 messages from updates. Undo with: fluyo mail restore updates <id>...
+m1
+m2

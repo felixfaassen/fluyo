@@ -28,7 +28,7 @@ type Entry struct {
 	Client      string    `json:"client" doc:"cli, mcp, web or api"`
 	ClientID    string    `json:"clientId,omitempty" doc:"OIDC client id of the access token"`
 	Operation   string    `json:"operation" doc:"OpenAPI operation id"`
-	Targets     []string  `json:"targets,omitempty" doc:"Message ids and sender addresses acted on"`
+	Targets     []string  `json:"targets,omitempty" doc:"Message ids and sender addresses acted on; decide-sender adds the decision (in, updates, receipts or block)"`
 	Instruction string    `json:"instruction,omitempty" doc:"The instruction the agent was given"`
 	Status      int       `json:"status" doc:"HTTP status of the outcome"`
 	RequestID   string    `json:"request_id,omitempty" doc:"Id of the request, as in its Fluyo-Request-Id response header and the server log; empty in entries written before it was recorded"`

@@ -42,6 +42,9 @@ func (f *fake) Send(context.Context, mail.Draft) (string, error)                
 func (f *fake) Reply(context.Context, string, mail.Draft) (string, error)         { return "new", f.err }
 func (f *fake) Decide(context.Context, string, mail.Decision) error               { return f.err }
 func (f *fake) MoveToStream(context.Context, string, mail.Stream) error           { return f.err }
+func (f *fake) Undecide(context.Context, string) error                            { return f.err }
+func (f *fake) Clear(context.Context, mail.Stream) ([]string, error)              { return []string{"m1"}, f.err }
+func (f *fake) Restore(context.Context, mail.Stream, []string) ([]string, error)  { return nil, f.err }
 func (f *fake) ToReply(context.Context, string, bool) error                       { return f.err }
 func (f *fake) Keep(context.Context, string, bool) error                          { return f.err }
 
@@ -170,6 +173,9 @@ var calls = []struct {
 	{"reply", map[string]any{"id": "m1", "text": "ok"}, "reply"},
 	{"decide_sender", map[string]any{"sender": "a@x.test", "decision": "updates"}, "decide-sender"},
 	{"move_sender", map[string]any{"sender": "a@x.test", "stream": "receipts"}, "move-sender"},
+	{"undecide_sender", map[string]any{"sender": "a@x.test"}, "undecide-sender"},
+	{"clear_stream", map[string]any{"stream": "updates"}, "clear-stream"},
+	{"restore_stream", map[string]any{"stream": "updates", "ids": []string{"m1"}}, "restore-stream"},
 	{"to_reply", map[string]any{"id": "m1"}, "put-to-reply"},
 	{"to_reply", map[string]any{"id": "m1", "on": false}, "delete-to-reply"},
 	{"keep", map[string]any{"id": "m1", "on": true}, "put-keep"},

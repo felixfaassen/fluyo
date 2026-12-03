@@ -31,6 +31,9 @@ type Mailer interface {
 	Reply(ctx context.Context, id string, d mail.Draft) (string, error)
 	Decide(ctx context.Context, sender string, d mail.Decision) error
 	MoveToStream(ctx context.Context, sender string, s mail.Stream) error
+	Undecide(ctx context.Context, sender string) error
+	Clear(ctx context.Context, s mail.Stream) ([]string, error)
+	Restore(ctx context.Context, s mail.Stream, ids []string) ([]string, error)
 	ToReply(ctx context.Context, id string, on bool) error
 	Keep(ctx context.Context, id string, on bool) error
 }
@@ -170,6 +173,24 @@ func sent(ctx context.Context, id string, err error) (*idOutput, error) {
 	return out, nil
 }
 
+type idsOutput struct {
+	Body struct {
+		IDs []string `json:"ids" doc:"clear-stream: the ids of the cleared messages. restore-stream: the ids that were not in the Archive folder and stayed where they were."`
+	}
+}
+
+func idsOut(ctx context.Context, ids []string, err error) (*idsOutput, error) {
+	if err != nil {
+		return nil, apiErr(ctx, err)
+	}
+	out := &idsOutput{}
+	out.Body.IDs = ids
+	if out.Body.IDs == nil {
+		out.Body.IDs = []string{}
+	}
+	return out, nil
+}
+
 // MessageID is the message id path parameter.
 type MessageID struct {
 	ID string `path:"id" maxLength:"255" doc:"Message id"`
@@ -294,7 +315,7 @@ func register(api huma.API, open Opener) {
 			Decision string `json:"decision" enum:"in,updates,receipts,block" doc:"in: the sender's mail goes to the Inbox. updates: to Updates. receipts: to Receipts. block: to the trash, now and from then on."`
 		}
 	}) (*struct{}, error) {
-		target(ctx, in.Body.Sender)
+		target(ctx, in.Body.Sender, in.Body.Decision)
 		return nil, apiErr(ctx, m(ctx).Decide(ctx, in.Body.Sender, mail.Decision(in.Body.Decision)))
 	})
 
@@ -310,6 +331,50 @@ func register(api huma.API, open Opener) {
 	}) (*struct{}, error) {
 		target(ctx, in.Body.Sender)
 		return nil, apiErr(ctx, m(ctx).MoveToStream(ctx, in.Body.Sender, mail.Stream(in.Body.Stream)))
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "undecide-sender", Method: http.MethodPost, Path: prefix + "/senders/undecide", DefaultStatus: http.StatusNoContent,
+		Summary: "Undo the decision on a sender", Tags: []string{"Triage"},
+		Description: "The sender's next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. " +
+			"From the trash only the mail a block decision moved there comes back; messages the user deleted stay deleted.",
+	}, func(ctx context.Context, in *struct {
+		Body struct {
+			Sender string `json:"sender" format:"email" maxLength:"320" doc:"Sender address"`
+		}
+	}) (*struct{}, error) {
+		target(ctx, in.Body.Sender)
+		return nil, apiErr(ctx, m(ctx).Undecide(ctx, in.Body.Sender))
+	})
+
+	type ClearStream struct {
+		Stream string `path:"stream" enum:"updates,receipts" doc:"updates: Updates. receipts: Receipts."`
+	}
+	huma.Register(api, huma.Operation{
+		OperationID: "clear-stream", Method: http.MethodPost, Path: prefix + "/streams/{stream}/clear",
+		Summary: "Clear Updates or Receipts", Tags: []string{"Triage"},
+		Description: "Moves every message of the stream to the Archive folder, where search still finds it. " +
+			"The ids in the response undo it with restore-stream.",
+	}, func(ctx context.Context, in *ClearStream) (*idsOutput, error) {
+		ids, err := m(ctx).Clear(ctx, mail.Stream(in.Stream))
+		target(ctx, ids...)
+		return idsOut(ctx, ids, err)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "restore-stream", Method: http.MethodPost, Path: prefix + "/streams/{stream}/restore",
+		Summary: "Undo clearing Updates or Receipts", Tags: []string{"Triage"},
+		Description: "Moves the given messages from the Archive folder back into the stream. " +
+			"An id that is not in the Archive folder is not moved and comes back in the response.",
+	}, func(ctx context.Context, in *struct {
+		ClearStream
+		Body struct {
+			IDs []string `json:"ids" minItems:"1" maxItems:"10000" doc:"Message ids, as clear-stream returned them"`
+		}
+	}) (*idsOutput, error) {
+		target(ctx, in.Body.IDs...)
+		skipped, err := m(ctx).Restore(ctx, mail.Stream(in.Stream), in.Body.IDs)
+		return idsOut(ctx, skipped, err)
 	})
 }
 

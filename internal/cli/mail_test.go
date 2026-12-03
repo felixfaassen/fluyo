@@ -154,6 +154,18 @@ func (s *stubMail) MoveToStream(_ context.Context, sender string, st mail.Stream
 	return s.record("MoveToStream " + sender + " " + string(st))
 }
 
+func (s *stubMail) Undecide(_ context.Context, sender string) error {
+	return s.record("Undecide " + sender)
+}
+
+func (s *stubMail) Clear(_ context.Context, st mail.Stream) ([]string, error) {
+	return []string{"m1", "m2"}, s.record("Clear " + string(st))
+}
+
+func (s *stubMail) Restore(_ context.Context, st mail.Stream, ids []string) ([]string, error) {
+	return []string{"gone"}, s.record("Restore " + string(st) + " " + strings.Join(ids, ","))
+}
+
 func (s *stubMail) ToReply(_ context.Context, id string, on bool) error {
 	return s.record(fmt.Sprintf("ToReply %s %t", id, on))
 }
@@ -211,6 +223,9 @@ func TestMailVerbs(t *testing.T) {
 		{"decide", []string{"decide", "news@fluyo.test", "updates"}, "", "Decide news@fluyo.test updates"},
 		{"decide-json", []string{"decide", "--json", "news@fluyo.test", "block"}, "", "Decide news@fluyo.test block"},
 		{"stream", []string{"stream", "news@fluyo.test", "receipts"}, "", "MoveToStream news@fluyo.test receipts"},
+		{"undecide", []string{"undecide", "news@fluyo.test"}, "", "Undecide news@fluyo.test"},
+		{"clear", []string{"clear", "updates"}, "", "Clear updates"},
+		{"restore", []string{"restore", "updates", "m1", "gone"}, "", "Restore updates m1,gone"},
 		{"to-reply", []string{"to-reply", "eaaaaab"}, "", "ToReply eaaaaab true"},
 		{"to-reply-off", []string{"to-reply", "eaaaaab", "--off"}, "", "ToReply eaaaaab false"},
 		{"keep", []string{"keep", "eaaaaab"}, "", "Keep eaaaaab true"},

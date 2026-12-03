@@ -25,7 +25,7 @@ var errHelp = errors.New("help")
 // mailVerb is one `fluyo mail` subcommand; ops are the API operations it calls.
 type mailVerb struct {
 	name, args, summary, example string
-	nargs                        int
+	nargs                        int // a negative nargs is a minimum: -2 means two or more
 	ops                          []string
 	run                          func(a *app, ctx context.Context, c *mailCmd) error
 	flags                        func(c *mailCmd)
@@ -75,6 +75,12 @@ var mailVerbs = []mailVerb{
 		example: "fluyo mail decide news@example.com updates", ops: []string{"decide-sender"}, run: (*app).mailDecide},
 	{name: "stream", args: "<sender> inbox|updates|receipts", summary: "change the stream a sender's mail goes to", nargs: 2,
 		example: "fluyo mail stream news@example.com receipts", ops: []string{"move-sender"}, run: (*app).mailStream},
+	{name: "undecide", args: "<sender>", summary: "undo the decision on a sender: their mail waits in New senders again", nargs: 1,
+		example: "fluyo mail undecide news@example.com", ops: []string{"undecide-sender"}, run: (*app).mailUndecide},
+	{name: "clear", args: "updates|receipts", summary: "move every message of Updates or Receipts to the Archive folder; prints their ids", nargs: 1,
+		example: "fluyo mail clear updates", ops: []string{"clear-stream"}, run: (*app).mailClear},
+	{name: "restore", args: "updates|receipts <id>...", summary: "undo a clear: move these messages from the Archive folder back", nargs: -2,
+		example: "fluyo mail restore updates eaaaaab eaaaaac", ops: []string{"restore-stream"}, run: (*app).mailRestore},
 	{name: "to-reply", args: "<id> [--off]", summary: "add a message to To reply, or take it out with --off", nargs: 1,
 		example: "fluyo mail to-reply eaaaaab", ops: []string{"put-to-reply", "delete-to-reply"},
 		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
@@ -193,7 +199,7 @@ func (a *app) parseMail(v mailVerb, args []string) (*mailCmd, error) {
 		c.args = append(c.args, c.Arg(0))
 		args = c.Args()[1:]
 	}
-	if len(c.args) != v.nargs {
+	if n := len(c.args); v.nargs >= 0 && n != v.nargs || v.nargs < 0 && n < -v.nargs {
 		_, _ = fmt.Fprintf(a.errOut, "Usage: fluyo mail %s %s\n", v.name, v.args)
 		return nil, errUsage
 	}
@@ -420,6 +426,46 @@ func (a *app) mailStream(ctx context.Context, c *mailCmd) error {
 	}
 	return a.printDone(c, fmt.Sprintf("Mail from %s now goes to %s", c.args[0], c.args[1]),
 		cl.MoveToStream(ctx, c.args[0], mail.Stream(c.args[1])))
+}
+
+func (a *app) mailUndecide(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	return a.printDone(c, "Mail from "+c.args[0]+" waits in New senders again", cl.Undecide(ctx, c.args[0]))
+}
+
+func (a *app) mailClear(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	ids, raw, err := cl.Clear(ctx, mail.Stream(c.args[0]))
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	_, _ = fmt.Fprintf(a.out, "Cleared %d messages from %s. Undo with: fluyo mail restore %s <id>...\n", len(ids), c.args[0], c.args[0])
+	for _, id := range ids {
+		_, _ = fmt.Fprintln(a.out, id)
+	}
+	return nil
+}
+
+func (a *app) mailRestore(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	skipped, raw, err := cl.Restore(ctx, mail.Stream(c.args[0]), c.args[1:])
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	_, _ = fmt.Fprintf(a.out, "Restored %d messages to %s\n", len(c.args)-1-len(skipped), c.args[0])
+	for _, id := range skipped {
+		_, _ = fmt.Fprintf(a.out, "Skipped %s: not in the Archive folder\n", id)
+	}
+	return nil
 }
 
 func (a *app) mailMark(ctx context.Context, c *mailCmd, pile string, set func(*client.Client, context.Context, string, bool) error) error {

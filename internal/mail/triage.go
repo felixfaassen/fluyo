@@ -57,15 +57,16 @@ func (s *senders) list(d Decision) *[]string {
 	return nil
 }
 
-// put moves addr into the list of d and out of every other list.
+// put moves addr into the list of d and out of every other list; an empty d forgets addr.
 func (s *senders) put(addr string, d Decision) {
 	for _, o := range Decisions {
 		l := s.list(o)
 		*l = slices.DeleteFunc(*l, func(a string) bool { return a == addr })
 	}
-	l := s.list(d)
-	*l = append(*l, addr)
-	slices.Sort(*l)
+	if l := s.list(d); l != nil {
+		*l = append(*l, addr)
+		slices.Sort(*l)
+	}
 }
 
 type sieveScript struct {
@@ -312,6 +313,20 @@ func (m *Mail) MoveToStream(ctx context.Context, from string, s Stream) error {
 		[]string{roleInbox, mailboxOf[NewSenders], mailboxOf[Updates], mailboxOf[Receipts]})
 }
 
+// Undecide forgets the decision on a sender: their next mail waits in New senders again, and so
+// does their mail in the Inbox, Updates and Receipts. From the trash only the mail a block
+// decision moved there comes back, never a message the person deleted.
+func (m *Mail) Undecide(ctx context.Context, from string) error {
+	return m.refile(ctx, from, "", mailboxOf[NewSenders],
+		[]string{roleInbox, mailboxOf[Updates], mailboxOf[Receipts], roleTrash})
+}
+
+// blocked marks mail a block decision moved to the trash, so Undecide can tell it from the
+// person's own deletes.
+// shortcut: mail Sieve files into the trash after a block carries no mark and stays there on
+// Undecide; add imap4flags to the script if undoing an old block must bring that mail back too.
+const blocked = "$fluyo-blocked"
+
 func (m *Mail) refile(ctx context.Context, from string, d Decision, target string, sources []string) error {
 	addr, err := sender(from)
 	if err != nil {
@@ -391,7 +406,7 @@ func (m *Mail) move(ctx context.Context, addr, target string, sources []string) 
 	}
 	for chunk := range slices.Chunk(ids, batch) {
 		res, err := m.c.Call(ctx, jmap.Invocation{"Email/get", map[string]any{
-			"accountId": m.acct, "ids": chunk, "properties": []string{"from", "mailboxIds"},
+			"accountId": m.acct, "ids": chunk, "properties": []string{"from", "mailboxIds", "keywords"},
 		}, "0"})
 		if err != nil {
 			return err
@@ -407,7 +422,17 @@ func (m *Mail) move(ctx context.Context, addr, target string, sources []string) 
 			if !slices.ContainsFunc(e.From, func(a jmap.Address) bool { return strings.EqualFold(a.Email, addr) }) {
 				continue
 			}
+			inTrash := e.MailboxIDs[m.boxes[roleTrash]]
+			if target != roleTrash && inTrash && !e.Keywords[blocked] {
+				continue // the person deleted it: it stays deleted
+			}
 			p := map[string]any{"mailboxIds/" + m.boxes[target]: true}
+			switch {
+			case target == roleTrash:
+				p["keywords/"+blocked] = true
+			case inTrash:
+				p["keywords/"+blocked] = nil
+			}
 			for _, k := range sources {
 				if id := m.boxes[k]; id != m.boxes[target] && e.MailboxIDs[id] {
 					p["mailboxIds/"+id] = nil
@@ -420,4 +445,136 @@ func (m *Mail) move(ctx context.Context, addr, target string, sources []string) 
 		}
 	}
 	return nil
+}
+
+// archiveName is the folder cleared mail goes to when the account has no archive mailbox yet.
+const archiveName = "Archive"
+
+// archive returns the id of the account's archive mailbox and creates it when it is missing.
+func (m *Mail) archive(ctx context.Context) (string, error) {
+	if id := m.boxes["archive"]; id != "" {
+		return id, nil
+	}
+	if id := m.boxes[archiveName]; id != "" {
+		return id, nil
+	}
+	res, err := m.c.Call(ctx, jmap.Invocation{"Mailbox/set", map[string]any{"accountId": m.acct, "create": map[string]any{
+		"a": map[string]any{"name": archiveName, "role": "archive", "isSubscribed": true},
+	}}, "0"})
+	if err != nil {
+		return "", err
+	}
+	var s setResult
+	if err := decode(res[0], &s); err != nil {
+		return "", err
+	}
+	if err := s.err(); err != nil {
+		return "", err
+	}
+	id := s.Created["a"].ID
+	m.boxes["archive"], m.names[id] = id, archiveName
+	return id, nil
+}
+
+// clearable checks that s is a stream Clear empties and returns its mailbox key.
+func clearable(s Stream) (string, error) {
+	if s != Updates && s != Receipts {
+		return "", fmt.Errorf("%w: clear works on updates and receipts", ErrInvalid)
+	}
+	return mailboxOf[s], nil
+}
+
+// Clear moves every message of Updates or Receipts to the archive, where search still finds it,
+// and returns their ids: Restore with those ids undoes it.
+func (m *Mail) Clear(ctx context.Context, s Stream) ([]string, error) {
+	key, err := clearable(s)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.ensure(ctx); err != nil {
+		return nil, err
+	}
+	arch, err := m.archive(ctx)
+	if err != nil {
+		return nil, err
+	}
+	box := m.boxes[key]
+	var ids []string
+	// Every pass moves what it found out of the stream, so the next query starts at 0 again.
+	for {
+		res, err := m.c.Call(ctx, jmap.Invocation{"Email/query", map[string]any{
+			"accountId": m.acct, "filter": map[string]any{"inMailbox": box}, "limit": batch,
+		}, "0"})
+		if err != nil {
+			return ids, err
+		}
+		var q struct {
+			IDs []string `json:"ids"`
+		}
+		if err := decode(res[0], &q); err != nil {
+			return ids, err
+		}
+		if len(q.IDs) == 0 {
+			break
+		}
+		patches := map[string]map[string]any{}
+		for _, id := range q.IDs {
+			patches[id] = map[string]any{"mailboxIds/" + box: nil, "mailboxIds/" + arch: true}
+		}
+		if err := m.update(ctx, patches); err != nil {
+			return ids, err
+		}
+		ids = append(ids, q.IDs...)
+	}
+	if ids == nil {
+		ids = []string{}
+	}
+	return ids, nil
+}
+
+// Restore puts messages Clear archived back into Updates or Receipts. It moves only ids that are
+// in the archive now and returns the ids it skipped.
+func (m *Mail) Restore(ctx context.Context, s Stream, ids []string) ([]string, error) {
+	key, err := clearable(s)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.ensure(ctx); err != nil {
+		return nil, err
+	}
+	arch := m.boxes["archive"]
+	if arch == "" {
+		arch = m.boxes[archiveName]
+	}
+	skipped := []string{}
+	for chunk := range slices.Chunk(ids, batch) {
+		res, err := m.c.Call(ctx, jmap.Invocation{"Email/get", map[string]any{
+			"accountId": m.acct, "ids": chunk, "properties": []string{"mailboxIds"},
+		}, "0"})
+		if err != nil {
+			return skipped, err
+		}
+		var g struct {
+			List []email `json:"list"`
+		}
+		if err := decode(res[0], &g); err != nil {
+			return skipped, err
+		}
+		archived := map[string]bool{}
+		for _, e := range g.List {
+			archived[e.ID] = arch != "" && e.MailboxIDs[arch]
+		}
+		patches := map[string]map[string]any{}
+		for _, id := range chunk {
+			if !archived[id] {
+				skipped = append(skipped, id)
+				continue
+			}
+			patches[id] = map[string]any{"mailboxIds/" + arch: nil, "mailboxIds/" + m.boxes[key]: true}
+		}
+		if err := m.update(ctx, patches); err != nil {
+			return skipped, err
+		}
+	}
+	return skipped, nil
 }
