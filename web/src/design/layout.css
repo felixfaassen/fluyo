@@ -37,5 +37,6 @@
   .phone-only { display: flex; }
   :root { --status-bottom: calc(var(--space-16) * 1.5); }
   .page { padding: var(--space-3) var(--space-4) calc(var(--space-16) * 2); }
+  .column { gap: var(--space-6); }
   .page-title { font-size: var(--display-m-size); line-height: var(--display-m-line); letter-spacing: var(--display-m-tracking); }
 }

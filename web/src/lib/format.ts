@@ -32,6 +32,12 @@ export function fullTime(iso: string, now: Date): string {
   return day(now) === day(d) ? `Today, ${t}` : `${listTime(iso, now)}, ${t}`;
 }
 
+/** The name to greet an account by: "felix@fluyo.test" is Felix. */
+export function firstName(account: string): string {
+  const n = account.split("@")[0].split(/[._-]/)[0];
+  return n ? n[0].toUpperCase() + n.slice(1) : account;
+}
+
 export function senderName(from: Address[] | null | undefined): string {
   const a = from?.[0];
   return a?.name || a?.email || "Unknown sender";

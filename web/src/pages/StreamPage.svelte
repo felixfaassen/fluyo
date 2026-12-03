@@ -5,8 +5,8 @@
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
   import type { Stream } from "../lib/api";
-  import { greeting, longDate, senderName } from "../lib/format";
-  import { go, lists, load, nameOf, session } from "../lib/state.svelte";
+  import { firstName, greeting, longDate, senderName } from "../lib/format";
+  import { go, lists, load, nameOf, session, streams } from "../lib/state.svelte";
 
   // The Inbox greets and shows the piles; the other streams show their list, read-only for now.
   let { stream }: { stream: Stream } = $props();
@@ -38,9 +38,16 @@
 
 <div class="column">
   <header class="head">
-    <h1 class="t-display-xl page-title">{inbox ? `${greeting(now)}, ${session.user}` : nameOf(stream)}</h1>
+    <h1 class="t-display-xl page-title">{inbox ? `${greeting(now)}, ${firstName(session.user)}` : nameOf(stream)}</h1>
     {#if inbox}<p class="muted">{summary} {longDate(now)}.</p>{/if}
   </header>
+
+  <nav aria-label="Streams" class="chips phone-only">
+    {#each streams.slice(0, 4) as c (c.key)}
+      {@const href = c.key === "inbox" ? "/" : `/stream/${c.key}`}
+      <a {href} onclick={(e) => open(e, href)} aria-current={stream === c.key ? "page" : undefined} class="chip press focus" class:on={stream === c.key}>{c.name}</a>
+    {/each}
+  </nav>
 
   {#if list.error}
     <States
@@ -97,6 +104,13 @@
 </div>
 
 <style>
+  .chips { flex-wrap: wrap; gap: var(--space-2); }
+  .chip {
+    display: inline-flex; align-items: center; min-height: var(--control-m); padding: 0 var(--space-4);
+    border: var(--hairline) solid var(--border-control); border-radius: var(--radius-pill);
+    background: var(--surface); color: var(--ink-2); text-decoration: none; font-size: var(--ui-size); font-weight: var(--ui-weight);
+  }
+  .chip.on { background: var(--ink); border-color: var(--ink); color: var(--ground); font-weight: var(--body-strong-weight); }
   .head { display: flex; flex-direction: column; gap: var(--space-1); }
   .group { display: flex; flex-direction: column; gap: var(--space-3); }
   .seen { gap: var(--space-1); }

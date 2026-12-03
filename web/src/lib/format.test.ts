@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Summary } from "./api";
-import { earlier, greeting, initials, listTime, longDate, senderName, tint } from "./format";
+import { earlier, firstName, greeting, initials, listTime, longDate, senderName, tint } from "./format";
 
 const now = new Date(2026, 11, 2, 10, 30); // Wednesday 2 December 2026
 
@@ -9,6 +9,9 @@ describe("format", () => {
     expect(greeting(new Date(2026, 11, 2, 9))).toBe("Good morning");
     expect(greeting(new Date(2026, 11, 2, 12))).toBe("Good afternoon");
     expect(greeting(new Date(2026, 11, 2, 18))).toBe("Good evening");
+    expect(firstName("felix@fluyo.test")).toBe("Felix");
+    expect(firstName("noor.bakker@x.test")).toBe("Noor");
+    expect(firstName("felix")).toBe("Felix");
   });
 
   it("writes dates the way the design does", () => {

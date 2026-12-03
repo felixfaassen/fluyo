@@ -24,7 +24,7 @@ test("the shell loads, a thread opens and a reply is sent", async ({ page }) => 
   await page.route("**/api/v1/mail/messages/m2/keep", (r) => r.fulfill({ status: 204 }));
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("felix");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Good (morning|afternoon|evening), Felix$/);
   await expect(page.getByRole("navigation", { name: "Mail" }).getByRole("link", { name: /Inbox/ })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("New for you")).toBeVisible();
 
