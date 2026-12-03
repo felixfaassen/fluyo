@@ -636,3 +636,56 @@ func randHex(n int) string {
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
+
+// TestSchedulerKey proves the narrowed scheduler key does what ReturnDue needs, including the
+// Sieve repair after another client activated a different script, and cannot send.
+func TestSchedulerKey(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	tag := randHex(4)
+	a, b := newUser(t, hc, adminAuth(t), "keyct-"+tag+"-a"), newUser(t, hc, adminAuth(t), "keyct-"+tag+"-b")
+	if _, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1}); err != nil {
+		t.Fatal(err)
+	}
+	key, err := b.m.SchedulerKey(ctx)
+	if err != nil {
+		t.Fatalf("SchedulerKey: %v", err)
+	}
+	km := mail.New(&jmap.Client{HTTP: hc, Server: base, Token: key})
+
+	subject := "remind " + tag
+	send(t, a, b, subject)
+	id := waitIn(t, b, mail.NewSenders, subject)
+	if err := b.m.Remind(ctx, id, time.Now().Add(2*time.Second)); err != nil {
+		t.Fatalf("Remind: %v", err)
+	}
+	mustIn(t, b, mail.Remind, id, true)
+	mustIn(t, b, mail.NewSenders, id, false)
+	// Another client turns its own script on; the scheduler's run makes Fluyo's active again.
+	if _, err := b.jc.Call(ctx, jmap.Invocation{"SieveScript/set", map[string]any{
+		"accountId": b.jc.AccountID(), "onSuccessDeactivateScript": true}, "0"}); err != nil {
+		t.Fatalf("deactivate: %v", err)
+	}
+	time.Sleep(3 * time.Second)
+	got, err := km.ReturnDue(ctx, time.Now())
+	if err != nil || len(got) != 1 || got[0].Old != id {
+		t.Fatalf("ReturnDue with the key: %v %v", got, err)
+	}
+	if !scriptActive(t, b) {
+		t.Error("the scheduler run did not reactivate the Sieve script")
+	}
+	inbox, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1})
+	if err != nil || len(inbox) != 1 || inbox[0].ID != got[0].New || !inbox[0].Unread || !inbox[0].Back {
+		t.Fatalf("top of the Inbox: %+v %v", inbox, err)
+	}
+	mustIn(t, b, mail.Remind, got[0].New, false)
+	if err := b.m.Seen(ctx, got[0].New, true); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1}); len(l) != 1 || l[0].Back {
+		t.Errorf("opening it ends Back for you: %+v", l)
+	}
+	if _, err := km.Send(ctx, mail.Draft{To: []jmap.Address{{Email: a.addr}}, Subject: "no", Text: "no"}); err == nil {
+		t.Error("the scheduler key could send mail")
+	}
+}

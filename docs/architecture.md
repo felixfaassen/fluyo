@@ -91,14 +91,33 @@ CLI, TUI and MCP tools call the same functions, so an agent can do exactly what 
 overridden by a flag or the config file, and discovery only reads: it changes another tool's
 configuration after an explicit command.
 
-**Triage state lives in the mail store.** New senders, the three streams, To reply and Keep
-are mailboxes in Stalwart, and one Sieve script holds the sender decisions and files new mail on
+**Triage state lives in the mail store.** New senders, the three streams, To reply, Keep and
+Remind me are mailboxes in Stalwart, and one Sieve script holds the sender decisions and files new mail on
 delivery. Standard mail clients see them as folders, and Fluyo keeps no second copy of mail state.
 Clearing Updates or Receipts moves their mail to the Archive folder; undoing a block takes back
 only the mail marked with the keyword `$fluyo-blocked`, which the block decision sets when it
 moves a sender's waiting mail to the trash. The audit entry of a decision holds the decision, so
-the web's "Decided today" reads the audit log. Bringing a message back on a date is the one feature that needs the
-scheduler.
+the web's "Decided today" reads the audit log.
+
+**The scheduler brings Remind me messages back.** A reminder moves the message from its stream
+into Remind me and stores the due time with it, as the keyword `$fluyo-remind-<unix seconds>`.
+Once a minute the scheduler in `fluyo serve` returns what is due: JMAP keeps `receivedAt` fixed,
+so it imports the same message again into the Inbox with `receivedAt` now, unread and marked
+`$fluyo-back` (the web's "Back for you" until it is opened), and only then destroys the original.
+A failure between the two leaves a duplicate, never a loss. The same run repairs the Sieve
+script, so triage recovers from a vacation response turned on in another client within a minute.
+
+The scheduler acts while the person is signed out, so it holds a credential per account: a
+Stalwart API key the person's first reminder creates with their own token. Stalwart limits the
+key to reading and moving mail and to the Sieve script (`permissions: Replace`); it cannot send,
+read identities or change settings. The keys live in `scheduler.json` (mode 0600, written
+atomically) on the `fluyo-data` volume, so they survive a restart. A stolen copy of that volume
+gives read and move access to the mail of every account that ever set a reminder, until the
+person or the admin revokes the key in Stalwart; a key Stalwart refuses is dropped. Fluyo holds
+no admin credential for this. Rejected alternatives: Stalwart's admin, which controls every
+account and setting; the person's refresh token, which rotates, expires after 30 idle days and
+which the CLI and MCP never give the server; a due check on the person's next call, which does
+not run while they are away and leaves IMAP clients without the returned message.
 
 **Audit from the first line.** Every action through API, CLI, MCP or web UI lands in one
 append-only log, including the actor (person or agent) and the instruction that caused it. The

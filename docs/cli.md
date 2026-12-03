@@ -18,7 +18,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
 | `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
-| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants and settings in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
+| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants, settings and scheduler keys in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
 | `fluyo audit [--since T] [--until T] [--agent A] [--operation OP] [--limit N] [--json] [--api URL]` | Your audit log, newest first: time, actor, agent, the person it acted for, client, operation, status, targets, instruction. `T` is RFC 3339. `--json` prints the API's entries. See [Audit and agents](#audit-and-agents) |
 | `fluyo agent grant <name> --allow <op,...> --client <id> [--api URL]` | Lets agent `<name>` call the listed operation ids for you, with tokens issued to OIDC client `<id>`. Replaces an earlier grant of that name |
 | `fluyo agent list [--json] [--api URL]` | Your agents and what each may do |
@@ -44,7 +44,7 @@ to the mail server directly.
 
 | Verb | API operation |
 | --- | --- |
-| `list [--stream S] [--limit N] [--offset N]` | `list-stream`; `S` is `inbox` (default), `newsenders`, `updates`, `receipts`, `toreply` or `keep` |
+| `list [--stream S] [--limit N] [--offset N]` | `list-stream`; `S` is `inbox` (default), `newsenders`, `updates`, `receipts`, `toreply`, `keep` or `remind` |
 | `read <id>` | `read-message`: headers, text body, attachment names and sizes. Reading does not mark the message seen |
 | `thread <thread-id>` | `read-thread`: every message of the conversation, oldest first, your own sent replies included; the thread id is a message's `threadId` |
 | `seen <id> [--off]` | `put-seen` marks the message seen, `delete-seen` with `--off` unseen |
@@ -57,6 +57,7 @@ to the mail server directly.
 | `clear updates\|receipts` | `clear-stream`: every message of the stream moves to the Archive folder (created when the account has none), where search still finds it; prints their ids |
 | `restore updates\|receipts <id>...` | `restore-stream`: undoes a clear for the given ids. An id that is not in the Archive folder stays where it is and is named as skipped |
 | `to-reply <id> [--off]`, `keep <id> [--off]` | `put-…` adds the message, `delete-…` with `--off` takes it out |
+| `remind <id> <when>`, `remind <id> --off` | `put-remind`: the message leaves its stream for Remind me and comes back to the top of the Inbox, unread and with a new id, at `<when>`: `later` (17:00 today), `tomorrow` (08:00), `next-week` (Monday 08:00), a duration such as `2h`, or a local time such as `"2026-12-14 08:00"`. `delete-remind` with `--off` brings it back now |
 
 - **Where the API is:** `--api <url>` on any verb, else the config key `api`, the origin of
   `fluyo serve` (for example `http://127.0.0.1:8080`). With neither set the verb stops and names
@@ -85,7 +86,7 @@ It needs a terminal and a `fluyo login`.
 | Key | What it does |
 | --- | --- |
 | `j`/`k`, `↓`/`↑` | Move through the list; scroll an open message |
-| `tab`/`shift+tab`, `1`–`6` | Next or previous stream, or pick one: Inbox, New senders, Updates, Receipts, To reply, Keep |
+| `tab`/`shift+tab`, `1`–`7` | Next or previous stream, or pick one: Inbox, New senders, Updates, Receipts, To reply, Keep, Remind me |
 | `↵` | Open the message (`read-message`) |
 | `esc` | Back; ends a search |
 | `r` | Reply in a text area; `ctrl+s` sends (`reply`), `esc` cancels and asks first when text was typed |
@@ -140,10 +141,21 @@ It needs a terminal and a `fluyo login`.
   as `request_id`. The server log and the audit entry (`request_id`) name the same id, so the id a
   user reports finds the request. `fluyo mail`, `fluyo tui` and the other API commands end an
   error message with `(request <id>)`; an MCP tool call keeps the id it names in its error.
-- **Triage** lives in Stalwart: the folders New senders, Updates, Receipts, To reply and Keep
-  beside the Inbox, and a Sieve script `fluyo` holding the sender decisions, which files new mail
-  on delivery.
-  Every IMAP or JMAP client sees the result as folders.
+- **Triage** lives in Stalwart: the folders New senders, Updates, Receipts, To reply, Keep and
+  Remind me beside the Inbox, and a Sieve script `fluyo` holding the sender decisions, which files
+  new mail on delivery. A reminder's time is the keyword `$fluyo-remind-<unix seconds>` on the
+  message. Every IMAP or JMAP client sees the result as folders.
+- **Remind me and the scheduler.** `fluyo serve` checks every minute for reminders that are due
+  and brings them back to the top of the Inbox, also while the person is signed out and after a
+  restart. It acts for the person with a Stalwart API key of their account, which their first
+  `put-remind` creates with their own token, whether a person, the web app or an agent sent it.
+  The key may only read and move mail and keep the Sieve script current; Stalwart refuses
+  sending, identities and settings with it. The scheduler acts within the remind operation only:
+  it returns due reminders and repairs the Sieve script, nothing else. Creating the key is the
+  audit entry `create-scheduler-key`, and each message it returns is an entry `return-remind` with
+  client `scheduler`, the person as actor, and the old and the new message id as targets. The
+  person or the admin revokes the key in Stalwart ("Fluyo scheduler"); the next reminder creates
+  a new one.
 
 Against the local instance (see [Deploy](deploy.md)), which already runs the API on
 `http://127.0.0.1:31880`, or by hand:
@@ -211,8 +223,8 @@ or a person acted for.
 `fluyo serve` serves the Mail and Triage operations of the API as MCP tools at `/mcp`
 (Streamable HTTP, stateless, built with the official Go SDK). Each tool is named after its
 operation: `list_stream`, `search`, `read_message`, `send_message`, `reply`, `decide_sender`,
-`move_sender`, `undecide_sender`, `clear_stream`, `restore_stream`, and `to_reply` and `keep` with an `on` flag (default true; false takes the message
-off the pile). Their input schemas come from the OpenAPI document, so they take the API's names,
+`move_sender`, `undecide_sender`, `clear_stream`, `restore_stream`, and `to_reply`, `keep` and `remind` with an `on` flag (default true; false takes the message
+off the pile, or cancels the reminder). Their input schemas come from the OpenAPI document, so they take the API's names,
 enums and limits. [MCP tools](mcp.md) lists each tool with its arguments.
 
 - **One path for every client.** A tool call is an in-process request to the API with the
@@ -239,7 +251,7 @@ fluyo mcp install            # shows the change per file, asks, keeps a .bak of 
 fluyo mcp login --tool claude-code
 fluyo mcp enable
 fluyo agent grant claude-code --client <id printed by mcp login> \
-  --allow list-stream,search,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream
+  --allow list-stream,search,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream
 ```
 
 `fluyo mcp install` writes a `fluyo` entry for the proxy into each tool's own config file (the
@@ -299,7 +311,7 @@ Each discovered value can be set by a flag on `doctor` or a key in the config fi
 | --- | --- |
 | Access and refresh token | OS keychain, service `fluyo`, account = server URL; an AI tool's proxy uses account `<server URL> mcp <tool>` |
 | Server URL, client ids (the CLI's and each AI tool's) and the API URL (`api`) | `<user config dir>/fluyo/config.json` (macOS: `~/Library/Application Support/fluyo/config.json`); `FLUYO_CONFIG` overrides the path |
-| Audit log, agent grants and settings of `fluyo serve` | `audit.jsonl`, `grants.json` and `settings.json` in `--data` (default: the config file's directory); in the cluster, volume `fluyo-data` |
+| Audit log, agent grants, settings and scheduler keys of `fluyo serve` | `audit.jsonl`, `grants.json`, `settings.json` and `scheduler.json` (mode 0600) in `--data` (default: the config file's directory); in the cluster, volume `fluyo-data` |
 
 ## Development only
 
