@@ -12,8 +12,10 @@
   let { stream }: { stream: Stream } = $props();
   const list = $derived(lists[stream]);
   const inbox = $derived(stream === "inbox");
-  const fresh = $derived(list.items.filter((m) => m.unread));
-  const seen = $derived(list.items.filter((m) => !m.unread));
+  // What Remind me brought back stays on top, under Back for you, until it is opened.
+  const back = $derived(inbox ? list.items.filter((m) => m.back) : []);
+  const fresh = $derived(list.items.filter((m) => m.unread && !back.includes(m)));
+  const seen = $derived(list.items.filter((m) => !m.unread && !back.includes(m)));
   const now = new Date();
   const piles = $derived(
     (["toreply", "keep"] as const)
@@ -23,6 +25,7 @@
 
   const summary = $derived.by(() => {
     const parts = [];
+    if (back.length) parts.push(back.length === 1 ? "1 message is back, as you asked" : `${back.length} messages are back, as you asked`);
     if (fresh.length) parts.push(`${fresh.length} new from people you know`);
     if (lists.toreply.items.length) parts.push(`${lists.toreply.items.length} waiting for your reply`);
     if (!parts.length) return inbox && !list.loading && !list.error ? "Nothing new from people you know." : "";
@@ -84,6 +87,15 @@
             </span>
           </a>
         {/each}
+      </section>
+    {/if}
+    {#if back.length}
+      <section aria-labelledby="back-h" class="group">
+        <h2 id="back-h" class="section-title">Back for you</h2>
+        <p class="t-small muted">You asked to see {back.length === 1 ? "this" : "these"} again. {back.length === 1 ? "It stays" : "They stay"} at the top until you open {back.length === 1 ? "it" : "them"}.</p>
+        <div class="card">
+          {#each back as m, i (m.id)}<MessageRow {m} first={i === 0} />{/each}
+        </div>
       </section>
     {/if}
     {#if fresh.length}

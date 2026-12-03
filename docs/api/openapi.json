@@ -133,7 +133,7 @@
             "type": "string"
           },
           "client": {
-            "description": "cli, mcp, web or api",
+            "description": "cli, mcp, web or api; scheduler for a Remind me message the scheduler of fluyo serve brought back",
             "type": "string"
           },
           "clientId": {
@@ -153,7 +153,7 @@
             "type": "string"
           },
           "operation": {
-            "description": "OpenAPI operation id",
+            "description": "OpenAPI operation id; create-scheduler-key when a first reminder created the account's scheduler key, return-remind when the scheduler brought a message back (targets: the old and the new message id)",
             "type": "string"
           },
           "prev": {
@@ -415,6 +415,10 @@
               "null"
             ]
           },
+          "back": {
+            "description": "True for a message Remind me brought back to the Inbox, until it is marked seen",
+            "type": "boolean"
+          },
           "cc": {
             "description": "Recipients in copy",
             "items": {
@@ -478,6 +482,11 @@
               "null"
             ]
           },
+          "remindAt": {
+            "description": "When a message in Remind me comes back to the Inbox",
+            "format": "date-time",
+            "type": "string"
+          },
           "replyTo": {
             "description": "Where the sender wants replies to go; empty means to the sender",
             "items": {
@@ -489,7 +498,7 @@
             ]
           },
           "streams": {
-            "description": "Streams the message is in: inbox, newsenders, updates, receipts, toreply or keep",
+            "description": "Streams the message is in: inbox, newsenders, updates, receipts, toreply, keep or remind",
             "items": {
               "type": "string"
             },
@@ -598,6 +607,20 @@
         ],
         "type": "object"
       },
+      "Put-remindRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the message comes back (RFC 3339), in the future",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
       "Restore-streamRequest": {
         "additionalProperties": false,
         "properties": {
@@ -622,6 +645,10 @@
       "Summary": {
         "additionalProperties": false,
         "properties": {
+          "back": {
+            "description": "True for a message Remind me brought back to the Inbox, until it is marked seen",
+            "type": "boolean"
+          },
           "from": {
             "description": "Sender",
             "items": {
@@ -642,6 +669,11 @@
           },
           "receivedAt": {
             "description": "When the message arrived",
+            "format": "date-time",
+            "type": "string"
+          },
+          "remindAt": {
+            "description": "When a message in Remind me comes back to the Inbox",
             "format": "date-time",
             "type": "string"
           },
@@ -1105,6 +1137,90 @@
         ]
       }
     },
+    "/api/v1/mail/messages/{id}/remind": {
+      "delete": {
+        "description": "The message keeps its id and its place by date. A message that is not in Remind me is an error.",
+        "operationId": "delete-remind",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Cancel a reminder: the message goes back to the Inbox now",
+        "tags": [
+          "Triage"
+        ]
+      },
+      "put": {
+        "description": "The message leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. At the time it comes back to the top of the Inbox, unread, with a new id. A second call changes the time. The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own audit entry, create-scheduler-key. Before that key exists a token request answers 409; a web session from before Remind me answers 403 and signs in again.",
+        "operationId": "put-remind",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Put-remindRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remind me: take a message out of its stream until a time",
+        "tags": [
+          "Triage"
+        ]
+      }
+    },
     "/api/v1/mail/messages/{id}/reply": {
       "post": {
         "description": "To defaults to the original's Reply-To or From, Subject to Re: and the original subject.",
@@ -1489,19 +1605,20 @@
         "operationId": "list-stream",
         "parameters": [
           {
-            "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand.",
+            "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand. remind: Remind me, messages out of the Inbox until their remindAt.",
             "in": "path",
             "name": "stream",
             "required": true,
             "schema": {
-              "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand.",
+              "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand. remind: Remind me, messages out of the Inbox until their remindAt.",
               "enum": [
                 "inbox",
                 "newsenders",
                 "updates",
                 "receipts",
                 "toreply",
-                "keep"
+                "keep",
+                "remind"
               ],
               "type": "string"
             }

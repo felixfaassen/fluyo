@@ -193,7 +193,7 @@ func TestMoveAndSwitch(t *testing.T) {
 	for _, c := range []struct {
 		key  any
 		want mail.Stream
-	}{{tab, mail.NewSenders}, {"6", mail.Keep}, {tab, mail.Inbox}, {shiftTab, mail.Keep}, {"1", mail.Inbox}} {
+	}{{tab, mail.NewSenders}, {"6", mail.Keep}, {tab, mail.Remind}, {tab, mail.Inbox}, {shiftTab, mail.Remind}, {"7", mail.Remind}, {"1", mail.Inbox}} {
 		if m = keys(t, m, c.key); m.current() != c.want || m.cursor != 0 {
 			t.Errorf("after %v: stream %s cursor %d, want %s 0", c.key, m.current(), m.cursor, c.want)
 		}

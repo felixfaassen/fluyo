@@ -14,6 +14,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/mail"
@@ -133,6 +134,18 @@ func (c *Client) ToReply(ctx context.Context, id string, on bool) error {
 // Keep adds message id to Keep, or takes it out when on is false.
 func (c *Client) Keep(ctx context.Context, id string, on bool) error {
 	return c.mark(ctx, "keep", id, on)
+}
+
+// Remind takes message id out of its stream until at.
+func (c *Client) Remind(ctx context.Context, id string, at time.Time) error {
+	_, err := c.do(ctx, "put-remind", id, http.MethodPut, "/mail/messages/"+url.PathEscape(id)+"/remind",
+		map[string]string{"at": at.UTC().Format(time.RFC3339)}, nil)
+	return err
+}
+
+// Unremind cancels the reminder on message id: it goes back to the Inbox now.
+func (c *Client) Unremind(ctx context.Context, id string) error {
+	return c.mark(ctx, "remind", id, false)
 }
 
 // Seen marks message id as seen, or as unseen when on is false.

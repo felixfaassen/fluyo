@@ -8,19 +8,22 @@
   import DecidePage from "./pages/DecidePage.svelte";
   import Login from "./pages/Login.svelte";
   import NewSendersPage from "./pages/NewSendersPage.svelte";
+  import PilePage from "./pages/PilePage.svelte";
   import StreamPage from "./pages/StreamPage.svelte";
   import ThreadPage from "./pages/ThreadPage.svelte";
 
   const view = $derived.by(() => {
     if (route.path === "/login") return { page: "login" as const };
-    const m = route.path.match(/^\/message\/(.+)$/);
-    if (m) return { page: "thread" as const, id: decodeURIComponent(m[1]) };
+    const m = route.path.match(/^\/(message|reply)\/(.+)$/);
+    if (m) return { page: "thread" as const, id: decodeURIComponent(m[2]), focus: m[1] === "reply" };
     const sender = route.path.match(/^\/sender\/(.+)$/);
     if (sender) return { page: "sender" as const, addr: decodeURIComponent(sender[1]).toLowerCase() };
     const s = route.path.match(/^\/stream\/([a-z]+)$/)?.[1] as Stream | undefined;
     return { page: "stream" as const, stream: s && streams.some((x) => x.key === s) ? s : ("inbox" as Stream) };
   });
-  const active = $derived(view.page === "stream" ? view.stream : view.page === "thread" ? "inbox" : view.page === "sender" ? "newsenders" : "");
+  const active = $derived(
+    view.page === "stream" ? view.stream : view.page === "thread" ? (view.focus ? "toreply" : "inbox") : view.page === "sender" ? "newsenders" : "",
+  );
 
   // Who is signed in decides between the login screen and the shell.
   $effect(() => {
@@ -70,20 +73,22 @@
         <button type="button" class="me press focus" aria-label={`Sign out ${session.user}`} onclick={logout}><Avatar person={session.user} size="m" self /></button>
       </div>
       {#if view.page === "thread"}
-        <ThreadPage id={view.id} onsent={announce} />
+        <ThreadPage id={view.id} focus={view.focus} onsent={announce} />
       {:else if view.page === "sender"}
         <DecidePage addr={view.addr} />
       {:else if view.stream === "newsenders"}
         <NewSendersPage />
       {:else if view.stream === "updates" || view.stream === "receipts"}
         <ClearablePage stream={view.stream} />
+      {:else if view.stream === "toreply" || view.stream === "keep" || view.stream === "remind"}
+        <PilePage pile={view.stream} />
       {:else}
         <StreamPage stream={view.stream} />
       {/if}
       {#if toast.text}
         <div class="status fade-in" role="status" data-testid="status-line">
           <span class="status-text">{toast.text}</span>
-          {#if toast.undo}<button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; u?.(); }}>Undo</button>{/if}
+          {#if toast.undo}<button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; u?.(); }}>{toast.label}</button>{/if}
         </div>
       {/if}
     </main>

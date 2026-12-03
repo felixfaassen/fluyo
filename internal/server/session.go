@@ -76,17 +76,19 @@ func (w *Web) client(ctx context.Context) (*oidc.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	oc := &oidc.Client{HTTP: w.HTTP, Provider: p, Now: w.Now}
-	// The file maps the redirect URI to its client, so a changed --public-url registers anew.
+	oc := &oidc.Client{HTTP: w.HTTP, Provider: p, Now: w.Now, Scope: oidc.WebScopes}
+	// The file maps the redirect URI and scope to its client, so a changed --public-url or scope
+	// registers anew: Stalwart refuses a scope the client did not list at registration.
+	key := w.redirect() + " " + oidc.WebScopes
 	saved := map[string]string{}
 	if b, err := os.ReadFile(w.ClientFile); err == nil {
 		_ = json.Unmarshal(b, &saved)
 	}
-	if oc.ClientID = saved[w.redirect()]; oc.ClientID == "" {
+	if oc.ClientID = saved[key]; oc.ClientID == "" {
 		if oc.ClientID, err = oc.RegisterWeb(ctx, w.redirect()); err != nil {
 			return nil, err
 		}
-		saved[w.redirect()] = oc.ClientID
+		saved[key] = oc.ClientID
 		b, _ := json.Marshal(saved)
 		if err := os.WriteFile(w.ClientFile, b, 0o600); err != nil {
 			slog.Warn("web client id not saved; it is registered again after a restart", "err", err)

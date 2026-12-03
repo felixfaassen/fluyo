@@ -12,13 +12,13 @@ Each tool's arguments are the API operation's own parameters, with its names, en
 
 ## list_stream
 
-read-only. List the newest messages in one of the user's streams. Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep). Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take. Page with offset and limit.
+read-only. List the newest messages in one of the user's streams. Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt). Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take. Page with offset and limit.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `limit` | integer | no | default 20; minimum 1; maximum 100 | Number of messages to return |
 | `offset` | integer | no | default 0; minimum 0 | Number of messages to skip |
-| `stream` | string | yes | `inbox`, `newsenders`, `updates`, `receipts`, `toreply`, `keep` | Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand. |
+| `stream` | string | yes | `inbox`, `newsenders`, `updates`, `receipts`, `toreply`, `keep`, `remind` | Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand. remind: Remind me, messages out of the Inbox until their remindAt. |
 
 ## search
 
@@ -138,5 +138,15 @@ changes mail. Put a message on the user's Keep pile, for things to keep at hand 
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
+| `id` | string | yes | maxLength 255 | Message id |
+| `on` | boolean | no | default true | true puts the message on the pile, false takes it off |
+
+## remind
+
+changes mail. Remind the user of a message later: with on true (the default) and at (an RFC 3339 time in the future), the message leaves the Inbox for Remind me and comes back to the top of the Inbox, unread and with a new id, at that time. With on false the reminder is cancelled and the message is back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search. The user's first reminder is set in the web app; before that this tool answers that it must be.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `at` | string | no |  | When the message comes back (RFC 3339), in the future |
 | `id` | string | yes | maxLength 255 | Message id |
 | `on` | boolean | no | default true | true puts the message on the pile, false takes it off |

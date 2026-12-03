@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/felixfaassen/fluyo/internal/oidc"
 )
 
 // stalwart fakes the OIDC endpoints the web login uses and records what it was sent.
@@ -77,8 +79,12 @@ type browser struct {
 	cookies map[string]*http.Cookie
 }
 
-func (b *browser) do(method, target string, hdr map[string]string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, target, nil)
+// do sends one request with the browser's cookies; a body is sent as JSON.
+func (b *browser) do(method, target string, hdr map[string]string, body ...string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, strings.NewReader(strings.Join(body, "")))
+	if len(body) > 0 {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	for _, c := range b.cookies {
 		req.AddCookie(c)
 	}
@@ -116,7 +122,7 @@ func signIn(t *testing.T, b *browser, code string) *httptest.ResponseRecorder {
 	loc, _ := url.Parse(rec.Header().Get("Location"))
 	q := loc.Query()
 	if rec.Code != 302 || loc.Path != "/login" || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" ||
-		q.Get("redirect_uri") != "https://fluyo.test/auth/callback" || q.Get("client_id") != "web-client" {
+		q.Get("redirect_uri") != "https://fluyo.test/auth/callback" || q.Get("client_id") != "web-client" || q.Get("scope") != oidc.WebScopes {
 		t.Fatalf("login redirect %d %s", rec.Code, loc)
 	}
 	return b.do("GET", "/auth/callback?code="+code+"&state="+url.QueryEscape(q.Get("state")), nil)

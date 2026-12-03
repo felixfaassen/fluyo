@@ -287,7 +287,7 @@ func (m Model) browseKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.cursor = min(m.cursor+1, max(0, len(m.items())-1))
 	case "k", "up":
 		m.cursor = max(0, m.cursor-1)
-	case "tab", "shift+tab", "1", "2", "3", "4", "5", "6":
+	case "tab", "shift+tab", "1", "2", "3", "4", "5", "6", "7":
 		n := len(mail.Streams)
 		switch k {
 		case "tab":

@@ -21,6 +21,7 @@ var ErrServer = errors.New("jmap: request failed")
 var using = []string{
 	"urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission",
 	"urn:ietf:params:jmap:sieve", "urn:ietf:params:jmap:blob",
+	"urn:stalwart:jmap", // x:ApiKey, for the scheduler's key (mail.SchedulerKey)
 }
 
 // Invocation is one JMAP method call: name, arguments and call id.

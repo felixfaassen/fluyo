@@ -149,9 +149,11 @@ func (m *Mail) ensure(ctx context.Context) error {
 	}
 	st := parseState(m.sieve.text)
 	want := render(st, m.boxes, m.names)
-	// shortcut: mail delivered between a vacation response being turned on elsewhere (which
-	// activates Stalwart's script) and the next Fluyo call skips triage; the scheduler of
-	// issue #16 will run this check periodically.
+	// The scheduler of fluyo serve runs this check every minute for each account with a
+	// scheduler key (ReturnDue).
+	// shortcut: for an account without a key (no reminder set yet), mail delivered between a
+	// vacation response being turned on elsewhere (which activates Stalwart's script) and the next
+	// Fluyo call skips triage; create the key at sign-in if that gap matters in practice.
 	if m.sieve.id != "" && m.sieve.active && m.sieve.text == want {
 		return nil
 	}

@@ -30,6 +30,8 @@
   --tab-pill-h: 28px;
   --hairline: 1px;
   --pile-min: 300px;
+  --picker-width: 360px;
+  --step-basis: 220px;
   --hint-text-basis: 260px;
   --today-max: 560px;
   --header-text-basis: 420px;

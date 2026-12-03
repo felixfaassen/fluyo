@@ -1,0 +1,286 @@
+package mail
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/felixfaassen/fluyo/internal/jmap"
+)
+
+// fakeStore is a JMAP server holding mailboxes and emails, enough for Remind and ReturnDue.
+type fakeStore struct {
+	emails      map[string]*email
+	next        int
+	failDestroy bool
+	failImport  string // the blob id whose import is refused
+	calls       []string
+}
+
+var fakeBoxes = []map[string]any{
+	{"id": "in", "name": "Inbox", "role": "inbox"}, {"id": "tr", "name": "Trash", "role": "trash"},
+	{"id": "se", "name": "Sent", "role": "sent"}, {"id": "dr", "name": "Drafts", "role": "drafts"},
+	{"id": "ns", "name": "New senders"}, {"id": "up", "name": "Updates"}, {"id": "rc", "name": "Receipts"},
+	{"id": "rp", "name": "To reply"}, {"id": "kp", "name": "Keep"}, {"id": "rm", "name": "Remind me"},
+}
+
+func (f *fakeStore) serve(t *testing.T) *Mail {
+	t.Helper()
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_ = json.NewEncoder(w).Encode(map[string]any{"apiUrl": srv.URL + "/api",
+				"primaryAccounts": map[string]string{"urn:ietf:params:jmap:mail": "a"}})
+			return
+		}
+		var req struct{ MethodCalls [][3]json.RawMessage }
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		var out []any
+		var lastIDs []string
+		for _, c := range req.MethodCalls {
+			var name, id string
+			var args map[string]any
+			_ = json.Unmarshal(c[0], &name)
+			_ = json.Unmarshal(c[1], &args)
+			_ = json.Unmarshal(c[2], &id)
+			f.calls = append(f.calls, name)
+			var res any
+			switch name {
+			case "Mailbox/get":
+				res = map[string]any{"list": fakeBoxes}
+			case "SieveScript/get":
+				res = map[string]any{"state": "s", "list": []any{}}
+			case "Blob/get":
+				res = map[string]any{"list": []any{}}
+			case "Blob/upload":
+				res = map[string]any{"created": map[string]any{"b": map[string]any{"id": "blob"}}}
+			case "SieveScript/set":
+				res = map[string]any{"created": map[string]any{"s": map[string]any{"id": "sc"}}, "newState": "s2"}
+			case "Email/query":
+				box := args["filter"].(map[string]any)["inMailbox"].(string)
+				lastIDs = []string{}
+				for k, e := range f.emails {
+					if e.MailboxIDs[box] {
+						lastIDs = append(lastIDs, k)
+					}
+				}
+				res = map[string]any{"ids": lastIDs}
+			case "Email/get":
+				ids := lastIDs
+				if l, ok := args["ids"].([]any); ok {
+					ids = nil
+					for _, v := range l {
+						ids = append(ids, v.(string))
+					}
+				}
+				list := []any{}
+				for _, k := range ids {
+					if e := f.emails[k]; e != nil {
+						list = append(list, e)
+					}
+				}
+				res = map[string]any{"list": list}
+			case "Email/import":
+				e := args["emails"].(map[string]any)["e"].(map[string]any)
+				if e["blobId"] == f.failImport {
+					res = map[string]any{"notCreated": map[string]any{"e": map[string]any{"type": "overQuota"}}}
+					break
+				}
+				f.next++
+				nid := "n" + strconv.Itoa(f.next)
+				ne := &email{ID: nid, BlobID: e["blobId"].(string), MailboxIDs: map[string]bool{}, Keywords: map[string]bool{}}
+				for k := range e["mailboxIds"].(map[string]any) {
+					ne.MailboxIDs[k] = true
+				}
+				for k := range e["keywords"].(map[string]any) {
+					ne.Keywords[k] = true
+				}
+				ne.ReceivedAt, _ = time.Parse(time.RFC3339, e["receivedAt"].(string))
+				f.emails[nid] = ne
+				res = map[string]any{"created": map[string]any{"e": map[string]any{"id": nid}}}
+			case "Email/set":
+				notDestroyed := map[string]any{}
+				if l, ok := args["destroy"].([]any); ok {
+					for _, v := range l {
+						if f.failDestroy {
+							notDestroyed[v.(string)] = map[string]any{"type": "forbidden"}
+						} else {
+							delete(f.emails, v.(string))
+						}
+					}
+				}
+				notUpdated := map[string]any{}
+				if u, ok := args["update"].(map[string]any); ok {
+					for k, p := range u {
+						e := f.emails[k]
+						boxes, kw := maps.Clone(e.MailboxIDs), maps.Clone(e.Keywords)
+						for path, v := range p.(map[string]any) {
+							kind, key, patch := strings.Cut(path, "/")
+							m := kw
+							if kind == "mailboxIds" {
+								m = boxes
+							}
+							switch {
+							case !patch: // the whole property
+								clear(m)
+								for b := range v.(map[string]any) {
+									m[b] = true
+								}
+							case v == nil:
+								delete(m, key)
+							default:
+								m[key] = true
+							}
+						}
+						if len(boxes) == 0 { // RFC 8621: a message is in at least one mailbox
+							notUpdated[k] = map[string]any{"type": "invalidProperties"}
+							continue
+						}
+						e.MailboxIDs, e.Keywords = boxes, kw
+					}
+				}
+				res = map[string]any{"notDestroyed": notDestroyed, "notUpdated": notUpdated}
+			default:
+				t.Errorf("unexpected method %s", name)
+			}
+			out = append(out, []any{name, res, id})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"methodResponses": out})
+	}))
+	t.Cleanup(srv.Close)
+	return New(&jmap.Client{HTTP: srv.Client(), Server: srv.URL, Token: "t"})
+}
+
+func TestRemindAndReturn(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	f := &fakeStore{emails: map[string]*email{
+		"due":   {ID: "due", BlobID: "b1", MailboxIDs: map[string]bool{"in": true, "rp": true}, Keywords: map[string]bool{"$seen": true, "$flagged": true}},
+		"early": {ID: "early", BlobID: "b2", MailboxIDs: map[string]bool{"up": true}, Keywords: map[string]bool{}},
+	}}
+	m := f.serve(t)
+
+	if err := m.Remind(ctx, "due", now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Remind(ctx, "early", now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	d := f.emails["due"]
+	if d.MailboxIDs["in"] || !d.MailboxIDs["rm"] || !d.MailboxIDs["rp"] {
+		t.Fatalf("reminded message: out of the Inbox into Remind me, To reply kept: %v", d.MailboxIDs)
+	}
+	if at, ok := remindAt(d.Keywords); !ok || !at.Equal(now.Add(-time.Minute)) {
+		t.Fatalf("due time stored: %v %v", at, ok)
+	}
+	// A second Remind replaces the time instead of adding one.
+	if err := m.Remind(ctx, "early", now.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRemind(f.emails["early"].Keywords); n != 1 {
+		t.Fatalf("early has %d remind keywords", n)
+	}
+
+	got, err := m.ReturnDue(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Old != "due" {
+		t.Fatalf("returned %v, want due only", got)
+	}
+	if _, ok := f.emails["due"]; ok {
+		t.Error("the original stays after a successful import")
+	}
+	n := f.emails[got[0].New]
+	if !n.MailboxIDs["in"] || n.MailboxIDs["rm"] || !n.MailboxIDs["rp"] || n.Keywords["$seen"] || !n.Keywords["$flagged"] ||
+		!n.Keywords[back] || countRemind(n.Keywords) != 0 || n.BlobID != "b1" || !n.ReceivedAt.Equal(now) {
+		t.Fatalf("returned copy: %+v", n)
+	}
+	if !f.emails["early"].MailboxIDs["rm"] {
+		t.Error("an early reminder came back")
+	}
+
+	// Cancel: back in the Inbox at once, same id.
+	if err := m.Unremind(ctx, "early"); err != nil {
+		t.Fatal(err)
+	}
+	if e := f.emails["early"]; !e.MailboxIDs["in"] || e.MailboxIDs["rm"] || countRemind(e.Keywords) != 0 {
+		t.Fatalf("cancelled: %+v", e)
+	}
+	if err := m.Unremind(ctx, "early"); err == nil {
+		t.Error("cancelling a message outside Remind me must fail")
+	}
+}
+
+// A failure between the import and the destroy leaves the copy and the original: a duplicate,
+// never a loss, and the original does not come back a second time.
+func TestReturnDueDestroyFails(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	f := &fakeStore{failDestroy: true, emails: map[string]*email{
+		"due": {ID: "due", BlobID: "b1", MailboxIDs: map[string]bool{"rm": true},
+			Keywords: map[string]bool{remindPrefix + strconv.FormatInt(now.Unix(), 10): true}},
+	}}
+	m := f.serve(t)
+	if got, err := m.ReturnDue(ctx, now); err == nil || len(got) != 1 || got[0].Old != "due" {
+		t.Fatalf("a failed destroy must report an error and still list the copy for its audit entry: %+v %v", got, err)
+	}
+	if len(f.emails) != 2 {
+		t.Fatalf("want the original and its copy, have %d messages", len(f.emails))
+	}
+	if o := f.emails["due"]; len(o.MailboxIDs) != 1 || !o.MailboxIDs["tr"] || countRemind(o.Keywords) != 0 {
+		t.Fatalf("the original is not in the trash alone, without its reminder: %+v", o)
+	}
+	got, err := m.ReturnDue(ctx, now.Add(time.Minute))
+	if err != nil || len(got) != 0 || len(f.emails) != 2 {
+		t.Fatalf("second run: %v %v, %d messages", got, err, len(f.emails))
+	}
+}
+
+func countRemind(kw map[string]bool) int {
+	n := 0
+	for k := range kw {
+		if strings.HasPrefix(k, remindPrefix) {
+			n++
+		}
+	}
+	return n
+}
+
+// Back for you ends once the message is read, also when another client read it.
+func TestBackOnlyWhileUnread(t *testing.T) {
+	if !(email{Keywords: map[string]bool{back: true}}).summary().Back {
+		t.Error("an unread returned message is not Back")
+	}
+	if (email{Keywords: map[string]bool{back: true, "$seen": true}}).summary().Back {
+		t.Error("a returned message read elsewhere is still Back")
+	}
+}
+
+// A message that fails to import waits for the next run; the other due messages still come back.
+func TestReturnDueImportFails(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	due := map[string]bool{remindPrefix + strconv.FormatInt(now.Unix(), 10): true}
+	f := &fakeStore{failImport: "b1", emails: map[string]*email{
+		"one": {ID: "one", BlobID: "b1", MailboxIDs: map[string]bool{"rm": true}, Keywords: maps.Clone(due)},
+		"two": {ID: "two", BlobID: "b2", MailboxIDs: map[string]bool{"rm": true}, Keywords: maps.Clone(due)},
+	}}
+	m := f.serve(t)
+	got, err := m.ReturnDue(ctx, now)
+	if err == nil || !strings.Contains(err.Error(), "import one") {
+		t.Fatalf("the failed import is not reported: %v", err)
+	}
+	if len(got) != 1 || got[0].Old != "two" {
+		t.Fatalf("the second message did not return: %+v", got)
+	}
+	if o := f.emails["one"]; !o.MailboxIDs["rm"] || countRemind(o.Keywords) != 1 {
+		t.Fatalf("the failed one must stay due for the next run: %+v", o)
+	}
+}

@@ -29,7 +29,7 @@
     <div class="items">
       <NavItem href="/stream/toreply" icon="toreply" label="To reply" current={active === "toreply"} count={count("toreply")} />
       <NavItem href="/stream/keep" icon="keep" label="Keep" current={active === "keep"} count={count("keep")} />
-      <NavItem icon="remind" label="Remind me" />
+      <NavItem href="/stream/remind" icon="remind" label="Remind me" current={active === "remind"} count={count("remind")} />
     </div>
   </div>
 
