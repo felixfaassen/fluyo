@@ -30,13 +30,15 @@ export const nameOf = (s: Stream) => streams.find((x) => x.key === s)?.name ?? s
 interface List {
   items: Summary[];
   loading: boolean;
+  /** At least one load finished, so an empty list means empty. */
+  loaded: boolean;
   error: ApiError | null;
 }
 
 export const session = $state({ user: "", checked: false });
 
 export const lists = $state(
-  Object.fromEntries(streams.map((s) => [s.key, { items: [], loading: false, error: null }])) as unknown as Record<Stream, List>,
+  Object.fromEntries(streams.map((s) => [s.key, { items: [], loading: false, loaded: false, error: null }])) as unknown as Record<Stream, List>,
 );
 
 /** Shows message id as read in every loaded list, once the API has marked it seen. */
@@ -64,6 +66,7 @@ export async function load(stream: Stream) {
     l.error = handle(err);
   } finally {
     l.loading = false;
+    l.loaded = true;
   }
 }
 
@@ -97,8 +100,9 @@ export async function decideSender(who: string, name: string, d: Decision): Prom
     await api.decide(who, d);
     lists.newsenders.items = lists.newsenders.items.filter((m) => !isFrom(m, who));
     announce(`Mail from ${name} ${decisionText[d]} from now on.`, () => undecideSender(who, name, d));
+    // Not awaited: the decide page leaves at once instead of showing the sender gone first.
     const s = streamOf[d];
-    if (s) await load(s);
+    if (s) void load(s);
     return true;
   } catch (err) {
     const e = handle(err);

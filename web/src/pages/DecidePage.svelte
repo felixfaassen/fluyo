@@ -18,11 +18,6 @@
   const domain = $derived(domainOf(addr));
   const name = $derived(w ? senderName(w.first.from) : addr);
   const first = $derived(name.split(" ")[0]);
-  // Opened from a link, New senders may not have loaded yet: wait for it before saying nobody waits.
-  let fetched = $state(false);
-  $effect(() => {
-    if (list.loading || list.items.length) fetched = true;
-  });
 
   let scope = $state<"address" | "domain">("address");
   let busy = $state(false);
@@ -71,7 +66,8 @@
   {#if list.error}
     <States title="New senders did not load" text="Fluyo could not reach the mail server. Your mail is safe. Try again in a moment." error={list.error} onretry={() => load("newsenders")} action="Back to Inbox" href="/" />
   {:else if !w}
-    {#if list.loading || !fetched}
+    <!-- Opened from a link, New senders may not have loaded yet: wait for it before saying nobody waits. -->
+    {#if !list.loaded}
       <Skeleton variant="thread" label="Loading the sender" />
     {:else}
       <States title="Nobody waiting from this address" art="letter" text="This sender has a place already. Their mail goes where you decided." action="Back to New senders" href="/stream/newsenders" />

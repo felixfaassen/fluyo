@@ -116,8 +116,14 @@ test("a decision on the decide page covers everyone at the domain, and Undo brin
   await expect(senders).toContainText("Groenrijk Weekly");
   expect(calls).toEqual(["decide @mobilitydays.test updates"]);
 
+  // Back to the decide page: the list is loaded, so it says nobody waits instead of loading forever.
+  await page.goBack();
+  await expect(page.getByText("Nobody waiting from this address")).toBeVisible();
+
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("status")).toContainText("Mail from anyone at mobilitydays.test waits in New senders again.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Speaking at Mobility Days 2027?");
+  await page.getByRole("link", { name: /New senders · 3 waiting/ }).click();
   await expect(senders).toHaveCount(3);
   expect(calls).toEqual(["decide @mobilitydays.test updates", "undecide @mobilitydays.test"]);
 });
