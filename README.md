@@ -11,19 +11,20 @@ MCP server on top, and every action in one audit log.
 ## How it fits together
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph clients [Clients]
+    direction LR
     web[Browser<br/>web app]
     cli[fluyo CLI and TUI]
-    ai[AI tools<br/>through fluyo mcp proxy]
+    ai[AI tools through<br/>fluyo mcp proxy]
     mua[Apple Mail, Outlook,<br/>Thunderbird]
   end
   subgraph serve [fluyo serve]
-    api[API · web app]
-    mcp[MCP server]
-    audit[(audit log)]
+    direction LR
+    mcp[MCP server] --> api[API · web app<br/>audit log]
   end
   subgraph engines [Engines]
+    direction LR
     stalwart[Stalwart<br/>mail, calendar,<br/>contacts, login]
     collabora[Collabora Online<br/>documents, planned]
     livekit[LiveKit<br/>meetings, planned]
@@ -31,14 +32,10 @@ flowchart LR
   web -->|HTTPS + JSON API| api
   cli -->|HTTPS + JSON API| api
   ai -->|MCP| mcp
-  api --- audit
-  mcp --- audit
-  serve -->|JMAP| stalwart
-  cli -.->|OIDC| stalwart
-  serve -.->|OIDC| stalwart
   mua -->|IMAP / SMTP| stalwart
-  serve -.->|WOPI| collabora
-  serve -.->|room API| livekit
+  api -->|JMAP + OIDC| stalwart
+  api -.->|WOPI| collabora
+  api -.->|room API| livekit
   classDef planned stroke-dasharray: 5 5
   class collabora,livekit planned
 ```
