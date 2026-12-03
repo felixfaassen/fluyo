@@ -23,6 +23,8 @@ One line per document. Files marked *generated* come from the code: `make docs` 
 - [API spec](api/openapi.json) (*generated*): the OpenAPI 3.1 document of `fluyo serve`.
 - [Contract tests](release.md#what-ci-guards): the tests in `contract/` against a running
   instance, and when CI runs them.
+- [Web mail design](design.md): the approved canvas and design system, which screens belong to
+  which issue, and the `tokens.json` rule.
 - [PRD](prd.md): what Fluyo is for and what it must do.
 - [Roadmap](roadmap.md): the order in which it gets built.
 - [Research](research/): the building-block research and the Stalwart spike.
