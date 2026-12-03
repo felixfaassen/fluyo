@@ -34,9 +34,9 @@
   </span>
 {/snippet}
 
-{#snippet head()}
-  <span class="ellipsis name">{who}</span>
-  {#if count > 1}<span class="badge t-caption"><span class="sr">, </span>{count}<span class="sr"> messages</span></span>{/if}
+{#snippet head(dot: boolean)}
+  <span class="name">{#if dot}<span class="dot" aria-hidden="true"></span><span class="sr">New. </span>{/if}{who}</span>
+  {#if count > 1}<span class="badge t-caption"><span class="sr">,&nbsp;</span>{count}<span class="sr">&nbsp;messages</span></span>{/if}
   {#if pill}<StatusPill kind={pill} />{/if}
 {/snippet}
 
@@ -44,7 +44,7 @@
   <a {href} onclick={open} class="row new focus" class:first data-testid="message-row">
     {@render faces()}
     <span class="text">
-      <span class="line"><span class="dot" aria-hidden="true"></span><span class="sr">New. </span>{@render head()}</span>
+      <span class="line">{@render head(true)}</span>
       <span class="t-body-strong">{m.subject || "(no subject)"}</span>
       <span class="muted ellipsis">{line}</span>
     </span>
@@ -54,7 +54,7 @@
   <a {href} onclick={open} class="row seen row-hover focus" data-testid="message-row">
     {@render faces()}
     <span class="text">
-      <span class="line">{@render head()}</span>
+      <span class="line">{@render head(false)}</span>
       <span class="ellipsis">{m.subject || "(no subject)"} <span class="muted">· {line}</span></span>
     </span>
     <span class="t-small muted time">{listTime(m.receivedAt, new Date())}</span>
@@ -74,10 +74,10 @@
   .faces :global(.avatar.s) { margin-top: var(--space-1); }
   .faces :global(.avatar.s + .avatar.s) { margin-left: calc(var(--space-2) * -1); }
   .text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-  .line { display: flex; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+  .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); min-width: 0; }
   .name { font-weight: var(--body-strong-weight); color: var(--ink); min-width: 0; }
   .seen .name { font-weight: var(--ui-weight); }
-  .dot { flex: none; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--accent); }
+  .dot { display: inline-block; margin-right: var(--space-2); vertical-align: middle; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--accent); }
   .badge {
     flex: none; min-width: var(--badge); padding: 0 var(--space-2); border-radius: var(--radius-pill);
     background: var(--divider); color: var(--ink-2); line-height: var(--badge); text-align: center;

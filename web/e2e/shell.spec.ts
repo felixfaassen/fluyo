@@ -4,54 +4,80 @@ const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", headers: { "Fluyo-Request-Id": "9c41e07b2a5d" }, body: JSON.stringify(body) });
 
 const ruben = { name: "Ruben de Wit", email: "ruben@havenkwartier.test" };
+const marloes = { name: "Marloes Visser", email: "marloes@havenkwartier.test" };
+const felix = { name: "Felix", email: "felix@fluyo.test" };
 const today = new Date().toISOString();
+const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+// One conversation of five messages lists as one row; a second conversation stands on its own.
 const inbox = [
-  { id: "m2", threadId: "t1", receivedAt: today, from: [ruben], subject: "Workshop on the 14th: room and timing", preview: "We have the upper room at the Pakhuis from 13:00.", unread: true },
-  { id: "m1", threadId: "t1", receivedAt: "2026-11-28T09:00:00Z", from: [ruben], subject: "Workshop on the 14th", preview: "Could we do the workshop on the 14th instead of the 7th?", unread: false },
+  { id: "m5", threadId: "t1", receivedAt: today, from: [ruben], subject: "Workshop on the 14th: room and timing", preview: "We have the upper room at the Pakhuis from 13:00.", unread: true, count: 5, participants: [ruben, marloes] },
+  { id: "x1", threadId: "t2", receivedAt: day(2), from: [marloes], subject: "Mobility study", preview: "The draft is attached.", unread: false, count: 1, participants: [marloes] },
 ];
 
-test("the shell loads, a thread opens and a reply is sent", async ({ page }) => {
+test("the Inbox lists conversations, one opens folded with the reply at the end, and a reply goes to everyone", async ({ page }) => {
   const replies: { body: string; client: string | null }[] = [];
   const seen: string[] = [];
-  const felix = { name: "Felix", email: "felix@fluyo.test" };
-  const full = (m: (typeof inbox)[number], text: string) => ({ ...m, to: [felix], text, attachments: [], streams: ["inbox"] });
-  const m2 = full(inbox[0], "Hi Felix,\n\nGood news: we have the upper room.\n\nBest,\nRuben");
-  const thread = [full(inbox[1], "Could we do the workshop on the 14th instead of the 7th?"), m2];
+  const full = (id: string, from: typeof ruben, text: string, at: string) =>
+    ({ id, threadId: "t1", receivedAt: at, from: [from], subject: "Workshop on the 14th: room and timing", preview: text.slice(0, 40), unread: id === "m5", to: [felix], cc: [], text, attachments: [], streams: ["inbox"] });
+  const thread = [
+    full("m1", ruben, "Could we do the workshop on the 14th instead of the 7th?", day(6)),
+    full("m2", marloes, "The 14th works for me too.", day(5)),
+    full("m3", ruben, "I will ask the Pakhuis about a room.", day(4)),
+    full("m4", marloes, "Shall we invite the harbour businesses?", day(3)),
+    full("m5", ruben, "Hi Felix,\n\nGood news: we have the upper room.\n\nBest,\nRuben", today),
+  ];
   await page.route("**/auth/me", (r) => json(r, { user: "felix" }));
   await page.route("**/api/v1/mail/streams/*", (r) => json(r, { items: r.request().url().includes("/inbox") ? inbox : [] }));
-  await page.route("**/api/v1/mail/messages/m2", (r) => json(r, m2));
-  await page.route("**/api/v1/mail/messages/m2/seen", (r) => {
+  await page.route("**/api/v1/mail/messages/m5", (r) => json(r, thread[4]));
+  await page.route("**/api/v1/mail/messages/m5/seen", (r) => {
     seen.push(r.request().method());
     return r.fulfill({ status: 204 });
   });
-  await page.route("**/api/v1/mail/threads/t1", (r) => json(r, { items: thread }));
-  await page.route("**/api/v1/mail/messages/m2/reply", (r) => {
+  await page.route("**/api/v1/mail/threads/t1", (r) => json(r, { items: thread, to: [ruben, marloes], cc: [] }));
+  await page.route("**/api/v1/mail/messages/m5/reply", (r) => {
     replies.push({ body: r.request().postData() ?? "", client: r.request().headers()["fluyo-client"] });
-    thread.push({ ...full(inbox[0], "Thanks Ruben, the upper room is perfect."), id: "sent1", from: [felix], subject: "Re: Workshop", preview: "Thanks Ruben", unread: false });
+    thread.push({ ...full("sent1", felix, "Thanks Ruben, the upper room is perfect.", today), streams: [] });
     return json(r, { id: "sent1" }, 201);
   });
-  await page.route("**/api/v1/mail/messages/m2/keep", (r) => r.fulfill({ status: 204 }));
+  await page.route("**/api/v1/mail/messages/m5/keep", (r) => r.fulfill({ status: 204 }));
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Good (morning|afternoon|evening), Felix$/);
   await expect(page.getByRole("navigation", { name: "Mail" }).getByRole("link", { name: /Inbox/ })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("New for you")).toBeVisible();
+  // One row per conversation: everyone in it and the count.
+  const rows = page.getByTestId("message-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Ruben de Wit, Marloes Visser");
+  await expect(rows.first()).toContainText("5 messages");
+  await expect(rows.first()).toContainText("Ruben: We have the upper room");
 
-  await page.getByRole("link", { name: /Workshop on the 14th: room and timing/ }).click();
-  await expect(page).toHaveURL(/\/message\/m2$/);
+  await rows.first().click();
+  await expect(page).toHaveURL(/\/message\/m5$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workshop on the 14th: room and timing");
+  await expect(page.getByText("5 messages with Ruben de Wit and Marloes Visser")).toBeVisible();
+  // The newest is open, the first and the one before the newest collapsed, the two in between folded.
   await expect(page.getByText("Good news: we have the upper room.")).toBeVisible();
-  // The earlier message of the conversation is collapsed above it, and opening marks the message seen.
-  await expect(page.getByTestId("collapsed")).toContainText("Could we do the workshop");
+  await expect(page.getByTestId("collapsed")).toHaveCount(2);
+  await expect(page.getByTestId("fold")).toHaveText("2 earlier messages");
+  await page.getByTestId("fold").click();
+  await expect(page.getByTestId("collapsed")).toHaveCount(4);
   expect(seen).toEqual(["PUT"]);
 
-  await page.getByRole("button", { name: "Reply to Ruben" }).click();
+  // The reply field sits at the end; r opens it, addressed to everyone in the conversation.
+  await expect(page.getByTestId("reply-field")).toHaveText(/Reply to Ruben and Marloes/);
+  await page.keyboard.press("r");
+  const form = page.getByRole("form", { name: "Reply to Ruben and Marloes" });
+  await expect(form).toContainText("Ruben de Wit");
+  await expect(form).toContainText("Marloes Visser");
   await page.getByLabel("Message").fill("Thanks Ruben, the upper room is perfect.");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByRole("status")).toContainText("Reply to Ruben de Wit sent.");
-  expect(replies).toEqual([{ body: '{"text":"Thanks Ruben, the upper room is perfect."}', client: "web" }]);
-  // The sent reply shows in the conversation.
+  await expect(page.getByRole("status").filter({ hasText: "Reply sent to Ruben and Marloes." })).toBeVisible();
+  expect(replies).toEqual([{ body: '{"text":"Thanks Ruben, the upper room is perfect.","all":true}', client: "web" }]);
+  // The sent reply shows in place, with who it went to, and the field is back under it.
   await expect(page.getByRole("article").filter({ hasText: "Thanks Ruben, the upper room is perfect." })).toBeVisible();
+  await expect(page.getByTestId("sent-to")).toHaveText("Sent to Ruben and Marloes. The conversation is in Keep.");
+  await expect(page.getByTestId("reply-field")).toBeVisible();
 });
 
 test("a failed Inbox shows Try again and the request id", async ({ page }) => {

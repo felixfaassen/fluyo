@@ -162,7 +162,7 @@ func list(ctx context.Context, items []mail.Summary, err error) (*listOutput, er
 
 type threadOutput struct {
 	Body struct {
-		Items []mail.Message  `json:"items" doc:"Oldest first"`
+		Items []mail.Message `json:"items" doc:"Oldest first"`
 		To    []jmap.Address `json:"to" doc:"Who a reply to everyone at the end of the conversation goes to (reply with all): the newest message's sender and recipients, without you"`
 		Cc    []jmap.Address `json:"cc" doc:"Who that reply copies: the newest message's Cc, without you"`
 	}

@@ -101,13 +101,25 @@ only the mail marked with the keyword `$fluyo-blocked`, which the block decision
 moves a sender's waiting mail to the trash. The audit entry of a decision holds the decision, so
 the web's "Decided today" reads the audit log.
 
-**The scheduler brings Remind me messages back.** A reminder moves the message from its stream
-into Remind me and stores the due time with it, as the keyword `$fluyo-remind-<unix seconds>`.
-Once a minute the scheduler in `fluyo serve` returns what is due: JMAP keeps `receivedAt` fixed,
-so it imports the same message again into the Inbox with `receivedAt` now, unread and marked
-`$fluyo-back` (the web's "Back for you" until it is opened), and only then destroys the original.
-A failure between the two leaves a duplicate, never a loss. The same run repairs the Sieve
-script, so triage recovers from a vacation response turned on in another client within a minute.
+**Mail is handled per conversation.** Lists show one item per JMAP thread (`collapseThreads`),
+the newest of its messages in the stream, so a new message puts the conversation on top. Triage
+acts on the whole conversation: To reply and Keep put every received message of it in the
+mailbox (the user's own replies stay in Sent only), and a new message joins them. Agents that
+need single messages list with `?by=message` or search.
+
+**The scheduler brings Remind me messages back.** A reminder moves the conversation from its
+stream into Remind me and stores the due time on each of its messages, as the keyword
+`$fluyo-remind-<unix seconds>`. Once a minute the scheduler in `fluyo serve` returns what is due:
+JMAP keeps `receivedAt` fixed, so it imports the newest message of the conversation again into
+the Inbox with `receivedAt` now, unread and marked `$fluyo-back` (the web's "Back for you" until
+it is opened), and only then destroys the original; the older messages move back in place, so the
+conversation keeps its order and stays one thread. A failure between the two leaves a duplicate,
+never a loss. The same run follows new messages: one in a conversation in Remind me ends the
+reminder, one in a conversation on To reply or Keep joins it, each change its own audit entry. It
+repairs the Sieve script too, so triage recovers from a vacation response turned on in another
+client within a minute. An account without a scheduler key gets the follow check when it reads a
+list, so there the change waits for the next look at a list; and the check looks back 48 hours,
+so a message older than that when first seen (a server down for days) changes nothing.
 
 The scheduler acts while the person is signed out, so it holds a credential per account: a
 Stalwart API key the person's first reminder in the web app creates. Creating a key needs
@@ -155,8 +167,10 @@ lands in the audit log, with client `web`. Its look comes from the design system
 copied unchanged into `web/src/design/`; see [Web mail design](design.md) and
 [`web/README.md`](../web/README.md).
 
-Opening a message reads it (`read-message`), marks it seen when it was unread (`put-seen`) and
-loads its whole conversation (`read-thread`), the person's own sent replies included. The CLI's
+Opening a conversation reads its newest message in the stream (`read-message`), loads the whole
+conversation (`read-thread`), the person's own sent replies included, and marks it seen when any
+of it was unread (`put-seen`). The reply field at its end answers everyone in the conversation
+(`reply` with `all`). The CLI's
 `fluyo mail read` and the TUI leave the seen state alone; `fluyo mail seen` sets it.
 
 **The browser holds no token.** `fluyo serve` runs the OIDC authorization code flow with PKCE

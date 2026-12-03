@@ -88,7 +88,7 @@ test("Remind me takes a message out of the Inbox until tomorrow, and Bring back 
   await picker.getByRole("button", { name: "Remind me tomorrow" }).click();
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("status")).toContainText("Mark Jansen's message comes back tomorrow at 08:00.");
+  await expect(page.getByRole("status")).toContainText("The conversation with Mark Jansen comes back tomorrow at 08:00.");
   await expect(page.getByRole("link", { name: /Quote for the mobility scan/ })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: /Remind me/ })).toContainText("1");
 

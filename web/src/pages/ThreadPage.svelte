@@ -74,6 +74,7 @@
   const recipients = $derived(to.length ? andList([...to, ...cc].map(shortName)) : who.split(" ")[0]);
   // Everyone in the conversation but the user, by full name: "Ruben de Wit and Marloes Visser".
   const people = $derived(to.length ? andList([...to, ...cc].map((a) => a.name || a.email)) : who);
+  const toLine = $derived(to.length ? to : (msg?.from ?? []));
   const hidden = $derived(unfolded ? 0 : folded(conversation.length));
 
   async function send(e: SubmitEvent) {
@@ -160,7 +161,7 @@
     try {
       await api.remind(m.id, at);
       picking = false;
-      announce(`The conversation comes back ${moment(at, new Date())}.`, async () => {
+      announce(`The conversation with ${who} comes back ${moment(at, new Date())}.`, async () => {
         try {
           await api.unremind(m.id);
         } catch (err) {
@@ -182,7 +183,7 @@
     try {
       await api.unremind(msg.id);
       for (const m of new Set([msg, ...conversation])) if (m.streams?.includes("remind")) m.streams = [...m.streams.filter((x) => x !== "remind"), "inbox"];
-      announce("The conversation is back in your Inbox.");
+      announce(`The conversation with ${who} is back in your Inbox.`);
       await reload();
     } catch (err) {
       const e = handle(err);
@@ -281,11 +282,11 @@
         {#if i === 0 || i > hidden}
           {#if m === newest || m.id === msg.id || expanded[m.id]}
             {@render article(m)}
-            {#if sentTo?.id === m.id}<p class="t-small muted" role="status">{sentTo.text}</p>{/if}
+            {#if sentTo?.id === m.id}<p class="t-small muted" data-testid="sent-to">{sentTo.text}</p>{/if}
           {:else}
             <button type="button" class="collapsed card lift focus" onclick={() => (expanded[m.id] = true)} data-testid="collapsed">
               <Avatar person={senderName(m.from)} size="m" />
-              <span class="ellipsis"><span class="name">{senderName(m.from)}</span><span class="muted"> · {m.preview}</span></span>
+              <span class="ellipsis"><span class="name">{senderName(m.from)}</span><span class="muted">&nbsp;· {m.preview}</span></span>
               <span class="t-small muted">{listTime(m.receivedAt, new Date())}</span>
             </button>
           {/if}
@@ -297,7 +298,7 @@
       <form class="composer card focus-within" aria-label={`Reply to ${recipients}`} onsubmit={send}>
         <div class="to t-ui muted">
           <span>To</span>
-          {#each to.length ? to : (msg.from ?? []) as a (a.email)}
+          {#each toLine as a (a.email)}
             <span class="chip"><Avatar person={a.name || a.email} size="xs" />{a.name || a.email}</span>
           {/each}
           {#if cc.length}
