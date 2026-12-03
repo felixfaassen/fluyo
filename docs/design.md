@@ -1,16 +1,19 @@
 # Web mail design
 
-The web mail is designed in Claude Design. Version 1 is approved; build each screen from its
-frame.
+The web mail is designed in Claude Design. Version 1 and the second round (rows 11 to 15) are
+approved; build each screen from its frame.
 
-- [Fluyo web mail canvas](https://claude.ai/artifact/HvwVykExZip4gMXzwmMpan): every screen as a
-  frame, desktop at 1440 wide and phone at 390, built from the design system's components.
-- [Fluyo design system](https://claude.ai/artifact/AeqtngX3mRBw6sQqysiNp9): the tokens, the
-  principles, the voice and one card per component with its markup and rules.
+- **Fluyo web mail: flows**, the canvas in Claude Design: every screen as a frame, desktop at 1440
+  wide and phone at 390, built from the design system's components.
+- **Fluyo Design System** in Claude Design: the tokens, the principles, the voice and one card per
+  component with its markup and rules.
+
+Those two are the source and the place to edit. The images on this page are PNG exports of the
+canvas rows, rendered headless; export them again when a row changes.
 
 ## Screens and issues
 
-The canvas has ten numbered rows. Each row maps to the issues that build it.
+The canvas has fifteen numbered rows. Each row maps to the issues that build it.
 
 | Row on the canvas | Issues |
 | --- | --- |
@@ -24,12 +27,90 @@ The canvas has ten numbered rows. Each row maps to the issues that build it.
 | 8. Files and signatures | #17, #18 |
 | 9. Empty, loading, error, and the Inbox on a phone | #14 |
 | 10. New components | the issue of the screen that uses each one; the action card with an Alma proposal, marked "Later", is #42 |
+| 11. Conversations | #57: one row per conversation, the conversation page with the reply field at the end |
+| 12. Archive, delete and move | #55: multi-select, undo, Archive and Trash with Restore, emptying the trash, folders |
+| 13. Search | #56 |
+| 14. The keyboard | #51: the selected row, the key sheet behind `?`, where the selection goes after an action |
+| 15. New components and layout tokens | #50 for the token frame; each component goes with the issue of the screen that uses it |
+
+## The rows
+
+### 1. Inbox and reading
+
+![Canvas row 1. Inbox and reading](images/design/row-01-inbox-and-reading.png)
+
+### 2. New senders
+
+![Canvas row 2. New senders](images/design/row-02-new-senders.png)
+
+### 3. Shared components
+
+![Canvas row 3. Shared components](images/design/row-03-shared-components.png)
+
+### 4. Updates, Receipts and the reading view
+
+![Canvas row 4. Updates, Receipts and the reading view](images/design/row-04-updates-receipts-and-the-reading-view.png)
+
+### 5. A thread and writing
+
+![Canvas row 5. A thread and writing](images/design/row-05-a-thread-and-writing.png)
+
+### 6. To reply, Keep and Remind me
+
+![Canvas row 6. To reply, Keep and Remind me](images/design/row-06-to-reply-keep-and-remind-me.png)
+
+### 7. The board
+
+![Canvas row 7. The board](images/design/row-07-the-board.png)
+
+### 8. Files and signatures
+
+![Canvas row 8. Files and signatures](images/design/row-08-files-and-signatures.png)
+
+### 9. Empty, loading, error, and the Inbox on a phone
+
+![Canvas row 9. Empty, loading, error, and the Inbox on a phone](images/design/row-09-empty-loading-error-and-the-inbox-on-a-phone.png)
+
+### 10. New components
+
+![Canvas row 10. New components](images/design/row-10-new-components.png)
+
+### 11. Conversations
+
+![Canvas row 11. Conversations](images/design/row-11-conversations.png)
+
+### 12. Archive, delete and move
+
+![Canvas row 12. Archive, delete and move](images/design/row-12-archive-delete-and-move.png)
+
+### 13. Search
+
+![Canvas row 13. Search](images/design/row-13-search.png)
+
+### 14. The keyboard
+
+![Canvas row 14. The keyboard](images/design/row-14-the-keyboard.png)
+
+### 15. New components and layout tokens
+
+![Canvas row 15. New components and layout tokens](images/design/row-15-new-components-and-layout-tokens.png)
 
 ## Tokens: one source
 
 `tokens.json` in the design system holds every design value: colour, type, spacing, radius,
-shadow, easing, duration and transform. The web UI code reads it and every other place derives
-from it. Code uses a token by name and carries no literal colour, size or curve of its own.
+shadow, easing, duration, transform, size and layout. The web UI code reads it and every other
+place derives from it. Code uses a token by name and carries no literal colour, size or curve of
+its own.
+
+- `size`: control heights (`control-xs` to `control-l`), avatars (`avatar-xs` to `avatar-xl`),
+  icons (`icon-s`, `icon-m`, `icon-l`), `dot`, `badge`, `bar`, the phone tab pill and `hairline`.
+- `layout`: column widths and measures, from `sidebar-width` and `content-max` to `measure-body`,
+  plus `breakpoint-phone`, which media queries repeat literally.
+
+Both groups hold the values `web/src/design/layout.css` uses today, unchanged. Each component card
+names the tokens it uses. `web/src/design/tokens.json` gets the `size` and `layout` groups and
+`scrim` with #50; that PR removes these values from `layout.css`. Until then `layout.css` holds
+them.
 
 ## Changing the design later
 
