@@ -33,10 +33,11 @@ type mailVerb struct {
 }
 
 var mailVerbs = []mailVerb{
-	{name: "list", args: "[--stream S] [--limit N] [--offset N]", summary: "newest conversations in a stream (default inbox), with the number of messages in each",
-		example: "fluyo mail list --stream newsenders --limit 5", ops: []string{"list-stream"},
+	{name: "list", args: "[--stream S | --folder ID] [--limit N] [--offset N]", summary: "newest conversations in a stream (default inbox) or a folder, with the number of messages in each",
+		example: "fluyo mail list --stream newsenders --limit 5", ops: []string{"list-stream", "list-folder"},
 		flags: func(c *mailCmd) {
-			c.stream = c.String("stream", string(mail.Inbox), "inbox, newsenders, updates, receipts, toreply, keep or remind")
+			c.stream = c.String("stream", string(mail.Inbox), "inbox, newsenders, updates, receipts, toreply, keep, remind, archive or trash")
+			c.folder = c.String("folder", "", "a folder `id` from `fluyo mail folders`, in place of --stream")
 			c.pageFlags()
 		}, run: (*app).mailList},
 	{name: "read", args: "<id>", summary: "headers, text body and attachments of a message", nargs: 1,
@@ -80,8 +81,43 @@ var mailVerbs = []mailVerb{
 		example: "fluyo mail undecide news@example.com", ops: []string{"undecide-sender"}, run: (*app).mailUndecide},
 	{name: "clear", args: "updates|receipts", summary: "move every message of Updates or Receipts to the Archive folder; prints their ids", nargs: 1,
 		example: "fluyo mail clear updates", ops: []string{"clear-stream"}, run: (*app).mailClear},
-	{name: "restore", args: "updates|receipts <id>...", summary: "undo a clear: move these messages from the Archive folder back", nargs: -2,
-		example: "fluyo mail restore updates eaaaaab eaaaaac", ops: []string{"restore-stream"}, run: (*app).mailRestore},
+	{name: "restore", args: "<id>... | updates|receipts <id>...", summary: "bring conversations back from the Archive, the trash or Junk to their stream; " +
+		"with updates or receipts first, undo a clear", nargs: -1,
+		example: "fluyo mail restore eaaaaab", ops: []string{"restore", "restore-stream"}, run: (*app).mailRestore},
+	{name: "archive", args: "<id>...", summary: "archive the conversations of these messages: out of every stream and pile, into the Archive folder", nargs: -1,
+		example: "fluyo mail archive eaaaaab eaaaaac", ops: []string{"archive"}, run: manageVerb(mail.Archive, "Archived")},
+	{name: "delete", args: "<id>... | --message <id>", summary: "move the conversations of these messages to the trash; --message deletes that one message only", nargs: -1,
+		example: "fluyo mail delete eaaaaab", ops: []string{"delete", "delete-message"},
+		flags: func(c *mailCmd) {
+			c.message = c.Bool("message", false, "delete this one message, not its conversation")
+		}, run: (*app).mailDelete},
+	{name: "spam", args: "<id>...", summary: "mark the conversations of these messages as spam: they move to the Junk folder", nargs: -1,
+		example: "fluyo mail spam eaaaaab", ops: []string{"spam"}, run: manageVerb(mail.Spam, "Marked as spam")},
+	{name: "unread", args: "<id>... | --from <id>", summary: "mark the conversations of these messages unread; --from marks that message and every later one", nargs: -1,
+		example: "fluyo mail unread --from eaaaaab", ops: []string{"mark-unread", "unread-from"},
+		flags: func(c *mailCmd) { c.from = c.Bool("from", false, "from this message on, not the whole conversation") }, run: (*app).mailUnread},
+	{name: "move", args: "<id>... --folder <name|id>", summary: "move the conversations of these messages to a folder", nargs: -1,
+		example: `fluyo mail move eaaaaab --folder "Belastingen 2026"`, ops: []string{"move", "list-folders"},
+		flags: func(c *mailCmd) {
+			c.folder = c.String("folder", "", "folder `name` or id, as `fluyo mail folders` lists it")
+		}, run: (*app).mailMove},
+	{name: "undo", args: "", summary: "undo the last archive, delete, spam, unread, move or restore made with this CLI", nargs: 0,
+		example: "fluyo mail undo", ops: []string{"undo"}, run: (*app).mailUndo},
+	{name: "folders", args: "", summary: "the folders: the Inbox, the Archive, the trash, Junk and the folders made in any mail app", nargs: 0,
+		example: "fluyo mail folders", ops: []string{"list-folders"}, run: (*app).mailFolders},
+	{name: "empty-trash", args: "--yes", summary: "delete every message in the trash for good; there is no undo", nargs: 0,
+		example: "fluyo mail empty-trash --yes", ops: []string{"empty-trash"},
+		flags: func(c *mailCmd) { c.yes = c.Bool("yes", false, "yes, delete them for good") }, run: (*app).mailEmptyTrash},
+	{name: "forward", args: "<id> --to <addr>... [--cc <addr>...] [--bcc <addr>...] [--subject <s>] [--body <text> | --body-file <path>]",
+		summary: "forward a message with its attachments; your text comes from --body, --body-file or stdin", nargs: 1,
+		example: `fluyo mail forward eaaaaab --to ines@example.com --body "FYI"`, ops: []string{"forward"},
+		flags: func(c *mailCmd) {
+			c.Func("to", "recipient, `addr` or \"Name <addr>\"; repeat or separate with commas", c.addrs(&c.to))
+			c.Func("cc", "cc recipient, like --to", c.addrs(&c.cc))
+			c.bccFlag()
+			c.subject = c.String("subject", "", "subject (default: Fwd: and the original subject)")
+			c.bodyFlags()
+		}, run: (*app).mailForward},
 	{name: "to-reply", args: "<id> [--off]", summary: "add the conversation of a message to To reply, or take it out with --off", nargs: 1,
 		example: "fluyo mail to-reply eaaaaab", ops: []string{"put-to-reply", "delete-to-reply"},
 		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
@@ -111,6 +147,9 @@ type mailCmd struct {
 	subject        *string
 	body, bodyFile *string
 	off            *bool
+	folder         *string
+	message, from  *bool
+	yes            *bool
 }
 
 func (c *mailCmd) pageFlags() {
@@ -247,6 +286,10 @@ func (a *app) mailList(ctx context.Context, c *mailCmd) error {
 	cl, err := a.client(ctx, c)
 	if err != nil {
 		return err
+	}
+	if *c.folder != "" {
+		items, raw, err := cl.ListFolder(ctx, *c.folder, a.page(c))
+		return a.printList(c, items, raw, err)
 	}
 	items, raw, err := cl.List(ctx, mail.Stream(*c.stream), a.page(c))
 	return a.printList(c, items, raw, err)
@@ -471,6 +514,13 @@ func (a *app) mailClear(ctx context.Context, c *mailCmd) error {
 }
 
 func (a *app) mailRestore(ctx context.Context, c *mailCmd) error {
+	if s := c.args[0]; s != string(mail.Updates) && s != string(mail.Receipts) {
+		return manageVerb(mail.Restore, "Restored")(a, ctx, c)
+	}
+	if len(c.args) < 2 {
+		_, _ = fmt.Fprintf(a.errOut, "Usage: fluyo mail restore %s\n", c.verb.args)
+		return errUsage
+	}
 	cl, err := a.client(ctx, c)
 	if err != nil {
 		return err

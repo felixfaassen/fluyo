@@ -282,7 +282,7 @@ fluyo mcp install            # shows the change per file, asks, keeps a .bak of 
 fluyo mcp login --tool claude-code
 fluyo mcp enable
 fluyo agent grant claude-code --client <id printed by mcp login> \
-  --allow list-stream,search,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream
+  --allow list-stream,search,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,undo
 ```
 
 `fluyo mcp install` writes a `fluyo` entry for the proxy into each tool's own config file (the

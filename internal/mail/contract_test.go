@@ -159,7 +159,7 @@ func TestMailContract(t *testing.T) {
 	}
 	// Thread: b's conversation holds the original and b's own sent reply, oldest first.
 	retry(t, "Thread shows the original and the sent reply", func() error {
-		th, err := b.m.Thread(ctx, orig.ThreadID)
+		th, err := b.m.Thread(ctx, orig.ThreadID, false)
 		if err != nil {
 			return err
 		}
@@ -172,7 +172,7 @@ func TestMailContract(t *testing.T) {
 		}
 		return nil
 	})
-	if _, err := b.m.Thread(ctx, "nonexistent"); !errors.Is(err, mail.ErrNotFound) {
+	if _, err := b.m.Thread(ctx, "nonexistent", false); !errors.Is(err, mail.ErrNotFound) {
 		t.Fatalf("Thread of a missing id: %v, want ErrNotFound", err)
 	}
 	// Seen sets and clears $seen.

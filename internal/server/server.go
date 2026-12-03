@@ -28,7 +28,15 @@ type Mailer interface {
 	Follow(ctx context.Context, now time.Time) ([]mail.Followed, error)
 	Everyone(ctx context.Context, id string) (to, cc []jmap.Address, err error)
 	Read(ctx context.Context, id string) (mail.Message, error)
-	Thread(ctx context.Context, id string) ([]mail.Message, error)
+	Thread(ctx context.Context, id string, trashed bool) ([]mail.Message, error)
+	Manage(ctx context.Context, a mail.Action, ids []string, folder string) ([]mail.Outcome, []mail.Before, error)
+	Undo(ctx context.Context, before []mail.Before) error
+	DeleteMessage(ctx context.Context, id string) ([]mail.Before, error)
+	UnreadFrom(ctx context.Context, id string) ([]mail.Before, error)
+	Forward(ctx context.Context, id string, d mail.Draft) (string, error)
+	Folders(ctx context.Context) ([]mail.Folder, error)
+	ListFolder(ctx context.Context, id string, p mail.Page) ([]mail.Summary, error)
+	EmptyTrash(ctx context.Context) (int, error)
 	Seen(ctx context.Context, id string, on bool) error
 	Search(ctx context.Context, q string, p mail.Page) ([]mail.Summary, error)
 	Send(ctx context.Context, d mail.Draft) (string, error)
@@ -221,7 +229,7 @@ func register(api huma.API, c Config) {
 			"by=message lists every message on its own. For an account without a scheduler key, listing by conversation " +
 			"also applies the follow rules, at most once a minute: a new message ends a reminder and joins To reply or Keep.",
 	}, func(ctx context.Context, in *struct {
-		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep,remind" doc:"Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt."`
+		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep,remind,archive,trash" doc:"Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt. archive: the Archive folder. trash: the trash, each conversation with its messages there."`
 		By     string `query:"by" enum:"conversation,message" default:"conversation" doc:"conversation: one item per conversation. message: one item per message."`
 		PageParams
 	}) (*listOutput, error) {
@@ -260,12 +268,13 @@ func register(api huma.API, c Config) {
 	huma.Register(api, huma.Operation{
 		OperationID: "read-thread", Method: http.MethodGet, Path: prefix + "/threads/{id}",
 		Summary: "Read a conversation: every message, oldest first", Tags: []string{"Mail"},
-		Description: "Includes the user's own sent replies; drafts and messages in the trash are left out. " +
+		Description: "Includes the user's own sent replies; drafts and messages in the trash are left out (with trash=true, only those). " +
 			"To and Cc say who a reply to everyone goes to.",
 	}, func(ctx context.Context, in *struct {
-		ID string `path:"id" maxLength:"255" doc:"Thread id, the threadId of any of its messages"`
+		ID    string `path:"id" maxLength:"255" doc:"Thread id, the threadId of any of its messages"`
+		Trash bool   `query:"trash" doc:"true: the conversation's messages in the trash instead, as the trash lists them"`
 	}) (*threadOutput, error) {
-		items, err := m(ctx).Thread(ctx, in.ID)
+		items, err := m(ctx).Thread(ctx, in.ID, in.Trash)
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}
@@ -445,6 +454,7 @@ func register(api huma.API, c Config) {
 		skipped, err := m(ctx).Restore(ctx, mail.Stream(in.Stream), in.Body.IDs)
 		return idsOut(ctx, skipped, err)
 	})
+	registerManage(api, m)
 }
 
 type requestIDKey struct{}

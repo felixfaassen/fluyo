@@ -1,4 +1,4 @@
-// Package mcp serves the Fluyo API's Mail and Triage operations as MCP tools at /mcp. A tool
+// Package mcp serves the Fluyo API's Mail, Triage and Manage operations as MCP tools at /mcp. A tool
 // call is an in-process request to the API with the caller's own token, so it is authenticated,
 // grant-checked and audited exactly like any other client's call, as client mcp.
 package mcp
@@ -33,7 +33,8 @@ type tool struct {
 }
 
 const streams = "Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), " +
-	"updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt)."
+	"updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt), " +
+	"archive (the Archive folder) and trash (the trash)."
 
 var tools = []tool{
 	{name: "list_stream", ops: []string{"list-stream"}, readOnly: true, desc: "List the newest conversations in one of the user's streams: " +
@@ -80,6 +81,28 @@ var tools = []tool{
 		"top of the Inbox, unread, at that time or when a new message arrives in it; its newest message gets a new id. " +
 		"With on false the reminder is cancelled and the conversation is back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search. " +
 		"The user's first reminder is set in the web app; before that this tool answers that it must be."},
+	{name: "forward", ops: []string{"forward"}, desc: "Forward a message to someone: the user's text, then the original quoted under its " +
+		"headers, with its attachments. Only forward what the user asked to; take the id from list_stream, search or read_thread."},
+	{name: "archive", ops: []string{"archive"}, desc: manageDesc("Archive the conversations of the given message ids: out of every stream and pile, into the Archive folder, where search still finds them.")},
+	{name: "delete", ops: []string{"delete"}, desc: manageDesc("Delete the conversations of the given message ids: they move to the trash, until the user empties it.")},
+	{name: "mark_spam", ops: []string{"spam"}, desc: manageDesc("Mark the conversations of the given message ids as spam: they move to the Junk folder.")},
+	{name: "mark_unread", ops: []string{"mark-unread"}, desc: manageDesc("Mark the conversations of the given message ids unread.")},
+	{name: "move", ops: []string{"move"}, desc: manageDesc("Move the conversations of the given message ids to a folder; take the folder id from list_folders.")},
+	{name: "restore", ops: []string{"restore"}, desc: manageDesc("Bring conversations back from the Archive, the trash or Junk to the sender's stream; take the ids from list_stream with archive or trash.")},
+	{name: "undo", ops: []string{"undo"}, desc: "Undo archive, delete, mark_spam, mark_unread, move, restore, delete_message or unread_from: pass the undo list it returned."},
+	{name: "delete_message", ops: []string{"delete-message"}, desc: "Delete one message, not its whole conversation: it moves to the trash. Returns an undo list. " +
+		"Take the id from read_thread."},
+	{name: "unread_from", ops: []string{"unread-from"}, desc: "Mark a message and every later message of its conversation unread. Returns an undo list. Take the id from read_thread."},
+	{name: "list_folders", ops: []string{"list-folders"}, readOnly: true, desc: "List the user's folders: the Inbox, the Archive, the trash, Junk and the folders they made in any mail app. " +
+		"Each id is what list_folder and move take."},
+	{name: "list_folder", ops: []string{"list-folder"}, readOnly: true, desc: "List a folder from list_folders by conversation, newest first, like list_stream."},
+	{name: "empty_trash", ops: []string{"empty-trash"}, desc: "Delete every message in the trash for good. There is no undo: only call it when the user " +
+		"asked to empty the trash in so many words, and say how many messages went."},
+}
+
+// manageDesc completes the description of a tool that acts on whole conversations.
+func manageDesc(what string) string {
+	return what + " The user's own replies stay in Sent. Only do this when the user asked for it. Returns results per id and an undo list: keep it, undo with it puts everything back."
 }
 
 // Config is what /mcp runs on.

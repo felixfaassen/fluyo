@@ -548,28 +548,7 @@ const archiveName = "Archive"
 
 // archive returns the id of the account's archive mailbox and creates it when it is missing.
 func (m *Mail) archive(ctx context.Context) (string, error) {
-	if id := m.boxes["archive"]; id != "" {
-		return id, nil
-	}
-	if id := m.boxes[archiveName]; id != "" {
-		return id, nil
-	}
-	res, err := m.c.Call(ctx, jmap.Invocation{"Mailbox/set", map[string]any{"accountId": m.acct, "create": map[string]any{
-		"a": map[string]any{"name": archiveName, "role": "archive", "isSubscribed": true},
-	}}, "0"})
-	if err != nil {
-		return "", err
-	}
-	var s setResult
-	if err := decode(res[0], &s); err != nil {
-		return "", err
-	}
-	if err := s.err(); err != nil {
-		return "", err
-	}
-	id := s.Created["a"].ID
-	m.boxes["archive"], m.names[id] = id, archiveName
-	return id, nil
+	return m.special(ctx, "archive", archiveName)
 }
 
 // clearable checks that s is a stream Clear empties and returns its mailbox key.

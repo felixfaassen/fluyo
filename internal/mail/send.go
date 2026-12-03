@@ -17,7 +17,7 @@ func (m *Mail) Send(ctx context.Context, d Draft) (string, error) {
 	if err := m.ensure(ctx); err != nil {
 		return "", err
 	}
-	return m.submit(ctx, d, nil, nil)
+	return m.submit(ctx, d, nil, nil, nil)
 }
 
 // Reply answers message id: To defaults to the original's Reply-To or From, Subject to "Re: …",
@@ -53,7 +53,7 @@ func (m *Mail) Reply(ctx context.Context, id string, d Draft) (string, error) {
 			d.Subject = "Re: " + d.Subject
 		}
 	}
-	return m.submit(ctx, d, o.MessageID, append(o.References, o.MessageID...))
+	return m.submit(ctx, d, o.MessageID, append(o.References, o.MessageID...), nil)
 }
 
 // Everyone returns who a reply to everyone in the conversation of message id goes to: To is
@@ -121,7 +121,8 @@ func (m *Mail) identities(ctx context.Context) ([]identity, error) {
 	return ids.List, nil
 }
 
-func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string) (string, error) {
+// submit sends d; atts are attachments already in the account (a forward's), by blob id.
+func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string, atts []Attachment) (string, error) {
 	if err := validDraft(d); err != nil {
 		return "", err
 	}
@@ -141,6 +142,13 @@ func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string) (s
 	}
 	if len(d.Cc) > 0 {
 		e["cc"] = addrs(d.Cc)
+	}
+	if len(atts) > 0 {
+		var l []any
+		for _, a := range atts {
+			l = append(l, map[string]any{"blobId": a.BlobID, "type": a.Type, "name": a.Name, "disposition": "attachment"})
+		}
+		e["attachments"] = l
 	}
 	if len(inReplyTo) > 0 {
 		e["inReplyTo"], e["references"] = inReplyTo, refs

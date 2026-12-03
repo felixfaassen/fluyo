@@ -44,21 +44,30 @@ Usage: fluyo logout [flags]
 Usage: fluyo mail <verb> [flags]
 
 Verbs:
-  list      newest conversations in a stream (default inbox), with the number of messages in each
-  read      headers, text body and attachments of a message
-  thread    every message of a conversation, oldest first, your sent replies included
-  seen      mark the conversation of a message as seen, or the message as unseen with --off
-  search    full-text search over all mail
-  send      send a new message; the body comes from stdin without --body or --body-file
-  reply     reply to the sender; the body comes from stdin without a flag
-  decide    decide on a sender waiting in New senders, or on anyone at a domain
-  stream    change the stream a sender's mail goes to
-  undecide  undo the decision on a sender: their mail waits in New senders again
-  clear     move every message of Updates or Receipts to the Archive folder; prints their ids
-  restore   undo a clear: move these messages from the Archive folder back
-  to-reply  add the conversation of a message to To reply, or take it out with --off
-  keep      add the conversation of a message to Keep, or take it out with --off
-  remind    take the conversation of a message out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings it back now
+  list         newest conversations in a stream (default inbox) or a folder, with the number of messages in each
+  read         headers, text body and attachments of a message
+  thread       every message of a conversation, oldest first, your sent replies included
+  seen         mark the conversation of a message as seen, or the message as unseen with --off
+  search       full-text search over all mail
+  send         send a new message; the body comes from stdin without --body or --body-file
+  reply        reply to the sender; the body comes from stdin without a flag
+  decide       decide on a sender waiting in New senders, or on anyone at a domain
+  stream       change the stream a sender's mail goes to
+  undecide     undo the decision on a sender: their mail waits in New senders again
+  clear        move every message of Updates or Receipts to the Archive folder; prints their ids
+  restore      bring conversations back from the Archive, the trash or Junk to their stream; with updates or receipts first, undo a clear
+  archive      archive the conversations of these messages: out of every stream and pile, into the Archive folder
+  delete       move the conversations of these messages to the trash; --message deletes that one message only
+  spam         mark the conversations of these messages as spam: they move to the Junk folder
+  unread       mark the conversations of these messages unread; --from marks that message and every later one
+  move         move the conversations of these messages to a folder
+  undo         undo the last archive, delete, spam, unread, move or restore made with this CLI
+  folders      the folders: the Inbox, the Archive, the trash, Junk and the folders made in any mail app
+  empty-trash  delete every message in the trash for good; there is no undo
+  forward      forward a message with its attachments; your text comes from --body, --body-file or stdin
+  to-reply     add the conversation of a message to To reply, or take it out with --off
+  keep         add the conversation of a message to Keep, or take it out with --off
+  remind       take the conversation of a message out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings it back now
 
 Every verb takes --json and --api <url>. `fluyo mail <verb> --help` shows its flags.
 ```
@@ -66,9 +75,9 @@ Every verb takes --json and --api <url>. `fluyo mail <verb> --help` shows its fl
 ## fluyo mail list
 
 ```
-Usage: fluyo mail list [--stream S] [--limit N] [--offset N]
+Usage: fluyo mail list [--stream S | --folder ID] [--limit N] [--offset N]
 
-newest conversations in a stream (default inbox), with the number of messages in each.
+newest conversations in a stream (default inbox) or a folder, with the number of messages in each.
 
 Example:
   fluyo mail list --stream newsenders --limit 5
@@ -76,6 +85,8 @@ Example:
 Flags:
   -api url
     	Fluyo API url (default: config key "api")
+  -folder id
+    	a folder id from `fluyo mail folders`, in place of --stream
   -json
     	print the API's JSON
   -limit int
@@ -83,7 +94,7 @@ Flags:
   -offset int
     	number of messages to skip
   -stream string
-    	inbox, newsenders, updates, receipts, toreply, keep or remind (default "inbox")
+    	inbox, newsenders, updates, receipts, toreply, keep, remind, archive or trash (default "inbox")
 ```
 
 ## fluyo mail read
@@ -283,18 +294,191 @@ Flags:
 ## fluyo mail restore
 
 ```
-Usage: fluyo mail restore updates|receipts <id>...
+Usage: fluyo mail restore <id>... | updates|receipts <id>...
 
-undo a clear: move these messages from the Archive folder back.
+bring conversations back from the Archive, the trash or Junk to their stream; with updates or receipts first, undo a clear.
 
 Example:
-  fluyo mail restore updates eaaaaab eaaaaac
+  fluyo mail restore eaaaaab
 
 Flags:
   -api url
     	Fluyo API url (default: config key "api")
   -json
     	print the API's JSON
+```
+
+## fluyo mail archive
+
+```
+Usage: fluyo mail archive <id>...
+
+archive the conversations of these messages: out of every stream and pile, into the Archive folder.
+
+Example:
+  fluyo mail archive eaaaaab eaaaaac
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail delete
+
+```
+Usage: fluyo mail delete <id>... | --message <id>
+
+move the conversations of these messages to the trash; --message deletes that one message only.
+
+Example:
+  fluyo mail delete eaaaaab
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -message
+    	delete this one message, not its conversation
+```
+
+## fluyo mail spam
+
+```
+Usage: fluyo mail spam <id>...
+
+mark the conversations of these messages as spam: they move to the Junk folder.
+
+Example:
+  fluyo mail spam eaaaaab
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail unread
+
+```
+Usage: fluyo mail unread <id>... | --from <id>
+
+mark the conversations of these messages unread; --from marks that message and every later one.
+
+Example:
+  fluyo mail unread --from eaaaaab
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -from
+    	from this message on, not the whole conversation
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail move
+
+```
+Usage: fluyo mail move <id>... --folder <name|id>
+
+move the conversations of these messages to a folder.
+
+Example:
+  fluyo mail move eaaaaab --folder "Belastingen 2026"
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -folder name
+    	folder name or id, as `fluyo mail folders` lists it
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail undo
+
+```
+Usage: fluyo mail undo 
+
+undo the last archive, delete, spam, unread, move or restore made with this CLI.
+
+Example:
+  fluyo mail undo
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail folders
+
+```
+Usage: fluyo mail folders 
+
+the folders: the Inbox, the Archive, the trash, Junk and the folders made in any mail app.
+
+Example:
+  fluyo mail folders
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail empty-trash
+
+```
+Usage: fluyo mail empty-trash --yes
+
+delete every message in the trash for good; there is no undo.
+
+Example:
+  fluyo mail empty-trash --yes
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -yes
+    	yes, delete them for good
+```
+
+## fluyo mail forward
+
+```
+Usage: fluyo mail forward <id> --to <addr>... [--cc <addr>...] [--bcc <addr>...] [--subject <s>] [--body <text> | --body-file <path>]
+
+forward a message with its attachments; your text comes from --body, --body-file or stdin.
+
+Example:
+  fluyo mail forward eaaaaab --to ines@example.com --body "FYI"
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -bcc value
+    	blind copy recipient, like --to; no recipient sees the address
+  -body string
+    	message text
+  -body-file path
+    	read the message text from path
+  -cc value
+    	cc recipient, like --to
+  -json
+    	print the API's JSON
+  -subject string
+    	subject (default: Fwd: and the original subject)
+  -to addr
+    	recipient, addr or "Name <addr>"; repeat or separate with commas
 ```
 
 ## fluyo mail to-reply

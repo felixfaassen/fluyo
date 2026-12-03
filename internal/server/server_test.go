@@ -67,9 +67,53 @@ func (f *fake) Read(_ context.Context, id string) (mail.Message, error) {
 	return mail.Message{Summary: mail.Summary{ID: id}}, f.err
 }
 
-func (f *fake) Thread(_ context.Context, id string) ([]mail.Message, error) {
-	f.calls = append(f.calls, "Thread "+id)
+func (f *fake) Thread(_ context.Context, id string, trashed bool) ([]mail.Message, error) {
+	f.calls = append(f.calls, fmt.Sprintf("Thread %s %v", id, trashed))
 	return []mail.Message{{Summary: mail.Summary{ID: "a", ThreadID: id}}, {Summary: mail.Summary{ID: "b", ThreadID: id}}}, f.err
+}
+
+func (f *fake) Manage(_ context.Context, a mail.Action, ids []string, folder string) ([]mail.Outcome, []mail.Before, error) {
+	f.calls = append(f.calls, fmt.Sprintf("Manage %s %s %s", a, strings.Join(ids, ","), folder))
+	var out []mail.Outcome
+	for _, id := range ids {
+		out = append(out, mail.Outcome{ID: id})
+	}
+	return out, []mail.Before{{ID: ids[0], MailboxIDs: []string{"in"}, Seen: true}}, f.err
+}
+
+func (f *fake) Undo(_ context.Context, b []mail.Before) error {
+	f.calls = append(f.calls, fmt.Sprintf("Undo %d", len(b)))
+	return f.err
+}
+
+func (f *fake) DeleteMessage(_ context.Context, id string) ([]mail.Before, error) {
+	f.calls = append(f.calls, "DeleteMessage "+id)
+	return []mail.Before{{ID: id, MailboxIDs: []string{"in"}}}, f.err
+}
+
+func (f *fake) UnreadFrom(_ context.Context, id string) ([]mail.Before, error) {
+	f.calls = append(f.calls, "UnreadFrom "+id)
+	return nil, f.err
+}
+
+func (f *fake) Forward(_ context.Context, id string, d mail.Draft) (string, error) {
+	f.calls = append(f.calls, "Forward "+id+" "+d.To[0].Email)
+	return "new", f.err
+}
+
+func (f *fake) Folders(context.Context) ([]mail.Folder, error) {
+	f.calls = append(f.calls, "Folders")
+	return []mail.Folder{{ID: "fo", Name: "Havenkwartier"}}, f.err
+}
+
+func (f *fake) ListFolder(_ context.Context, id string, p mail.Page) ([]mail.Summary, error) {
+	f.calls = append(f.calls, fmt.Sprintf("ListFolder %s %d %d", id, p.Offset, p.Limit))
+	return f.page(p)
+}
+
+func (f *fake) EmptyTrash(context.Context) (int, error) {
+	f.calls = append(f.calls, "EmptyTrash")
+	return 4, f.err
 }
 
 func (f *fake) Seen(_ context.Context, id string, on bool) error {
@@ -205,7 +249,22 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/api/v1/mail/streams/keep?by=message", "", 200, "ListMessages keep 0 20"},
 		{"GET", "/api/v1/mail/search?q=invoice&limit=5", "", 200, "Search invoice 0 5"},
 		{"GET", "/api/v1/mail/messages/m1", "", 200, "Read m1"},
-		{"GET", "/api/v1/mail/threads/t1", "", 200, "Thread t1; Everyone b"},
+		{"GET", "/api/v1/mail/threads/t1", "", 200, "Thread t1 false; Everyone b"},
+		{"GET", "/api/v1/mail/threads/t1?trash=true", "", 200, "Thread t1 true; Everyone b"},
+		{"GET", "/api/v1/mail/streams/trash", "", 200, "Follow; List trash 0 20"},
+		{"POST", "/api/v1/mail/conversations/archive", `{"ids":["m1","m2"]}`, 200, "Manage archive m1,m2 "},
+		{"POST", "/api/v1/mail/conversations/delete", `{"ids":["m1"]}`, 200, "Manage delete m1 "},
+		{"POST", "/api/v1/mail/conversations/spam", `{"ids":["m1"]}`, 200, "Manage spam m1 "},
+		{"POST", "/api/v1/mail/conversations/unread", `{"ids":["m1"]}`, 200, "Manage unread m1 "},
+		{"POST", "/api/v1/mail/conversations/restore", `{"ids":["m1"]}`, 200, "Manage restore m1 "},
+		{"POST", "/api/v1/mail/conversations/move", `{"ids":["m1"],"folder":"fo"}`, 200, "Manage move m1 fo"},
+		{"POST", "/api/v1/mail/undo", `{"undo":[{"id":"m1","mailboxIds":["in"],"seen":true}]}`, 204, "Undo 1"},
+		{"DELETE", "/api/v1/mail/messages/m1", "", 200, "DeleteMessage m1"},
+		{"POST", "/api/v1/mail/messages/m1/unread-from", "", 200, "UnreadFrom m1"},
+		{"POST", "/api/v1/mail/messages/m1/forward", `{"to":[{"email":"a@x.test"}],"text":"fyi"}`, 201, "Forward m1 a@x.test"},
+		{"GET", "/api/v1/mail/folders", "", 200, "Folders"},
+		{"GET", "/api/v1/mail/folders/fo?limit=5", "", 200, "ListFolder fo 0 5"},
+		{"POST", "/api/v1/mail/trash/empty", "", 200, "EmptyTrash"},
 		{"PUT", "/api/v1/mail/messages/m1/seen", "", 204, "Seen m1 true"},
 		{"DELETE", "/api/v1/mail/messages/m1/seen", "", 204, "Seen m1 false"},
 		{"POST", "/api/v1/mail/messages", `{"to":[{"email":"a@x.test"}],"subject":"hi","text":"x"}`, 201, "Send a@x.test"},
@@ -264,7 +323,7 @@ func TestPagination(t *testing.T) {
 			t.Errorf("sender %q: status %d calls %v, want 422 and no call", bad, rec.Code, f.calls)
 		}
 	}
-	if rec := serve(t, &fake{}, "GET", "/api/v1/mail/streams/archive", "tok", ""); rec.Code != 422 {
+	if rec := serve(t, &fake{}, "GET", "/api/v1/mail/streams/junk", "tok", ""); rec.Code != 422 {
 		t.Errorf("unknown stream: status %d, want 422", rec.Code)
 	}
 }
