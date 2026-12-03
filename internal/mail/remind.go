@@ -163,6 +163,7 @@ func (m *Mail) ReturnDue(ctx context.Context, now time.Time) ([]Returned, error)
 			// import it again (a message keeps at least one mailbox, RFC 8621).
 			p := map[string]any{"mailboxIds": map[string]bool{m.boxes[roleTrash]: true}}
 			dropRemind(p, e.Keywords)
+			out = append(out, Returned{Old: e.ID, New: nid}) // the copy is back: it gets its audit entry
 			return out, errors.Join(append(failed, err, m.update(ctx, map[string]map[string]any{e.ID: p}))...)
 		}
 		out = append(out, Returned{Old: e.ID, New: nid})

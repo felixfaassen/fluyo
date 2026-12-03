@@ -228,8 +228,8 @@ func TestReturnDueDestroyFails(t *testing.T) {
 			Keywords: map[string]bool{remindPrefix + strconv.FormatInt(now.Unix(), 10): true}},
 	}}
 	m := f.serve(t)
-	if _, err := m.ReturnDue(ctx, now); err == nil {
-		t.Fatal("a failed destroy must report an error")
+	if got, err := m.ReturnDue(ctx, now); err == nil || len(got) != 1 || got[0].Old != "due" {
+		t.Fatalf("a failed destroy must report an error and still list the copy for its audit entry: %+v %v", got, err)
 	}
 	if len(f.emails) != 2 {
 		t.Fatalf("want the original and its copy, have %d messages", len(f.emails))
