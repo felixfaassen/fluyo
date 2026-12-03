@@ -1,7 +1,7 @@
 # Web mail design
 
-The web mail is designed in Claude Design. The user approved version 1 on 3 December 2026; build
-each screen from its frame.
+The web mail is designed in Claude Design. Version 1 is approved; build each screen from its
+frame.
 
 - [Fluyo web mail canvas](https://claude.ai/artifact/HvwVykExZip4gMXzwmMpan): every screen as a
   frame, desktop at 1440 wide and phone at 390, built from the design system's components.
