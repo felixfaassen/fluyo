@@ -29,8 +29,9 @@ async function stub(page: Page) {
     if (!action) return json(r, full(find(id)));
     calls.push(`${method} ${action} ${id}`);
     if (action === "reply") return json(r, { id: "sent1" }, 201);
-    if (action === "to-reply") (method === "PUT" ? put("toreply", find(id)) : drop("toreply", id));
-    if (action === "keep") (method === "PUT" ? put("keep", find(id)) : drop("keep", id));
+    const pile = { "to-reply": "toreply", keep: "keep" }[action];
+    if (pile && method === "PUT") put(pile, find(id));
+    if (pile && method === "DELETE") drop(pile, id);
     if (action === "remind" && method === "PUT") {
       find(id).remindAt = r.request().postDataJSON().at;
       drop("inbox", id);
