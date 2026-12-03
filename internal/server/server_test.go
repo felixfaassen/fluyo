@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/jmap"
@@ -110,6 +111,21 @@ func (f *fake) Keep(_ context.Context, id string, on bool) error {
 	return f.err
 }
 
+func (f *fake) Remind(_ context.Context, id string, at time.Time) error {
+	f.calls = append(f.calls, fmt.Sprintf("Remind %s %s", id, at.UTC().Format(time.RFC3339)))
+	return f.err
+}
+
+func (f *fake) Unremind(_ context.Context, id string) error {
+	f.calls = append(f.calls, "Unremind "+id)
+	return f.err
+}
+
+func (f *fake) SchedulerKey(context.Context) (string, error) {
+	f.calls = append(f.calls, "SchedulerKey")
+	return "key-secret", f.err
+}
+
 // config is an API over f with a fresh audit log; token "agent" is issued to client agent-client,
 // token "alice" belongs to alice@x.test, every other token to bob@x.test.
 func config(t *testing.T, f *fake) Config {
@@ -181,6 +197,8 @@ func TestRoutes(t *testing.T) {
 		{"DELETE", "/api/v1/mail/messages/m1/to-reply", "", 204, "ToReply m1 false"},
 		{"PUT", "/api/v1/mail/messages/m1/keep", "", 204, "Keep m1 true"},
 		{"DELETE", "/api/v1/mail/messages/m1/keep", "", 204, "Keep m1 false"},
+		{"PUT", "/api/v1/mail/messages/m1/remind", `{"at":"2099-12-14T08:00:00+01:00"}`, 204, "Remind m1 2099-12-14T07:00:00Z"},
+		{"DELETE", "/api/v1/mail/messages/m1/remind", "", 204, "Unremind m1"},
 		{"POST", "/api/v1/mail/senders/decide", `{"sender":"a@x.test","decision":"updates"}`, 204, "Decide a@x.test updates"},
 		{"POST", "/api/v1/mail/senders/stream", `{"sender":"a@x.test","stream":"inbox"}`, 204, "MoveToStream a@x.test inbox"},
 		{"POST", "/api/v1/mail/senders/undecide", `{"sender":"a@x.test"}`, 204, "Undecide a@x.test"},

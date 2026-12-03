@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/felixfaassen/fluyo/internal/client"
 	"github.com/felixfaassen/fluyo/internal/config"
@@ -35,7 +36,7 @@ var mailVerbs = []mailVerb{
 	{name: "list", args: "[--stream S] [--limit N] [--offset N]", summary: "newest messages in a stream (default inbox)",
 		example: "fluyo mail list --stream newsenders --limit 5", ops: []string{"list-stream"},
 		flags: func(c *mailCmd) {
-			c.stream = c.String("stream", string(mail.Inbox), "inbox, newsenders, updates, receipts, toreply or keep")
+			c.stream = c.String("stream", string(mail.Inbox), "inbox, newsenders, updates, receipts, toreply, keep or remind")
 			c.pageFlags()
 		}, run: (*app).mailList},
 	{name: "read", args: "<id>", summary: "headers, text body and attachments of a message", nargs: 1,
@@ -91,6 +92,10 @@ var mailVerbs = []mailVerb{
 		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
 			return a.mailMark(ctx, c, "Keep", (*client.Client).Keep)
 		}},
+	{name: "remind", args: "<id> <when> | <id> --off", summary: "take a message out of the Inbox until <when>: later, tomorrow, next-week, " +
+		"a duration such as 2h, or a time such as \"2026-12-14 08:00\"; --off brings it back now", nargs: -1,
+		example: "fluyo mail remind eaaaaab tomorrow", ops: []string{"put-remind", "delete-remind"},
+		flags: (*mailCmd).offFlag, run: (*app).mailRemind},
 }
 
 // mailCmd is one parsed `fluyo mail <verb>` command line.
@@ -504,4 +509,55 @@ func (a *app) printJSON(raw []byte, err error) error {
 	buf.WriteByte('\n')
 	_, err = a.out.Write(buf.Bytes())
 	return err
+}
+
+func (a *app) mailRemind(ctx context.Context, c *mailCmd) error {
+	if *c.off != (len(c.args) == 1) || len(c.args) > 2 {
+		_, _ = fmt.Fprintln(a.errOut, "fluyo mail remind: give <id> <when>, or <id> --off")
+		return errUsage
+	}
+	var at time.Time
+	if !*c.off {
+		var err error
+		if at, err = parseWhen(c.args[1], a.now()); err != nil {
+			_, _ = fmt.Fprintf(a.errOut, "fluyo mail remind: %v\n", err)
+			return errUsage
+		}
+	}
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	if *c.off {
+		return a.printDone(c, "Brought "+c.args[0]+" back to the Inbox", cl.Unremind(ctx, c.args[0]))
+	}
+	return a.printDone(c, "Reminding you of "+c.args[0]+" at "+at.Format("Mon 2 Jan 15:04"), cl.Remind(ctx, c.args[0], at))
+}
+
+// parseWhen reads a reminder time in local time, with the moments the web's Remind me offers:
+// later (17:00 today), tomorrow (08:00), next-week (Monday 08:00).
+func parseWhen(s string, now time.Time) (time.Time, error) {
+	day := func(d time.Time, h int) time.Time {
+		return time.Date(d.Year(), d.Month(), d.Day(), h, 0, 0, 0, d.Location())
+	}
+	switch s {
+	case "later":
+		return day(now, 17), nil
+	case "tomorrow":
+		return day(now.AddDate(0, 0, 1), 8), nil
+	case "next-week":
+		return day(now.AddDate(0, 0, 7-(int(now.Weekday())+6)%7), 8), nil
+	}
+	if d, err := time.ParseDuration(s); err == nil && d > 0 {
+		return now.Add(d), nil
+	}
+	for _, layout := range []string{time.RFC3339, "2006-01-02 15:04", "2006-01-02T15:04", "2006-01-02"} {
+		if t, err := time.ParseInLocation(layout, s, now.Location()); err == nil {
+			if layout == "2006-01-02" {
+				t = t.Add(8 * time.Hour)
+			}
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("%q is no time: use later, tomorrow, next-week, a duration such as 2h, or 2026-12-14 08:00", s)
 }

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -36,6 +37,9 @@ type Mailer interface {
 	Restore(ctx context.Context, s mail.Stream, ids []string) ([]string, error)
 	ToReply(ctx context.Context, id string, on bool) error
 	Keep(ctx context.Context, id string, on bool) error
+	Remind(ctx context.Context, id string, at time.Time) error
+	Unremind(ctx context.Context, id string) error
+	SchedulerKey(ctx context.Context) (string, error)
 }
 
 // Opener returns the mail of the user who owns the access token.
@@ -58,6 +62,8 @@ type Config struct {
 	Settings *audit.Settings
 	// Web is the browser login; nil serves no /auth routes and accepts bearer tokens only.
 	Web *Web
+	// Scheduler returns Remind me messages; nil sets reminders without creating a scheduler key.
+	Scheduler *Scheduler
 }
 
 // New builds the API. The OpenAPI document is served at /api/v1/openapi.json, liveness at /healthz.
@@ -109,7 +115,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 		ctx.SetHeader("WWW-Authenticate", "Bearer")
 		_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "missing bearer token")
 	}, auditor(api, c))
-	register(api, c.Open)
+	register(api, c)
 	registerAudit(api, c)
 	registerSettings(api, c)
 	if c.Web != nil {
@@ -196,14 +202,14 @@ type MessageID struct {
 	ID string `path:"id" maxLength:"255" doc:"Message id"`
 }
 
-func register(api huma.API, open Opener) {
-	m := func(ctx context.Context) Mailer { return open(ctx.Value(tokenKey{}).(string)) }
+func register(api huma.API, c Config) {
+	m := func(ctx context.Context) Mailer { return c.Open(ctx.Value(tokenKey{}).(string)) }
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-stream", Method: http.MethodGet, Path: prefix + "/streams/{stream}",
 		Summary: "List a stream", Tags: []string{"Mail"},
 	}, func(ctx context.Context, in *struct {
-		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep" doc:"Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand."`
+		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep,remind" doc:"Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, messages you marked to answer. keep: Keep, messages you keep at hand. remind: Remind me, messages out of the Inbox until their remindAt."`
 		PageParams
 	}) (*listOutput, error) {
 		items, err := m(ctx).List(ctx, mail.Stream(in.Stream), in.page())
@@ -303,6 +309,37 @@ func register(api huma.API, open Opener) {
 			})
 		}
 	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "put-remind", Method: http.MethodPut, Path: prefix + "/messages/{id}/remind", DefaultStatus: http.StatusNoContent,
+		Summary: "Remind me: take a message out of its stream until a time", Tags: []string{"Triage"},
+		Description: "The message leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. " +
+			"At the time it comes back to the top of the Inbox, unread, with a new id. A second call changes the time. " +
+			"The first reminder of an account lets fluyo serve create a Stalwart API key for it, limited to reading and moving mail, " +
+			"so the scheduler can return the message while you are away; that is its own audit entry, create-scheduler-key.",
+	}, func(ctx context.Context, in *struct {
+		MessageID
+		Body struct {
+			At time.Time `json:"at" doc:"When the message comes back (RFC 3339), in the future"`
+		}
+	}) (*struct{}, error) {
+		if !in.Body.At.After(time.Now()) {
+			return nil, huma.Error400BadRequest("at must be in the future")
+		}
+		x := m(ctx)
+		if err := schedulerKey(ctx, c, x); err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		return nil, apiErr(ctx, x.Remind(ctx, in.ID, in.Body.At))
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "delete-remind", Method: http.MethodDelete, Path: prefix + "/messages/{id}/remind", DefaultStatus: http.StatusNoContent,
+		Summary: "Cancel a reminder: the message goes back to the Inbox now", Tags: []string{"Triage"},
+		Description: "The message keeps its id and its place by date. A message that is not in Remind me is an error.",
+	}, func(ctx context.Context, in *MessageID) (*struct{}, error) {
+		return nil, apiErr(ctx, m(ctx).Unremind(ctx, in.ID))
+	})
 
 	huma.Register(api, huma.Operation{
 		OperationID: "decide-sender", Method: http.MethodPost, Path: prefix + "/senders/decide", DefaultStatus: http.StatusNoContent,

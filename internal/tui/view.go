@@ -29,7 +29,7 @@ var (
 )
 
 var names = map[mail.Stream]string{mail.Inbox: "Inbox", mail.NewSenders: "New senders", mail.Updates: "Updates",
-	mail.Receipts: "Receipts", mail.ToReply: "To reply", mail.Keep: "Keep"}
+	mail.Receipts: "Receipts", mail.ToReply: "To reply", mail.Keep: "Keep", mail.Remind: "Remind me"}
 
 var empty = map[mail.Stream]string{
 	mail.Inbox:      "Nothing here. Enjoy the quiet.",
@@ -38,6 +38,7 @@ var empty = map[mail.Stream]string{
 	mail.Receipts:   "No receipts yet.",
 	mail.ToReply:    "Nothing to reply to. Well done.",
 	mail.Keep:       "Nothing kept yet.",
+	mail.Remind:     "No reminders waiting.",
 }
 
 // View renders the screen on the alternate screen.
@@ -111,7 +112,7 @@ func (m Model) hints() string {
 
 var helpLines = []string{
 	"j/k ↓/↑       move; scroll a message",
-	"tab ⇧tab 1–6  switch stream",
+	"tab ⇧tab 1–7  switch stream",
 	"↵             open the message",
 	"esc           back; end a search",
 	"r             reply; ctrl+s sends",

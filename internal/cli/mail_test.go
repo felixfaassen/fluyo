@@ -174,6 +174,14 @@ func (s *stubMail) Keep(_ context.Context, id string, on bool) error {
 	return s.record(fmt.Sprintf("Keep %s %t", id, on))
 }
 
+func (s *stubMail) Remind(_ context.Context, id string, at time.Time) error {
+	return s.record(fmt.Sprintf("Remind %s %s", id, at.UTC().Format(time.RFC3339)))
+}
+
+func (s *stubMail) Unremind(_ context.Context, id string) error { return s.record("Unremind " + id) }
+
+func (s *stubMail) SchedulerKey(context.Context) (string, error) { return "", nil }
+
 // loggedIn logs in against the fake and stores its URL as the API.
 func loggedIn(t *testing.T) (*fakeStalwart, *harness) {
 	f, h := setup(t)
@@ -230,6 +238,8 @@ func TestMailVerbs(t *testing.T) {
 		{"to-reply-off", []string{"to-reply", "eaaaaab", "--off"}, "", "ToReply eaaaaab false"},
 		{"keep", []string{"keep", "eaaaaab"}, "", "Keep eaaaaab true"},
 		{"keep-off-json", []string{"keep", "eaaaaab", "--off", "--json"}, "", "Keep eaaaaab false"},
+		{"remind", []string{"remind", "eaaaaab", "2099-12-14T08:00:00Z"}, "", "Remind eaaaaab 2099-12-14T08:00:00Z"},
+		{"remind-off", []string{"remind", "eaaaaab", "--off"}, "", "Unremind eaaaaab"},
 	} {
 		t.Run(tc.golden, func(t *testing.T) {
 			f.op, f.header = "", nil
@@ -355,5 +365,32 @@ func TestMailCoversAPI(t *testing.T) {
 	}
 	if n != len(covered) {
 		t.Errorf("spec has %d mail operations, the verbs name %d", n, len(covered))
+	}
+}
+
+func TestParseWhen(t *testing.T) {
+	loc := time.FixedZone("CET", 3600)
+	now := time.Date(2026, 12, 3, 9, 30, 0, 0, loc) // a Thursday
+	for in, want := range map[string]time.Time{
+		"later":                time.Date(2026, 12, 3, 17, 0, 0, 0, loc),
+		"tomorrow":             time.Date(2026, 12, 4, 8, 0, 0, 0, loc),
+		"next-week":            time.Date(2026, 12, 7, 8, 0, 0, 0, loc),
+		"2h":                   now.Add(2 * time.Hour),
+		"2026-12-14 08:00":     time.Date(2026, 12, 14, 8, 0, 0, 0, loc),
+		"2026-12-14":           time.Date(2026, 12, 14, 8, 0, 0, 0, loc),
+		"2026-12-14T07:00:00Z": time.Date(2026, 12, 14, 7, 0, 0, 0, time.UTC),
+	} {
+		if got, err := parseWhen(in, now); err != nil || !got.Equal(want) {
+			t.Errorf("parseWhen(%q) = %v %v, want %v", in, got, err, want)
+		}
+	}
+	// On a Monday, next week is the Monday after.
+	if got, _ := parseWhen("next-week", time.Date(2026, 12, 7, 9, 0, 0, 0, loc)); got.Day() != 14 {
+		t.Errorf("next-week on a Monday: %v", got)
+	}
+	for _, bad := range []string{"", "soon", "-2h"} {
+		if _, err := parseWhen(bad, now); err == nil {
+			t.Errorf("parseWhen(%q) must fail", bad)
+		}
 	}
 }

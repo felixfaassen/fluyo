@@ -30,6 +30,7 @@ var clients = []string{"cli", "mcp", "web", "api"}
 type (
 	identityKey struct{}
 	targetsKey  struct{}
+	entryKey    struct{} // the operation's audit entry so far, for entries the operation adds
 )
 
 // target records what an operation acted on, for its audit entry.
@@ -104,6 +105,7 @@ func auditor(api huma.API, c Config) func(huma.Context, func(huma.Context)) {
 		if status == 0 {
 			ctx = huma.WithValue(ctx, identityKey{}, id)
 			ctx = huma.WithValue(ctx, targetsKey{}, &e.Targets)
+			ctx = huma.WithValue(ctx, entryKey{}, e)
 			next(ctx)
 			status = ctx.Status()
 		} else {
@@ -241,4 +243,26 @@ func registerAudit(api huma.API, c Config) {
 		}
 		return nil, nil
 	})
+}
+
+// schedulerKey creates the account's scheduler key on its first reminder, with the caller's own
+// token, and writes that as an audit entry of its own (create-scheduler-key).
+func schedulerKey(ctx context.Context, c Config, x Mailer) error {
+	if c.Scheduler == nil {
+		return nil
+	}
+	e, _ := ctx.Value(entryKey{}).(audit.Entry)
+	created, err := c.Scheduler.Ensure(ctx.Value(identityKey{}).(Identity).User, func() (string, error) { return x.SchedulerKey(ctx) })
+	if !created && err == nil {
+		return nil
+	}
+	e.Time, e.Operation, e.Targets, e.Status = time.Now().UTC(), "create-scheduler-key", nil, http.StatusCreated
+	if err != nil {
+		e.Status = http.StatusBadGateway
+	}
+	if aerr := c.Log.Append(e); aerr != nil {
+		b, _ := json.Marshal(e)
+		slog.Error("AUDIT ENTRY NOT WRITTEN", "err", aerr, "entry", string(b))
+	}
+	return err
 }

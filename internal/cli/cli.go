@@ -263,7 +263,7 @@ func (a *app) serve(args []string) error {
 	fs.SetOutput(a.errOut)
 	listen := fs.String("listen", "127.0.0.1:8080", "address to listen on")
 	server := fs.String("server", "", "Stalwart `url` (default: the server of the last fluyo login)")
-	data := fs.String("data", "", "directory of the audit log, agent grants and settings (default: the config directory)")
+	data := fs.String("data", "", "directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)")
 	mcpMode := fs.String("mcp", "on", "serve MCP at /mcp: on or off")
 	public := fs.String("public-url", "", "origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)")
 	if err := parseFlags(fs, args); err != nil {
@@ -311,6 +311,7 @@ func (a *app) serve(args []string) error {
 		return err
 	}
 	_, _ = fmt.Fprintf(a.out, "Serving the Fluyo API for %s on http://%s/api/v1/ (spec: /api/v1/openapi.json, MCP: /mcp %s, web app: %s/)\n", s, ln.Addr(), *mcpMode, c.Web.PublicURL)
+	go c.Scheduler.Run(context.Background(), time.Minute)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	return srv.Serve(ln)
 }
