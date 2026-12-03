@@ -542,6 +542,9 @@ func parseWhen(s string, now time.Time) (time.Time, error) {
 	}
 	switch s {
 	case "later":
+		if !day(now, 17).After(now) {
+			return time.Time{}, errors.New("later is 17:00 today; use tomorrow")
+		}
 		return day(now, 17), nil
 	case "tomorrow":
 		return day(now.AddDate(0, 0, 1), 8), nil

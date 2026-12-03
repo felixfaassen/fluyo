@@ -388,6 +388,10 @@ func TestParseWhen(t *testing.T) {
 	if got, _ := parseWhen("next-week", time.Date(2026, 12, 7, 9, 0, 0, 0, loc)); got.Day() != 14 {
 		t.Errorf("next-week on a Monday: %v", got)
 	}
+	// After 17:00, later has passed: a usage error that points to tomorrow, before the API is called.
+	if _, err := parseWhen("later", time.Date(2026, 12, 3, 17, 0, 0, 0, loc)); err == nil || err.Error() != "later is 17:00 today; use tomorrow" {
+		t.Errorf("later at 17:00: %v", err)
+	}
 	for _, bad := range []string{"", "soon", "-2h"} {
 		if _, err := parseWhen(bad, now); err == nil {
 			t.Errorf("parseWhen(%q) must fail", bad)
