@@ -40,10 +40,13 @@
     {#each buttons as b (b.action)}
       <button type="button" class="btn btn-s press focus" disabled={busy} onclick={() => run(b.action)}><Icon name={b.icon} />{b.label}</button>
     {/each}
-    <details class="menu-anchor" bind:this={move}>
-      <summary class="btn btn-s press focus"><Icon name="folder" />Move to</summary>
-      <MoveMenu start onpick={(f) => run("move", f)} />
-    </details>
+    {#if kind !== "trash"}
+      <!-- Restore is how mail leaves the trash; a move skips messages there. -->
+      <details class="menu-anchor" bind:this={move}>
+        <summary class="btn btn-s press focus"><Icon name="folder" />Move to</summary>
+        <MoveMenu start onpick={(f) => run("move", f)} />
+      </details>
+    {/if}
     {#if kind === "stream" || kind === "folder"}
       <button type="button" class="btn btn-s press focus" disabled={busy} onclick={() => run("spam")}><Icon name="spam" />Spam</button>
     {/if}

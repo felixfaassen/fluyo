@@ -108,6 +108,12 @@ test("the Trash lists a deleted conversation and Restore puts it back", async ({
   await page.getByRole("navigation", { name: "Mail" }).getByRole("link", { name: "Trash" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Trash");
   await expect(page.getByRole("button", { name: "Empty trash" })).toBeVisible();
+  // Restore is how mail leaves the trash: the selection bar offers no Move to there.
+  await page.getByLabel("Select the conversation with Sanne Vos").check();
+  const bar = page.getByRole("toolbar", { name: "1 selected" });
+  await expect(bar.getByRole("button", { name: "Restore" })).toBeVisible();
+  await expect(bar.getByText("Move to")).toHaveCount(0);
+  await bar.getByRole("button", { name: "Clear" }).click();
   await page.getByRole("button", { name: "Restore" }).click();
 
   await expect(page.getByRole("status")).toContainText("The conversation is back in its stream.");
