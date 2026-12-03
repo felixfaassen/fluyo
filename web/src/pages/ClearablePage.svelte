@@ -75,7 +75,7 @@
   <header class="head">
     <div class="title">
       <h1 class="t-display-xl page-title">{name}</h1>
-      <p class="muted">{copy[stream].intro}{#if list.items.length} <span class="ink-2">{counts(list.items)}</span>{/if}</p>
+      <p class="muted">{copy[stream].intro}{#if list.items.length}<span class="ink-2">{" " + counts(list.items)}</span>{/if}</p>
     </div>
     {#if list.items.length}
       <button type="button" class="btn btn-l press focus" disabled={clearing} onclick={clear}><Icon name="check" />{clearing ? "Clearing" : "Clear all"}</button>
