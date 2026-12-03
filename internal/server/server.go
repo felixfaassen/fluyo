@@ -311,7 +311,7 @@ func register(api huma.API, open Opener) {
 			"in to the Inbox, updates to Updates, receipts to Receipts, block to the trash.",
 	}, func(ctx context.Context, in *struct {
 		Body struct {
-			Sender   string `json:"sender" format:"email" maxLength:"320" doc:"Sender address"`
+			Sender   string `json:"sender" maxLength:"320" pattern:"^(@[A-Za-z0-9.-]+|[^@ ]+@[^@ ]+)$" patternDescription:"a mail address or @domain" doc:"Sender address, or @ and a domain (@example.com) for anyone at that domain. A decision on an address wins over one on its domain."`
 			Decision string `json:"decision" enum:"in,updates,receipts,block" doc:"in: the sender's mail goes to the Inbox. updates: to Updates. receipts: to Receipts. block: to the trash, now and from then on."`
 		}
 	}) (*struct{}, error) {
@@ -325,7 +325,7 @@ func register(api huma.API, open Opener) {
 		Description: "Applies to new mail and to the sender's mail already in a stream or New senders.",
 	}, func(ctx context.Context, in *struct {
 		Body struct {
-			Sender string `json:"sender" format:"email" maxLength:"320" doc:"Sender address"`
+			Sender string `json:"sender" maxLength:"320" pattern:"^(@[A-Za-z0-9.-]+|[^@ ]+@[^@ ]+)$" patternDescription:"a mail address or @domain" doc:"Sender address, or @ and a domain (@example.com) for anyone at that domain. A decision on an address wins over one on its domain."`
 			Stream string `json:"stream" enum:"inbox,updates,receipts" doc:"Where the sender's mail goes from now on. inbox: the Inbox. updates: Updates, for newsletters and notifications. receipts: Receipts, for orders, invoices and confirmations."`
 		}
 	}) (*struct{}, error) {
@@ -340,7 +340,7 @@ func register(api huma.API, open Opener) {
 			"From the trash only the mail a block decision moved there comes back; messages the user deleted stay deleted.",
 	}, func(ctx context.Context, in *struct {
 		Body struct {
-			Sender string `json:"sender" format:"email" maxLength:"320" doc:"Sender address"`
+			Sender string `json:"sender" maxLength:"320" pattern:"^(@[A-Za-z0-9.-]+|[^@ ]+@[^@ ]+)$" patternDescription:"a mail address or @domain" doc:"Sender address, or @ and a domain (@example.com) for anyone at that domain. A decision on an address wins over one on its domain."`
 		}
 	}) (*struct{}, error) {
 		target(ctx, in.Body.Sender)

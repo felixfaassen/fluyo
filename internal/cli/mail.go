@@ -71,11 +71,11 @@ var mailVerbs = []mailVerb{
 			c.bccFlag()
 			c.bodyFlags()
 		}, run: (*app).mailReply},
-	{name: "decide", args: "<sender> in|updates|receipts|block", summary: "decide on a sender waiting in New senders", nargs: 2,
+	{name: "decide", args: "<sender|@domain> in|updates|receipts|block", summary: "decide on a sender waiting in New senders, or on anyone at a domain", nargs: 2,
 		example: "fluyo mail decide news@example.com updates", ops: []string{"decide-sender"}, run: (*app).mailDecide},
-	{name: "stream", args: "<sender> inbox|updates|receipts", summary: "change the stream a sender's mail goes to", nargs: 2,
+	{name: "stream", args: "<sender|@domain> inbox|updates|receipts", summary: "change the stream a sender's mail goes to", nargs: 2,
 		example: "fluyo mail stream news@example.com receipts", ops: []string{"move-sender"}, run: (*app).mailStream},
-	{name: "undecide", args: "<sender>", summary: "undo the decision on a sender: their mail waits in New senders again", nargs: 1,
+	{name: "undecide", args: "<sender|@domain>", summary: "undo the decision on a sender: their mail waits in New senders again", nargs: 1,
 		example: "fluyo mail undecide news@example.com", ops: []string{"undecide-sender"}, run: (*app).mailUndecide},
 	{name: "clear", args: "updates|receipts", summary: "move every message of Updates or Receipts to the Archive folder; prints their ids", nargs: 1,
 		example: "fluyo mail clear updates", ops: []string{"clear-stream"}, run: (*app).mailClear},

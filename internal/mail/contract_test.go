@@ -322,6 +322,60 @@ func TestUndoContract(t *testing.T) {
 	}
 }
 
+// TestDomainContract: a decision on a domain files mail from a new address at it, an address
+// decision at that domain wins, and undoing the domain leaves that address alone.
+func TestDomainContract(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	admin := adminAuth(t)
+	tag := randHex(4)
+	a, c, b := newUser(t, hc, admin, "domct-"+tag+"-a"), newUser(t, hc, admin, "domct-"+tag+"-c"),
+		newUser(t, hc, admin, "domct-"+tag+"-b")
+	if _, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1}); err != nil {
+		t.Fatal(err)
+	}
+	at := "@" + strings.ToUpper(domain)
+
+	s1 := "from a " + tag
+	send(t, a, b, s1)
+	id1 := waitIn(t, b, mail.NewSenders, s1)
+	if err := b.m.Decide(ctx, at, mail.DecideUpdates); err != nil {
+		t.Fatalf("Decide domain: %v", err)
+	}
+	mustIn(t, b, mail.Updates, id1, true)
+	mustIn(t, b, mail.NewSenders, id1, false)
+
+	// c never wrote before: their first mail skips New senders.
+	s2 := "from c " + tag
+	send(t, c, b, s2)
+	id2 := waitIn(t, b, mail.Updates, s2)
+
+	// An address decision at the domain wins, for the mail there and the next delivery.
+	if err := b.m.MoveToStream(ctx, c.addr, mail.Inbox); err != nil {
+		t.Fatal(err)
+	}
+	mustIn(t, b, mail.Inbox, id2, true)
+	mustIn(t, b, mail.Updates, id1, true)
+	s3 := "c again " + tag
+	send(t, c, b, s3)
+	id3 := waitIn(t, b, mail.Inbox, s3)
+
+	// Undo the domain: a's mail waits in New senders again, c keeps their own decision.
+	if err := b.m.Undecide(ctx, at); err != nil {
+		t.Fatalf("Undecide domain: %v", err)
+	}
+	mustIn(t, b, mail.NewSenders, id1, true)
+	mustIn(t, b, mail.Updates, id1, false)
+	mustIn(t, b, mail.Inbox, id3, true)
+	s4 := "a after undo " + tag
+	send(t, a, b, s4)
+	waitIn(t, b, mail.NewSenders, s4)
+
+	if err := b.m.Decide(ctx, "@localhost", mail.DecideIn); !errors.Is(err, mail.ErrInvalid) {
+		t.Fatalf("Decide with a bad domain: %v", err)
+	}
+}
+
 // trashMessage moves a message to the trash the way a mail client's delete does.
 func trashMessage(t *testing.T, u user, id string) {
 	t.Helper()

@@ -184,6 +184,7 @@ func TestRoutes(t *testing.T) {
 		{"POST", "/api/v1/mail/senders/decide", `{"sender":"a@x.test","decision":"updates"}`, 204, "Decide a@x.test updates"},
 		{"POST", "/api/v1/mail/senders/stream", `{"sender":"a@x.test","stream":"inbox"}`, 204, "MoveToStream a@x.test inbox"},
 		{"POST", "/api/v1/mail/senders/undecide", `{"sender":"a@x.test"}`, 204, "Undecide a@x.test"},
+		{"POST", "/api/v1/mail/senders/decide", `{"sender":"@x.test","decision":"block"}`, 204, "Decide @x.test block"},
 		{"POST", "/api/v1/mail/streams/updates/clear", "", 200, "Clear updates"},
 		{"POST", "/api/v1/mail/streams/receipts/restore", `{"ids":["m1","m2"]}`, 200, "Restore receipts m1,m2"},
 	} {
@@ -221,6 +222,12 @@ func TestPagination(t *testing.T) {
 	}
 	if rec := serve(t, &fake{}, "POST", "/api/v1/mail/streams/updates/restore", "tok", `{"ids":[]}`); rec.Code != 422 {
 		t.Errorf("restore without ids: status %d, want 422", rec.Code)
+	}
+	for _, bad := range []string{"x.test", "@x test", "Bob <b@x.test>", "a@b@c"} {
+		f := &fake{}
+		if rec := serve(t, f, "POST", "/api/v1/mail/senders/decide", "tok", `{"sender":"`+bad+`","decision":"in"}`); rec.Code != 422 || len(f.calls) != 0 {
+			t.Errorf("sender %q: status %d calls %v, want 422 and no call", bad, rec.Code, f.calls)
+		}
 	}
 	if rec := serve(t, &fake{}, "GET", "/api/v1/mail/streams/archive", "tok", ""); rec.Code != 422 {
 		t.Errorf("unknown stream: status %d, want 422", rec.Code)

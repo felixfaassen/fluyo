@@ -93,7 +93,9 @@ configuration after an explicit command.
 
 **Triage state lives in the mail store.** New senders, the three streams, To reply and Keep
 are mailboxes in Stalwart, and one Sieve script holds the sender decisions and files new mail on
-delivery. Standard mail clients see them as folders, and Fluyo keeps no second copy of mail state.
+delivery. A decision covers one address or, as `@example.com`, anyone at a domain; the script
+tests addresses before domains, so an address decision wins. Standard mail clients see them as
+folders, and Fluyo keeps no second copy of mail state.
 Clearing Updates or Receipts moves their mail to the Archive folder; undoing a block takes back
 only the mail marked with the keyword `$fluyo-blocked`, which the block decision sets when it
 moves a sender's waiting mail to the trash. The audit entry of a decision holds the decision, so

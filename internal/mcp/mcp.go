@@ -53,11 +53,13 @@ var tools = []tool{
 		"or From, the subject to Re: and the original subject. Take the id from list_stream or search."},
 	{name: "decide_sender", ops: []string{"decide-sender"}, desc: "Decide on a sender waiting in New senders: in (Inbox), " +
 		"updates (Updates), receipts (Receipts) or block (their mail goes to the trash). Applies to the mail waiting and to " +
-		"what they send later. Take the address from the from field of a message in newsenders."},
+		"what they send later. Take the address from the from field of a message in newsenders. A sender of @ and a domain (@example.com) " +
+		"decides for anyone at that domain; an address with its own decision keeps it."},
 	{name: "move_sender", ops: []string{"move-sender"}, desc: "Change the stream a sender's mail goes to: inbox, updates or " +
-		"receipts. Applies to new mail and to their mail already in a stream."},
+		"receipts. Applies to new mail and to their mail already in a stream. Takes an address or @ and a domain."},
 	{name: "undecide_sender", ops: []string{"undecide-sender"}, desc: "Undo the decision on a sender: their next mail waits in " +
-		"New senders again, and so does their mail in the Inbox, Updates and Receipts. Use it when the user changes their mind " +
+		"New senders again, and so does their mail in the Inbox, Updates and Receipts. Takes an address or @ and a domain. " +
+		"Use it when the user changes their mind " +
 		"right after decide_sender."},
 	{name: "clear_stream", ops: []string{"clear-stream"}, desc: "Clear Updates or Receipts: every message moves to the Archive " +
 		"folder, where search still finds it. Returns the ids; keep them, restore_stream with those ids undoes it. " +
