@@ -108,7 +108,9 @@ its own.
   plus `breakpoint-phone`, which media queries repeat literally.
 
 Both groups hold the values `web/src/design/layout.css` uses today, unchanged. Each component card
-names the tokens it uses.
+names the tokens it uses. `web/src/design/tokens.json` gets the `size` and `layout` groups and
+`scrim` with #50; that PR removes these values from `layout.css`. Until then `layout.css` holds
+them.
 
 ## Changing the design later
 
