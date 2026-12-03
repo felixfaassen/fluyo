@@ -107,10 +107,11 @@ its own.
 - `layout`: column widths and measures, from `sidebar-width` and `content-max` to `measure-body`,
   plus `breakpoint-phone`, which media queries repeat literally.
 
-Both groups hold the values `web/src/design/layout.css` uses today, unchanged. Each component card
-names the tokens it uses. `web/src/design/tokens.json` gets the `size` and `layout` groups and
-`scrim` with #50; that PR removes these values from `layout.css`. Until then `layout.css` holds
-them.
+Each component card names the tokens it uses. `web/src/design/tokens.json` is the design system's
+file, copied unchanged, and holds all of these, `scrim` (the veil behind a dialog) included; the
+build turns every token into a CSS variable (`--control-m`, `--sidebar-width`, `--scrim`).
+`web/src/design/layout.css` holds only the phone layout: its media query repeats
+`breakpoint-phone` as a literal, and the token check fails when the two differ.
 
 ## Changing the design later
 
