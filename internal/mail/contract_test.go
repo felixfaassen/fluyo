@@ -323,7 +323,8 @@ func TestUndoContract(t *testing.T) {
 }
 
 // TestDomainContract: a decision on a domain files mail from a new address at it, an address
-// decision at that domain wins, and undoing the domain leaves that address alone.
+// decision at that domain wins, undoing that address falls back to the domain, and undoing the
+// domain leaves addresses with their own decision alone.
 func TestDomainContract(t *testing.T) {
 	ctx := context.Background()
 	hc := httpClient(t)
@@ -360,7 +361,18 @@ func TestDomainContract(t *testing.T) {
 	send(t, c, b, s3)
 	id3 := waitIn(t, b, mail.Inbox, s3)
 
+	// Undo the address: c's mail follows the domain's decision again.
+	if err := b.m.Undecide(ctx, c.addr); err != nil {
+		t.Fatalf("Undecide address under a domain: %v", err)
+	}
+	mustIn(t, b, mail.Updates, id2, true)
+	mustIn(t, b, mail.Updates, id3, true)
+	mustIn(t, b, mail.Inbox, id2, false)
+
 	// Undo the domain: a's mail waits in New senders again, c keeps their own decision.
+	if err := b.m.MoveToStream(ctx, c.addr, mail.Inbox); err != nil {
+		t.Fatal(err)
+	}
 	if err := b.m.Undecide(ctx, at); err != nil {
 		t.Fatalf("Undecide domain: %v", err)
 	}
@@ -371,9 +383,130 @@ func TestDomainContract(t *testing.T) {
 	send(t, a, b, s4)
 	waitIn(t, b, mail.NewSenders, s4)
 
+	// Block the domain, the person deletes one of c's messages, then c's decision is undone: c's
+	// mail goes to the trash marked as blocked, and the deleted message stays unmarked.
+	if err := b.m.Decide(ctx, at, mail.DecideBlock); err != nil {
+		t.Fatal(err)
+	}
+	mustIn(t, b, mail.Inbox, id2, true)
+	trashMessage(t, b, id3)
+	if err := b.m.Undecide(ctx, c.addr); err != nil {
+		t.Fatalf("Undecide address under a blocked domain: %v", err)
+	}
+	if k := keywords(t, b, id2); !k["$fluyo-blocked"] || inStream(t, b, id2) {
+		t.Fatalf("%s after undo under a block: keywords %v, still in a stream", id2, k)
+	}
+	if k := keywords(t, b, id3); k["$fluyo-blocked"] {
+		t.Fatalf("the message the person deleted got marked as blocked: %v", k)
+	}
+
 	if err := b.m.Decide(ctx, "@localhost", mail.DecideIn); !errors.Is(err, mail.ErrInvalid) {
 		t.Fatalf("Decide with a bad domain: %v", err)
 	}
+}
+
+// TestDomainFilterContract: a domain decision on a real multi-label domain moves every waiting
+// message from that domain, older ones too, and leaves a subdomain's mail where it is.
+func TestDomainFilterContract(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	b := newUser(t, hc, adminAuth(t), "domfct-"+randHex(4))
+	if _, err := b.m.List(ctx, mail.Inbox, mail.Page{Limit: 1}); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for _, from := range []string{"Eva Lindgren <eva.lindgren@mobilitydays.eu>", "tickets@MobilityDays.eu",
+		"Programme <programme@mobilitydays.eu>", "news@news.mobilitydays.eu"} {
+		ids[from] = importMail(t, hc, b, from, time.Hour)
+	}
+	// More recent mail than move's unfiltered look at the newest messages, so only the from filter
+	// can find the older ones.
+	for i := range 260 {
+		importMail(t, hc, b, fmt.Sprintf("filler%d@other.test", i), 0)
+	}
+	retry(t, "the full-text index has the imports", func() error {
+		res, err := b.m.Search(ctx, "mobilitydays", mail.Page{Limit: 10})
+		if err != nil || len(res) < 4 {
+			return fmt.Errorf("found %d (%w)", len(res), err)
+		}
+		return nil
+	})
+	if err := b.m.Decide(ctx, "@mobilitydays.eu", mail.DecideUpdates); err != nil {
+		t.Fatal(err)
+	}
+	for from, id := range ids {
+		mustIn(t, b, mail.Updates, id, !strings.Contains(from, "news."))
+	}
+}
+
+// importMail puts a message from from, received age ago, into the user's New senders folder.
+func importMail(t *testing.T, hc *http.Client, u user, from string, age time.Duration) string {
+	t.Helper()
+	ctx := context.Background()
+	acct := u.jc.AccountID()
+	raw := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: imported %s\r\nMessage-ID: <%s@import.test>\r\n"+
+		"Content-Type: text/plain\r\n\r\nimported\r\n", from, u.addr, randHex(4), randHex(8))
+	req, _ := http.NewRequest(http.MethodPost, base+"/jmap/upload/"+acct+"/", strings.NewReader(raw))
+	req.Header.Set("Authorization", "Bearer "+u.jc.Token)
+	req.Header.Set("Content-Type", "message/rfc822")
+	resp, err := hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var up struct {
+		BlobID string `json:"blobId"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&up)
+	_ = resp.Body.Close()
+	if err != nil || up.BlobID == "" {
+		t.Fatalf("upload: HTTP %d %v", resp.StatusCode, err)
+	}
+	res, err := u.jc.Call(ctx,
+		jmap.Invocation{"Mailbox/query", map[string]any{"accountId": acct, "filter": map[string]any{"name": "New senders"}}, "0"},
+		jmap.Invocation{"Email/import", map[string]any{"accountId": acct, "emails": map[string]any{"e": map[string]any{
+			"blobId": up.BlobID, "#mailboxIds": map[string]any{"resultOf": "0", "name": "Mailbox/query", "path": "/ids"},
+			"receivedAt": time.Now().Add(-age).UTC().Format(time.RFC3339),
+		}}}, "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var im struct {
+		Created map[string]struct{ ID string } `json:"created"`
+	}
+	if err := json.Unmarshal(res[1], &im); err != nil || im.Created["e"].ID == "" {
+		t.Fatalf("Email/import: %v %s", err, res[1])
+	}
+	return im.Created["e"].ID
+}
+
+// keywords returns the keywords of a message.
+func keywords(t *testing.T, u user, id string) map[string]bool {
+	t.Helper()
+	res, err := u.jc.Call(context.Background(), jmap.Invocation{"Email/get", map[string]any{
+		"accountId": u.jc.AccountID(), "ids": []string{id}, "properties": []string{"keywords"},
+	}, "0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g struct {
+		List []struct {
+			Keywords map[string]bool `json:"keywords"`
+		} `json:"list"`
+	}
+	if err := json.Unmarshal(res[0], &g); err != nil || len(g.List) != 1 {
+		t.Fatalf("Email/get keywords: %v %s", err, res[0])
+	}
+	return g.List[0].Keywords
+}
+
+// inStream reports whether a message sits in any stream.
+func inStream(t *testing.T, u user, id string) bool {
+	t.Helper()
+	m, err := u.m.Read(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(m.Streams) > 0
 }
 
 // trashMessage moves a message to the trash the way a mail client's delete does.
