@@ -44,7 +44,7 @@ to the mail server directly.
 
 | Verb | API operation |
 | --- | --- |
-| `list [--stream S] [--limit N] [--offset N]` | `list-stream`, one line per conversation: its newest message in the stream, everyone who wrote in it, and the subject with the number of messages, as `Planning (3)`. `S` is `inbox` (default), `newsenders`, `updates`, `receipts`, `toreply`, `keep` or `remind` |
+| `list [--stream S \| --folder ID] [--limit N] [--offset N]` | `list-stream`, one line per conversation: its newest message in the stream, everyone who wrote in it, and the subject with the number of messages, as `Planning (3)`. `S` is `inbox` (default), `newsenders`, `updates`, `receipts`, `toreply`, `keep`, `remind`, `archive` or `trash`. `--folder` lists a folder from `folders` instead (`list-folder`) |
 | `read <id>` | `read-message`: headers, text body, attachment names and sizes. Reading does not mark the message seen |
 | `thread <thread-id>` | `read-thread`: every message of the conversation, oldest first, your own sent replies included; the thread id is a message's `threadId` |
 | `seen <id> [--off]` | `put-seen` marks the whole conversation of the message seen, `delete-seen` with `--off` the message alone unseen |
@@ -56,6 +56,16 @@ to the mail server directly.
 | `undecide <sender\|@domain>` | `undecide-sender`: the sender's next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. From the trash only mail the block decision moved there comes back; a message you deleted stays deleted. Undoing a domain leaves addresses with their own decision alone; undoing an address whose domain has a decision files its mail by the domain's |
 | `clear updates\|receipts` | `clear-stream`: every message of the stream moves to the Archive folder (created when the account has none), where search still finds it; prints their ids |
 | `restore updates\|receipts <id>...` | `restore-stream`: undoes a clear for the given ids. An id that is not in the Archive folder stays where it is and is named as skipped |
+| `archive <id>...` | `archive`: every message of the conversation of each id moves to the Archive folder (created when missing), out of every stream and pile. Your own replies stay in Sent |
+| `delete <id>...`, `delete --message <id>` | `delete`: the conversations move to the trash. With `--message`, `delete-message` moves that one message alone, your own reply too |
+| `spam <id>...` | `spam`: the conversations move to the Junk folder (created when missing); the decision on the sender stays as it is |
+| `unread <id>...`, `unread --from <id>` | `mark-unread`: every received message of the conversations becomes unread. With `--from`, `unread-from` marks that message and every later one; your own replies stay read |
+| `move <id>... --folder <name\|id>` | `move`: the conversations move to the folder, out of every stream and pile; the name is looked up with `list-folders` |
+| `restore <id>...` | `restore`: each id names a message in the Archive, the trash or Junk; its conversation there goes back to the sender's stream (Updates or Receipts when the sender has that decision, else the Inbox) and back onto To reply and Keep if it was on them |
+| `undo` | `undo`: puts back what the last `archive`, `delete`, `spam`, `unread`, `move` or `restore` of this CLI changed. Each of those keeps its undo list in `undo.json` beside the config file |
+| `folders` | `list-folders`: the Inbox, the Archive, the trash, Junk and every folder made in any mail client, with their ids |
+| `empty-trash --yes` | `empty-trash`: deletes every message in the trash for good; without `--yes` it stops and asks for it |
+| `forward <id> --to <addr>... [--cc …] [--bcc …] [--subject <s>] [--body <text> \| --body-file <path>]` | `forward`: your text, then the original quoted under its From, Date, Subject and To, with its attachments attached; the subject defaults to `Fwd:` and the original's |
 | `to-reply <id> [--off]`, `keep <id> [--off]` | `put-…` adds the conversation of the message, `delete-…` with `--off` takes it out. A new message in the conversation joins it |
 | `remind <id> <when>`, `remind <id> --off` | `put-remind`: the conversation of the message leaves its stream for Remind me and comes back to the top of the Inbox, unread, at `<when>` or when a new message arrives in it; its newest message gets a new id. `<when>` is `later` (17:00 today), `tomorrow` (08:00), `next-week` (Monday 08:00), a duration such as `2h`, or a local time such as `"2026-12-14 08:00"`. `delete-remind` with `--off` brings it back now. The first reminder of an account is set in the web app; before that this fails with "Set your first reminder in the web app" (see the scheduler under [The HTTP API](#the-http-api)) |
 
