@@ -148,16 +148,25 @@ func webLogin(t *testing.T, hc *http.Client, user, pw string) *http.Cookie {
 			state = c
 		}
 	}
-	body, _ := json.Marshal(map[string]any{"type": "authCode", "accountName": user, "accountSecret": pw, "query": login.RawQuery})
-	resp, err = nc.Post(login.Scheme+"://"+login.Host+"/api/auth", "application/json", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
+	var out struct{ Type, Location, Token string }
+	auth := func(in map[string]any) {
+		body, _ := json.Marshal(in)
+		resp, err := nc.Post(login.Scheme+"://"+login.Host+"/api/auth", "application/json", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		out.Type = ""
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatalf("Stalwart sign-in: HTTP %d", resp.StatusCode)
+		}
 	}
-	var out struct{ Type, Location string }
-	err = json.NewDecoder(resp.Body).Decode(&out)
-	_ = resp.Body.Close()
-	if err != nil || (out.Type != "authenticated" && out.Type != "redirect") {
-		t.Fatalf("Stalwart sign-in: HTTP %d type %q", resp.StatusCode, out.Type)
+	auth(map[string]any{"type": "authCode", "accountName": user, "accountSecret": pw, "query": login.RawQuery})
+	if out.Type == "consentRequired" { // the person allows Fluyo web the scopes, as on the consent screen
+		auth(map[string]any{"type": "authConsent", "token": out.Token, "query": login.RawQuery, "consent": true})
+	}
+	if out.Type != "authenticated" && out.Type != "redirect" {
+		t.Fatalf("Stalwart sign-in: type %q", out.Type)
 	}
 	req, _ := http.NewRequest(http.MethodGet, out.Location, nil)
 	if state != nil {
