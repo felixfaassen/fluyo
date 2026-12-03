@@ -120,8 +120,24 @@ func TestManageServerFailure(t *testing.T) {
 	if err != nil || len(out) != 3 || out[0].Error != "" || out[1].Error == "" || out[2].Error != "not tried" {
 		t.Fatalf("archive with a failing server: %v %+v", err, out)
 	}
-	if len(before) != 2 {
-		t.Errorf("before %+v, want the conversation of m1", before)
+	if len(before) != 3 {
+		t.Errorf("before %+v, want the conversation of m1 and i1, which the server may have half changed", before)
+	}
+
+	// One message of a conversation fails: the others of that call may have moved, so they stay undoable.
+	f = workshop()
+	f.failUpdate = "r1"
+	m = f.serve(t)
+	out, before, err = m.Manage(ctx, Archive, []string{"m1"}, "")
+	if err != nil || out[0].Error == "" || !slices.ContainsFunc(before, func(b Before) bool { return b.ID == "m1" }) {
+		t.Fatalf("a half-changed conversation: %v %+v %+v", err, out, before)
+	}
+	if !f.emails["m1"].MailboxIDs["box-a"] {
+		t.Fatalf("m1 %+v, want it archived", f.emails["m1"])
+	}
+	f.failUpdate = "" // the server is back
+	if err := m.Undo(ctx, before); err != nil || !f.emails["m1"].MailboxIDs["in"] {
+		t.Errorf("undo of the half-changed conversation: %v, m1 %+v", err, f.emails["m1"])
 	}
 }
 

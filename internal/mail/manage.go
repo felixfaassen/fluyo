@@ -104,6 +104,7 @@ func (m *Mail) Manage(ctx context.Context, a Action, ids []string, folder string
 		patches, before, err := m.plan(ctx, a, id, target, st)
 		if err == nil {
 			err = m.update(ctx, patches)
+			befores = append(befores, before...) // Email/set changes each message on its own: some may have moved
 		}
 		// Every error stays on its own id, so the undo list of what already changed always reaches the caller.
 		switch {
@@ -114,8 +115,6 @@ func (m *Mail) Manage(ctx context.Context, a Action, ids []string, folder string
 		case err != nil:
 			o.Error = "the mail server could not change it"
 			stop = true // the server failed: the rest waits for a retry
-		default:
-			befores = append(befores, before...)
 		}
 		outcomes = append(outcomes, o)
 	}
