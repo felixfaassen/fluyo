@@ -87,7 +87,7 @@
 {/if}
 
 <style>
-  .wrap { display: flex; align-items: center; gap: var(--space-2) var(--space-3); border: var(--hairline) solid transparent; }
+  .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); border: var(--hairline) solid transparent; }
   .wrap.checked { background: var(--surface-focus); }
   .pick {
     flex: none; display: flex; align-items: center; justify-content: center; width: var(--control-l); height: var(--control-l);
@@ -97,9 +97,9 @@
   .pick input { width: var(--icon-s); height: var(--icon-s); margin: 0; accent-color: var(--accent); cursor: pointer; }
   .wrap:hover .pick, .pick:focus-within, .pick.on, .checked .pick { opacity: 1; }
   @media (hover: none) { .pick { opacity: 1; } }
-  .restore { flex: none; }
+  .restore { flex: none; margin-left: auto; }
   .row {
-    flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: calc(var(--avatar-s) * 2 - var(--space-2)) minmax(0, 1fr) auto; gap: var(--space-3); align-items: start;
+    flex: 1 1 calc(var(--pile-min) - var(--control-l)); min-width: 0; display: grid; grid-template-columns: calc(var(--avatar-s) * 2 - var(--space-2)) minmax(0, 1fr) auto; gap: var(--space-3); align-items: start;
     border: var(--hairline) solid transparent; text-decoration: none; color: var(--ink);
   }
   .wrap .row:hover { color: var(--ink); }
