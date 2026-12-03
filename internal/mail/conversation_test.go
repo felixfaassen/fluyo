@@ -187,8 +187,21 @@ func TestBigConversation(t *testing.T) {
 	if err := m.Keep(ctx, "b0", true); err != nil {
 		t.Fatal(err)
 	}
-	if !f.emails["b"+strconv.Itoa(n-1)].MailboxIDs["kp"] {
-		t.Error("Keep did not reach the newest message")
+	for i := range n {
+		if !f.emails["b"+strconv.Itoa(i)].MailboxIDs["kp"] {
+			t.Fatalf("Keep did not reach b%d", i)
+		}
+	}
+	for i := range n {
+		f.emails["b"+strconv.Itoa(i)].Keywords = map[string]bool{}
+	}
+	if err := m.Seen(ctx, "b0", true); err != nil {
+		t.Fatal(err)
+	}
+	for i := range n {
+		if !f.emails["b"+strconv.Itoa(i)].Keywords["$seen"] {
+			t.Fatalf("Seen did not reach b%d", i)
+		}
 	}
 }
 

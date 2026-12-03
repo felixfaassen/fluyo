@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -547,18 +548,25 @@ func (m *Mail) mark(ctx context.Context, id, key string, on bool) error {
 
 // update applies Email/set patches and maps the first failure.
 func (m *Mail) update(ctx context.Context, patches map[string]map[string]any) error {
-	if len(patches) == 0 {
-		return nil
+	// A server caps the objects of one set call (maxObjectsInSet), so the patches go in batches.
+	for ids := range slices.Chunk(slices.Sorted(maps.Keys(patches)), batch) {
+		chunk := make(map[string]map[string]any, len(ids))
+		for _, id := range ids {
+			chunk[id] = patches[id]
+		}
+		res, err := m.c.Call(ctx, jmap.Invocation{"Email/set", map[string]any{"accountId": m.acct, "update": chunk}, "0"})
+		if err != nil {
+			return err
+		}
+		var s setResult
+		if err := decode(res[0], &s); err != nil {
+			return err
+		}
+		if err := s.err(); err != nil {
+			return err
+		}
 	}
-	res, err := m.c.Call(ctx, jmap.Invocation{"Email/set", map[string]any{"accountId": m.acct, "update": patches}, "0"})
-	if err != nil {
-		return err
-	}
-	var s setResult
-	if err := decode(res[0], &s); err != nil {
-		return err
-	}
-	return s.err()
+	return nil
 }
 
 type setError struct {
