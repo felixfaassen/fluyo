@@ -160,7 +160,7 @@ func list[T any](l []T) []T {
 
 func (e email) summary() Summary {
 	s := Summary{ID: e.ID, ThreadID: e.ThreadID, ReceivedAt: e.ReceivedAt, From: list(e.From),
-		Subject: e.Subject, Preview: e.Preview, Unread: !e.Keywords["$seen"], Back: e.Keywords[back]}
+		Subject: e.Subject, Preview: e.Preview, Unread: !e.Keywords["$seen"], Back: e.Keywords[back] && !e.Keywords["$seen"]}
 	if at, ok := remindAt(e.Keywords); ok {
 		s.RemindAt = &at
 	}
