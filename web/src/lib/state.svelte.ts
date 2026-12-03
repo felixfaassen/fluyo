@@ -1,20 +1,26 @@
-import { api, ApiError, type Decision, type Stream, type Summary } from "./api";
+import { api, ApiError, type Action, type Before, type Decision, type Folder, type Stream, type Summary } from "./api";
+import { doneText, outcome } from "./manage";
 import { decisionText, isFrom } from "./triage";
 
-/** The page the app shows, from the address bar: /, /stream/<stream>, /message/<id>, /sender/<addr> or /login. */
+/** The page the app shows, from the address bar: /, /stream/<stream>, /folder/<id>, /message/<id>, /sender/<addr> or /login. */
 export const route = $state({ path: location.pathname, search: location.search });
 
 export function go(path: string) {
   history.pushState(null, "", path);
   route.path = location.pathname;
   route.search = location.search;
+  selection.ids = [];
   window.scrollTo(0, 0);
 }
 
 window.addEventListener("popstate", () => {
   route.path = location.pathname;
   route.search = location.search;
+  selection.ids = [];
 });
+
+/** The conversations ticked in the open list, by the id of the message the list shows. */
+export const selection = $state<{ ids: string[] }>({ ids: [] });
 
 export const streams: { key: Stream; name: string }[] = [
   { key: "inbox", name: "Inbox" },
@@ -26,7 +32,10 @@ export const streams: { key: Stream; name: string }[] = [
   { key: "remind", name: "Remind me" },
 ];
 
-export const nameOf = (s: Stream) => streams.find((x) => x.key === s)?.name ?? s;
+/** The streams and the two folders Fluyo lists like one: the Archive and the trash. */
+const places: { key: Stream; name: string }[] = [...streams, { key: "archive", name: "Archive" }, { key: "trash", name: "Trash" }];
+
+export const nameOf = (s: Stream) => places.find((x) => x.key === s)?.name ?? s;
 
 interface List {
   items: Summary[];
@@ -39,12 +48,83 @@ interface List {
 export const session = $state({ user: "", checked: false });
 
 export const lists = $state(
-  Object.fromEntries(streams.map((s) => [s.key, { items: [], loading: false, loaded: false, error: null }])) as unknown as Record<Stream, List>,
+  Object.fromEntries(places.map((s) => [s.key, { items: [], loading: false, loaded: false, error: null }])) as unknown as Record<Stream, List>,
 );
 
 /** Shows message id as read in every loaded list, once the API has marked it seen. */
 export function markSeen(id: string) {
-  for (const s of streams) for (const m of lists[s.key].items) if (m.id === id) [m.unread, m.back] = [false, false];
+  for (const l of allLists()) for (const m of l.items) if (m.id === id) [m.unread, m.back] = [false, false];
+}
+
+/** A folder made in a mail client, open at /folder/<id>. */
+export const folderList = $state<List & { id: string }>({ id: "", items: [], loading: false, loaded: false, error: null });
+
+const allLists = (): List[] => [...places.map((p) => lists[p.key]), folderList];
+
+/** Every folder, for the sidebar and Move to. */
+export const folders = $state<{ items: Folder[] }>({ items: [] });
+
+export async function loadFolders() {
+  try {
+    folders.items = await api.folders();
+  } catch (err) {
+    handle(err); // the sidebar goes without folders until the next load
+  }
+}
+
+export async function loadFolder(id: string) {
+  if (folderList.id !== id) Object.assign(folderList, { id, items: [], loaded: false });
+  folderList.loading = true;
+  folderList.error = null;
+  try {
+    const items = await api.folder(id);
+    if (folderList.id === id) folderList.items = items;
+  } catch (err) {
+    folderList.error = handle(err);
+  } finally {
+    folderList.loading = false;
+    folderList.loaded = true;
+  }
+}
+
+/** Loads every list that was loaded before, one by one: after an action or its undo, each may have changed. */
+export async function refresh() {
+  for (const p of places) if (lists[p.key].loaded && session.user) await load(p.key);
+  if (folderList.loaded && folderList.id) await loadFolder(folderList.id);
+}
+
+const failure = (e: ApiError, what: string) => `Fluyo could not ${what}. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`;
+
+/** Puts messages back as an action's undo list says they were. */
+export async function undo(before: Before[]) {
+  try {
+    await api.undo(before);
+    announce("Back as it was.");
+  } catch (err) {
+    announce(failure(handle(err), "undo that"));
+  }
+  await refresh();
+}
+
+/** Runs action on the conversations of items, takes them out of the lists at once and offers Undo. */
+export async function act(action: Action, items: Summary[], folder?: Folder): Promise<boolean> {
+  try {
+    const res = await api.manage(action, items.map((m) => m.id), folder?.id);
+    const { done, failed } = outcome(res);
+    const threads = items.filter((m) => done.includes(m.id)).map((m) => m.threadId);
+    for (const l of allLists()) {
+      if (action === "unread") {
+        for (const m of l.items) if (threads.includes(m.threadId)) m.unread = true;
+      } else l.items = l.items.filter((m) => !threads.includes(m.threadId));
+    }
+    selection.ids = [];
+    announce(doneText(action, done.length, folder?.name) + failed, res.undo.length ? () => undo(res.undo) : null);
+    void refresh();
+    return done.length > 0;
+  } catch (err) {
+    announce(failure(handle(err), "change that"));
+    return false;
+  }
 }
 
 // A 401 means the session ended: back to the login screen.
@@ -77,6 +157,7 @@ export async function loadAll(first: Stream) {
   for (const s of streams) {
     if (s.key !== first && session.user) await load(s.key);
   }
+  if (session.user) await loadFolders();
 }
 
 /** The status bar at the foot of the page: a short confirmation, with a button (Undo, or label) when undo is given. */

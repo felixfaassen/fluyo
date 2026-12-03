@@ -1,7 +1,30 @@
 // The web app's client of the Fluyo API. It sends the session cookie (never a token: the browser
 // holds none) and Fluyo-Client: web on every call, which the API requires on writes as the CSRF guard.
 
-export type Stream = "inbox" | "newsenders" | "updates" | "receipts" | "toreply" | "keep" | "remind";
+export type Stream = "inbox" | "newsenders" | "updates" | "receipts" | "toreply" | "keep" | "remind" | "archive" | "trash";
+
+/** What an action does to the conversations it is given. */
+export type Action = "archive" | "delete" | "spam" | "unread" | "move" | "restore";
+
+/** A message as an action found it: send a list of these to undo to put the messages back. */
+export interface Before {
+  id: string;
+  mailboxIds: string[];
+  seen: boolean;
+}
+
+/** A folder: the Inbox, the Archive, the trash, Junk (by role) or one made in any mail client. */
+export interface Folder {
+  id: string;
+  name: string;
+  role?: "inbox" | "archive" | "trash" | "junk";
+}
+
+/** What an action did: one result per id (error set when that one failed) and its undo list. */
+export interface Managed {
+  results: { id: string; error?: string }[];
+  undo: Before[];
+}
 
 export interface Address {
   name?: string;
@@ -102,7 +125,8 @@ export const api = {
   list: async (stream: Stream, limit = 50) =>
     (await call<{ items: Summary[] }>(`${mail}/streams/${stream}?limit=${limit}`)).items,
   read: (id: string) => call<Message>(`${mail}/messages/${encodeURIComponent(id)}`),
-  thread: (threadId: string) => call<Thread>(`${mail}/threads/${encodeURIComponent(threadId)}`),
+  /** A conversation; with trash, its messages in the trash instead. */
+  thread: (threadId: string, trash = false) => call<Thread>(`${mail}/threads/${encodeURIComponent(threadId)}${trash ? "?trash=true" : ""}`),
   seen: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/seen`, { method: "PUT" }),
   /** Replies to message id; with all, to everyone in the conversation. */
   reply: (id: string, text: string, all = false) =>
@@ -124,6 +148,17 @@ export const api = {
   /** Moves every message of the stream to the Archive folder; the ids undo it with restore. */
   clear: async (stream: "updates" | "receipts") => (await call<{ ids: string[] }>(`${mail}/streams/${stream}/clear`, post())).ids,
   restore: (stream: "updates" | "receipts", ids: string[]) => call<{ ids: string[] }>(`${mail}/streams/${stream}/restore`, post({ ids })),
+  /** Archives, deletes, marks spam or unread, moves (to folder) or restores the conversations of ids. */
+  manage: (action: Action, ids: string[], folder?: string) =>
+    call<Managed>(`${mail}/conversations/${action}`, post(folder ? { ids, folder } : { ids })),
+  undo: (undo: Before[]) => call<void>(`${mail}/undo`, post({ undo })),
+  deleteMessage: async (id: string) => (await call<{ undo: Before[] }>(`${mail}/messages/${encodeURIComponent(id)}`, { method: "DELETE" })).undo,
+  unreadFrom: async (id: string) => (await call<{ undo: Before[] }>(`${mail}/messages/${encodeURIComponent(id)}/unread-from`, post())).undo,
+  forward: (id: string, d: { to: Address[]; subject?: string; text: string }) =>
+    call<{ id: string }>(`${mail}/messages/${encodeURIComponent(id)}/forward`, post(d)),
+  folders: async () => (await call<{ items: Folder[] }>(`${mail}/folders`)).items,
+  folder: async (id: string, limit = 50) => (await call<{ items: Summary[] }>(`${mail}/folders/${encodeURIComponent(id)}?limit=${limit}`)).items,
+  emptyTrash: async () => (await call<{ deleted: number }>(`${mail}/trash/empty`, post())).deleted,
   audit: async (operation: string, since: Date) =>
     (await call<{ items: AuditEntry[] }>(`/api/v1/audit?operation=${operation}&since=${encodeURIComponent(since.toISOString())}&limit=1000`)).items,
 };

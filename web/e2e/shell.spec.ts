@@ -70,7 +70,7 @@ test("the Inbox lists conversations, one opens folded with the reply at the end,
   const form = page.getByRole("form", { name: "Reply to Ruben and Marloes" });
   await expect(form).toContainText("Ruben de Wit");
   await expect(form).toContainText("Marloes Visser");
-  await page.getByLabel("Message").fill("Thanks Ruben, the upper room is perfect.");
+  await page.getByLabel("Message", { exact: true }).fill("Thanks Ruben, the upper room is perfect.");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Reply sent to Ruben and Marloes." })).toBeVisible();
   expect(replies).toEqual([{ body: '{"text":"Thanks Ruben, the upper room is perfect.","all":true}', client: "web" }]);
