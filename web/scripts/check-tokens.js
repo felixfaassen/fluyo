@@ -1,7 +1,8 @@
 // Fails when web/src carries a design value of its own: a colour, a size, a duration or a curve.
-// Design values come from tokens.json (as var(--name)); layout dimensions from design/layout.css.
-// It also fails on var(--name) for a name neither file defines, so a typo shows here and not as a
-// missing colour in the browser.
+// Design values come from tokens.json (as var(--name)), sizes included. It also fails on
+// var(--name) for a name neither tokens.json nor design/layout.css defines, so a typo shows here and
+// not as a missing colour in the browser, and on a media query width other than
+// layout.breakpoint-phone, which media queries repeat literally.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,19 @@ export function problems(text, defined) {
   return out;
 }
 
+/** Media query widths in one file's text that differ from the layout.breakpoint-phone token. */
+export function breakpointProblems(text, tokens) {
+  const phone = tokens.layout.tokens.find((t) => t.name === "breakpoint-phone").value;
+  const out = [];
+  text.split("\n").forEach((line, i) => {
+    if (!line.includes("@media")) return;
+    for (const m of line.matchAll(/(?:max|min)-width:\s*([^)\s]+)/g)) {
+      if (m[1] !== phone) out.push([i + 1, `media query width ${m[1]} is not layout.breakpoint-phone (${phone})`]);
+    }
+  });
+  return out;
+}
+
 /** Every custom property tokens.json and layout.css define. */
 export function definedNames(tokens, layoutCSS) {
   const names = new Set();
@@ -52,15 +66,15 @@ function files(dir) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const defined = definedNames(
-    JSON.parse(readFileSync(join(root, "design/tokens.json"), "utf8")),
-    readFileSync(join(root, "design/layout.css"), "utf8"),
-  );
+  const tokens = JSON.parse(readFileSync(join(root, "design/tokens.json"), "utf8"));
+  const defined = definedNames(tokens, readFileSync(join(root, "design/layout.css"), "utf8"));
   let n = 0;
   for (const f of files(root)) {
     const rel = relative(root, f);
-    if (allowed.has(rel)) continue;
-    for (const [line, msg] of problems(readFileSync(f, "utf8"), defined)) {
+    const text = readFileSync(f, "utf8");
+    const found = breakpointProblems(text, tokens);
+    if (!allowed.has(rel)) found.push(...problems(text, defined));
+    for (const [line, msg] of found) {
       console.error(`web/src/${rel}:${line}: ${msg}`);
       n++;
     }
@@ -69,5 +83,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`\n${n} design value(s) outside tokens.json; use a token (var(--name)) instead.`);
     process.exit(1);
   }
-  console.log("tokens: every design value in web/src comes from tokens.json or layout.css");
+  console.log("tokens: every design value in web/src comes from tokens.json; the phone breakpoint matches its token");
 }

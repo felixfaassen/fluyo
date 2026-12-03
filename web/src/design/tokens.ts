@@ -1,5 +1,5 @@
 // Turns the design system's tokens.json, the one source of design values, into CSS: one custom
-// property per token (--ink, --space-4, --status-reply-bg), --font-<family>, and per type style
+// property per token (--ink, --space-4, --status-reply-bg, --control-m, --sidebar-width), --font-<family>, and per type style
 // its properties (--body-size) and a class (.t-body). Vite runs it at build time.
 
 interface Token {
