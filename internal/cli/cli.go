@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
@@ -27,6 +28,12 @@ import (
 )
 
 const keyringService = "fluyo"
+
+// The local instance (docs/deploy.md): its public URL and the Fluyo API's origin.
+const (
+	localServer = "https://localhost:31443"
+	localAPI    = "http://127.0.0.1:31880"
+)
 
 const usage = `Usage: fluyo <command> [flags]
 
@@ -89,6 +96,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "WARNING: --insecure: TLS certificates are not verified (development only)")
 	}
 	a := &app{in: os.Stdin, out: stdout, errOut: stderr, http: hc, now: time.Now, sleep: oidc.SleepCtx, openBrowser: openBrowser, tty: tty, machine: realMachine()}
+	if ct, ok := hc.Transport.(*caTransport); ok {
+		ct.refresh = a.fetchCA
+	}
 	return a.run(context.Background(), g.Args())
 }
 
@@ -138,7 +148,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 	case errors.Is(err, errHelp):
 		return 0
 	case errors.Is(err, errLogin):
-		_, _ = fmt.Fprintln(a.errOut, "fluyo: not logged in or session expired; run `fluyo login <address>`")
+		_, _ = fmt.Fprintln(a.errOut, "fluyo: not logged in or session expired; run `fluyo login <address>` (the local instance: `fluyo login --server "+localServer+"`)")
 		return 1
 	default:
 		_, _ = fmt.Fprintln(a.errOut, "fluyo:", err)
@@ -200,6 +210,9 @@ func (a *app) login(ctx context.Context, args []string) error {
 		return err
 	}
 	cfg.Server = s
+	if u, err := url.Parse(s); err == nil && loopback(u.Hostname()) && cfg.API == "" {
+		cfg.API = localAPI
+	}
 	if err := config.Save(cfg); err != nil {
 		return err
 	}
@@ -359,6 +372,9 @@ func (a *app) accessToken(ctx context.Context) (string, string, error) {
 		return cfg.Server, tok.AccessToken, nil
 	}
 	p, err := oidc.Discover(ctx, a.http, cfg.Server)
+	if movedServer(err) {
+		return "", "", fmt.Errorf("%s no longer answers under its name; if it was the local instance, it moved: run `fluyo login --server %s`", cfg.Server, localServer)
+	}
 	if err != nil {
 		return "", "", err
 	}
@@ -371,6 +387,14 @@ func (a *app) accessToken(ctx context.Context) (string, string, error) {
 		return "", "", err
 	}
 	return cfg.Server, tok.AccessToken, saveToken(cfg.Server, tok)
+}
+
+// movedServer: the name does not resolve, or answers with a certificate for another name or CA,
+// as a CLI still on https://mail.fluyo.test:31443 sees after the local instance moved to localhost.
+func movedServer(err error) bool {
+	var de *net.DNSError
+	var ve *tls.CertificateVerificationError
+	return errors.As(err, &de) && de.IsNotFound || errors.As(err, &ve)
 }
 
 func (a *app) oidc(p oidc.Provider, clientID string) *oidc.Client {
@@ -427,8 +451,9 @@ func httpClient(connectTo []string, insecure bool) (*http.Client, error) {
 	}
 	if insecure {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // dev-only flag, warned on every run
+		return &http.Client{Transport: tr, Timeout: 30 * time.Second}, nil
 	}
-	return &http.Client{Transport: tr, Timeout: 30 * time.Second}, nil
+	return &http.Client{Transport: newCATransport(tr), Timeout: 30 * time.Second}, nil
 }
 
 // openBrowser opens an http(s) link; the scheme check keeps a server-sent value from becoming

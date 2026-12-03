@@ -46,15 +46,16 @@ token="fluyo-smoke-$(date +%s)-$$"
 addr="smoke@$DOMAIN"
 printf 'From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\nSmoke test.\r\n' "$addr" "$addr" "$token" >"$TMP/msg.eml"
 
-# shortcut: -k accepts Stalwart's self-signed certificate; drop it when the instance gets real TLS.
-check "SMTP submission on port $SUBMISSIONS_PORT" curl -sS -k --netrc-file "$TMP/stalwart-smoke.netrc" \
+# Every TLS check trusts only the instance's own CA, so it also proves the certificate.
+load_ca
+check "SMTP submission on port $SUBMISSIONS_PORT" curl -sS --cacert "$TMP/ca.pem" --netrc-file "$TMP/stalwart-smoke.netrc" \
   --mail-from "$addr" --mail-rcpt "$addr" -T "$TMP/msg.eml" "smtps://127.0.0.1:$SUBMISSIONS_PORT"
 
 # Delivery is asynchronous: poll IMAP for up to 30 seconds.
 imap_has_mail() {
   i=0
   while [ "$i" -lt 15 ]; do
-    curl -sS -k --netrc-file "$TMP/stalwart-smoke.netrc" "imaps://127.0.0.1:$IMAPS_PORT/INBOX" \
+    curl -sS --cacert "$TMP/ca.pem" --netrc-file "$TMP/stalwart-smoke.netrc" "imaps://127.0.0.1:$IMAPS_PORT/INBOX" \
       -X "SEARCH SUBJECT \"$token\"" | grep -qE '^\* SEARCH [0-9]' && return 0
     i=$((i + 1))
     sleep 2
@@ -75,7 +76,7 @@ check "JMAP finds the message" jmap_has_mail
 
 # The issuer must be the public URL, which proves STALWART_PUBLIC_URL reached the server.
 oidc_ok() {
-  curl -sS -k --connect-to "$HOST:$HTTPS_PORT:127.0.0.1:$HTTPS_PORT" "$PUBLIC_URL/.well-known/openid-configuration" |
+  curl -sS --cacert "$TMP/ca.pem" --connect-to "$PUBLIC_HOST:$HTTPS_PORT:127.0.0.1:$HTTPS_PORT" "$PUBLIC_URL/.well-known/openid-configuration" |
     jq -e --arg u "$PUBLIC_URL" '(.issuer | rtrimstr("/")) == $u and (.jwks_uri | startswith($u))'
 }
 check "OIDC discovery at $PUBLIC_URL" oidc_ok

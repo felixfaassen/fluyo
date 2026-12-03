@@ -16,11 +16,13 @@ FLUYO_API="http://127.0.0.1:$FLUYO_PORT"
 CONTEXT=${FLUYO_CONTEXT:-rancher-desktop}
 DOMAIN=${FLUYO_DOMAIN:-fluyo.test}
 HOST=${FLUYO_HOSTNAME:-}
+# The name browsers and the CLI reach the instance on; HOST stays the mail server's own name.
+PUBLIC_HOST=${FLUYO_PUBLIC_HOST:-localhost}
 
 usage() {
-  printf 'usage: sh %s [--context NAME] [--domain DOMAIN] [--hostname HOST]\n' "$0"
-  printf 'defaults: context rancher-desktop, domain fluyo.test, hostname mail.<domain>\n'
-  printf 'env: FLUYO_CONTEXT, FLUYO_DOMAIN, FLUYO_HOSTNAME\n'
+  printf 'usage: sh %s [--context NAME] [--domain DOMAIN] [--hostname HOST] [--public-host HOST]\n' "$0"
+  printf 'defaults: context rancher-desktop, domain fluyo.test, hostname mail.<domain>, public host localhost\n'
+  printf 'env: FLUYO_CONTEXT, FLUYO_DOMAIN, FLUYO_HOSTNAME, FLUYO_PUBLIC_HOST\n'
 }
 
 parse_args() {
@@ -29,17 +31,53 @@ parse_args() {
       --context) CONTEXT=$2; shift 2 ;;
       --domain) DOMAIN=$2; shift 2 ;;
       --hostname) HOST=$2; shift 2 ;;
+      --public-host) PUBLIC_HOST=$2; shift 2 ;;
       -h | --help) usage; exit 0 ;;
       *) printf 'unknown argument: %s\n' "$1" >&2; usage >&2; exit 2 ;;
     esac
   done
   HOST=${HOST:-mail.$DOMAIN}
-  PUBLIC_URL="https://$HOST:$HTTPS_PORT"
+  PUBLIC_URL="https://$PUBLIC_HOST:$HTTPS_PORT"
 }
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 k() { kubectl --context "$CONTEXT" -n "$NS" "$@"; }
+
+# Writes the local CA certificate (ConfigMap fluyo-ca) to $TMP/ca.pem.
+load_ca() {
+  k get configmap fluyo-ca -o 'jsonpath={.data.ca\.crt}' >"$TMP/ca.pem"
+  [ -s "$TMP/ca.pem" ] || die "configmap fluyo-ca has no ca.crt; run deploy/install.sh"
+}
+
+# needs_cert PEM: true when the leaf in PEM is missing, has under 30 days left, or misses one of
+# the names PUBLIC_HOST, HOST and 127.0.0.1.
+needs_cert() {
+  [ -s "$1" ] || return 0
+  openssl x509 -in "$1" -noout -checkend 2592000 >/dev/null || return 0
+  for h in "$PUBLIC_HOST" "$HOST"; do
+    openssl x509 -in "$1" -noout -checkhost "$h" | grep -q 'does match' || return 0
+  done
+  openssl x509 -in "$1" -noout -checkip 127.0.0.1 | grep -q 'does match' || return 0
+  return 1
+}
+
+# make_cert: writes $TMP/ca.crt and a leaf $TMP/tls.crt, $TMP/tls.key for PUBLIC_HOST, HOST and
+# 127.0.0.1. The CA may sign only these names (name constraints) and its key is deleted at once,
+# so trusting it trusts this instance and nothing else. 825 days: macOS refuses longer leaves.
+make_cert() {
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 826 \
+    -keyout "$TMP/ca.key" -out "$TMP/ca.crt" -subj "/CN=Fluyo local CA" \
+    -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' -addext 'keyUsage=critical,keyCertSign' \
+    -addext "nameConstraints=critical,permitted;DNS:$PUBLIC_HOST,permitted;DNS:$HOST,permitted;DNS:$DOMAIN,permitted;IP:127.0.0.0/255.0.0.0" 2>/dev/null
+  openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+    -keyout "$TMP/tls.key" -out "$TMP/tls.csr" -subj "/CN=$PUBLIC_HOST" 2>/dev/null
+  printf 'subjectAltName=DNS:%s,DNS:%s,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\n' \
+    "$PUBLIC_HOST" "$HOST" >"$TMP/tls.ext"
+  openssl x509 -req -in "$TMP/tls.csr" -CA "$TMP/ca.crt" -CAkey "$TMP/ca.key" -days 825 \
+    -set_serial "0x$(openssl rand -hex 16)" -extfile "$TMP/tls.ext" -out "$TMP/tls.crt" 2>/dev/null
+  rm -f "$TMP/ca.key" "$TMP/tls.csr" "$TMP/tls.ext"
+}
 
 # Private scratch directory for netrc and password files; removed on exit.
 make_tmp() {

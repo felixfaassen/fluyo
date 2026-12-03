@@ -44,7 +44,7 @@ cm=$(k create configmap stalwart-instance --from-literal=STALWART_PUBLIC_URL="$P
 printf '%s\n' "$cm"
 case $cm in *configured) k rollout restart deploy/stalwart ;; esac
 # The API reaches Stalwart's public host:port on the Service (see deploy/fluyo/fluyo.yaml).
-cm=$(k create configmap fluyo-instance --from-literal=FLUYO_CONNECT="$HOST:$HTTPS_PORT:stalwart:443" \
+cm=$(k create configmap fluyo-instance --from-literal=FLUYO_CONNECT="$PUBLIC_HOST:$HTTPS_PORT:stalwart:443" \
   --dry-run=client -o yaml | k apply -f -)
 printf '%s\n' "$cm"
 case $cm in *configured) k rollout restart deploy/fluyo ;; esac
@@ -148,7 +148,60 @@ if recovery_set; then
 fi
 logged_in "$TMP/stalwart-admin.netrc" admin || die "admin cannot log in after removing the recovery admin"
 
-# 10. Manual steps from the engine release notes, each run once per instance; ConfigMap
+# 10. TLS certificate for HTTPS, IMAP and SMTP submission from a local CA (see make_cert), so the
+# CLI, the API and a browser can trust it. Kept until it nears its end or misses a name; then CA
+# and leaf are replaced together, as the CA key is gone.
+k get secret fluyo-tls -o 'jsonpath={.data.tls\.crt}' 2>/dev/null | base64 -d >"$TMP/tls.crt"
+if needs_cert "$TMP/tls.crt"; then
+  make_cert
+  k delete secret fluyo-tls --ignore-not-found >/dev/null
+  k create secret generic fluyo-tls --from-file=tls.crt="$TMP/tls.crt" --from-file=tls.key="$TMP/tls.key" \
+    --from-file=ca.crt="$TMP/ca.crt" >/dev/null
+  printf 'created: secret/fluyo-tls for %s, %s and 127.0.0.1\n' "$PUBLIC_HOST" "$HOST"
+else
+  k get secret fluyo-tls -o 'jsonpath={.data.tls\.key}' | base64 -d >"$TMP/tls.key"
+  k get secret fluyo-tls -o 'jsonpath={.data.ca\.crt}' | base64 -d >"$TMP/ca.crt"
+  printf 'unchanged: secret/fluyo-tls\n'
+fi
+# The CA certificate is public: the CLI reads it from here (`fluyo login`), the API mounts it.
+cm=$(k create configmap fluyo-ca --from-file=ca.crt="$TMP/ca.crt" --dry-run=client -o yaml | k apply -f -)
+printf '%s\n' "$cm"
+case $cm in *configured) k rollout restart deploy/fluyo ;; esac
+certs=$(jmap "$TMP/stalwart-admin.netrc" '[["x:Certificate/get",{},"0"],
+  ["x:SystemSettings/get",{"ids":["singleton"],"properties":["defaultCertificateId"]},"1"]]')
+cert_id=$(printf '%s' "$certs" | jq -r --rawfile c "$TMP/tls.crt" '.methodResponses[0][1].list[] |
+  select((.certificate.value // "" | gsub("\\s"; "")) == ($c | gsub("\\s"; ""))) | .id' | head -n 1)
+default_id=$(printf '%s' "$certs" | jq -r '.methodResponses[1][1].list[0].defaultCertificateId // ""')
+reload=no
+if [ -z "$cert_id" ]; then
+  r=$(jmap "$TMP/stalwart-admin.netrc" "$(jq -nc --rawfile c "$TMP/tls.crt" --rawfile key "$TMP/tls.key" \
+    '[["x:Certificate/set",{"create":{"c":{"certificate":{"@type":"Text","value":$c},
+      "privateKey":{"@type":"Text","secret":$key}}}},"0"]]')")
+  cert_id=$(printf '%s' "$r" | jq -r '.methodResponses[0][1].created.c.id')
+  printf 'created: certificate %s\n' "$cert_id"
+  reload=yes
+fi
+if [ "$default_id" != "$cert_id" ]; then
+  jmap "$TMP/stalwart-admin.netrc" "$(jq -nc --arg id "$cert_id" \
+    '[["x:SystemSettings/set",{"update":{"singleton":{"defaultCertificateId":$id}}},"0"]]')" >/dev/null
+  printf 'changed: default certificate %s\n' "$cert_id"
+  reload=yes
+fi
+# Earlier certificates of this install (replaced on renewal) go; any other certificate stays.
+old=$(printf '%s' "$certs" | jq -c --arg id "$cert_id" \
+  '[.methodResponses[0][1].list[]? | select(.id != $id and ((.issuer // "") | test("Fluyo local CA"))) | .id]')
+if [ "$old" != "[]" ]; then
+  jmap "$TMP/stalwart-admin.netrc" "[[\"x:Certificate/set\",{\"destroy\":$old},\"0\"]]" >/dev/null
+  printf 'removed: certificates %s\n' "$old"
+fi
+if [ "$reload" = yes ]; then
+  jmap "$TMP/stalwart-admin.netrc" '[["x:Action/set",{"create":{"r":{"@type":"ReloadTlsCertificates"}}},"0"]]' >/dev/null
+  printf 'reloaded: certificates\n'
+else
+  printf 'unchanged: certificate %s\n' "$cert_id"
+fi
+
+# 11. Manual steps from the engine release notes, each run once per instance; ConfigMap
 # fluyo-steps records the done ones. A fresh server would not need them, and they do no harm there.
 k get configmap fluyo-steps >/dev/null 2>&1 || k create configmap fluyo-steps >/dev/null
 once() { # once KEY COMMAND...: runs COMMAND unless KEY is recorded as done
@@ -166,7 +219,7 @@ once() { # once KEY COMMAND...: runs COMMAND unless KEY is recorded as done
 once stalwart-v1-2-2-spam-rules jmap "$TMP/stalwart-admin.netrc" \
   '[["x:Task/set",{"create":{"t":{"@type":"SpamFilterMaintenance","maintenanceType":"updateRules"}}},"0"]]'
 
-# 11. The Fluyo API. A dev image keeps its tag across rebuilds, so restart to run the latest one.
+# 12. The Fluyo API. A dev image keeps its tag across rebuilds, so restart to run the latest one.
 case $IMAGE in *:dev) k rollout restart deploy/fluyo ;; esac
 wait_fluyo
 
