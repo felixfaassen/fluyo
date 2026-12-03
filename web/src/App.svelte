@@ -81,7 +81,7 @@
         <StreamPage stream={view.stream} />
       {/if}
       {#if toast.text}
-        <div class="status fade-in" role="status">
+        <div class="status fade-in" role="status" data-testid="status-line">
           <span class="status-text">{toast.text}</span>
           {#if toast.undo}<button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; u?.(); }}>Undo</button>{/if}
         </div>

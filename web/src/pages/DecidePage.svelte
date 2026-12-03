@@ -67,7 +67,7 @@
     <States title="New senders did not load" text="Fluyo could not reach the mail server. Your mail is safe. Try again in a moment." error={list.error} onretry={() => load("newsenders")} action="Back to Inbox" href="/" />
   {:else if !w}
     <!-- Opened from a link, New senders may not have loaded yet: wait for it before saying nobody waits. -->
-    {#if !list.loaded}
+    {#if list.loading || !list.loaded}
       <Skeleton variant="thread" label="Loading the sender" />
     {:else}
       <States title="Nobody waiting from this address" art="letter" text="This sender has a place already. Their mail goes where you decided." action="Back to New senders" href="/stream/newsenders" />
@@ -83,12 +83,11 @@
           </span>
         </div>
         <h1 id="first-h" class="t-display-m">{w.first.subject || "(no subject)"}</h1>
-        {#if error}
-          <p class="muted">{w.first.preview}</p>
-        {:else if !msg}
-          <Skeleton label="Loading the message" />
-        {:else}
+        <!-- Until the whole text arrives the preview stands in: no second live region next to the status line. -->
+        {#if msg && !error}
           <div class="t-body-l text">{msg.text}</div>
+        {:else}
+          <p class="muted" aria-busy={!error || undefined}>{w.first.preview}</p>
         {/if}
       </article>
 
