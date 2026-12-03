@@ -3,29 +3,41 @@
 Fluyo is its own product on top of three engines. Everything a person or an agent touches is
 Fluyo code; the engines do the work that takes years to get right.
 
-```text
-            browser            terminal           AI tool
-          (web UI, TS)      (fluyo CLI / TUI)   (MCP client)
-                 \                |                /
-          +-------+---------------+---------------+-------+
-          |               fluyo serve (Go)                |
-          |  API · MCP server · audit log · scheduler     |
-          |  drive · meet rooms · admin                   |
-          +------+----------------+----------------+------+
-                 |                |                |
-          JMAP / CalDAV         WOPI           room API
-                 |                |                |
-            +----+-----+    +-----+-----+    +-----+----+
-            | Stalwart |    | Collabora |    | LiveKit  |
-            | mail     |    | office    |    | video    |
-            | calendar |    | editor    |    |          |
-            | contacts |    |           |    |          |
-            | login    |    |           |    |          |
-            +----------+    +-----------+    +----------+
-
-   Outlook, Thunderbird, iOS and Android clients talk to Stalwart directly
-   over IMAP, SMTP, CalDAV and CardDAV, and to the drive over WebDAV.
+```mermaid
+flowchart LR
+  subgraph clients [Clients]
+    web[Browser<br/>web app]
+    cli[fluyo CLI and TUI]
+    ai[AI tools<br/>through fluyo mcp proxy]
+    mua[Apple Mail, Outlook,<br/>Thunderbird]
+  end
+  subgraph serve [fluyo serve]
+    api[API · web app]
+    mcp[MCP server]
+    audit[(audit log)]
+  end
+  subgraph engines [Engines]
+    stalwart[Stalwart<br/>mail, calendar,<br/>contacts, login]
+    collabora[Collabora Online<br/>documents, planned]
+    livekit[LiveKit<br/>meetings, planned]
+  end
+  web -->|HTTPS + JSON API| api
+  cli -->|HTTPS + JSON API| api
+  ai -->|MCP| mcp
+  api --- audit
+  mcp --- audit
+  serve -->|JMAP| stalwart
+  cli -.->|OIDC| stalwart
+  serve -.->|OIDC| stalwart
+  mua -->|IMAP / SMTP| stalwart
+  serve -.->|WOPI| collabora
+  serve -.->|room API| livekit
+  classDef planned stroke-dasharray: 5 5
+  class collabora,livekit planned
 ```
+
+Standard mail clients also reach Stalwart directly over CalDAV and CardDAV, and the drive over
+WebDAV.
 
 ## What Fluyo reuses and what it builds
 
