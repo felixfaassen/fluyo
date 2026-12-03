@@ -82,29 +82,29 @@ changes mail. Reply to a message, in its thread. To defaults to the original's R
 
 ## decide_sender
 
-changes mail. Decide on a sender waiting in New senders: in (Inbox), updates (Updates), receipts (Receipts) or block (their mail goes to the trash). Applies to the mail waiting and to what they send later. Take the address from the from field of a message in newsenders.
+changes mail. Decide on a sender waiting in New senders: in (Inbox), updates (Updates), receipts (Receipts) or block (their mail goes to the trash). Applies to the mail waiting and to what they send later. Take the address from the from field of a message in newsenders. A sender of @ and a domain (@example.com) decides for anyone at that domain; an address with its own decision keeps it.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `decision` | string | yes | `in`, `updates`, `receipts`, `block` | in: the sender's mail goes to the Inbox. updates: to Updates. receipts: to Receipts. block: to the trash, now and from then on. |
-| `sender` | string | yes | maxLength 320 | Sender address |
+| `sender` | string | yes | maxLength 320 | Sender address, or @ and a domain (@example.com) for anyone at that domain. A decision on an address wins over one on its domain. |
 
 ## move_sender
 
-changes mail. Change the stream a sender's mail goes to: inbox, updates or receipts. Applies to new mail and to their mail already in a stream.
+changes mail. Change the stream a sender's mail goes to: inbox, updates or receipts. Applies to new mail and to their mail already in a stream. Takes an address or @ and a domain.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `sender` | string | yes | maxLength 320 | Sender address |
+| `sender` | string | yes | maxLength 320 | Sender address, or @ and a domain (@example.com) for anyone at that domain. A decision on an address wins over one on its domain. |
 | `stream` | string | yes | `inbox`, `updates`, `receipts` | Where the sender's mail goes from now on. inbox: the Inbox. updates: Updates, for newsletters and notifications. receipts: Receipts, for orders, invoices and confirmations. |
 
 ## undecide_sender
 
-changes mail. Undo the decision on a sender: their next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. Use it when the user changes their mind right after decide_sender.
+changes mail. Undo the decision on a sender: their next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. Takes an address or @ and a domain. Use it when the user changes their mind right after decide_sender.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `sender` | string | yes | maxLength 320 | Sender address |
+| `sender` | string | yes | maxLength 320 | Sender address, or @ and a domain (@example.com) for anyone at that domain. A decision on an address wins over one on its domain. |
 
 ## clear_stream
 

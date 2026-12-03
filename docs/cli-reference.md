@@ -51,7 +51,7 @@ Verbs:
   search    full-text search over all mail
   send      send a new message; the body comes from stdin without --body or --body-file
   reply     reply to the sender; the body comes from stdin without a flag
-  decide    decide on a sender waiting in New senders
+  decide    decide on a sender waiting in New senders, or on anyone at a domain
   stream    change the stream a sender's mail goes to
   undecide  undo the decision on a sender: their mail waits in New senders again
   clear     move every message of Updates or Receipts to the Archive folder; prints their ids
@@ -215,9 +215,9 @@ Flags:
 ## fluyo mail decide
 
 ```
-Usage: fluyo mail decide <sender> in|updates|receipts|block
+Usage: fluyo mail decide <sender|@domain> in|updates|receipts|block
 
-decide on a sender waiting in New senders.
+decide on a sender waiting in New senders, or on anyone at a domain.
 
 Example:
   fluyo mail decide news@example.com updates
@@ -232,7 +232,7 @@ Flags:
 ## fluyo mail stream
 
 ```
-Usage: fluyo mail stream <sender> inbox|updates|receipts
+Usage: fluyo mail stream <sender|@domain> inbox|updates|receipts
 
 change the stream a sender's mail goes to.
 
@@ -249,7 +249,7 @@ Flags:
 ## fluyo mail undecide
 
 ```
-Usage: fluyo mail undecide <sender>
+Usage: fluyo mail undecide <sender|@domain>
 
 undo the decision on a sender: their mail waits in New senders again.
 

@@ -61,9 +61,10 @@
             "type": "string"
           },
           "sender": {
-            "description": "Sender address",
-            "format": "email",
+            "description": "Sender address, or @ and a domain (@example.com) for anyone at that domain. A decision on an address wins over one on its domain.",
             "maxLength": 320,
+            "pattern": "^(@[A-Za-z0-9.-]+|[^@ ]+@[^@ ]+)$",
+            "patternDescription": "a mail address or @domain",
             "type": "string"
           }
         },
@@ -557,9 +558,10 @@
         "additionalProperties": false,
         "properties": {
           "sender": {
-            "description": "Sender address",
-            "format": "email",
+            "description": "Sender address, or @ and a domain (@example.com) for anyone at that domain. A decision on an address wins over one on its domain.",
             "maxLength": 320,
+            "pattern": "^(@[A-Za-z0-9.-]+|[^@ ]+@[^@ ]+)$",
+            "patternDescription": "a mail address or @domain",
             "type": "string"
           },
           "stream": {
@@ -722,9 +724,10 @@
         "additionalProperties": false,
         "properties": {
           "sender": {
-            "description": "Sender address",
-            "format": "email",
+            "description": "Sender address, or @ and a domain (@example.com) for anyone at that domain. A decision on an address wins over one on its domain.",
             "maxLength": 320,
+            "pattern": "^(@[A-Za-z0-9.-]+|[^@ ]+@[^@ ]+)$",
+            "patternDescription": "a mail address or @domain",
             "type": "string"
           }
         },

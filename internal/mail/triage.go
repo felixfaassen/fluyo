@@ -34,7 +34,8 @@ const (
 	stateMarker   = "# fluyo-state: "
 )
 
-// senders is the sender decisions kept in the Sieve script; each list holds lower-case addresses.
+// senders is the sender decisions kept in the Sieve script; each list holds lower-case addresses
+// and, for a decision on a whole domain, "@" and the domain.
 type senders struct {
 	In       []string `json:"in"`
 	Block    []string `json:"block"`
@@ -244,7 +245,8 @@ func parseState(script string) senders {
 }
 
 // render writes the Sieve script that files new mail by sender. A mailbox id comes with its name,
-// which Sieve's mailboxid extension uses when the id no longer exists (RFC 9042).
+// which Sieve's mailboxid extension uses when the id no longer exists (RFC 9042). Address rules
+// come before domain rules, so a decision on an address wins over one on its domain.
 func render(st senders, boxes, names map[string]string) string {
 	state, _ := json.Marshal(st)
 	var b strings.Builder
@@ -255,22 +257,45 @@ func render(st senders, boxes, names map[string]string) string {
 		id := boxes[key]
 		return fmt.Sprintf("fileinto :mailboxid %s %s; stop;", quote(id), quote(names[id]))
 	}
+	var domainRules []string
 	for _, r := range []struct {
 		list []string
 		box  string
 	}{{st.Block, roleTrash}, {st.Updates, mailboxOf[Updates]}, {st.Receipts, mailboxOf[Receipts]}} {
-		if len(r.list) > 0 {
-			fmt.Fprintf(&b, "if address :all :is \"from\" %s { %s }\r\n", quoteList(r.list), into(r.box))
+		addrs, domains := split(r.list)
+		if len(addrs) > 0 {
+			fmt.Fprintf(&b, "if address :all :is \"from\" %s { %s }\r\n", quoteList(addrs), into(r.box))
+		}
+		if len(domains) > 0 {
+			domainRules = append(domainRules, fmt.Sprintf("if address :domain :is \"from\" %s { %s }", quoteList(domains), into(r.box)))
 		}
 	}
-	if len(st.In) > 0 {
-		fmt.Fprintf(&b, "if not address :all :is \"from\" %s { %s }\r\n", quoteList(st.In), into(mailboxOf[NewSenders]))
+	in, inDomains := split(st.In)
+	waits := into(mailboxOf[NewSenders])
+	if len(inDomains) > 0 {
+		waits = fmt.Sprintf("if not address :domain :is \"from\" %s { %s }", quoteList(inDomains), waits)
+	}
+	rest := strings.Join(append(domainRules, waits), " ")
+	if len(in) > 0 {
+		fmt.Fprintf(&b, "if not address :all :is \"from\" %s { %s }\r\n", quoteList(in), rest)
 	} else {
-		b.WriteString(into(mailboxOf[NewSenders]) + "\r\n")
+		b.WriteString(rest + "\r\n")
 	}
 	// Stalwart keeps the vacation response in its own script; only one script can be active.
 	b.WriteString(`include :personal :optional "` + managedScript + `";` + "\r\n")
 	return b.String()
+}
+
+// split separates a list into its addresses and its domains, the latter without the "@".
+func split(l []string) (addrs, domains []string) {
+	for _, s := range l {
+		if d, ok := strings.CutPrefix(s, "@"); ok {
+			domains = append(domains, d)
+		} else {
+			addrs = append(addrs, s)
+		}
+	}
+	return addrs, domains
 }
 
 func quote(s string) string {
@@ -285,19 +310,49 @@ func quoteList(l []string) string {
 	return "[" + strings.Join(q, ", ") + "]"
 }
 
-// sender validates and normalises a sender address.
+// sender validates and normalises a sender address, or "@" and a domain for anyone at it.
 func sender(s string) (string, error) {
+	if d, ok := strings.CutPrefix(s, "@"); ok {
+		d = strings.ToLower(d)
+		if !validDomain(d) {
+			return "", fmt.Errorf("%w: a domain looks like @example.com", ErrInvalid)
+		}
+		return "@" + d, nil
+	}
 	a, err := mail.ParseAddress(s)
 	if err != nil || a.Name != "" || strings.ContainsAny(a.Address, "\r\n") {
-		return "", fmt.Errorf("%w: sender must be a plain mail address", ErrInvalid)
+		return "", fmt.Errorf("%w: sender must be a plain mail address or @domain", ErrInvalid)
 	}
 	return strings.ToLower(a.Address), nil
 }
 
-// Decide records the decision for a sender and moves that sender's mail out of New senders.
+// validDomain checks a lower-case host name of two or more labels (RFC 1035; IDNs as xn--).
+func validDomain(d string) bool {
+	labels := strings.Split(d, ".")
+	if len(d) > 253 || len(labels) < 2 {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for _, c := range l {
+			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// targets is the mailbox each decision files into.
+var targets = map[Decision]string{DecideIn: roleInbox, DecideBlock: roleTrash,
+	DecideUpdates: mailboxOf[Updates], DecideReceipts: mailboxOf[Receipts]}
+
+// Decide records the decision for a sender, or for anyone at a domain ("@example.com"), and moves
+// their mail out of New senders. Addresses with a decision of their own keep it.
 func (m *Mail) Decide(ctx context.Context, from string, d Decision) error {
-	target := map[Decision]string{DecideIn: roleInbox, DecideBlock: roleTrash,
-		DecideUpdates: mailboxOf[Updates], DecideReceipts: mailboxOf[Receipts]}[d]
+	target := targets[d]
 	if target == "" {
 		return fmt.Errorf("%w: unknown decision %q", ErrInvalid, d)
 	}
@@ -317,7 +372,8 @@ func (m *Mail) MoveToStream(ctx context.Context, from string, s Stream) error {
 
 // Undecide forgets the decision on a sender: their next mail waits in New senders again, and so
 // does their mail in the Inbox, Updates and Receipts. From the trash only the mail a block
-// decision moved there comes back, never a message the person deleted.
+// decision moved there comes back, never a message the person deleted. An address whose domain
+// has a decision follows that decision instead.
 func (m *Mail) Undecide(ctx context.Context, from string) error {
 	return m.refile(ctx, from, "", mailboxOf[NewSenders],
 		[]string{roleInbox, mailboxOf[Updates], mailboxOf[Receipts], roleTrash})
@@ -330,17 +386,18 @@ func (m *Mail) Undecide(ctx context.Context, from string) error {
 const blocked = "$fluyo-blocked"
 
 func (m *Mail) refile(ctx context.Context, from string, d Decision, target string, sources []string) error {
-	addr, err := sender(from)
+	who, err := sender(from)
 	if err != nil {
 		return err
 	}
+	var st senders
 	// Two writers at once: the loser re-reads the script and tries again.
 	for attempt := 0; ; attempt++ {
 		if err := m.ensure(ctx); err != nil {
 			return err
 		}
-		st := parseState(m.sieve.text)
-		st.put(addr, d)
+		st = parseState(m.sieve.text)
+		st.put(who, d)
 		err = m.writeScript(ctx, render(st, m.boxes, m.names))
 		if err == nil || attempt == 2 || !stateMismatch(err) {
 			break
@@ -349,15 +406,52 @@ func (m *Mail) refile(ctx context.Context, from string, d Decision, target strin
 	if err != nil {
 		return err
 	}
-	return m.move(ctx, addr, target, sources)
+	domain := who[strings.LastIndexByte(who, '@')+1:]
+	if d == "" && who[0] != '@' {
+		if dd := st.decision("@" + domain); dd != "" {
+			target = targets[dd]
+		}
+	}
+	// A domain decision leaves the mail of addresses with their own decision where it is.
+	own := map[string]bool{}
+	if who[0] == '@' {
+		for _, o := range Decisions {
+			for _, a := range *st.list(o) {
+				if a[0] != '@' && strings.HasSuffix(a, who) {
+					own[a] = true
+				}
+			}
+		}
+	}
+	return m.move(ctx, who, own, target, sources)
+}
+
+// decision returns the decision recorded for who, or "".
+func (s *senders) decision(who string) Decision {
+	for _, d := range Decisions {
+		if slices.Contains(*s.list(d), who) {
+			return d
+		}
+	}
+	return ""
+}
+
+// matches reports whether addr falls under who: that address, or an address at the domain "@…"
+// without a decision of its own.
+func matches(addr, who string, own map[string]bool) bool {
+	addr = strings.ToLower(addr)
+	if who[0] != '@' {
+		return addr == who
+	}
+	return strings.HasSuffix(addr, who) && !own[addr]
 }
 
 // batch bounds the ids per query, get and set call.
 const batch = 256
 
-// move puts every message from addr that sits in one of sources into target instead. To reply
-// and Keep memberships stay.
-func (m *Mail) move(ctx context.Context, addr, target string, sources []string) error {
+// move puts every message from who (an address or "@" and a domain) that sits in one of sources
+// into target instead, except mail from the addresses in own. To reply and Keep memberships stay.
+func (m *Mail) move(ctx context.Context, who string, own map[string]bool, target string, sources []string) error {
 	in := make([]any, len(sources))
 	for i, k := range sources {
 		in[i] = map[string]any{"inMailbox": m.boxes[k]}
@@ -370,7 +464,7 @@ func (m *Mail) move(ctx context.Context, addr, target string, sources []string) 
 		"accountId": m.acct, "filter": inSources, "limit": batch,
 		"sort": []any{map[string]any{"property": "receivedAt", "isAscending": false}},
 	}
-	byFrom := map[string]any{"operator": "AND", "conditions": []any{map[string]any{"from": addr}, inSources}}
+	byFrom := map[string]any{"operator": "AND", "conditions": []any{map[string]any{"from": strings.TrimPrefix(who, "@")}, inSources}}
 	var ids []string
 	seen := map[string]bool{}
 	for pos := 0; ; pos += batch {
@@ -421,12 +515,12 @@ func (m *Mail) move(ctx context.Context, addr, target string, sources []string) 
 		}
 		patches := map[string]map[string]any{}
 		for _, e := range g.List {
-			if !slices.ContainsFunc(e.From, func(a jmap.Address) bool { return strings.EqualFold(a.Email, addr) }) {
+			if !slices.ContainsFunc(e.From, func(a jmap.Address) bool { return matches(a.Email, who, own) }) {
 				continue
 			}
 			inTrash := e.MailboxIDs[m.boxes[roleTrash]]
-			if target != roleTrash && inTrash && !e.Keywords[blocked] {
-				continue // the person deleted it: it stays deleted
+			if target != roleTrash && inTrash && !e.Keywords[blocked] || target == roleTrash && inTrash {
+				continue // the person deleted it, or it is in the trash already: it stays as it is
 			}
 			p := map[string]any{"mailboxIds/" + m.boxes[target]: true}
 			switch {

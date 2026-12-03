@@ -51,9 +51,9 @@ to the mail server directly.
 | `search <text> [--limit N] [--offset N]` | `search` |
 | `send --to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> \| --body-file <path>]` | `send-message`. Repeat `--to`, `--cc` and `--bcc` or separate addresses with commas; `"Name <addr>"` works. Without `--body` or `--body-file` the body comes from stdin. Bcc recipients get the message through the mail envelope only: no copy carries a Bcc header, so no recipient sees them, and the Sent copy does not list them either |
 | `reply <id> [--bcc <addr>...] [--body <text> \| --body-file <path>]` | `reply`, to the original's Reply-To or From |
-| `decide <sender> in\|updates\|receipts\|block` | `decide-sender` |
-| `stream <sender> inbox\|updates\|receipts` | `move-sender` |
-| `undecide <sender>` | `undecide-sender`: the sender's next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. From the trash only mail the block decision moved there comes back; a message you deleted stays deleted |
+| `decide <sender\|@domain> in\|updates\|receipts\|block` | `decide-sender`. `@example.com` decides for anyone at that domain: later senders from it skip New senders. An address with its own decision keeps it, whichever came first |
+| `stream <sender\|@domain> inbox\|updates\|receipts` | `move-sender` |
+| `undecide <sender\|@domain>` | `undecide-sender`: the sender's next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. From the trash only mail the block decision moved there comes back; a message you deleted stays deleted. Undoing a domain leaves addresses with their own decision alone; undoing an address whose domain has a decision files its mail by the domain's |
 | `clear updates\|receipts` | `clear-stream`: every message of the stream moves to the Archive folder (created when the account has none), where search still finds it; prints their ids |
 | `restore updates\|receipts <id>...` | `restore-stream`: undoes a clear for the given ids. An id that is not in the Archive folder stays where it is and is named as skipped |
 | `to-reply <id> [--off]`, `keep <id> [--off]` | `put-…` adds the message, `delete-…` with `--off` takes it out |

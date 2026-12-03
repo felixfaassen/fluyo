@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditEntry, Summary } from "./api";
-import { byMonth, clearedText, counts, decidedToday, waiting } from "./triage";
+import { byMonth, clearedText, counts, decidedToday, domainOf, isFrom, waiting, whoText } from "./triage";
 
 const msg = (id: string, email: string, receivedAt = "2026-12-03T09:00:00Z", unread = true): Summary => ({
   id, threadId: id, receivedAt, from: [{ name: id, email }], subject: id, preview: "", unread,
@@ -12,6 +12,17 @@ describe("waiting", () => {
   it("groups by sender, case-insensitive, with the oldest message as the first", () => {
     const w = waiting([msg("c", "Eva@x.test"), msg("b", "news@y.test"), msg("a", "eva@x.test")]);
     expect(w.map((x) => [x.addr, x.first.id, x.count])).toEqual([["eva@x.test", "a", 2], ["news@y.test", "b", 1]]);
+  });
+});
+
+describe("a decision on a domain", () => {
+  it("covers every address at that domain and nothing else", () => {
+    expect(domainOf("eva@mobilitydays.eu")).toBe("mobilitydays.eu");
+    expect(isFrom(msg("a", "Jan@MobilityDays.eu"), "@mobilitydays.eu")).toBe(true);
+    expect(isFrom(msg("b", "jan@sub.mobilitydays.eu"), "@mobilitydays.eu")).toBe(false);
+    expect(isFrom(msg("c", "jan@mobilitydays.eu"), "eva@mobilitydays.eu")).toBe(false);
+    expect(whoText("@mobilitydays.eu")).toBe("Anyone at mobilitydays.eu");
+    expect(whoText("eva@mobilitydays.eu")).toBe("eva@mobilitydays.eu");
   });
 });
 

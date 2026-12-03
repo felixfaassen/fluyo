@@ -9,6 +9,15 @@ export interface Waiting {
 
 const addrOf = (m: Summary) => m.from?.[0]?.email?.toLowerCase() ?? "";
 
+/** The domain of an address: "mobilitydays.eu" for eva@mobilitydays.eu. */
+export const domainOf = (addr: string) => addr.slice(addr.lastIndexOf("@") + 1);
+
+/** Whether a message is from who: an address, or "@" and a domain for anyone at it. */
+export const isFrom = (m: Summary, who: string) => (who.startsWith("@") ? addrOf(m).endsWith(who) : addrOf(m) === who);
+
+/** How a decision's sender reads: the address, or "Anyone at mobilitydays.eu". */
+export const whoText = (who: string) => (who.startsWith("@") ? `Anyone at ${who.slice(1)}` : who);
+
 /** Groups New senders (newest first) by sender, newest sender first, each with their oldest message. */
 export function waiting(items: Summary[]): Waiting[] {
   const by = new Map<string, Waiting>();

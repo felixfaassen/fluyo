@@ -5,6 +5,7 @@
   import { api, type Stream } from "./lib/api";
   import { announce, go, handle, loadAll, route, session, streams, toast } from "./lib/state.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
+  import DecidePage from "./pages/DecidePage.svelte";
   import Login from "./pages/Login.svelte";
   import NewSendersPage from "./pages/NewSendersPage.svelte";
   import PilePage from "./pages/PilePage.svelte";
@@ -15,10 +16,14 @@
     if (route.path === "/login") return { page: "login" as const };
     const m = route.path.match(/^\/(message|reply)\/(.+)$/);
     if (m) return { page: "thread" as const, id: decodeURIComponent(m[2]), focus: m[1] === "reply" };
+    const sender = route.path.match(/^\/sender\/(.+)$/);
+    if (sender) return { page: "sender" as const, addr: decodeURIComponent(sender[1]).toLowerCase() };
     const s = route.path.match(/^\/stream\/([a-z]+)$/)?.[1] as Stream | undefined;
     return { page: "stream" as const, stream: s && streams.some((x) => x.key === s) ? s : ("inbox" as Stream) };
   });
-  const active = $derived(view.page === "stream" ? view.stream : view.page === "thread" ? (view.focus ? "toreply" : "inbox") : "");
+  const active = $derived(
+    view.page === "stream" ? view.stream : view.page === "thread" ? (view.focus ? "toreply" : "inbox") : view.page === "sender" ? "newsenders" : "",
+  );
 
   // Who is signed in decides between the login screen and the shell.
   $effect(() => {
@@ -27,7 +32,7 @@
         session.user = me.user;
         session.checked = true;
         if (route.path === "/login") go("/");
-        loadAll(view.page === "stream" ? view.stream : "inbox");
+        loadAll(view.page === "stream" ? view.stream : view.page === "sender" ? "newsenders" : "inbox");
       },
       (err) => {
         session.checked = true;
@@ -69,6 +74,8 @@
       </div>
       {#if view.page === "thread"}
         <ThreadPage id={view.id} focus={view.focus} onsent={announce} />
+      {:else if view.page === "sender"}
+        <DecidePage addr={view.addr} />
       {:else if view.stream === "newsenders"}
         <NewSendersPage />
       {:else if view.stream === "updates" || view.stream === "receipts"}
@@ -79,7 +86,7 @@
         <StreamPage stream={view.stream} />
       {/if}
       {#if toast.text}
-        <div class="status fade-in" role="status">
+        <div class="status fade-in" role="status" data-testid="status-line">
           <span class="status-text">{toast.text}</span>
           {#if toast.undo}<button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; u?.(); }}>{toast.label}</button>{/if}
         </div>

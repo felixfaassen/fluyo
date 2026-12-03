@@ -4,16 +4,15 @@
   import InlineHint from "../components/InlineHint.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
-  import { api, type Decision, type Stream } from "../lib/api";
+  import { api, type Decision } from "../lib/api";
   import { listTime, senderName } from "../lib/format";
-  import { announce, go, handle, lists, load } from "../lib/state.svelte";
-  import { decidedToday, decisionLabel, decisionText, waiting, type Decided, type Waiting } from "../lib/triage";
+  import { decideSender, go, handle, lists, load } from "../lib/state.svelte";
+  import { decidedToday, decisionLabel, waiting, whoText, type Decided, type Waiting } from "../lib/triage";
 
   // New senders, row 2 of the canvas: each sender once, with their first message and the four decisions.
   const list = $derived(lists.newsenders);
   const senders = $derived(waiting(list.items));
   const now = new Date();
-  const streamOf: Partial<Record<Decision, Stream>> = { in: "inbox", updates: "updates", receipts: "receipts" };
   const keys: Record<string, Decision> = { y: "in", u: "updates", e: "receipts", x: "block" };
 
   let busy = $state<Record<string, boolean>>({});
@@ -35,32 +34,8 @@
   async function decide(w: Waiting, d: Decision) {
     if (busy[w.addr]) return;
     busy[w.addr] = true;
-    const name = senderName(w.first.from);
-    try {
-      await api.decide(w.addr, d);
-      lists.newsenders.items = lists.newsenders.items.filter((m) => m.from?.[0]?.email?.toLowerCase() !== w.addr);
-      announce(`Mail from ${name} ${decisionText[d]} from now on.`, () => undo(w.addr, name, d));
-      const s = streamOf[d];
-      if (s) await load(s);
-    } catch (err) {
-      const e = handle(err);
-      announce(`Fluyo could not save that for ${name}. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`);
-    } finally {
-      busy[w.addr] = false;
-    }
-  }
-
-  async function undo(addr: string, name: string, d: Decision) {
-    try {
-      await api.undecide(addr);
-      announce(`Mail from ${name} waits in New senders again.`);
-      await load("newsenders");
-      const s = streamOf[d];
-      if (s) await load(s);
-    } catch (err) {
-      handle(err);
-      announce(`Fluyo could not undo that for ${name}. Try again in a moment.`);
-    }
+    await decideSender(w.addr, senderName(w.first.from), d);
+    busy[w.addr] = false;
   }
 
   function key(e: KeyboardEvent, w: Waiting) {
@@ -70,9 +45,10 @@
     decide(w, d);
   }
 
-  function open(e: MouseEvent, id: string) {
+  // The name opens the decide page, where the decision can cover the whole domain.
+  function open(e: MouseEvent, addr: string) {
     e.preventDefault();
-    go(`/message/${encodeURIComponent(id)}`);
+    go(`/sender/${encodeURIComponent(addr)}`);
   }
 </script>
 
@@ -104,7 +80,7 @@
           <div class="body">
             <div class="text">
               <div class="line">
-                <a href={`/message/${encodeURIComponent(w.first.id)}`} onclick={(e) => open(e, w.first.id)} class="name focus">{name}</a>
+                <a href={`/sender/${encodeURIComponent(w.addr)}`} onclick={(e) => open(e, w.addr)} class="name focus">{name}</a>
                 <span class="t-small muted ellipsis">{w.addr}{w.count > 1 ? ` · ${w.count} messages` : ""}</span>
                 <span class="t-small muted when">{listTime(w.first.receivedAt, now)}</span>
               </div>
@@ -130,7 +106,7 @@
           {#each today as d (d.addr)}
             <div class="decided">
               <Avatar person={d.addr} size="s" />
-              <span class="t-body-strong ellipsis">{d.addr}</span>
+              <span class="t-body-strong ellipsis">{whoText(d.addr)}</span>
               <span class="muted t-ui">{decisionLabel[d.decision]}</span>
               {#if d.agent}<span class="t-small muted">by {d.agent}</span>{/if}
             </div>
