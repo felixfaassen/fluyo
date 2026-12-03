@@ -24,6 +24,9 @@ type fakeStore struct {
 	calls       []string
 }
 
+// maxObjectsInGet is the fake's cap on the ids of one get call, Stalwart's default.
+const maxObjectsInGet = 500
+
 var fakeBoxes = []map[string]any{
 	{"id": "in", "name": "Inbox", "role": "inbox"}, {"id": "tr", "name": "Trash", "role": "trash"},
 	{"id": "se", "name": "Sent", "role": "sent"}, {"id": "dr", "name": "Drafts", "role": "drafts"},
@@ -55,6 +58,10 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 			_ = json.Unmarshal(c[2], &id)
 			f.calls = append(f.calls, name)
 			var res any
+			if strings.HasSuffix(name, "/get") && len(idsOf(args, results)) > maxObjectsInGet {
+				out = append(out, []any{"error", map[string]any{"type": "requestTooLarge"}, id})
+				continue
+			}
 			switch name {
 			case "Mailbox/get":
 				res = map[string]any{"list": fakeBoxes}
@@ -88,6 +95,12 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 						threads[threadOf(e)] = true
 					}
 					ids = append(ids, e.ID)
+				}
+				if pos, ok := args["position"].(float64); ok {
+					ids = ids[min(int(pos), len(ids)):]
+				}
+				if n, ok := args["limit"].(float64); ok {
+					ids = ids[:min(int(n), len(ids))]
 				}
 				res = map[string]any{"ids": ids}
 			case "Email/get":

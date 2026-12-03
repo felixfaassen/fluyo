@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +20,7 @@ import (
 type fakeAccount struct {
 	due      map[string]time.Time
 	refused  bool
+	fail     error           // what ReturnDue reports after returning the due ones
 	followed []mail.Followed // what the next Follow reports
 }
 
@@ -38,7 +41,7 @@ func (a *fakeAccount) ReturnDue(_ context.Context, now time.Time) ([]mail.Return
 			delete(a.due, id)
 		}
 	}
-	return out, nil
+	return out, a.fail
 }
 
 func TestSchedulerKeyAndReturn(t *testing.T) {
@@ -113,6 +116,11 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 	if len(accounts["key-secret"].due) != 0 {
 		t.Fatalf("m2 did not come back: %v", accounts["key-secret"].due)
 	}
+	// A reminder that keeps failing to return does not hold up Follow.
+	accounts["key-secret"].fail = errors.New("import m3: overQuota")
+	accounts["key-secret"].followed = []mail.Followed{{Rule: "follow-to-reply", IDs: []string{"r1"}}}
+	s2.Tick(context.Background())
+	accounts["key-secret"].fail = nil
 
 	entries, err := c.Log.Entries(func(audit.Entry) bool { return true })
 	if err != nil {
@@ -136,6 +144,7 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 		"return-remind scheduler bob@x.test m2,m2-back",
 		"end-remind scheduler bob@x.test a1",
 		"follow-keep scheduler bob@x.test k3,k4",
+		"follow-to-reply scheduler bob@x.test r1",
 	}
 	if strings.Join(ops, "\n") != strings.Join(want, "\n") {
 		t.Errorf("audit:\n%s\nwant:\n%s", strings.Join(ops, "\n"), strings.Join(want, "\n"))
@@ -158,8 +167,19 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 func TestFollowOnList(t *testing.T) {
 	f := &fake{followed: []mail.Followed{{Rule: "follow-to-reply", IDs: []string{"m9"}}}}
 	c := config(t, f)
-	if rec := call(c, "GET", "/api/v1/mail/streams/inbox", "tok", "", nil); rec.Code != 200 {
-		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	// A page load lists every stream: Follow runs once a minute, not per list.
+	mux, _ := New(c)
+	for _, s := range []string{"inbox", "updates", "keep"} {
+		req := httptest.NewRequest("GET", "/api/v1/mail/streams/"+s, nil)
+		req.Header.Set("Authorization", "Bearer tok")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != 200 {
+			t.Fatalf("list %s: %d %s", s, rec.Code, rec.Body)
+		}
+	}
+	if n := strings.Count(strings.Join(f.calls, "; "), "Follow"); n != 1 {
+		t.Errorf("Follow ran %d times, want once: %q", n, f.calls)
 	}
 	entries, err := c.Log.Entries(func(e audit.Entry) bool { return e.Client == "scheduler" })
 	if err != nil || len(entries) != 1 || entries[0].Operation != "follow-to-reply" || entries[0].Actor != "bob@x.test" ||

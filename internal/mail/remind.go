@@ -249,46 +249,38 @@ func (m *Mail) Follow(ctx context.Context, now time.Time) ([]Followed, error) {
 	if err := m.ensure(ctx); err != nil {
 		return nil, err
 	}
-	in := make([]any, len(streamBoxes))
-	for i, k := range streamBoxes {
-		in[i] = map[string]any{"inMailbox": m.boxes[k]}
+	// The conversations a new message can change: those in Remind me, To reply or Keep.
+	piles, err := m.threadIDs(ctx, anyBox(m.boxes[mailboxOf[Remind]], m.boxes[mailboxOf[ToReply]], m.boxes[mailboxOf[Keep]]))
+	if err != nil || len(piles) == 0 {
+		return nil, err
 	}
-	res, err := m.c.Call(ctx,
-		jmap.Invocation{"Email/query", map[string]any{
-			"accountId": m.acct, "collapseThreads": true, "limit": batch,
-			"filter": map[string]any{"operator": "AND", "conditions": []any{
-				map[string]any{"operator": "OR", "conditions": in},
-				map[string]any{"after": now.Add(-followWindow).UTC().Format(time.RFC3339)},
-			}},
-		}, "0"},
-		jmap.Invocation{"Email/get", map[string]any{
-			"accountId": m.acct, "properties": []string{"threadId"},
-			"#ids": map[string]any{"resultOf": "0", "name": "Email/query", "path": "/ids"},
-		}, "1"},
-		jmap.Invocation{"Thread/get", map[string]any{
-			"accountId": m.acct, "#ids": map[string]any{"resultOf": "1", "name": "Email/get", "path": "/list/*/threadId"},
-		}, "2"},
-		jmap.Invocation{"Email/get", map[string]any{
-			"accountId": m.acct, "properties": threadProps,
-			"#ids": map[string]any{"resultOf": "2", "name": "Thread/get", "path": "/list/*/emailIds"},
-		}, "3"})
+	watched := map[string]bool{}
+	for _, t := range piles {
+		watched[t] = true
+	}
+	var streams []string
+	for _, k := range streamBoxes {
+		streams = append(streams, m.boxes[k])
+	}
+	recent, err := m.threadIDs(ctx, map[string]any{"operator": "AND", "conditions": []any{
+		anyBox(streams...), map[string]any{"after": now.Add(-followWindow).UTC().Format(time.RFC3339)},
+	}})
 	if err != nil {
 		return nil, err
 	}
-	var g struct {
-		List []email `json:"list"`
+	var ids []string
+	for _, t := range recent {
+		if watched[t] {
+			ids = append(ids, t)
+		}
 	}
-	if err := decode(res[3], &g); err != nil {
+	byThread, err := m.threads(ctx, ids)
+	if err != nil {
 		return nil, err
 	}
-	byThread := map[string][]email{}
-	for _, e := range g.List {
-		byThread[e.ThreadID] = append(byThread[e.ThreadID], e)
-	}
-	threads := slices.Sorted(maps.Keys(byThread))
 	var out []Followed
 	var errs []error
-	for _, t := range threads {
+	for _, t := range slices.Sorted(maps.Keys(byThread)) {
 		for _, f := range m.follow(byThread[t]) {
 			if err := m.update(ctx, f.patch); err != nil {
 				errs = append(errs, err)
@@ -298,6 +290,47 @@ func (m *Mail) Follow(ctx context.Context, now time.Time) ([]Followed, error) {
 		}
 	}
 	return out, errors.Join(errs...)
+}
+
+// anyBox is a filter for a message in any of the mailboxes boxes.
+func anyBox(boxes ...string) map[string]any {
+	in := make([]any, len(boxes))
+	for i, b := range boxes {
+		in[i] = map[string]any{"inMailbox": b}
+	}
+	return map[string]any{"operator": "OR", "conditions": in}
+}
+
+// threadIDs returns the conversations with a message matching filter, newest first, a page of
+// batch at a time.
+func (m *Mail) threadIDs(ctx context.Context, filter map[string]any) ([]string, error) {
+	var out []string
+	for pos := 0; ; pos += batch {
+		res, err := m.c.Call(ctx,
+			jmap.Invocation{"Email/query", map[string]any{
+				"accountId": m.acct, "filter": filter, "collapseThreads": true, "position": pos, "limit": batch,
+				"sort": []any{map[string]any{"property": "receivedAt", "isAscending": false}},
+			}, "0"},
+			jmap.Invocation{"Email/get", map[string]any{
+				"accountId": m.acct, "properties": []string{"threadId"},
+				"#ids": map[string]any{"resultOf": "0", "name": "Email/query", "path": "/ids"},
+			}, "1"})
+		if err != nil {
+			return nil, err
+		}
+		var g struct {
+			List []email `json:"list"`
+		}
+		if err := decode(res[1], &g); err != nil {
+			return nil, err
+		}
+		for _, e := range g.List {
+			out = append(out, e.ThreadID)
+		}
+		if len(g.List) < batch {
+			return out, nil
+		}
+	}
 }
 
 type change struct {

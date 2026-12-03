@@ -67,10 +67,13 @@ type Config struct {
 	Web *Web
 	// Scheduler returns Remind me messages; nil sets reminders without creating a scheduler key.
 	Scheduler *Scheduler
+
+	follows *followTimes // New sets it: when list-stream last applied Follow, per person
 }
 
 // New builds the API. The OpenAPI document is served at /api/v1/openapi.json, liveness at /healthz.
 func New(c Config) (*http.ServeMux, huma.API) {
+	c.follows = &followTimes{at: map[string]time.Time{}}
 	cfg := huma.DefaultConfig("Fluyo API", "1.0.0")
 	cfg.Info.Description = "Mail for the Fluyo CLI, TUI, MCP server and web UI. " +
 		"Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains. " +
@@ -215,7 +218,8 @@ func register(api huma.API, c Config) {
 		Summary: "List a stream", Tags: []string{"Mail"},
 		Description: "By conversation (the default): one item per conversation, the newest of its messages in the stream, " +
 			"with count, participants and the unread state of the whole conversation; a new message puts the conversation on top. " +
-			"by=message lists every message on its own.",
+			"by=message lists every message on its own. For an account without a scheduler key, listing by conversation " +
+			"also applies the follow rules, at most once a minute: a new message ends a reminder and joins To reply or Keep.",
 	}, func(ctx context.Context, in *struct {
 		Stream string `path:"stream" enum:"inbox,newsenders,updates,receipts,toreply,keep,remind" doc:"Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt."`
 		By     string `query:"by" enum:"conversation,message" default:"conversation" doc:"conversation: one item per conversation. message: one item per message."`

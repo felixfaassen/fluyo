@@ -168,6 +168,54 @@ func TestFollow(t *testing.T) {
 	}
 }
 
+// A conversation of more messages than the server takes in one get call still lists, and
+// triage still reaches all of it.
+func TestBigConversation(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeStore{emails: map[string]*email{}}
+	n := maxObjectsInGet + 100
+	for i := range n {
+		id := "b" + strconv.Itoa(i)
+		f.emails[id] = &email{ID: id, ThreadID: "big", ReceivedAt: t0.Add(time.Duration(i) * time.Minute),
+			From: addr("list@example.nl"), MailboxIDs: map[string]bool{"in": true}, Keywords: map[string]bool{"$seen": i < n-1}}
+	}
+	m := f.serve(t)
+	got, err := m.List(ctx, Inbox, Page{Limit: 50})
+	if err != nil || len(got) != 1 || got[0].Count != n || !got[0].Unread {
+		t.Fatalf("List: %v %+v", err, got)
+	}
+	if err := m.Keep(ctx, "b0", true); err != nil {
+		t.Fatal(err)
+	}
+	if !f.emails["b"+strconv.Itoa(n-1)].MailboxIDs["kp"] {
+		t.Error("Keep did not reach the newest message")
+	}
+}
+
+// Follow pages through more conversations than one batch.
+func TestFollowManyConversations(t *testing.T) {
+	ctx := context.Background()
+	now := t0.Add(5 * time.Hour)
+	f := &fakeStore{emails: map[string]*email{}}
+	n := batch + 10
+	for i := range n {
+		k := strconv.Itoa(i)
+		f.emails["k"+k] = &email{ID: "k" + k, ThreadID: "t" + k, ReceivedAt: t0, MailboxIDs: map[string]bool{"in": true, "kp": true}, Keywords: map[string]bool{}}
+		f.emails["n"+k] = &email{ID: "n" + k, ThreadID: "t" + k, ReceivedAt: now.Add(-time.Duration(i) * time.Second),
+			MailboxIDs: map[string]bool{"in": true}, Keywords: map[string]bool{}}
+	}
+	m := f.serve(t)
+	got, err := m.Follow(ctx, now)
+	if err != nil || len(got) != n {
+		t.Fatalf("Follow: %v, %d changes, want %d", err, len(got), n)
+	}
+	for i := range n {
+		if !f.emails["n"+strconv.Itoa(i)].MailboxIDs["kp"] {
+			t.Fatalf("n%d did not join Keep", i)
+		}
+	}
+}
+
 func TestEveryone(t *testing.T) {
 	o := email{From: addr("ruben@example.nl"), To: []jmap.Address{{Email: "Noor@example.nl"}, {Email: "marloes@example.nl"}},
 		Cc: []jmap.Address{{Email: "ruben@example.nl"}, {Email: "ines@example.nl"}}}

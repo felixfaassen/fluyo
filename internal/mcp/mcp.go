@@ -39,7 +39,8 @@ var tools = []tool{
 	{name: "list_stream", ops: []string{"list-stream"}, readOnly: true, desc: "List the newest conversations in one of the user's streams: " +
 		"one item per conversation, its newest message there, with count and participants. " +
 		streams + " Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take, " +
-		"its threadId what read_thread takes. by message lists every message on its own. Page with offset and limit."},
+		"its threadId what read_thread takes. by message lists every message on its own. Page with offset and limit. " +
+		"Listing by conversation may apply the user's follow rules (at most once a minute): a new message ends a reminder and joins To reply or Keep."},
 	{name: "search", ops: []string{"search"}, readOnly: true, desc: "Full-text search over all of the user's mail, newest first. " +
 		"Use it to find a message by sender, subject or words in it; each item's id is what read_message takes."},
 	{name: "read_message", ops: []string{"read-message"}, readOnly: true, desc: "Read one message: headers, text body, " +

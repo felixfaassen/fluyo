@@ -1658,7 +1658,7 @@
     },
     "/api/v1/mail/streams/{stream}": {
       "get": {
-        "description": "By conversation (the default): one item per conversation, the newest of its messages in the stream, with count, participants and the unread state of the whole conversation; a new message puts the conversation on top. by=message lists every message on its own.",
+        "description": "By conversation (the default): one item per conversation, the newest of its messages in the stream, with count, participants and the unread state of the whole conversation; a new message puts the conversation on top. by=message lists every message on its own. For an account without a scheduler key, listing by conversation also applies the follow rules, at most once a minute: a new message ends a reminder and joins To reply or Keep.",
         "operationId": "list-stream",
         "parameters": [
           {

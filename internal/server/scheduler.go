@@ -121,11 +121,7 @@ func (s *Scheduler) Run(ctx context.Context, every time.Duration) {
 	}
 }
 
-// audit writes one scheduler entry with the person as actor.
-func (s *Scheduler) audit(account, op string, targets ...string) {
-	appendScheduler(s.Log, s.Now, account, op, targets)
-}
-
+// appendScheduler writes one scheduler entry with the person as actor.
 func appendScheduler(log *audit.Log, now func() time.Time, account, op string, targets []string) {
 	e := audit.Entry{Time: now().UTC(), Actor: account, Client: "scheduler", Operation: op, Targets: targets, Status: 200}
 	if err := log.Append(e); err != nil {
@@ -160,10 +156,11 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		x := s.Open(key)
 		got, err := x.ReturnDue(ctx, s.Now())
 		for _, r := range got {
-			s.audit(account, "return-remind", r.Old, r.New)
+			appendScheduler(s.Log, s.Now, account, "return-remind", []string{r.Old, r.New})
 		}
-		if err == nil {
-			err = followed(ctx, s.Log, s.Now, account, x)
+		// A reminder that fails to return waits for the next tick; it does not hold up Follow.
+		if !errors.Is(err, jmap.ErrUnauthorized) {
+			err = errors.Join(err, followed(ctx, s.Log, s.Now, account, x))
 		}
 		switch {
 		case errors.Is(err, jmap.ErrUnauthorized):

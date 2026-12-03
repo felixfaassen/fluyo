@@ -117,9 +117,14 @@ conversation keeps its order and stays one thread. A failure between the two lea
 never a loss. The same run follows new messages: one in a conversation in Remind me ends the
 reminder, one in a conversation on To reply or Keep joins it, each change its own audit entry. It
 repairs the Sieve script too, so triage recovers from a vacation response turned on in another
-client within a minute. An account without a scheduler key gets the follow check when it reads a
-list, so there the change waits for the next look at a list; and the check looks back 48 hours,
-so a message older than that when first seen (a server down for days) changes nothing.
+client within a minute. A reminder that fails to return does not hold up the follow check. The
+check first collects the conversations in Remind me, To reply or Keep, then pages through the
+stream messages of the last 48 hours, newest first, and loads only the conversations in both, in
+batches of 256 ids per call: JMAP servers cap the ids of one get call (`maxObjectsInGet`,
+Stalwart's default 500). Lists read the messages of their conversations the same way. An account
+without a scheduler key gets the follow check when it reads a list, at most once a minute, so
+there the change waits for the next look at a list; and the check looks back 48 hours, so a
+message older than that when first seen (a server down for days) changes nothing.
 
 The scheduler acts while the person is signed out, so it holds a credential per account: a
 Stalwart API key the person's first reminder in the web app creates. Creating a key needs

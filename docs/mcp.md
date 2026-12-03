@@ -12,7 +12,7 @@ Each tool's arguments are the API operation's own parameters, with its names, en
 
 ## list_stream
 
-read-only. List the newest conversations in one of the user's streams: one item per conversation, its newest message there, with count and participants. Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt). Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take, its threadId what read_thread takes. by message lists every message on its own. Page with offset and limit.
+read-only. List the newest conversations in one of the user's streams: one item per conversation, its newest message there, with count and participants. Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt). Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take, its threadId what read_thread takes. by message lists every message on its own. Page with offset and limit. Listing by conversation may apply the user's follow rules (at most once a minute): a new message ends a reminder and joins To reply or Keep.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |

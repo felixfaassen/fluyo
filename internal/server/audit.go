@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -294,10 +295,28 @@ func schedulerKey(ctx context.Context, c Config, x Mailer) error {
 // the next look at a list; the first reminder in the web app creates the key and the tick.
 func follow(ctx context.Context, c Config, x Mailer) {
 	user := ctx.Value(identityKey{}).(Identity).User
-	if c.Scheduler != nil && c.Scheduler.Has(user) {
+	if c.Scheduler != nil && c.Scheduler.Has(user) || !c.follows.due(user, time.Now()) {
 		return
 	}
 	if err := followed(ctx, c.Log, time.Now, user, x); err != nil {
 		slog.Warn("following new messages on list", "err", err, "request_id", requestID(ctx)) // the list still loads
 	}
+}
+
+// followTimes keeps the lazy follow check to once a minute per person, the scheduler's cadence:
+// a page load lists every stream, and two clients listing at once would apply the same changes.
+type followTimes struct {
+	mu sync.Mutex
+	at map[string]time.Time
+}
+
+// due reports whether user's check may run now, and if so counts it as run.
+func (f *followTimes) due(user string, now time.Time) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if now.Sub(f.at[user]) < time.Minute {
+		return false
+	}
+	f.at[user] = now
+	return true
 }

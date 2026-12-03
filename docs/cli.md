@@ -183,7 +183,7 @@ It opens the device link in the browser; after Allow, `fluyo mail list` and `flu
   or Keep when the conversation is there (`follow-to-reply`, `follow-keep`), each with client
   `scheduler`, the person as actor, and the changed message ids as targets. The scheduler does this
   every minute for accounts with a key; for an account without one it happens when a list is read
-  (`list-stream`), so it waits for the next look at a list. Messages received more than 48 hours
+  (`list-stream`), at most once a minute, so it waits for the next look at a list. Messages received more than 48 hours
   before the check are left alone. The
   person or the admin revokes the key in Stalwart ("Fluyo scheduler"); the next reminder creates
   a new one.

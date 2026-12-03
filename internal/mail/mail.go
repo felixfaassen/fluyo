@@ -191,26 +191,23 @@ func (m *Mail) List(ctx context.Context, s Stream, p Page) ([]Summary, error) {
 		jmap.Invocation{"Email/get", map[string]any{
 			"accountId": m.acct, "properties": summaryProps,
 			"#ids": map[string]any{"resultOf": "0", "name": "Email/query", "path": "/ids"},
-		}, "1"},
-		jmap.Invocation{"Thread/get", map[string]any{
-			"accountId": m.acct, "#ids": map[string]any{"resultOf": "1", "name": "Email/get", "path": "/list/*/threadId"},
-		}, "2"},
-		jmap.Invocation{"Email/get", map[string]any{
-			"accountId": m.acct, "properties": threadProps,
-			"#ids": map[string]any{"resultOf": "2", "name": "Thread/get", "path": "/list/*/emailIds"},
-		}, "3"})
+		}, "1"})
 	if err != nil {
 		return nil, err
 	}
-	var top, all struct {
+	var top struct {
 		List []email `json:"list"`
 	}
-	if err := errors.Join(decode(res[1], &top), decode(res[3], &all)); err != nil {
+	if err := decode(res[1], &top); err != nil {
 		return nil, err
 	}
-	byThread := map[string][]email{}
-	for _, e := range all.List {
-		byThread[e.ThreadID] = append(byThread[e.ThreadID], e)
+	ids := make([]string, 0, len(top.List))
+	for _, e := range top.List {
+		ids = append(ids, e.ThreadID)
+	}
+	byThread, err := m.threads(ctx, ids)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]Summary, 0, len(top.List))
 	for _, e := range top.List {
@@ -295,27 +292,68 @@ func (m *Mail) received(e email) bool { return m.visible(e) && !m.sentOnly(e) }
 // threadOf returns every message of the conversation message id belongs to.
 func (m *Mail) threadOf(ctx context.Context, id string) ([]email, error) {
 	res, err := m.c.Call(ctx,
-		jmap.Invocation{"Email/get", map[string]any{"accountId": m.acct, "ids": []string{id}, "properties": []string{"threadId"}}, "0"},
-		jmap.Invocation{"Thread/get", map[string]any{
-			"accountId": m.acct, "#ids": map[string]any{"resultOf": "0", "name": "Email/get", "path": "/list/*/threadId"},
-		}, "1"},
-		jmap.Invocation{"Email/get", map[string]any{
-			"accountId": m.acct, "properties": threadProps,
-			"#ids": map[string]any{"resultOf": "1", "name": "Thread/get", "path": "/list/*/emailIds"},
-		}, "2"})
+		jmap.Invocation{"Email/get", map[string]any{"accountId": m.acct, "ids": []string{id}, "properties": []string{"threadId"}}, "0"})
 	if err != nil {
 		return nil, err
 	}
 	var g struct {
 		List []email `json:"list"`
 	}
-	if err := decode(res[2], &g); err != nil {
+	if err := decode(res[0], &g); err != nil {
 		return nil, err
 	}
-	if !slices.ContainsFunc(g.List, func(e email) bool { return e.ID == id }) {
+	if len(g.List) == 0 {
 		return nil, ErrNotFound
 	}
-	return g.List, nil
+	t := g.List[0].ThreadID
+	byThread, err := m.threads(ctx, []string{t})
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(byThread[t], func(e email) bool { return e.ID == id }) {
+		return nil, ErrNotFound
+	}
+	return byThread[t], nil
+}
+
+// threads returns every message of the conversations ids, by thread id. A conversation can hold
+// more messages than a server takes ids in one get call (maxObjectsInGet), so the ids go in batches.
+func (m *Mail) threads(ctx context.Context, ids []string) (map[string][]email, error) {
+	var emailIDs []string
+	for chunk := range slices.Chunk(ids, batch) {
+		res, err := m.c.Call(ctx, jmap.Invocation{"Thread/get", map[string]any{"accountId": m.acct, "ids": chunk}, "0"})
+		if err != nil {
+			return nil, err
+		}
+		var g struct {
+			List []struct {
+				EmailIDs []string `json:"emailIds"`
+			} `json:"list"`
+		}
+		if err := decode(res[0], &g); err != nil {
+			return nil, err
+		}
+		for _, t := range g.List {
+			emailIDs = append(emailIDs, t.EmailIDs...)
+		}
+	}
+	out := map[string][]email{}
+	for chunk := range slices.Chunk(emailIDs, batch) {
+		res, err := m.c.Call(ctx, jmap.Invocation{"Email/get", map[string]any{"accountId": m.acct, "ids": chunk, "properties": threadProps}, "0"})
+		if err != nil {
+			return nil, err
+		}
+		var g struct {
+			List []email `json:"list"`
+		}
+		if err := decode(res[0], &g); err != nil {
+			return nil, err
+		}
+		for _, e := range g.List {
+			out[e.ThreadID] = append(out[e.ThreadID], e)
+		}
+	}
+	return out, nil
 }
 
 // Search runs a full-text search over all mail, newest first.
