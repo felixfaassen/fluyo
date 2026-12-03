@@ -18,7 +18,7 @@ import (
 // between, and that cancelling one puts the message back at once. It restarts deploy/fluyo, which
 // signs every web session out, and removes its throwaway account at the end.
 func TestRemindAcrossRestart(t *testing.T) {
-	hc := httpClient(t)
+	hc := httpClient(t, instanceTLS(t))
 	tag := randHex(4)
 	user := "remindct-" + tag
 	pw := createAccount(t, hc, adminAuth(t), user)
