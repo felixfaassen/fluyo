@@ -116,13 +116,17 @@ lands in the audit log, with client `web`. Its look comes from the design system
 copied unchanged into `web/src/design/`; see [Web mail design](design.md) and
 [`web/README.md`](../web/README.md).
 
+Opening a message reads it (`read-message`), marks it seen when it was unread (`put-seen`) and
+loads its whole conversation (`read-thread`), the person's own sent replies included. The CLI's
+`fluyo mail read` and the TUI leave the seen state alone; `fluyo mail seen` sets it.
+
 **The browser holds no token.** `fluyo serve` runs the OIDC authorization code flow with PKCE
 against Stalwart itself and keeps the tokens:
 
 | Route | What it does |
 | --- | --- |
 | `GET /auth/login` | Registers the web client with Stalwart on first use (redirect URI `<--public-url>/auth/callback`, kept in `web-client.json` in the data directory), remembers a PKCE verifier under a random state, sets the short-lived `fluyo_login` cookie (`SameSite=Lax`, bound to that state) and redirects to Stalwart's sign-in page |
-| `GET /auth/callback` | Checks the state against the cookie, trades the code and verifier for tokens, asks Stalwart who signed in, starts a session and sets the `fluyo_session` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`); on failure it redirects to `/login?error=denied`, `expired` or `unavailable` |
+| `GET /auth/callback` | Checks the state against the cookie, trades the code and verifier for tokens, asks Stalwart who signed in, starts a session and sets the `fluyo_session` cookie (`HttpOnly`, `SameSite=Strict`, and `Secure` when `--public-url` is https); on failure it redirects to `/login?error=denied`, `expired` or `unavailable` |
 | `GET /auth/me` | `{"user": "<account>"}` for a live session, 401 otherwise |
 | `POST /auth/logout` | Ends the session, revokes the grant at Stalwart's `/auth/revoke` and clears the cookie; needs `Fluyo-Client: web` |
 

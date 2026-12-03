@@ -38,8 +38,10 @@ export const lists = $state(
   Object.fromEntries(streams.map((s) => [s.key, { items: [], loading: false, error: null }])) as unknown as Record<Stream, List>,
 );
 
-/** Every summary the app has loaded, for finding the rest of a conversation. */
-export const loaded = () => streams.flatMap((s) => lists[s.key].items);
+/** Shows message id as read in every loaded list, once the API has marked it seen. */
+export function markSeen(id: string) {
+  for (const s of streams) for (const m of lists[s.key].items) if (m.id === id) m.unread = false;
+}
 
 // A 401 means the session ended: back to the login screen.
 export function handle(err: unknown): ApiError {

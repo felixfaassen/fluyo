@@ -35,6 +35,16 @@ describe("api", () => {
     expect(await api.keep("m1")).toBeUndefined();
   });
 
+  it("reads a thread's items and marks a message seen with PUT", async () => {
+    let fn = stub(200, { items: [{ id: "a" }, { id: "b" }] });
+    expect(await api.thread("t 1")).toEqual([{ id: "a" }, { id: "b" }]);
+    expect(fn.mock.calls[0]).toEqual(["/api/v1/mail/threads/t%201", expect.anything()]);
+    fn = stub(204, undefined);
+    await api.seen("m1");
+    const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect([url, init.method]).toEqual(["/api/v1/mail/messages/m1/seen", "PUT"]);
+  });
+
   it("turns an error body into ApiError with the request id", async () => {
     stub(502, { detail: "mail server error", request_id: "9c41e07b2a5d" });
     const err = await api.read("m1").catch((e) => e);

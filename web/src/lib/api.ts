@@ -74,6 +74,9 @@ export const api = {
   list: async (stream: Stream, limit = 50) =>
     (await call<{ items: Summary[] }>(`${mail}/streams/${stream}?limit=${limit}`)).items,
   read: (id: string) => call<Message>(`${mail}/messages/${encodeURIComponent(id)}`),
+  thread: async (threadId: string) =>
+    (await call<{ items: Message[] }>(`${mail}/threads/${encodeURIComponent(threadId)}`)).items,
+  seen: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/seen`, { method: "PUT" }),
   reply: (id: string, text: string) =>
     call<{ id: string }>(`${mail}/messages/${encodeURIComponent(id)}/reply`, {
       method: "POST",

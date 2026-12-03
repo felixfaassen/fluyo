@@ -3,26 +3,39 @@
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
-  import { api, type ApiError, type Message, type Summary } from "../lib/api";
-  import { earlier, fullTime, listTime, senderName } from "../lib/format";
-  import { go, handle, load, loaded, session } from "../lib/state.svelte";
+  import { api, type ApiError, type Message } from "../lib/api";
+  import { fullTime, listTime, senderName } from "../lib/format";
+  import { go, handle, load, markSeen, session } from "../lib/state.svelte";
 
   let { id, onsent }: { id: string; onsent: (text: string) => void } = $props();
 
   let msg = $state<Message | null>(null);
+  let thread = $state<Message[]>([]);
   let error = $state<ApiError | null>(null);
-  let opened = $state<Record<string, Message | "loading">>({});
+  let expanded = $state<Record<string, boolean>>({});
   let replying = $state(false);
   let text = $state("");
   let keep = $state(true);
   let sending = $state(false);
   let sendError = $state<ApiError | null>(null);
 
+  // One call after another: Stalwart refuses an account's calls beyond a few at once.
   async function fetchMessage() {
     msg = null;
+    thread = [];
     error = null;
     try {
-      msg = await api.read(id);
+      const m = await api.read(id);
+      msg = m;
+      if (m.unread) {
+        try {
+          await api.seen(m.id);
+          markSeen(m.id);
+        } catch (err) {
+          handle(err); // the message still reads fine
+        }
+      }
+      thread = await api.thread(m.threadId);
     } catch (err) {
       error = handle(err);
     }
@@ -30,25 +43,15 @@
   $effect(() => {
     void id;
     replying = false;
-    opened = {};
+    expanded = {};
     fetchMessage();
   });
 
-  const before = $derived(msg ? earlier(loaded(), msg) : []);
+  // The whole conversation, oldest first; the open message alone until the thread arrives.
+  const conversation = $derived(msg ? (thread.some((m) => m.id === msg!.id) ? thread : [msg]) : []);
   const who = $derived(msg ? senderName(msg.from) : "");
   const first = $derived(who.split(" ")[0]);
-  const people = $derived(msg ? new Set([who, ...before.map((m) => senderName(m.from))]).size : 0);
-
-  async function expand(m: Summary) {
-    if (opened[m.id]) return;
-    opened[m.id] = "loading";
-    try {
-      opened[m.id] = await api.read(m.id);
-    } catch (err) {
-      delete opened[m.id];
-      handle(err);
-    }
-  }
+  const people = $derived(new Set(conversation.map((m) => senderName(m.from))).size);
 
   async function send(e: SubmitEvent) {
     e.preventDefault();
@@ -56,11 +59,17 @@
     sending = true;
     sendError = null;
     try {
-      await api.reply(msg.id, text);
+      const sent = await api.reply(msg.id, text);
       if (keep) await api.keep(msg.id);
       text = "";
       replying = false;
       onsent(`Reply to ${who} sent.${keep ? " The conversation is in Keep." : ""}`);
+      expanded[sent.id] = true;
+      try {
+        thread = await api.thread(msg.threadId);
+      } catch (err) {
+        handle(err); // the reply is sent; the conversation shows it on the next open
+      }
       if (keep) load("keep");
     } catch (err) {
       sendError = handle(err);
@@ -91,23 +100,21 @@
   {:else}
     <header class="head">
       <h1 class="t-display-l subject">{msg.subject || "(no subject)"}</h1>
-      <p class="t-small muted">{before.length + 1} {before.length ? "messages" : "message"} with {people > 1 ? `${people} people` : who}</p>
+      <p class="t-small muted">{conversation.length} {conversation.length > 1 ? "messages" : "message"} with {people > 1 ? `${people} people` : who}</p>
     </header>
 
     <div class="stack">
-      {#each before as m (m.id)}
-        {@const full = opened[m.id]}
-        {#if full && full !== "loading"}
-          {@render article(full)}
+      {#each conversation as m (m.id)}
+        {#if m.id === msg.id || expanded[m.id]}
+          {@render article(m)}
         {:else}
-          <button type="button" class="collapsed card lift focus" onclick={() => expand(m)} aria-busy={full === "loading"} data-testid="earlier">
+          <button type="button" class="collapsed card lift focus" onclick={() => (expanded[m.id] = true)} data-testid="collapsed">
             <Avatar person={senderName(m.from)} size="m" />
             <span class="ellipsis"><span class="name">{senderName(m.from)}</span><span class="muted"> · {m.preview}</span></span>
             <span class="t-small muted">{listTime(m.receivedAt, new Date())}</span>
           </button>
         {/if}
       {/each}
-      {@render article(msg)}
     </div>
 
     {#if replying}

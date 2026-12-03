@@ -42,6 +42,11 @@ var tools = []tool{
 		"Use it to find a message by sender, subject or words in it; each item's id is what read_message takes."},
 	{name: "read_message", ops: []string{"read-message"}, readOnly: true, desc: "Read one message: headers, text body, " +
 		"attachment names and the streams it is in. Take the id from list_stream or search."},
+	{name: "read_thread", ops: []string{"read-thread"}, readOnly: true, desc: "Read a whole conversation, oldest first: " +
+		"every message with headers and text body, the user's own sent replies included. Take the id from the threadId " +
+		"field of a message in list_stream, search or read_message."},
+	{name: "seen", ops: []string{"put-seen", "delete-seen"}, desc: "Mark a message as seen (on true, the default) or " +
+		"as unseen (on false). Take the id from list_stream or search."},
 	{name: "send_message", ops: []string{"send-message"}, desc: "Send a new mail from the user's own address. " +
 		"Only send what the user asked for; to answer a message use reply instead."},
 	{name: "reply", ops: []string{"reply"}, desc: "Reply to a message, in its thread. To defaults to the original's Reply-To " +

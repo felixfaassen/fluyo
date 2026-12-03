@@ -626,6 +626,25 @@
           "unread"
         ],
         "type": "object"
+      },
+      "ThreadOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Oldest first",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -1083,6 +1102,78 @@
         ]
       }
     },
+    "/api/v1/mail/messages/{id}/seen": {
+      "delete": {
+        "operationId": "delete-seen",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark a message as unseen",
+        "tags": [
+          "Mail"
+        ]
+      },
+      "put": {
+        "operationId": "put-seen",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark a message as seen",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
     "/api/v1/mail/messages/{id}/to-reply": {
       "delete": {
         "description": "The message stays in its stream.",
@@ -1373,6 +1464,51 @@
           }
         },
         "summary": "List a stream",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/threads/{id}": {
+      "get": {
+        "description": "Includes the user's own sent replies; drafts and messages in the trash are left out.",
+        "operationId": "read-thread",
+        "parameters": [
+          {
+            "description": "Thread id, the threadId of any of its messages",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Thread id, the threadId of any of its messages",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read a conversation: every message, oldest first",
         "tags": [
           "Mail"
         ]

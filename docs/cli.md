@@ -45,7 +45,9 @@ to the mail server directly.
 | Verb | API operation |
 | --- | --- |
 | `list [--stream S] [--limit N] [--offset N]` | `list-stream`; `S` is `inbox` (default), `newsenders`, `updates`, `receipts`, `toreply` or `keep` |
-| `read <id>` | `read-message`: headers, text body, attachment names and sizes |
+| `read <id>` | `read-message`: headers, text body, attachment names and sizes. Reading does not mark the message seen |
+| `thread <thread-id>` | `read-thread`: every message of the conversation, oldest first, your own sent replies included; the thread id is a message's `threadId` |
+| `seen <id> [--off]` | `put-seen` marks the message seen, `delete-seen` with `--off` unseen |
 | `search <text> [--limit N] [--offset N]` | `search` |
 | `send --to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> \| --body-file <path>]` | `send-message`. Repeat `--to`, `--cc` and `--bcc` or separate addresses with commas; `"Name <addr>"` works. Without `--body` or `--body-file` the body comes from stdin. Bcc recipients get the message through the mail envelope only: no copy carries a Bcc header, so no recipient sees them, and the Sent copy does not list them either |
 | `reply <id> [--bcc <addr>...] [--body <text> \| --body-file <path>]` | `reply`, to the original's Reply-To or From |
@@ -234,7 +236,7 @@ fluyo mcp install            # shows the change per file, asks, keeps a .bak of 
 fluyo mcp login --tool claude-code
 fluyo mcp enable
 fluyo agent grant claude-code --client <id printed by mcp login> \
-  --allow list-stream,search,read-message,put-to-reply,delete-to-reply,put-keep,delete-keep,decide-sender,move-sender
+  --allow list-stream,search,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,decide-sender,move-sender
 ```
 
 `fluyo mcp install` writes a `fluyo` entry for the proxy into each tool's own config file (the

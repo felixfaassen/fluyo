@@ -38,6 +38,23 @@ read-only. Read one message: headers, text body, attachment names and the stream
 | --- | --- | --- | --- | --- |
 | `id` | string | yes | maxLength 255 | Message id |
 
+## read_thread
+
+read-only. Read a whole conversation, oldest first: every message with headers and text body, the user's own sent replies included. Take the id from the threadId field of a message in list_stream, search or read_message.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | maxLength 255 | Thread id, the threadId of any of its messages |
+
+## seen
+
+changes mail. Mark a message as seen (on true, the default) or as unseen (on false). Take the id from list_stream or search.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | maxLength 255 | Message id |
+| `on` | boolean | no | default true | true puts the message on the pile, false takes it off |
+
 ## send_message
 
 changes mail. Send a new mail from the user's own address. Only send what the user asked for; to answer a message use reply instead.

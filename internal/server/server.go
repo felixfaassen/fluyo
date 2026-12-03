@@ -24,6 +24,8 @@ import (
 type Mailer interface {
 	List(ctx context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, error)
 	Read(ctx context.Context, id string) (mail.Message, error)
+	Thread(ctx context.Context, id string) ([]mail.Message, error)
+	Seen(ctx context.Context, id string, on bool) error
 	Search(ctx context.Context, q string, p mail.Page) ([]mail.Summary, error)
 	Send(ctx context.Context, d mail.Draft) (string, error)
 	Reply(ctx context.Context, id string, d mail.Draft) (string, error)
@@ -146,6 +148,12 @@ func list(ctx context.Context, items []mail.Summary, err error) (*listOutput, er
 	return out, nil
 }
 
+type threadOutput struct {
+	Body struct {
+		Items []mail.Message `json:"items" doc:"Oldest first"`
+	}
+}
+
 type idOutput struct {
 	Body struct {
 		ID string `json:"id" doc:"Id of the sent message"`
@@ -202,6 +210,36 @@ func register(api huma.API, open Opener) {
 		}
 		return &struct{ Body mail.Message }{msg}, nil
 	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "read-thread", Method: http.MethodGet, Path: prefix + "/threads/{id}",
+		Summary: "Read a conversation: every message, oldest first", Tags: []string{"Mail"},
+		Description: "Includes the user's own sent replies; drafts and messages in the trash are left out.",
+	}, func(ctx context.Context, in *struct {
+		ID string `path:"id" maxLength:"255" doc:"Thread id, the threadId of any of its messages"`
+	}) (*threadOutput, error) {
+		items, err := m(ctx).Thread(ctx, in.ID)
+		if err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		out := &threadOutput{}
+		out.Body.Items = items
+		return out, nil
+	})
+
+	for _, on := range []bool{true, false} {
+		method, summary := http.MethodPut, "Mark a message as seen"
+		if !on {
+			method, summary = http.MethodDelete, "Mark a message as unseen"
+		}
+		huma.Register(api, huma.Operation{
+			OperationID: strings.ToLower(method) + "-seen", Method: method,
+			Path: prefix + "/messages/{id}/seen", DefaultStatus: http.StatusNoContent,
+			Summary: summary, Tags: []string{"Mail"},
+		}, func(ctx context.Context, in *MessageID) (*struct{}, error) {
+			return nil, apiErr(ctx, m(ctx).Seen(ctx, in.ID, on))
+		})
+	}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "send-message", Method: http.MethodPost, Path: prefix + "/messages", DefaultStatus: http.StatusCreated,

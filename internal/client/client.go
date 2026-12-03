@@ -72,6 +72,13 @@ func (c *Client) Read(ctx context.Context, id string) (mail.Message, []byte, err
 	return out, raw, err
 }
 
+// Thread returns every message of conversation id, oldest first.
+func (c *Client) Thread(ctx context.Context, id string) ([]mail.Message, []byte, error) {
+	var out struct{ Items []mail.Message }
+	raw, err := c.do(ctx, "read-thread", id, http.MethodGet, "/mail/threads/"+url.PathEscape(id), nil, &out)
+	return out.Items, raw, err
+}
+
 // Send sends a new message and returns its id.
 func (c *Client) Send(ctx context.Context, d mail.Draft) (string, []byte, error) {
 	var out struct{ ID string }
@@ -106,6 +113,11 @@ func (c *Client) ToReply(ctx context.Context, id string, on bool) error {
 // Keep adds message id to Keep, or takes it out when on is false.
 func (c *Client) Keep(ctx context.Context, id string, on bool) error {
 	return c.mark(ctx, "keep", id, on)
+}
+
+// Seen marks message id as seen, or as unseen when on is false.
+func (c *Client) Seen(ctx context.Context, id string, on bool) error {
+	return c.mark(ctx, "seen", id, on)
 }
 
 func (c *Client) mark(ctx context.Context, name, id string, on bool) error {

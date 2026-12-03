@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Summary } from "./api";
-import { earlier, firstName, greeting, initials, listTime, longDate, senderName, tint } from "./format";
+import { firstName, greeting, initials, listTime, longDate, senderName, tint } from "./format";
 
 const now = new Date(2026, 11, 2, 10, 30); // Wednesday 2 December 2026
 
@@ -30,12 +29,5 @@ describe("format", () => {
     expect(initials("felix")).toBe("F");
     expect(tint("Ruben de Wit")).toBe(tint("Ruben de Wit"));
     expect(tint("Ruben de Wit")).toBeLessThan(5);
-  });
-
-  it("finds the earlier messages of a conversation, oldest first", () => {
-    const s = (id: string, threadId: string, at: string) => ({ id, threadId, receivedAt: at }) as Summary;
-    const open = s("c", "t", "2026-12-02T09:00:00Z");
-    const all = [s("b", "t", "2026-12-01T09:00:00Z"), open, s("x", "u", "2026-11-01T09:00:00Z"), s("a", "t", "2026-11-28T09:00:00Z"), s("b", "t", "2026-12-01T09:00:00Z"), s("d", "t", "2026-12-03T09:00:00Z")];
-    expect(earlier(all, open).map((m) => m.id)).toEqual(["a", "b"]);
   });
 });

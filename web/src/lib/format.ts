@@ -1,4 +1,4 @@
-import type { Address, Summary } from "./api";
+import type { Address } from "./api";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -54,16 +54,4 @@ export function tint(name: string): number {
   let sum = 0;
   for (const ch of name) sum += ch.codePointAt(0) ?? 0;
   return sum % 5;
-}
-
-/**
- * The other messages of a conversation, oldest first, from the summaries the app has loaded.
- * shortcut: the API has no thread endpoint, so messages outside the loaded streams (your own sent
- * replies among them) are missing; add GET /api/v1/mail/threads/{id} when a thread needs them all.
- */
-export function earlier(all: Summary[], open: Summary): Summary[] {
-  const seen = new Set<string>([open.id]);
-  return all
-    .filter((s) => s.threadId === open.threadId && !seen.has(s.id) && seen.add(s.id) && s.receivedAt < open.receivedAt)
-    .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
 }

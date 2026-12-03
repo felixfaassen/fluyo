@@ -46,6 +46,8 @@ Usage: fluyo mail <verb> [flags]
 Verbs:
   list      newest messages in a stream (default inbox)
   read      headers, text body and attachments of a message
+  thread    every message of a conversation, oldest first, your sent replies included
+  seen      mark a message as seen, or as unseen with --off
   search    full-text search over all mail
   send      send a new message; the body comes from stdin without --body or --body-file
   reply     reply to the sender; the body comes from stdin without a flag
@@ -95,6 +97,42 @@ Flags:
     	Fluyo API url (default: config key "api")
   -json
     	print the API's JSON
+```
+
+## fluyo mail thread
+
+```
+Usage: fluyo mail thread <thread-id>
+
+every message of a conversation, oldest first, your sent replies included.
+
+Example:
+  fluyo mail thread taaaaab
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo mail seen
+
+```
+Usage: fluyo mail seen <id> [--off]
+
+mark a message as seen, or as unseen with --off.
+
+Example:
+  fluyo mail seen eaaaaab --off
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -off
+    	take the message out instead
 ```
 
 ## fluyo mail search

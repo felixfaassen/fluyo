@@ -40,6 +40,21 @@ var mailVerbs = []mailVerb{
 		}, run: (*app).mailList},
 	{name: "read", args: "<id>", summary: "headers, text body and attachments of a message", nargs: 1,
 		example: "fluyo mail read eaaaaab", ops: []string{"read-message"}, run: (*app).mailRead},
+	{name: "thread", args: "<thread-id>", summary: "every message of a conversation, oldest first, your sent replies included", nargs: 1,
+		example: "fluyo mail thread taaaaab", ops: []string{"read-thread"}, run: (*app).mailThread},
+	{name: "seen", args: "<id> [--off]", summary: "mark a message as seen, or as unseen with --off", nargs: 1,
+		example: "fluyo mail seen eaaaaab --off", ops: []string{"put-seen", "delete-seen"},
+		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
+			cl, err := a.client(ctx, c)
+			if err != nil {
+				return err
+			}
+			done := "Marked " + c.args[0] + " as seen"
+			if *c.off {
+				done = "Marked " + c.args[0] + " as unseen"
+			}
+			return a.printDone(c, done, cl.Seen(ctx, c.args[0], !*c.off))
+		}},
 	{name: "search", args: "<text> [--limit N] [--offset N]", summary: "full-text search over all mail", nargs: 1,
 		example: `fluyo mail search "invoice march"`, ops: []string{"search"}, flags: (*mailCmd).pageFlags, run: (*app).mailSearch},
 	{name: "send", args: "--to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> | --body-file <path>]", summary: "send a new message; the body comes from stdin without --body or --body-file",
@@ -265,6 +280,29 @@ func (a *app) mailRead(ctx context.Context, c *mailCmd) error {
 	if err != nil || *c.json {
 		return a.printJSON(raw, err)
 	}
+	a.printMessage(m)
+	return nil
+}
+
+func (a *app) mailThread(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	items, raw, err := cl.Thread(ctx, c.args[0])
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	for i, m := range items {
+		if i > 0 {
+			_, _ = fmt.Fprintln(a.out, "\n"+strings.Repeat("─", 40)+"\n")
+		}
+		a.printMessage(m)
+	}
+	return nil
+}
+
+func (a *app) printMessage(m mail.Message) {
 	tw := tabwriter.NewWriter(a.out, 0, 4, 1, ' ', 0)
 	for _, h := range [][2]string{
 		{"From", addrList(m.From)}, {"To", addrList(m.To)}, {"Cc", addrList(m.Cc)}, {"Reply-To", addrList(m.ReplyTo)},
@@ -283,7 +321,6 @@ func (a *app) mailRead(ctx context.Context, c *mailCmd) error {
 			_, _ = fmt.Fprintf(a.out, "  %s (%s, %d bytes)\n", at.Name, at.Type, at.Size)
 		}
 	}
-	return nil
 }
 
 func addrList(l []jmap.Address) string {
