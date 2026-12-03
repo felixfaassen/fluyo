@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Config is the content of <user config dir>/fluyo/config.json. Tokens live in the keychain.
@@ -36,6 +37,16 @@ func Path() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, "fluyo", "config.json"), nil
+}
+
+// CAFile returns where the CLI keeps the extra CA it trusts for hostport (HOST:PORT) only:
+// ca/<host>_<port>.pem next to the config file.
+func CAFile(hostport string) (string, error) {
+	p, err := Path()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(p), "ca", strings.ReplaceAll(hostport, ":", "_")+".pem"), nil
 }
 
 // Load reads the config; a missing file is an empty config.

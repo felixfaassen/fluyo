@@ -30,7 +30,7 @@ func mcpConnect(tok string) (*sdk.ClientSession, error) {
 // lists a stream and reads a message for a throwaway account, every call audited as mcp, and
 // that it is refused once the account switches MCP off. The account is removed at the end.
 func TestMCP(t *testing.T) {
-	hc := httpClient(t)
+	hc := httpClient(t, instanceTLS(t))
 	tag := randHex(4)
 	user := "mcpct-" + tag
 	addr := user + "@" + domain

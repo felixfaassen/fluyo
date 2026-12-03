@@ -8,7 +8,7 @@
 //
 // Environment, with the defaults of the local instance (docs/deploy.md):
 //
-//	FLUYO_URL      public URL                                  https://mail.fluyo.test:31443
+//	FLUYO_URL      public URL                                  https://localhost:31443
 //	FLUYO_CONNECT  address that URL's host:port is reached on  127.0.0.1:31443
 //	FLUYO_DOMAIN   mail domain                                 fluyo.test
 //	FLUYO_CONTEXT  kubectl context holding Secret fluyo/stalwart-admin   rancher-desktop
@@ -47,7 +47,7 @@ func env(key, def string) string {
 }
 
 var (
-	base        = env("FLUYO_URL", "https://mail.fluyo.test:31443")
+	base        = env("FLUYO_URL", "https://localhost:31443")
 	connect     = env("FLUYO_CONNECT", "127.0.0.1:31443")
 	domain      = env("FLUYO_DOMAIN", "fluyo.test")
 	kubeContext = env("FLUYO_CONTEXT", "rancher-desktop")

@@ -80,19 +80,18 @@ also needs Go, Node and `docker`.
    checkout with `make build`, then `make image` for its API image.
 2. **Install a local instance:** `./fluyo upgrade` installs Stalwart and the Fluyo API and runs
    the smoke test. See [Deploy](docs/deploy.md).
-3. **Reach it by name:** add `127.0.0.1 mail.fluyo.test` to `/etc/hosts`, and create an account for
-   yourself in Stalwart's web admin (the admin password is in [Deploy](docs/deploy.md#install)).
-4. **Sign in and read mail.** The local instance has a self-signed certificate, so login takes the
-   development flag `--insecure`:
+3. **Create an account** for yourself in Stalwart's web admin (the admin password is in
+   [Deploy](docs/deploy.md#install)).
+4. **Sign in and read mail:**
 
    ```sh
-   ./fluyo --insecure login --server https://mail.fluyo.test:31443
-   ./fluyo mail list --api http://127.0.0.1:31880
-   ./fluyo tui --api http://127.0.0.1:31880
+   ./fluyo login --server https://localhost:31443
+   ./fluyo mail list
+   ./fluyo tui
    ```
 
-5. **Open the web app** at `http://127.0.0.1:31880` and accept Stalwart's certificate once when it
-   asks you to sign in.
+5. **Open the web app** at `http://127.0.0.1:31880`. The sign-in page shows a certificate warning
+   once, unless you trust the instance's CA (see [Deploy](docs/deploy.md#install)).
 
 Every command and flag is in [The fluyo CLI](docs/cli.md).
 
