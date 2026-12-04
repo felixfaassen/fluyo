@@ -152,6 +152,7 @@ type email struct {
 	References []string        `json:"references"`
 	TextBody   []struct {
 		PartID string `json:"partId"`
+		Type   string `json:"type"`
 	} `json:"textBody"`
 	BodyValues map[string]struct {
 		Value string `json:"value"`
@@ -514,11 +515,7 @@ func (m *Mail) message(e email) Message {
 	msg := Message{Summary: e.summary(), To: list(e.To), Cc: list(e.Cc), ReplyTo: list(e.ReplyTo),
 		MessageID: list(e.MessageID), InReplyTo: list(e.InReplyTo), References: list(e.References),
 		Attachments: []Attachment{}, Streams: []Stream{}}
-	var text []string
-	for _, p := range e.TextBody {
-		text = append(text, e.BodyValues[p.PartID].Value)
-	}
-	msg.Text = strings.Join(text, "\n")
+	msg.Text = bodyText(e)
 	msg.Attachments = append(msg.Attachments, e.Attachments...)
 	for _, s := range Streams {
 		if e.MailboxIDs[m.boxes[mailboxOf[s]]] {

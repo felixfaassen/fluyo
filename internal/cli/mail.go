@@ -21,13 +21,16 @@ import (
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
+// anyArgs is the nargs of a verb that checks its own arguments.
+const anyArgs = -1 << 30
+
 // errHelp means help was asked for and printed.
 var errHelp = errors.New("help")
 
 // mailVerb is one `fluyo mail` subcommand; ops are the API operations it calls.
 type mailVerb struct {
 	name, args, summary, example string
-	nargs                        int // a negative nargs is a minimum: -2 means two or more
+	nargs                        int // a negative nargs is a minimum: -2 means two or more; anyArgs takes any number
 	ops                          []string
 	run                          func(a *app, ctx context.Context, c *mailCmd) error
 	flags                        func(c *mailCmd)
@@ -85,6 +88,11 @@ var mailVerbs = []mailVerb{
 	{name: "draft", args: "list | show <id> | delete <id>", summary: "your drafts, saved in Fluyo or any other mail app: list them, show one whole, or discard one for good",
 		nargs: -1, example: "fluyo mail draft show eaaaaab", ops: []string{"list-drafts", "read-draft", "delete-draft"},
 		flags: (*mailCmd).pageFlags, run: (*app).mailDraft},
+	{name: "updates", args: "[--limit N] [--offset N] | read <id>... | hide <sender|@domain> | show <sender|@domain> | hidden",
+		summary: "Updates newest first, each message in full as text; read marks updates read (undo with fluyo mail undo); " +
+			"hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them",
+		nargs: anyArgs, example: "fluyo mail updates --limit 5", ops: []string{"read-updates", "mark-read", "hide-sender", "show-sender", "list-hidden"},
+		flags: (*mailCmd).pageFlags, run: (*app).mailUpdates},
 	{name: "reply", args: "<id> [--bcc <addr>...] [--body <text> | --body-file <path>]", summary: "reply to the sender; the body comes from stdin without a flag", nargs: 1,
 		example: `fluyo mail reply eaaaaab --body "Thanks!"`, ops: []string{"reply"}, flags: func(c *mailCmd) {
 			c.bccFlag()
@@ -263,7 +271,7 @@ func (a *app) parseMail(v mailVerb, args []string) (*mailCmd, error) {
 		c.args = append(c.args, c.Arg(0))
 		args = c.Args()[1:]
 	}
-	if n := len(c.args); v.nargs >= 0 && n != v.nargs || v.nargs < 0 && n < -v.nargs {
+	if n := len(c.args); v.nargs != anyArgs && (v.nargs >= 0 && n != v.nargs || v.nargs < 0 && n < -v.nargs) {
 		_, _ = fmt.Fprintf(a.errOut, "Usage: fluyo mail %s %s\n", v.name, v.args)
 		return nil, errUsage
 	}
