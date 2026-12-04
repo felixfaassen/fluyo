@@ -173,14 +173,21 @@ func (m *Mail) draft(ctx context.Context, id string, props []string) (email, err
 const peopleScan = 500
 
 // People returns who the user mailed with, most recent first: the senders, recipients and copies
-// of their newest mail, without their own addresses, each address once.
+// of their newest mail outside Junk, the trash and New senders, without their own addresses, each address once.
 // shortcut: a scan of the newest 500 messages on every call, no address book; read JMAP contacts once Fluyo has them.
 func (m *Mail) People(ctx context.Context) ([]jmap.Address, error) {
 	if err := m.ensure(ctx); err != nil {
 		return nil, err
 	}
+	// Junk, the trash (where blocked senders' mail goes) and New senders hold no one the person chose to mail with.
+	var skip []string
+	for _, b := range []string{m.junkBox(), m.boxes[roleTrash], m.boxes[mailboxOf[NewSenders]]} {
+		if b != "" {
+			skip = append(skip, b)
+		}
+	}
 	res, err := m.c.Call(ctx, jmap.Invocation{"Email/query", map[string]any{
-		"accountId": m.acct, "limit": peopleScan,
+		"accountId": m.acct, "limit": peopleScan, "filter": map[string]any{"inMailboxOtherThan": skip},
 		"sort": []any{map[string]any{"property": "receivedAt", "isAscending": false}},
 	}, "0"})
 	if err != nil {

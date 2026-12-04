@@ -107,6 +107,7 @@
     const key = JSON.stringify(content);
     if (done || key === savedKey || !written) return;
     const d = { ...content, draft: draftId || undefined };
+    let gone = false;
     saving = (async () => {
       try {
         const old = draftId;
@@ -114,18 +115,27 @@
         [savedKey, savedAt, saveFailed] = [key, new Date(), false];
         const summary = { id: draftId, savedAt: savedAt.toISOString(), to: d.to ?? [], subject: d.subject ?? "", preview: (d.text ?? "").slice(0, 256) };
         drafts.items = [summary, ...drafts.items.filter((x) => x.id !== old && x.id !== draftId)];
-        if (!done && id !== draftId) replace(`/compose/${encodeURIComponent(draftId)}`);
+        if (alive && !done && id !== draftId) replace(`/compose/${encodeURIComponent(draftId)}`);
       } catch (err) {
-        handle(err);
-        saveFailed = true; // the next pause tries again
+        const e = handle(err);
+        // The saved version went away: deleted in another mail app, or replaced from another tab.
+        // Let go of its id, so this save starts a new draft.
+        gone = e.status === 404 && !!d.draft;
+        if (gone) {
+          drafts.items = drafts.items.filter((x) => x.id !== d.draft);
+          draftId = "";
+        } else saveFailed = true; // the next pause tries again
       } finally {
         saving = null;
       }
     })();
     await saving;
+    if (gone) await save();
   }
   // Leaving the page keeps what was written since the last save.
+  let alive = true;
   onDestroy(() => {
+    alive = false;
     if (!done && JSON.stringify(content) !== savedKey) void save();
   });
 
@@ -148,8 +158,19 @@
     problem = null;
     clearTimeout(timer);
     while (saving) await saving;
+    const attempt = () => api.send({ ...content, draft: draftId || undefined });
     try {
-      await api.send({ ...content, draft: draftId || undefined });
+      try {
+        await attempt();
+      } catch (err) {
+        const e = handle(err);
+        if (e.status !== 404 || !draftId) throw e;
+        // The saved draft went away since the last save: keep the message in a new one, and send that.
+        drafts.items = drafts.items.filter((x) => x.id !== draftId);
+        [draftId, savedKey] = ["", ""];
+        await save();
+        await attempt();
+      }
       done = true;
       drafts.items = drafts.items.filter((x) => x.id !== draftId);
       announce(`Sent to ${andList(to.map(shortName))}.`);
@@ -157,11 +178,15 @@
     } catch (err) {
       const e = handle(err);
       failed = true;
+      await save(); // so Drafts holds what failed to send
+      const kept = !!draftId && !saveFailed && savedKey === JSON.stringify(content);
       problem = {
         title: "Not sent.",
-        text: e.status === 400 || e.status === 422 ? e.message : "The mail server did not answer. Your message is kept in Drafts, nothing is lost. Try again in a moment.",
+        text:
+          e.status === 400 || e.status === 422 ? e.message
+          : kept ? "The mail server did not answer. Your message is kept in Drafts, nothing is lost. Try again in a moment."
+          : "The mail server did not answer, and Fluyo could not keep your message in Drafts. It is still here; try again in a moment.",
       };
-      await save(); // so Drafts holds what failed to send
     } finally {
       sending = false;
     }

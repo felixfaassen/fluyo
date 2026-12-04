@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync } from "svelte";
+  import { flushSync, untrack } from "svelte";
   import Avatar from "./components/Avatar.svelte";
   import Icon from "./components/Icon.svelte";
   import KeySheet from "./components/KeySheet.svelte";
@@ -62,6 +62,13 @@
     : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
     : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : "Conversation",
   );
+
+  // Each arrival at /compose is a new message: Write on an open draft starts a page of its own,
+  // and the one it leaves saves its draft as it goes.
+  let composeKey = $state(0);
+  $effect(() => {
+    if (route.path === "/compose") untrack(() => composeKey++);
+  });
 
   // Search's back link returns to the last page before it.
   $effect(() => {
@@ -281,7 +288,7 @@
       {#if view.page === "search"}
         <SearchPage />
       {:else if view.page === "compose"}
-        <ComposePage id={view.id} />
+        {#key composeKey}<ComposePage id={view.id} />{/key}
       {:else if view.page === "drafts"}
         <DraftsPage />
       {:else if view.page === "thread"}

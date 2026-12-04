@@ -30,6 +30,7 @@ async function stub(page: Page, opts: { failSend?: boolean } = {}) {
       calls.push({ op: "send", body });
       if (opts.failSend) return json(r, { detail: "busy" }, 502);
       const i = drafts.findIndex((d) => d.id === body.draft);
+      if (body.draft && i < 0) return json(r, { detail: "not found" }, 404);
       if (i >= 0) drafts.splice(i, 1);
       return json(r, { id: "sent-1" }, 201);
     }
@@ -38,6 +39,7 @@ async function stub(page: Page, opts: { failSend?: boolean } = {}) {
     if (path === "drafts") {
       calls.push({ op: "save", body });
       const i = drafts.findIndex((d) => d.id === body.draft);
+      if (body.draft && i < 0) return json(r, { detail: "not found" }, 404);
       if (i >= 0) drafts.splice(i, 1);
       const d = { cc: [], bcc: [], to: [], subject: "", text: "", attachments: [], ...body, id: `d${++n}`, savedAt: new Date().toISOString() } as Draft;
       drafts.unshift(d);
@@ -149,4 +151,38 @@ test("Discard and esc ask first when something was written", async ({ page }) =>
   await expect(page.getByTestId("status-line")).toHaveText("Draft discarded.");
   expect(s.calls.map((c) => c.op)).toContain("delete d1");
   expect(s.drafts).toHaveLength(0);
+});
+
+test("a draft deleted elsewhere is saved anew, and sending it still works", async ({ page }) => {
+  const s = await stub(page);
+  await page.goto("/compose");
+  await page.getByRole("combobox", { name: "To" }).fill("ruben@dewit.nl,");
+  await page.getByTestId("body").fill("Agenda");
+  await expect(page.getByTestId("saved")).toContainText("Draft saved");
+  s.drafts.splice(0); // deleted in another mail app
+
+  await page.getByTestId("body").fill("Agenda for the 14th");
+  await expect.poll(() => s.drafts.map((d) => d.text)).toEqual(["Agenda for the 14th"]);
+  await expect(page.getByTestId("saved")).toContainText("Draft saved");
+  s.drafts.splice(0); // and again, just before sending
+
+  await page.getByTestId("body").press("Control+Enter");
+  await expect(page.getByTestId("status-line")).toHaveText("Sent to ruben.");
+  const sends = s.calls.filter((c) => c.op === "send");
+  expect(sends).toHaveLength(2);
+  expect(sends[1].body!.draft).toBe("d3");
+  expect(s.drafts).toHaveLength(0);
+});
+
+test("Write on an open draft starts a new message and keeps the draft", async ({ page }) => {
+  const s = await stub(page);
+  await page.goto("/compose");
+  await page.getByTestId("subject").fill("Agenda for the 14th");
+  await expect(page).toHaveURL(/\/compose\/d1$/);
+  await page.getByTestId("write").click();
+  await expect(page).toHaveURL(/\/compose$/);
+  await expect(page.getByTestId("subject")).toHaveValue("");
+  await expect(page.getByTestId("saved")).toHaveText("");
+  await page.waitForTimeout(2000); // a pause: nothing written, nothing saved
+  expect(s.drafts.map((d) => d.subject)).toEqual(["Agenda for the 14th"]);
 });

@@ -128,8 +128,12 @@ func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string, at
 		return "", err
 	}
 	if d.DraftID != "" {
-		if _, err := m.draft(ctx, d.DraftID, nil); err != nil {
+		dr, err := m.draft(ctx, d.DraftID, []string{"inReplyTo", "references"})
+		if err != nil {
 			return "", err
+		}
+		if inReplyTo == nil && refs == nil { // a reply drafted in any mail app stays in its conversation
+			inReplyTo, refs = dr.InReplyTo, dr.References
 		}
 	}
 	ids, err := m.identities(ctx)

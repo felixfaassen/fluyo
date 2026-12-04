@@ -3,7 +3,9 @@ package mail
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,11 +80,15 @@ func TestSendFromDraft(t *testing.T) {
 	ctx := context.Background()
 	f := workshop()
 	m := f.serve(t)
+	f.emails["dr"].InReplyTo, f.emails["dr"].References = []string{"<r1@x>"}, []string{"<r0@x>", "<r1@x>"}
 	if _, err := m.Send(ctx, Draft{To: addr("femke@example.nl"), Bcc: addr("daan@example.nl"), Subject: "Travel", Text: "Hi",
 		Attachments: []Attachment{receipt}, DraftID: "dr"}); err != nil {
 		t.Fatal(err)
 	}
 	e := f.sent[0]
+	if fmt.Sprint(e["inReplyTo"]) != "[<r1@x>]" || fmt.Sprint(e["references"]) != "[<r0@x> <r1@x>]" {
+		t.Errorf("a reply draft lost its conversation: inReplyTo %v, references %v", e["inReplyTo"], e["references"])
+	}
 	if e["bcc"] != nil || len(e["attachments"].([]any)) != 1 {
 		t.Errorf("sent %+v", e)
 	}
@@ -129,5 +135,26 @@ func TestCorrespondents(t *testing.T) {
 	want := []jmap.Address{a("Femke Hoogland", "femke@example.nl"), a("Ruben de Wit", "RUBEN@example.nl")}
 	if !slices.Equal(got, want) {
 		t.Errorf("correspondents = %+v, want %+v", got, want)
+	}
+}
+
+// TestPeopleSkipsJunk: a sender in Junk, the trash or New senders is no one to suggest.
+func TestPeopleSkipsJunk(t *testing.T) {
+	f := workshop()
+	f.extraBoxes = append(f.extraBoxes, map[string]any{"id": "jk", "name": "Junk", "role": "junk"})
+	for id, b := range map[string]string{"x1": "jk", "x2": "tr", "x3": "ns"} {
+		f.emails[id] = &email{ID: id, ThreadID: id, ReceivedAt: t0.Add(5 * time.Hour), From: addr(id + "@spam.example"), MailboxIDs: map[string]bool{b: true}, Keywords: map[string]bool{}}
+	}
+	got, err := f.serve(t).People(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range got {
+		if strings.HasSuffix(a.Email, "@spam.example") {
+			t.Errorf("suggests %s", a.Email)
+		}
+	}
+	if len(got) == 0 {
+		t.Error("no one to suggest at all")
 	}
 }
