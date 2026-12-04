@@ -71,7 +71,7 @@ func TestSearchContract(t *testing.T) {
 	}
 	// The last word is a prefix while it is typed; a space after it searches the whole word.
 	find(word[:len(word)-2], body, attached)
-	find(word[:len(word)-2]+" ")
+	find(word[:len(word)-2] + " ")
 	if got := find(file, attached); !slices.Equal(got[0].Matches, []string{file + "-room.pdf"}) {
 		t.Errorf("matches %v, want the attachment's name", got[0].Matches)
 	}

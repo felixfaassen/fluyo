@@ -11,6 +11,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -529,6 +530,7 @@ func init() {
 
 // apiErr maps errors to short typed API errors; a mail server's own message never reaches the caller.
 func apiErr(ctx context.Context, err error) error {
+	var busy *jmap.RateLimited
 	switch {
 	case err == nil:
 		return nil
@@ -538,6 +540,10 @@ func apiErr(ctx context.Context, err error) error {
 		return huma.Error404NotFound("message not found")
 	case errors.Is(err, mail.ErrInvalid):
 		return huma.Error400BadRequest(err.Error())
+	case errors.As(err, &busy):
+		// The mail server's own limit: the client waits as long as it asked, at least a second.
+		after := strconv.Itoa(max(1, int(busy.After.Seconds())))
+		return huma.ErrorWithHeaders(huma.Error429TooManyRequests("The mail server is busy. Try again in a moment."), http.Header{"Retry-After": {after}})
 	default:
 		slog.Error("mail request failed", "err", err, "request_id", requestID(ctx))
 		return huma.Error502BadGateway("mail server error")

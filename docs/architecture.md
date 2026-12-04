@@ -118,7 +118,8 @@ prefix match: `pak` finds Pakhuis while it is typed. A space after the last word
 or a `*` the person typed leave it as typed. The web app searches as the person types: the first
 key in the sidebar field opens the results page, which searches again 250 ms after each pause,
 keeps one request in flight (a newer one aborts the older) and, after a 429, 502, 503 or no answer,
-keeps the last results on screen and tries once more after `Retry-After`.
+keeps the last results on screen and tries once more after `Retry-After`. Stalwart's own rate limit
+reaches every client as a 429 with Stalwart's `Retry-After` (at least a second), not as a 502.
 
 **Archive, delete, spam and move take a conversation out of every stream and pile.** Each sets
 the mailboxes of every received message of the conversation to the one target (the Archive
