@@ -24,6 +24,10 @@
   let busy = $state(false);
   let move = $state<HTMLDetailsElement>();
   let reminding = $state(false);
+  // The keys empty the selection outside the bar too (a, d, U, t, p): the picker closes with it.
+  $effect(() => {
+    if (!picked.length) reminding = false;
+  });
 
   async function put(p: PileKey, on: boolean, at?: Date) {
     if (busy || !picked.length) return;
@@ -38,6 +42,7 @@
     if (busy || !picked.length) return;
     busy = true;
     if (move) move.open = false;
+    reminding = false;
     await act(a, picked, f);
     busy = false;
   }
@@ -74,7 +79,7 @@
     {#if kind !== "archive" && kind !== "trash"}
       <button type="button" class="btn btn-s press focus" disabled={busy} onclick={() => run("spam")}><Icon name="spam" />Spam</button>
     {/if}
-    <button type="button" class="btn btn-ghost btn-s press focus clear" onclick={() => (selection.ids = [])}><Icon name="close" />Clear</button>
+    <button type="button" class="btn btn-ghost btn-s press focus clear" onclick={() => ((selection.ids = []), (reminding = false))}><Icon name="close" />Clear</button>
     <!-- Remind me opens under the bar at its right edge, so it fits a phone too. -->
     {#if reminding}<div class="remind"><DatePicker {busy} onpick={(at) => put("remind", true, at)} oncancel={() => (reminding = false)} /></div>{/if}
   </div>

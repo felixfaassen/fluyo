@@ -205,3 +205,15 @@ test("s, j, s and t put both ticked conversations on To reply", async ({ page })
   await expect(page.getByTestId("message-row").filter({ hasText: "To reply" })).toHaveCount(2);
   expect(calls).toEqual(["PUT to-reply m1,m2"]);
 });
+
+test("Remind me left open closes with Clear, so the next selection shows the bar alone", async ({ page }) => {
+  await stub(page);
+  await page.goto("/");
+  await tick(page, "Ruben de Wit");
+  await page.getByRole("toolbar", { name: "1 selected" }).getByRole("button", { name: "Remind me" }).click();
+  await expect(page.getByRole("dialog", { name: "Remind me" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await tick(page, "Mark Jansen");
+  await expect(page.getByRole("toolbar", { name: "1 selected" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Remind me" })).toHaveCount(0);
+});

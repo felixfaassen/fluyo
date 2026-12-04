@@ -370,6 +370,26 @@ func TestPileSelectionAndUndo(t *testing.T) {
 	}
 }
 
+// Two ids of one conversation record its messages twice, the second time already in Remind me:
+// undo keeps the first record, so the conversation comes back to the Inbox without a reminder.
+func TestPileUndoFirstRecordWins(t *testing.T) {
+	ctx := context.Background()
+	f := workshop()
+	m := f.serve(t)
+	out, before, err := m.Pile(ctx, Remind, true, t0.Add(48*time.Hour), []string{"m1", "r1"})
+	if err != nil || out[0].Error != "" || out[1].Error != "" {
+		t.Fatalf("remind: %v %+v", err, out)
+	}
+	if err := m.Undo(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"r1", "m1"} {
+		if e := f.emails[id]; !e.MailboxIDs["in"] || e.MailboxIDs["rm"] || countRemind(e.Keywords) != 0 {
+			t.Errorf("undo left %s as %+v", id, e)
+		}
+	}
+}
+
 // Taking a conversation off a pile it is not on fails that id alone; a reminder needs a time.
 func TestPileErrors(t *testing.T) {
 	ctx := context.Background()

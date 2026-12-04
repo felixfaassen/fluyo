@@ -108,7 +108,7 @@ It needs a terminal and a `fluyo login`.
 | `a`, `d`, `U` | Archive the conversation, delete it to the trash, or mark it unread (`archive`, `delete`, `mark-unread`); on an open message, back to the list with the next one selected |
 | `v` | Move the conversation to a folder: pick the Inbox, the Archive or a folder with `j`/`k`, `↵` moves, `esc` cancels (`list-folders`, `move`) |
 | `s` | Tick the conversation (`✓`), or untick it; `a`, `d`, `U`, `v`, `t` and `p` then act on every ticked one. Switching stream clears the ticks |
-| `z` | Undo the last `a`, `d`, `U` or `v` (`undo`) |
+| `z` | Undo the last `a`, `d`, `U`, `v`, `t` or `p` (`undo`) |
 | `y` `u` `e` `x` | In New senders: the sender goes to Inbox, Updates or Receipts, or is blocked (`decide-sender`) |
 | `/` | Search all mail, typed operators included; the results replace the list until `esc` (`search`) |
 | `R` | Refresh every stream |
