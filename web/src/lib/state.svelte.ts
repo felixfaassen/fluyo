@@ -32,6 +32,18 @@ window.addEventListener("popstate", () => {
 /** The conversations ticked in the open list, by the id of the message the list shows. */
 export const selection = $state<{ ids: string[] }>({ ids: [] });
 
+/** The one selected row the keys act on: its data-row id and place in the list at path. */
+export const cursor = $state({ path: "", id: "", index: 0 });
+
+/** What the live region tells a screen reader about the selection; the status line speaks for itself. */
+export const live = $state({ text: "" });
+
+/** Whether the key sheet is open. */
+export const keySheet = $state({ open: false });
+
+/** What the open conversation does on a key, set by the conversation page while it shows. */
+export const here: { thread: Record<string, () => void> | null; reply: boolean } = { thread: null, reply: false };
+
 export const streams: { key: Stream; name: string }[] = [
   { key: "inbox", name: "Inbox" },
   { key: "updates", name: "Updates" },
@@ -137,6 +149,27 @@ export async function act(action: Action, items: Summary[], folder?: Folder): Pr
   }
 }
 
+/** Puts the conversation of m on To reply or Keep, or takes it off, with Undo in the status bar. */
+export async function togglePile(s: "toreply" | "keep", m: Summary) {
+  const name = s === "toreply" ? "to-reply" : "keep";
+  const set = !lists[s].items.some((x) => x.threadId === m.threadId);
+  try {
+    await api.pile(name, m.id, set);
+    announce(set ? `Added to ${nameOf(s)}.` : `Taken out of ${nameOf(s)}.`, async () => {
+      try {
+        await api.pile(name, m.id, !set);
+        announce("Back as it was.");
+      } catch (err) {
+        announce(failure(handle(err), "undo that"));
+      }
+      await load(s);
+    });
+  } catch (err) {
+    announce(failure(handle(err), `change ${nameOf(s)}`));
+  }
+  await load(s);
+}
+
 // A 401 means the session ended: back to the login screen.
 export function handle(err: unknown): ApiError {
   const e = err instanceof ApiError ? err : new ApiError(0, String(err), "");
@@ -174,7 +207,11 @@ export async function loadAll(first: Stream) {
 export const toast = $state<{ text: string; undo: (() => void) | null; label: string }>({ text: "", undo: null, label: "Undo" });
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** What z undoes: the last action that offered Undo, until it runs or another replaces it. */
+export const last: { undo: (() => void) | null } = { undo: null };
+
 export function announce(text: string, undo: (() => void) | null = null, label = "Undo") {
+  if (undo && label === "Undo") last.undo = undo;
   toast.text = text;
   toast.undo = undo;
   toast.label = label;
@@ -188,7 +225,13 @@ export function announce(text: string, undo: (() => void) | null = null, label =
 const streamOf: Partial<Record<Decision, Stream>> = { in: "inbox", updates: "updates", receipts: "receipts" };
 
 /** Decides on who, an address or "@" and a domain, and takes their mail out of New senders, with Undo in the status bar. */
+/** The senders with a decision on its way, by address or "@" and a domain: the buttons and the keys check it,
+ * so a quick second key cannot send a second decision. */
+export const deciding = $state<Record<string, boolean>>({});
+
 export async function decideSender(who: string, name: string, d: Decision): Promise<boolean> {
+  if (deciding[who]) return false;
+  deciding[who] = true;
   try {
     await api.decide(who, d);
     lists.newsenders.items = lists.newsenders.items.filter((m) => !isFrom(m, who));
@@ -201,6 +244,8 @@ export async function decideSender(who: string, name: string, d: Decision): Prom
     const e = handle(err);
     announce(`Fluyo could not save that for ${name}. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`);
     return false;
+  } finally {
+    delete deciding[who];
   }
 }
 

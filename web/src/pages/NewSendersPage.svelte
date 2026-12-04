@@ -6,16 +6,15 @@
   import States from "../components/States.svelte";
   import { api, type Decision } from "../lib/api";
   import { listTime, senderName } from "../lib/format";
-  import { decideSender, go, handle, lists, load } from "../lib/state.svelte";
+  import { cursor, decideSender, deciding, go, handle, lists, load } from "../lib/state.svelte";
+  import AllKeys from "../components/AllKeys.svelte";
   import { decidedToday, decisionLabel, waiting, whoText, type Decided, type Waiting } from "../lib/triage";
 
   // New senders, row 2 of the canvas: each sender once, with their first message and the four decisions.
   const list = $derived(lists.newsenders);
   const senders = $derived(waiting(list.items));
   const now = new Date();
-  const keys: Record<string, Decision> = { y: "in", u: "updates", e: "receipts", x: "block" };
 
-  let busy = $state<Record<string, boolean>>({});
   let today = $state<Decided[]>([]);
 
   async function loadToday() {
@@ -32,17 +31,7 @@
   });
 
   async function decide(w: Waiting, d: Decision) {
-    if (busy[w.addr]) return;
-    busy[w.addr] = true;
     await decideSender(w.addr, senderName(w.first.from), d);
-    busy[w.addr] = false;
-  }
-
-  function key(e: KeyboardEvent, w: Waiting) {
-    const d = keys[e.key];
-    if (!d || e.metaKey || e.ctrlKey || e.altKey || e.target !== e.currentTarget) return;
-    e.preventDefault();
-    decide(w, d);
   }
 
   // The name opens the decide page, where the decision can cover the whole domain.
@@ -55,7 +44,7 @@
 <div class="column">
   <header class="head">
     <h1 class="t-display-xl page-title">New senders</h1>
-    <p class="muted intro">People writing to you for the first time. Say where their mail goes, once.</p>
+    <div class="sub"><p class="muted intro">People writing to you for the first time. Say where their mail goes, once.</p><AllKeys /></div>
   </header>
 
   <InlineHint title="New senders" text="First mail from someone new waits here. You decide once, and Fluyo remembers." />
@@ -73,9 +62,9 @@
       <p class="sr">Keys on a sender: y lets in, u sends to Updates, e to Receipts, x blocks.</p>
       {#each senders as w (w.addr)}
         {@const name = senderName(w.first.from)}
-        <!-- The card takes focus so the TUI's keys decide on the sender it shows. -->
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-        <article class="sender card focus" tabindex="0" aria-label={`${name}, ${w.addr}`} aria-busy={busy[w.addr] || undefined} onkeydown={(e) => key(e, w)} data-testid="sender">
+        <!-- The card takes focus so the keys decide on the sender it shows. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <article class="sender card focus" class:sel={cursor.id === w.first.id} tabindex="0" aria-label={`${name}, ${w.addr}`} aria-busy={deciding[w.addr] || undefined} data-row={w.first.id} data-label={`${name}, ${w.first.subject || "(no subject)"}`} data-testid="sender">
           <Avatar person={name} size="xl" />
           <div class="body">
             <div class="text">
@@ -88,10 +77,10 @@
               <span class="muted snippet">{w.first.preview}</span>
             </div>
             <div class="decide">
-              <button type="button" class="btn btn-primary press focus" disabled={busy[w.addr]} onclick={() => decide(w, "in")}><Icon name="check" />Let in</button>
-              <button type="button" class="btn press focus" disabled={busy[w.addr]} onclick={() => decide(w, "updates")}><Icon name="updates" />Updates</button>
-              <button type="button" class="btn press focus" disabled={busy[w.addr]} onclick={() => decide(w, "receipts")}><Icon name="receipts" />Receipts</button>
-              <button type="button" class="btn btn-ghost press focus block" disabled={busy[w.addr]} onclick={() => decide(w, "block")}><Icon name="block" />Block</button>
+              <button type="button" class="btn btn-primary press focus" disabled={deciding[w.addr]} onclick={() => decide(w, "in")}><Icon name="check" />Let in</button>
+              <button type="button" class="btn press focus" disabled={deciding[w.addr]} onclick={() => decide(w, "updates")}><Icon name="updates" />Updates</button>
+              <button type="button" class="btn press focus" disabled={deciding[w.addr]} onclick={() => decide(w, "receipts")}><Icon name="receipts" />Receipts</button>
+              <button type="button" class="btn btn-ghost press focus block" disabled={deciding[w.addr]} onclick={() => decide(w, "block")}><Icon name="block" />Block</button>
             </div>
           </div>
         </article>
@@ -120,6 +109,8 @@
 <style>
   .head { display: flex; flex-direction: column; gap: var(--space-2); }
   .intro { max-width: var(--measure-text); }
+  .sub { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-6); }
+  @media (hover: hover) { .sender.sel { border-color: var(--accent); } }
   .group { display: flex; flex-direction: column; gap: var(--space-3); }
   .sender { display: grid; grid-template-columns: var(--avatar-xl) minmax(0, 1fr); gap: var(--space-4); padding: var(--space-6); }
   .body { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }

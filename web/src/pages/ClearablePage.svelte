@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AllKeys from "../components/AllKeys.svelte";
   import Icon from "../components/Icon.svelte";
   import InlineHint from "../components/InlineHint.svelte";
   import ConversationRow from "../components/ConversationRow.svelte";
@@ -76,6 +77,7 @@
     <div class="title">
       <h1 class="t-display-xl page-title">{name}</h1>
       <p class="muted">{copy[stream].intro}{#if list.items.length}<span class="ink-2">{" " + counts(list.items)}</span>{/if}</p>
+      <AllKeys />
     </div>
     {#if list.items.length}
       <button type="button" class="btn btn-l press focus" disabled={clearing} onclick={clear}><Icon name="check" />{clearing ? "Clearing" : "Clear all"}</button>

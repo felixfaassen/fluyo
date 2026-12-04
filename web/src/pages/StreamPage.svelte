@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AllKeys from "../components/AllKeys.svelte";
   import Avatar from "../components/Avatar.svelte";
   import Icon from "../components/Icon.svelte";
   import ConversationRow from "../components/ConversationRow.svelte";
@@ -43,7 +44,7 @@
 <div class="column">
   <header class="head">
     <h1 class="t-display-xl page-title">{inbox ? `${greeting(now)}, ${firstName(session.user)}` : nameOf(stream)}</h1>
-    {#if inbox}<p class="muted">{summary} {longDate(now)}.</p>{/if}
+    <div class="sub">{#if inbox}<p class="muted">{summary} {longDate(now)}.</p>{/if}<AllKeys /></div>
   </header>
 
   <nav aria-label="Streams" class="chips phone-only">
@@ -125,6 +126,7 @@
   }
   .chip.on { background: var(--ink); border-color: var(--ink); color: var(--ground); font-weight: var(--body-strong-weight); }
   .head { display: flex; flex-direction: column; gap: var(--space-1); }
+  .sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-6); }
   .group { display: flex; flex-direction: column; gap: var(--space-3); }
   .seen { gap: var(--space-1); }
   .seen h2 { margin-bottom: var(--space-2); }

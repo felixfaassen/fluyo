@@ -1,10 +1,17 @@
 <script lang="ts">
+  import { flushSync } from "svelte";
   import Avatar from "./components/Avatar.svelte";
   import Icon from "./components/Icon.svelte";
+  import KeySheet from "./components/KeySheet.svelte";
   import SelectionBar from "./components/SelectionBar.svelte";
   import Sidebar from "./components/Sidebar.svelte";
-  import { api, type Stream } from "./lib/api";
-  import { announce, folderList, folders, go, handle, lists, loadAll, nameOf, route, searchBack, session, streams, toast } from "./lib/state.svelte";
+  import { api, type Action, type Decision, type Stream, type Summary } from "./lib/api";
+  import { senderName } from "./lib/format";
+  import { ignored, numbered, pick } from "./lib/keys";
+  import {
+    act, announce, cursor, decideSender, folderList, folders, go, handle, here, keySheet, last, lists, live, loadAll, loadFolders, nameOf, refresh, route,
+    searchBack, selection, session, streams, toast, togglePile,
+  } from "./lib/state.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
   import DecidePage from "./pages/DecidePage.svelte";
   import FolderPage from "./pages/FolderPage.svelte";
@@ -42,25 +49,170 @@
       : null,
   );
 
+  const pageName = $derived(
+    view.page === "stream" ? nameOf(view.stream)
+    : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
+    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : "Conversation",
+  );
+
   // Search's back link returns to the last page before it.
   $effect(() => {
     if (view.page === "search" || view.page === "login") return;
     searchBack.href = route.path + route.search;
-    searchBack.label =
-      view.page === "stream" ? nameOf(view.stream)
-      : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
-      : view.page === "sender" ? "New senders" : "Conversation";
+    searchBack.label = pageName;
   });
 
-  // The / key searches from every page, except while typing in a field.
+  // The selected row (row 14 of the canvas). Every list marks its rows with data-row (an id) and
+  // data-label (what a screen reader hears); the keys walk them in the order the page shows them.
+  const rows = () => [...document.querySelectorAll<HTMLElement>("main [data-row]")];
+  const target = (r: HTMLElement) => (r.matches("a, [tabindex]") ? r : r.querySelector<HTMLElement>("a"));
+  const heard = (rs: HTMLElement[], i: number) => `${rs[i].dataset.label}, ${i + 1} of ${rs.length}`;
+  let away = false; // a page without rows, such as the open conversation, showed since the list
+
+  // Keeps the selection on a row the list shows: the first on a page just opened; after a row
+  // left, the one below it, or the one above at the end.
+  function sync() {
+    const rs = rows();
+    if (!rs.length) {
+      if (route.path !== cursor.path) away = true;
+      return;
+    }
+    const arrived = away;
+    away = false;
+    const ids = rs.map((r) => r.dataset.row ?? "");
+    if (cursor.path !== route.path) return void Object.assign(cursor, { path: route.path, id: ids[0], index: 0 });
+    const i = pick(ids, cursor.id, cursor.index);
+    const gone = ids[i] !== cursor.id;
+    Object.assign(cursor, { id: ids[i], index: i });
+    if (!gone || (document.activeElement && document.activeElement !== document.body)) return;
+    target(rs[i])?.focus();
+    live.text = `${arrived ? `Back in ${pageName}. ` : ""}${heard(rs, i)}`;
+  }
+  $effect(() => {
+    const o = new MutationObserver(sync);
+    o.observe(document.body, { childList: true, subtree: true });
+    return () => o.disconnect();
+  });
+  // Tab and the selection are the same row: focus in a row selects it.
+  function focusin(e: FocusEvent) {
+    const r = (e.target as HTMLElement).closest<HTMLElement>("main [data-row]");
+    if (!r) return;
+    const rs = rows();
+    Object.assign(cursor, { path: route.path, id: r.dataset.row ?? "", index: rs.indexOf(r) });
+  }
+
+  /** The conversation behind a row: its id is the message id the list shows. */
+  const item = (id: string): Summary | undefined =>
+    [...Object.values(lists), folderList].flatMap((l) => l.items).find((m) => m.id === id);
+  const verbs: Record<string, Action> = { a: "archive", d: "delete", U: "unread" };
+  const decisions: Record<string, Decision> = { y: "in", u: "updates", e: "receipts", x: "block" };
+
+  // The one key handler of the web app: the keys of the sheet, never while typing in a field or with a modifier held.
   function key(e: KeyboardEvent) {
-    if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || !session.user) return;
-    const t = e.target as HTMLElement;
-    if (t.closest("input, textarea, select, [contenteditable]")) return;
-    e.preventDefault();
-    const field = (document.getElementById("search-q") ?? document.getElementById("search-side")) as HTMLInputElement | null;
-    if (field?.offsetParent) field.focus();
-    else go("/search");
+    if (!session.user || keySheet.open || ignored(e) || document.querySelector("[aria-modal=true]")) return;
+    const k = e.key;
+    const rs = rows();
+    const i = rs.findIndex((r) => r.dataset.row === cursor.id);
+    const row = rs[i];
+    const m = row ? item(row.dataset.row ?? "") : undefined;
+    const done = () => e.preventDefault();
+
+    if (k === "j" || k === "k") {
+      if (!rs.length) return;
+      done();
+      const n = Math.min(Math.max((i < 0 ? 0 : i) + (k === "j" ? 1 : -1), 0), rs.length - 1);
+      Object.assign(cursor, { path: route.path, id: rs[n].dataset.row ?? "", index: n });
+      target(rs[n])?.focus();
+      rs[n].scrollIntoView({ block: "nearest" });
+      live.text = heard(rs, n);
+    } else if (k === "Enter") {
+      // A focused link or button opens itself; from anywhere else ↵ opens the selected row.
+      const t = e.target as HTMLElement;
+      if (!row || (t !== document.body && !t.matches("[data-row]"))) return;
+      done();
+      (row.matches("a") ? row : row.querySelector<HTMLElement>("a"))?.click();
+    } else if (k === "Escape") {
+      const menu = document.querySelector<HTMLDetailsElement>("details[open]");
+      if (menu) {
+        menu.open = false;
+        menu.querySelector<HTMLElement>("summary")?.focus();
+      } else document.querySelector<HTMLElement>("main [data-back]")?.click();
+    } else if (/^[1-7]$/.test(k)) {
+      done();
+      const s = numbered[Number(k) - 1];
+      go(s === "inbox" ? "/" : `/stream/${s}`);
+    } else if (k === "/") {
+      done();
+      const field = (document.getElementById("search-q") ?? document.getElementById("search-side")) as HTMLInputElement | null;
+      if (field?.offsetParent) field.focus();
+      else go("/search");
+    } else if (k === "?") {
+      done();
+      keySheet.open = true;
+    } else if (k === "R") {
+      done();
+      announce("Refreshing.");
+      void refresh().then(loadFolders).then(() => announce("Up to date."));
+    } else if (k === "c") {
+      done();
+      announce("Writing a new message comes in a later release. Reply works on any conversation.");
+    } else if (k === "z") {
+      if (!last.undo) return;
+      done();
+      const u = last.undo;
+      [last.undo, toast.text, toast.undo] = [null, "", null];
+      u();
+    } else if (view.page === "thread") {
+      const f = here.thread?.[k];
+      if (!f) return;
+      done();
+      f();
+    } else if (view.page === "stream" && view.stream === "newsenders" && decisions[k]) {
+      const addr = m?.from?.[0]?.email?.toLowerCase();
+      if (!m || !addr) return;
+      done();
+      void decideSender(addr, senderName(m.from), decisions[k]);
+    } else if (m && view.page !== "search" && !(view.page === "stream" && view.stream === "trash")) {
+      conversationKey(k, m, done);
+    }
+  }
+
+  // The keys on the selected conversation of a list; a, d, U and v act on the ticked ones when there are.
+  function conversationKey(k: string, m: Summary, done: () => void) {
+    const ticked = selectable ? selectable.items.filter((x) => selection.ids.includes(x.id)) : [];
+    if (k === "r") {
+      done();
+      here.reply = true;
+      go(`/message/${encodeURIComponent(m.id)}`);
+    } else if (k === "t" || k === "p") {
+      done();
+      void togglePile(k === "t" ? "toreply" : "keep", m);
+    } else if (verbs[k]) {
+      done();
+      void act(verbs[k], ticked.length ? ticked : [m]);
+    } else if (k === "s" && selectable) {
+      done();
+      selection.ids = selection.ids.includes(m.id) ? selection.ids.filter((x) => x !== m.id) : [...selection.ids, m.id];
+    } else if (k === "v" && selectable) {
+      // Move to opens on the selection bar; with nothing ticked it moves the selected row. That tick
+      // is v's own: closing the menu without a pick takes it away, so a later a acts on the selected row.
+      done();
+      const own = !ticked.length;
+      if (own) selection.ids = [m.id];
+      flushSync(); // the selection bar renders now, with its Move to menu
+      const d = document.querySelector<HTMLDetailsElement>("[data-testid=selection-bar] details");
+      if (!d) return;
+      if (own) {
+        const closed = () => {
+          if (d.open) return;
+          d.removeEventListener("toggle", closed);
+          selection.ids = [];
+        };
+        d.addEventListener("toggle", closed);
+      }
+      d.open = true;
+      d.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    }
   }
 
   // Who is signed in decides between the login screen and the shell.
@@ -100,7 +252,7 @@
   ] as const;
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onfocusin={focusin} />
 
 {#if view.page === "login"}
   <Login reason={new URLSearchParams(route.search).get("error") ?? ""} />
@@ -135,13 +287,22 @@
       {:else}
         <StreamPage stream={view.stream} />
       {/if}
-      {#if toast.text}
-        <div class="status fade-in" role="status" data-testid="status-line">
-          <span class="status-text">{toast.text}</span>
-          {#if toast.undo}<button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; u?.(); }}>{toast.label}</button>{/if}
-        </div>
-      {/if}
+      <!-- The one polite live region: the status line, and where the selection went. -->
+      <div role="status" class="live">
+        {#if toast.text}
+          <div class="status fade-in" data-testid="status-line">
+            <span class="status-text">{toast.text}{#if toast.undo && toast.label === "Undo"}<span class="sr">&#32;Undo with z.</span>{/if}</span>
+            {#if toast.undo}
+              <button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; last.undo = null; u?.(); }}>
+                {toast.label}{#if toast.label === "Undo"}<kbd class="key t-caption z desktop-only" aria-hidden="true">z</kbd>{/if}
+              </button>
+            {/if}
+          </div>
+        {/if}
+        <span class="sr" data-testid="selection-said">{live.text}</span>
+      </div>
     </main>
+    {#if keySheet.open}<KeySheet onclose={() => (keySheet.open = false)} />{/if}
     <nav aria-label="Main" class="tabbar phone-only">
       {#each tabs as t (t.key)}
         <a href={t.href} onclick={(e) => nav(e, t.href)} aria-current={active === t.key ? "page" : undefined} class="tab press focus" class:on={active === t.key}>
@@ -164,18 +325,19 @@
   .tools { display: flex; align-items: center; gap: var(--space-2); }
   .find { display: flex; align-items: center; justify-content: center; width: var(--control-l); height: var(--control-l); color: var(--ink-2); }
   .me { padding: var(--space-1); border: var(--hairline) solid transparent; border-radius: var(--radius-pill); background: transparent; cursor: pointer; }
+  .live { position: fixed; left: 50%; bottom: var(--status-bottom); transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100% - var(--space-8)); }
   .status {
-    position: fixed; left: 50%; bottom: var(--status-bottom); transform: translateX(-50%); z-index: 6;
-    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
-    width: max-content; max-width: calc(100% - var(--space-8)); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
     border-radius: var(--radius-card); background: var(--toast); color: var(--on-toast); box-shadow: var(--shadow-toast);
     font-size: var(--ui-size);
   }
   .status-text { flex: 1 1 auto; }
   .undo {
     min-height: var(--control-s); padding: 0 var(--space-4); border: var(--hairline) solid var(--toast-border); border-radius: var(--radius-pill);
+    display: inline-flex; align-items: center; gap: var(--space-2);
     background: transparent; color: var(--on-toast); font-size: var(--small-size); font-weight: var(--ui-weight); cursor: pointer;
   }
+  .z { border-radius: var(--radius-pill); border-color: transparent; background: var(--on-toast); color: var(--toast); }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
     padding: var(--space-2) var(--space-2) var(--space-6);

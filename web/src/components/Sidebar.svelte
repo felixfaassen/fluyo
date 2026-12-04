@@ -89,7 +89,6 @@
   }
   .search input { flex: 1 1 auto; min-width: 0; min-height: var(--control-s); border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--small-size); outline: none; }
   .search input::-webkit-search-cancel-button { display: none; }
-  .key { flex: none; min-width: var(--badge); padding: 0 var(--space-1); border: var(--hairline) solid var(--border-control); border-radius: var(--radius-input); color: var(--ink-2); text-align: center; line-height: var(--badge); }
   .group { display: flex; flex-direction: column; gap: var(--space-2); }
   .label { padding: 0 var(--space-3); }
   .items { display: flex; flex-direction: column; gap: var(--hairline); }
