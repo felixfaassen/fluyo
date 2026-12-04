@@ -62,12 +62,12 @@ to the mail server directly.
 | `unread <id>...`, `unread --from <id>` | `mark-unread`: every received message of the conversations becomes unread. With `--from`, `unread-from` marks that message and every later one; your own replies stay read |
 | `move <id>... --folder <name\|id>` | `move`: the conversations move to the folder, out of every stream and pile; the name is looked up with `list-folders` |
 | `restore <id>...` | `restore`: each id names a message in the Archive, the trash or Junk; its conversation there goes back to the sender's stream (Updates or Receipts when the sender has that decision, else the Inbox) and back onto To reply and Keep if it was on them |
-| `undo` | `undo`: puts back what the last `archive`, `delete`, `spam`, `unread`, `move` or `restore` of this CLI changed. Each of those keeps its undo list in `undo.json` beside the config file |
+| `undo` | `undo`: puts back what the last `archive`, `delete`, `spam`, `unread`, `move`, `restore`, `to-reply`, `keep` or `remind` of this CLI changed. Each of those keeps its undo list in `undo.json` beside the config file |
 | `folders` | `list-folders`: the Inbox, the Archive, the trash, Junk and every folder made in any mail client, with their ids |
 | `empty-trash --yes` | `empty-trash`: deletes every message in the trash for good; without `--yes` it stops and asks for it |
 | `forward <id> --to <addr>... [--cc …] [--bcc …] [--subject <s>] [--body <text> \| --body-file <path>]` | `forward`: your text, then the original quoted under its From, Date, Subject and To, with its attachments attached; the subject defaults to `Fwd:` and the original's |
-| `to-reply <id> [--off]`, `keep <id> [--off]` | `put-…` adds the conversation of the message, `delete-…` with `--off` takes it out. A new message in the conversation joins it |
-| `remind <id> <when>`, `remind <id> --off` | `put-remind`: the conversation of the message leaves its stream for Remind me and comes back to the top of the Inbox, unread, at `<when>` or when a new message arrives in it; its newest message gets a new id. `<when>` is `later` (17:00 today), `tomorrow` (08:00), `next-week` (Monday 08:00), a duration such as `2h`, or a local time such as `"2026-12-14 08:00"`. `delete-remind` with `--off` brings it back now. The first reminder of an account is set in the web app; before that this fails with "Set your first reminder in the web app" (see the scheduler under [The HTTP API](#the-http-api)) |
+| `to-reply <id>... [--off]`, `keep <id>... [--off]` | `put-…` adds the conversations of the messages, `delete-…` with `--off` takes them out, each with its own result and the undo list `undo` uses. A new message in a conversation joins it. The API path is `/api/v1/mail/conversations/to-reply` (and `/keep`) with the ids in the body; the old per-message path `/messages/{id}/to-reply` is gone |
+| `remind <id>... <when>`, `remind <id>... --off` | `put-remind` on `/api/v1/mail/conversations/remind`: the conversation of each message leaves its stream for Remind me and comes back to the top of the Inbox, unread, at `<when>` or when a new message arrives in it; its newest message gets a new id. `<when>` is `later` (17:00 today), `tomorrow` (08:00), `next-week` (Monday 08:00), a duration such as `2h`, or a local time such as `"2026-12-14 08:00"`. `delete-remind` with `--off` brings it back now; `undo` puts back the reminders as they were. The first reminder of an account is set in the web app; before that this fails with "Set your first reminder in the web app" (see the scheduler under [The HTTP API](#the-http-api)) |
 
 - **Where the API is:** `--api <url>` on any verb, else the config key `api`, the origin of
   `fluyo serve` (for example `http://127.0.0.1:8080`). With neither set the verb stops and names
@@ -103,11 +103,11 @@ It needs a terminal and a `fluyo login`.
 | `esc` | Back; ends a search |
 | `r` | Reply in a text area; `ctrl+s` sends (`reply`), `esc` cancels and asks first when text was typed |
 | `c` | New message: To, Cc, Subject and the text; `tab` moves between them, `ctrl+s` sends (`send-message`) |
-| `t` | Add the message to To reply, or take it out (`put-to-reply`, `delete-to-reply`) |
-| `p` | Add the message to Keep, or take it out (`put-keep`, `delete-keep`) |
+| `t` | Add the message to To reply, or take it out (`put-to-reply`, `delete-to-reply`); with ticks, the ticked ones, out only when all are on it; `z` undoes |
+| `p` | Add the message to Keep, or take it out (`put-keep`, `delete-keep`); with ticks as `t` |
 | `a`, `d`, `U` | Archive the conversation, delete it to the trash, or mark it unread (`archive`, `delete`, `mark-unread`); on an open message, back to the list with the next one selected |
 | `v` | Move the conversation to a folder: pick the Inbox, the Archive or a folder with `j`/`k`, `↵` moves, `esc` cancels (`list-folders`, `move`) |
-| `s` | Tick the conversation (`✓`), or untick it; `a`, `d`, `U` and `v` then act on every ticked one. Switching stream clears the ticks |
+| `s` | Tick the conversation (`✓`), or untick it; `a`, `d`, `U`, `v`, `t` and `p` then act on every ticked one. Switching stream clears the ticks |
 | `z` | Undo the last `a`, `d`, `U` or `v` (`undo`) |
 | `y` `u` `e` `x` | In New senders: the sender goes to Inbox, Updates or Receipts, or is blocked (`decide-sender`) |
 | `/` | Search all mail, typed operators included; the results replace the list until `esc` (`search`) |
@@ -269,8 +269,8 @@ or a person acted for.
 `fluyo serve` serves the Mail and Triage operations of the API as MCP tools at `/mcp`
 (Streamable HTTP, stateless, built with the official Go SDK). Each tool is named after its
 operation: `list_stream`, `search`, `read_message`, `send_message`, `reply`, `decide_sender`,
-`move_sender`, `undecide_sender`, `clear_stream`, `restore_stream`, and `to_reply`, `keep` and `remind` with an `on` flag (default true; false takes the message
-off the pile, or cancels the reminder). Their input schemas come from the OpenAPI document, so they take the API's names,
+`move_sender`, `undecide_sender`, `clear_stream`, `restore_stream`, and `to_reply`, `keep` and `remind` on a list of `ids` with an `on` flag (default true; false takes the
+conversations off the pile, or cancels the reminders), each returning the undo list. Their input schemas come from the OpenAPI document, so they take the API's names,
 enums and limits. [MCP tools](mcp.md) lists each tool with its arguments.
 
 - **One path for every client.** A tool call is an in-process request to the API with the

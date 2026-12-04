@@ -63,13 +63,13 @@ func TestRemindAcrossRestart(t *testing.T) {
 
 	// The CLI cannot set the first reminder; the web app can, and creates the key.
 	cancel := deliver("remind cancel " + tag)
-	in := map[string]any{"at": time.Now().Add(time.Hour)}
-	if code, body := webPut(t, hc, nil, "/api/v1/mail/messages/"+cancel+"/remind", in, map[string]string{"Authorization": "Bearer " + tok, "Fluyo-Client": "cli"}); code != 409 ||
+	in := map[string]any{"ids": []string{cancel}, "at": time.Now().Add(time.Hour)}
+	if code, body := webPut(t, hc, nil, "/api/v1/mail/conversations/remind", in, map[string]string{"Authorization": "Bearer " + tok, "Fluyo-Client": "cli"}); code != 409 ||
 		!strings.Contains(body, "Set your first reminder in the web app") {
 		t.Fatalf("first reminder from the CLI: %d %s", code, body)
 	}
 	session := webLogin(t, hc, user, pw)
-	if code, body := webPut(t, hc, session, "/api/v1/mail/messages/"+cancel+"/remind", in, map[string]string{"Fluyo-Client": "web"}); code != 204 {
+	if code, body := webPut(t, hc, session, "/api/v1/mail/conversations/remind", in, map[string]string{"Fluyo-Client": "web"}); code != 200 {
 		t.Fatalf("first reminder from the web app: %d %s", code, body)
 	}
 	key := newest(t, tok, "operation=create-scheduler-key")
@@ -82,7 +82,7 @@ func TestRemindAcrossRestart(t *testing.T) {
 	if !slices.ContainsFunc(list("remind"), func(m item) bool { return m.ID == cancel && m.RemindAt != nil }) {
 		t.Fatal("reminded message not in Remind me with its time")
 	}
-	call(t, tok, cli, "DELETE", "/api/v1/mail/messages/"+cancel+"/remind", nil, 204, nil)
+	call(t, tok, cli, "DELETE", "/api/v1/mail/conversations/remind", map[string]any{"ids": []string{cancel}}, 200, nil)
 	if !slices.ContainsFunc(list("inbox"), func(m item) bool { return m.ID == cancel }) || len(list("remind")) != 0 {
 		t.Fatal("cancelled reminder not back in the Inbox")
 	}
@@ -91,7 +91,7 @@ func TestRemindAcrossRestart(t *testing.T) {
 	subject := "remind restart " + tag
 	id := deliver(subject)
 	call(t, tok, cli, "PUT", "/api/v1/mail/messages/"+id+"/seen", nil, 204, nil)
-	call(t, tok, cli, "PUT", "/api/v1/mail/messages/"+id+"/remind", map[string]any{"at": time.Now().Add(time.Minute)}, 204, nil)
+	call(t, tok, cli, "PUT", "/api/v1/mail/conversations/remind", map[string]any{"ids": []string{id}, "at": time.Now().Add(time.Minute)}, 200, nil)
 	if slices.ContainsFunc(list("newsenders"), func(m item) bool { return m.ID == id }) {
 		t.Fatal("reminded message still in New senders")
 	}

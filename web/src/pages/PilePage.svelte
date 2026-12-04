@@ -9,7 +9,7 @@
   import { api, type Summary } from "../lib/api";
   import { listTime, senderName } from "../lib/format";
   import { byDue, moment, pileSummary } from "../lib/remind";
-  import { announce, cursor, go, handle, lists, load, nameOf, remindFailed } from "../lib/state.svelte";
+  import { announce, cursor, go, handle, lists, load, nameOf, remindFailed, selection } from "../lib/state.svelte";
   import AllKeys from "../components/AllKeys.svelte";
 
   let { pile }: { pile: "toreply" | "keep" | "remind" } = $props();
@@ -98,6 +98,10 @@
     }
   }
 
+  function tick(id: string, on: boolean) {
+    selection.ids = on ? [...selection.ids, id] : selection.ids.filter((x) => x !== id);
+  }
+
   function open(e: MouseEvent, href: string) {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
@@ -128,7 +132,10 @@
       <div class="card">
         {#each items as m, i (m.id)}
           {@const href = `/message/${encodeURIComponent(m.id)}`}
-          <div class="item" class:first={i === 0} class:sel={cursor.id === m.id} data-row={m.id} data-label={`${senderName(m.from)}, ${m.subject || "(no subject)"}`} data-testid="pile-item">
+          <div class="item" class:first={i === 0} class:sel={cursor.id === m.id} class:checked={selection.ids.includes(m.id)} data-row={m.id} data-label={`${senderName(m.from)}, ${m.subject || "(no subject)"}`} data-testid="pile-item">
+            <label class="pick" class:on={selection.ids.length > 0}>
+              <input type="checkbox" class="focus" checked={selection.ids.includes(m.id)} onchange={(e) => tick(m.id, e.currentTarget.checked)} data-testid="select-row" /><span class="sr">Select the conversation with {senderName(m.from)}</span>
+            </label>
             <a {href} onclick={(e) => open(e, href)} class="link focus">
               <Avatar person={senderName(m.from)} />
               <span class="text">
@@ -178,13 +185,19 @@
   .group { display: flex; flex-direction: column; gap: var(--space-3); }
   .item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-5); border-top: var(--hairline) solid var(--divider); }
   .item.first { border-top-color: transparent; }
+  .item.checked { background: var(--surface-focus); }
+  /* The checkbox of a row, as in the streams: on hover, on focus and while any row is ticked. */
+  .pick { flex: none; display: flex; align-items: center; justify-content: center; width: var(--control-l); height: var(--control-l); margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) calc(var(--space-2) * -1) calc(var(--space-3) * -1); opacity: 0; cursor: pointer; }
+  .pick input { width: var(--icon-s); height: var(--icon-s); margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .item:hover .pick, .pick:focus-within, .pick.on, .checked .pick { opacity: 1; }
+  @media (hover: none) { .pick { opacity: 1; } }
   @media (hover: hover) {
     .item.sel { background: var(--surface-focus); box-shadow: inset 0 0 0 calc(var(--hairline) * 2) var(--accent); }
     .item.sel .link.focus:focus-visible { border-color: transparent !important; box-shadow: none; }
   }
   .sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-6); }
   .link {
-    flex: 1 1 var(--measure-text); min-width: 0; display: grid; grid-template-columns: var(--avatar-l) minmax(0, 1fr) auto; gap: var(--space-4); align-items: start;
+    flex: 1 1 calc(var(--measure-text) - var(--control-l)); min-width: 0; display: grid; grid-template-columns: var(--avatar-l) minmax(0, 1fr) auto; gap: var(--space-4); align-items: start;
     border: var(--hairline) solid transparent; border-radius: var(--radius-input); color: var(--ink); text-decoration: none;
   }
   .link:hover { color: var(--ink); }

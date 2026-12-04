@@ -1,5 +1,6 @@
-import { api, ApiError, type Action, type Before, type Decision, type Folder, type Stream, type Summary } from "./api";
-import { doneText, outcome } from "./manage";
+import { api, ApiError, type Action, type Before, type Decision, type Folder, type Pile, type Stream, type Summary } from "./api";
+import { doneText, outcome, pileText } from "./manage";
+import { moment } from "./remind";
 import { decisionText, isFrom } from "./triage";
 
 /** The page the app shows, from the address bar: /, /stream/<stream>, /folder/<id>, /message/<id>, /sender/<addr> or /login. */
@@ -149,25 +150,34 @@ export async function act(action: Action, items: Summary[], folder?: Folder): Pr
   }
 }
 
-/** Puts the conversation of m on To reply or Keep, or takes it off, with Undo in the status bar. */
-export async function togglePile(s: "toreply" | "keep", m: Summary) {
-  const name = s === "toreply" ? "to-reply" : "keep";
-  const set = !lists[s].items.some((x) => x.threadId === m.threadId);
+export type PileKey = "toreply" | "keep" | "remind";
+const pileApi: Record<PileKey, Pile> = { toreply: "to-reply", keep: "keep", remind: "remind" };
+
+/** Puts the conversations of items on pile s (Remind me until at) or takes them off, with Undo in the status bar. */
+export async function pile(s: PileKey, items: Summary[], on: boolean, at?: Date): Promise<boolean> {
   try {
-    await api.pile(name, m.id, set);
-    announce(set ? `Added to ${nameOf(s)}.` : `Taken out of ${nameOf(s)}.`, async () => {
-      try {
-        await api.pile(name, m.id, !set);
-        announce("Back as it was.");
-      } catch (err) {
-        announce(failure(handle(err), "undo that"));
-      }
-      await load(s);
-    });
+    const res = await api.piles(pileApi[s], items.map((m) => m.id), on, at);
+    const { done, failed } = outcome(res);
+    if (!on) {
+      const threads = items.filter((m) => done.includes(m.id)).map((m) => m.threadId);
+      lists[s].items = lists[s].items.filter((m) => !threads.includes(m.threadId));
+    }
+    selection.ids = [];
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- the time of the status line, read once
+    announce(pileText(nameOf(s), on, done.length, at ? moment(at, new Date()) : "") + failed, res.undo.length ? () => undo(res.undo) : null);
+    void refresh();
+    return done.length > 0;
   } catch (err) {
-    announce(failure(handle(err), `change ${nameOf(s)}`));
+    if (s === "remind") remindFailed(err, on ? "set the reminder" : "bring that back");
+    else announce(failure(handle(err), `change ${nameOf(s)}`));
+    return false;
   }
-  await load(s);
+}
+
+/** t and p: puts items on To reply or Keep, or takes them off when every one is on it already. */
+export function togglePile(s: "toreply" | "keep", items: Summary[]) {
+  const on = !items.every((m) => lists[s].items.some((x) => x.threadId === m.threadId));
+  return pile(s, items, on);
 }
 
 // A 401 means the session ended: back to the login screen.

@@ -44,8 +44,11 @@
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
     view.page === "folder" ? { items: folderList.items, kind: "folder" as const }
-    : view.page === "stream" && !["newsenders", "toreply", "keep", "remind"].includes(view.stream)
-      ? { items: lists[view.stream].items, kind: view.stream === "archive" || view.stream === "trash" ? view.stream : ("stream" as const) }
+    : view.page === "stream" && view.stream !== "newsenders"
+      ? {
+          items: lists[view.stream].items,
+          kind: ["archive", "trash", "toreply", "keep", "remind"].includes(view.stream) ? (view.stream as Exclude<Stream, "inbox" | "updates" | "receipts" | "newsenders">) : ("stream" as const),
+        }
       : null,
   );
 
@@ -177,7 +180,7 @@
     }
   }
 
-  // The keys on the selected conversation of a list; a, d, U and v act on the ticked ones when there are.
+  // The keys on the selected conversation of a list; a, d, U, v, t and p act on the ticked ones when there are.
   function conversationKey(k: string, m: Summary, done: () => void) {
     const ticked = selectable ? selectable.items.filter((x) => selection.ids.includes(x.id)) : [];
     if (k === "r") {
@@ -186,7 +189,7 @@
       go(`/message/${encodeURIComponent(m.id)}`);
     } else if (k === "t" || k === "p") {
       done();
-      void togglePile(k === "t" ? "toreply" : "keep", m);
+      void togglePile(k === "t" ? "toreply" : "keep", ticked.length ? ticked : [m]);
     } else if (verbs[k]) {
       done();
       void act(verbs[k], ticked.length ? ticked : [m]);

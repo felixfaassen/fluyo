@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type Message } from "./api";
-import { doneText, moveTargets, outcome, parseAddresses, replyTargets, unreadFrom } from "./manage";
+import { doneText, moveTargets, outcome, parseAddresses, pileText, replyTargets, unreadFrom } from "./manage";
 
 const msg = (id: string, from: string, extra: Partial<Message> = {}): Message =>
   ({ id, threadId: "t", receivedAt: "", from: [{ email: from }], subject: "", preview: "", unread: false, to: null, cc: null, replyTo: null, text: "", attachments: null, streams: null, ...extra }) as Message;
@@ -57,5 +57,14 @@ describe("manage", () => {
     const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/v1/mail/conversations/move");
     expect(init.body).toBe('{"ids":["m1"],"folder":"box-1"}');
+  });
+});
+
+describe("pileText", () => {
+  it("says where a selection went on or off a pile", () => {
+    expect(pileText("To reply", true, 3)).toBe("3 conversations on To reply.");
+    expect(pileText("Keep", false, 1)).toBe("1 conversation taken off Keep.");
+    expect(pileText("Remind me", true, 2, "tomorrow at 08:00")).toBe("2 conversations come back tomorrow at 08:00.");
+    expect(pileText("Remind me", false, 2)).toBe("2 conversations are back in their streams.");
   });
 });
