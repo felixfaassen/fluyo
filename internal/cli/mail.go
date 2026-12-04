@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,8 +58,16 @@ var mailVerbs = []mailVerb{
 			}
 			return a.printDone(c, done, cl.Seen(ctx, c.args[0], !*c.off))
 		}},
-	{name: "search", args: "<text> [--limit N] [--offset N]", summary: "full-text search over all mail", nargs: 1,
-		example: `fluyo mail search "invoice march"`, ops: []string{"search"}, flags: (*mailCmd).pageFlags, run: (*app).mailSearch},
+	{name: "search", args: "<text> [--from S] [--has-attachment] [--in PLACE] [--limit N] [--offset N]",
+		summary: "find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; " +
+			"the text may carry from:, has:attachment and in:", nargs: 1,
+		example: `fluyo mail search "pakhuis from:ruben in:archive"`, ops: []string{"search"},
+		flags: func(c *mailCmd) {
+			c.sender = c.String("from", "", "only mail from this sender: a name or an address, or part of one")
+			c.attached = c.Bool("has-attachment", false, "only mail with an attachment")
+			c.in = c.String("in", "", "only mail in this place: inbox, newsenders, updates, receipts, remind, toreply, keep, archive, trash, spam, sent or a folder name")
+			c.pageFlags()
+		}, run: (*app).mailSearch},
 	{name: "send", args: "--to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> | --body-file <path>]", summary: "send a new message; the body comes from stdin without --body or --body-file",
 		example: `fluyo mail send --to alice@example.com --subject "Lunch" --body "Noon?"`, ops: []string{"send-message"},
 		flags: func(c *mailCmd) {
@@ -150,6 +159,8 @@ type mailCmd struct {
 	folder         *string
 	message, from  *bool
 	yes            *bool
+	sender, in     *string // search filters
+	attached       *bool
 }
 
 func (c *mailCmd) pageFlags() {
@@ -300,7 +311,8 @@ func (a *app) mailSearch(ctx context.Context, c *mailCmd) error {
 	if err != nil {
 		return err
 	}
-	items, raw, err := cl.Search(ctx, c.args[0], a.page(c))
+	q := mail.Query{Text: c.args[0], From: *c.sender, HasAttachment: *c.attached, In: *c.in}
+	items, raw, err := cl.Search(ctx, q, a.page(c))
 	return a.printList(c, items, raw, err)
 }
 
@@ -320,6 +332,13 @@ func (a *app) printList(c *mailCmd, items []mail.Summary, raw []byte, err error)
 		}
 		if it.Count > 1 {
 			subject = fmt.Sprintf("%s (%d)", subject, it.Count)
+		}
+		if it.In != "" { // a search result: where it is
+			where := []string{cmp.Or(it.Folder, it.In)}
+			for _, p := range it.Piles {
+				where = append(where, string(p))
+			}
+			subject += "  [" + strings.Join(where, ", ") + "]"
 		}
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", mark, it.ID, it.ReceivedAt.Local().Format("2006-01-02 15:04"), names(who), subject)
 	}

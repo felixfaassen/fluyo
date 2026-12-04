@@ -77,6 +77,11 @@ type Summary struct {
 	// Count and Participants are set in a list by conversation only.
 	Count        int            `json:"count,omitempty" doc:"List by conversation: the number of messages in the conversation, the user's own replies included"`
 	Participants []jmap.Address `json:"participants,omitempty" doc:"List by conversation: the senders in the conversation, oldest first, the user's own replies left out"`
+	// In, Folder, Piles and Matches are set in search results only.
+	In      string   `json:"in,omitempty" doc:"Search: where the message is: a stream (inbox, newsenders, updates, receipts, remind, or toreply or keep when it is in no stream), archive, trash, spam, sent or folder"`
+	Folder  string   `json:"folder,omitempty" doc:"Search: the folder's name when in is folder"`
+	Piles   []Stream `json:"piles,omitempty" doc:"Search: the piles it is on, toreply and keep; in the Archive or the trash the piles Restore puts it back on"`
+	Matches []string `json:"matches,omitempty" doc:"Search: the names of the message's attachments that hold a searched word"`
 }
 
 // Attachment is the metadata of one attachment.
@@ -147,12 +152,7 @@ type email struct {
 	BodyValues map[string]struct {
 		Value string `json:"value"`
 	} `json:"bodyValues"`
-	Attachments []struct {
-		BlobID string `json:"blobId"`
-		Name   string `json:"name"`
-		Type   string `json:"type"`
-		Size   int64  `json:"size"`
-	} `json:"attachments"`
+	Attachments []Attachment    `json:"attachments"`
 }
 
 // list turns JMAP's null for an absent header into an empty list, as the API schema promises.
@@ -360,9 +360,22 @@ func (m *Mail) threads(ctx context.Context, ids []string) (map[string][]email, e
 			emailIDs = append(emailIDs, t.EmailIDs...)
 		}
 	}
+	msgs, err := m.emails(ctx, emailIDs, threadProps)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string][]email{}
-	for chunk := range slices.Chunk(emailIDs, batch) {
-		res, err := m.c.Call(ctx, jmap.Invocation{"Email/get", map[string]any{"accountId": m.acct, "ids": chunk, "properties": threadProps}, "0"})
+	for _, e := range msgs {
+		out[e.ThreadID] = append(out[e.ThreadID], e)
+	}
+	return out, nil
+}
+
+// emails gets the messages ids, a batch per call.
+func (m *Mail) emails(ctx context.Context, ids, props []string) ([]email, error) {
+	var out []email
+	for chunk := range slices.Chunk(ids, batch) {
+		res, err := m.c.Call(ctx, jmap.Invocation{"Email/get", map[string]any{"accountId": m.acct, "ids": chunk, "properties": props}, "0"})
 		if err != nil {
 			return nil, err
 		}
@@ -372,22 +385,9 @@ func (m *Mail) threads(ctx context.Context, ids []string) (map[string][]email, e
 		if err := decode(res[0], &g); err != nil {
 			return nil, err
 		}
-		for _, e := range g.List {
-			out[e.ThreadID] = append(out[e.ThreadID], e)
-		}
+		out = append(out, g.List...)
 	}
 	return out, nil
-}
-
-// Search runs a full-text search over all mail, newest first.
-func (m *Mail) Search(ctx context.Context, q string, p Page) ([]Summary, error) {
-	if strings.TrimSpace(q) == "" {
-		return nil, fmt.Errorf("%w: empty search query", ErrInvalid)
-	}
-	if err := m.ensure(ctx); err != nil {
-		return nil, err
-	}
-	return m.query(ctx, map[string]any{"text": q}, p)
 }
 
 func (m *Mail) query(ctx context.Context, filter map[string]any, p Page) ([]Summary, error) {
@@ -506,7 +506,7 @@ func (m *Mail) message(e email) Message {
 	}
 	msg.Text = strings.Join(text, "\n")
 	for _, a := range e.Attachments {
-		msg.Attachments = append(msg.Attachments, Attachment(a))
+		msg.Attachments = append(msg.Attachments, a)
 	}
 	for _, s := range Streams {
 		if e.MailboxIDs[m.boxes[mailboxOf[s]]] {

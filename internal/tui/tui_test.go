@@ -54,8 +54,8 @@ func (f *fakeAPI) List(_ context.Context, s mail.Stream, _ mail.Page) ([]mail.Su
 	return f.lists[s], nil, nil
 }
 
-func (f *fakeAPI) Search(_ context.Context, q string, _ mail.Page) ([]mail.Summary, []byte, error) {
-	f.calls = append(f.calls, "search "+q)
+func (f *fakeAPI) Search(_ context.Context, q mail.Query, _ mail.Page) ([]mail.Summary, []byte, error) {
+	f.calls = append(f.calls, "search "+q.Text)
 	return f.lists[mail.Keep], nil, nil
 }
 
