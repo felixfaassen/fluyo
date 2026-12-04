@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { flushSync } from "svelte";
   import Avatar from "./components/Avatar.svelte";
   import Icon from "./components/Icon.svelte";
   import KeySheet from "./components/KeySheet.svelte";
@@ -194,15 +194,24 @@
       done();
       selection.ids = selection.ids.includes(m.id) ? selection.ids.filter((x) => x !== m.id) : [...selection.ids, m.id];
     } else if (k === "v" && selectable) {
-      // Move to opens on the selection bar; with nothing ticked it moves the selected row.
+      // Move to opens on the selection bar; with nothing ticked it moves the selected row. That tick
+      // is v's own: closing the menu without a pick takes it away, so a later a acts on the selected row.
       done();
-      if (!ticked.length) selection.ids = [m.id];
-      void tick().then(() => {
-        const d = document.querySelector<HTMLDetailsElement>("[data-testid=selection-bar] details");
-        if (!d) return;
-        d.open = true;
-        void tick().then(() => d.querySelector<HTMLElement>("[role=menuitem]")?.focus());
-      });
+      const own = !ticked.length;
+      if (own) selection.ids = [m.id];
+      flushSync(); // the selection bar renders now, with its Move to menu
+      const d = document.querySelector<HTMLDetailsElement>("[data-testid=selection-bar] details");
+      if (!d) return;
+      if (own) {
+        const closed = () => {
+          if (d.open) return;
+          d.removeEventListener("toggle", closed);
+          selection.ids = [];
+        };
+        d.addEventListener("toggle", closed);
+      }
+      d.open = true;
+      d.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     }
   }
 
