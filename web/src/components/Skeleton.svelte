@@ -4,7 +4,8 @@
   const lines = ["92%", "100%", "84%", "96%", "70%", "40%"];
 </script>
 
-<div role="status">
+<!-- Polite like a status, without the role: the status line is the page's one status. -->
+<div aria-live="polite">
   <span class="sr">{label}</span>
   {#if variant === "list"}
     <div class="card pulse" aria-hidden="true">

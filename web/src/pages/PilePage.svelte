@@ -9,7 +9,8 @@
   import { api, type Summary } from "../lib/api";
   import { listTime, senderName } from "../lib/format";
   import { byDue, moment, pileSummary } from "../lib/remind";
-  import { announce, go, handle, lists, load, nameOf, remindFailed } from "../lib/state.svelte";
+  import { announce, cursor, go, handle, lists, load, nameOf, remindFailed } from "../lib/state.svelte";
+  import AllKeys from "../components/AllKeys.svelte";
 
   let { pile }: { pile: "toreply" | "keep" | "remind" } = $props();
   const list = $derived(lists[pile]);
@@ -107,7 +108,7 @@
 <div class="column">
   <header class="head">
     <h1 class="t-display-xl page-title">{name}</h1>
-    {#if items.length}<p class="muted">{pileSummary(pile, items, now)}</p>{/if}
+    <div class="sub">{#if items.length}<p class="muted">{pileSummary(pile, items, now)}</p>{/if}<AllKeys /></div>
   </header>
 
   <InlineHint title={name} text={copy[pile].hint} />
@@ -127,7 +128,7 @@
       <div class="card">
         {#each items as m, i (m.id)}
           {@const href = `/message/${encodeURIComponent(m.id)}`}
-          <div class="item" class:first={i === 0} data-testid="pile-item">
+          <div class="item" class:first={i === 0} class:sel={cursor.id === m.id} data-row={m.id} data-label={`${senderName(m.from)}, ${m.subject || "(no subject)"}`} data-testid="pile-item">
             <a {href} onclick={(e) => open(e, href)} class="link focus">
               <Avatar person={senderName(m.from)} />
               <span class="text">
@@ -177,6 +178,8 @@
   .group { display: flex; flex-direction: column; gap: var(--space-3); }
   .item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-5); border-top: var(--hairline) solid var(--divider); }
   .item.first { border-top-color: transparent; }
+  @media (hover: hover) { .item.sel { background: var(--surface-focus); outline: var(--hairline) solid var(--accent); } }
+  .sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-6); }
   .link {
     flex: 1 1 var(--measure-text); min-width: 0; display: grid; grid-template-columns: var(--avatar-l) minmax(0, 1fr) auto; gap: var(--space-4); align-items: start;
     border: var(--hairline) solid transparent; border-radius: var(--radius-input); color: var(--ink); text-decoration: none;

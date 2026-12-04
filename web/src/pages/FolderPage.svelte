@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import ConversationRow from "../components/ConversationRow.svelte";
+  import AllKeys from "../components/AllKeys.svelte";
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
@@ -50,6 +51,7 @@
     <div class="title">
       <h1 class="t-display-xl page-title">{copy.title}</h1>
       <p class="muted">{copy.intro}</p>
+      <AllKeys />
     </div>
     {#if kind === "trash" && list.items.length}
       <button type="button" class="btn press focus" onclick={() => (confirming = true)}><Icon name="trash" />Empty trash</button>

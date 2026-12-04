@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Stream, Summary } from "../lib/api";
   import { listTime, senderName, shortName } from "../lib/format";
-  import { go, lists, selection } from "../lib/state.svelte";
+  import { cursor, go, lists, selection } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
   import Avatar from "./Avatar.svelte";
   import StatusPill from "./StatusPill.svelte";
@@ -12,6 +12,7 @@
   let { m, first = false, stream, onrestore }: { m: Summary; first?: boolean; stream?: Stream; onrestore?: () => void } = $props();
   const href = $derived(`/message/${encodeURIComponent(m.id)}${stream === "trash" ? "?trash=true" : ""}`);
   const checked = $derived(selection.ids.includes(m.id));
+  const sel = $derived(cursor.id === m.id);
   function tick(e: Event) {
     const on = (e.currentTarget as HTMLInputElement).checked;
     selection.ids = on ? [...selection.ids, m.id] : selection.ids.filter((x) => x !== m.id);
@@ -58,7 +59,7 @@
 {/snippet}
 
 {#if m.unread}
-  <div class="wrap new" class:first class:checked>
+  <div class="wrap new" class:first class:checked class:sel data-row={m.id} data-label={`${who}, ${m.subject || "(no subject)"}`}>
   {@render pick()}
   <a {href} onclick={open} class="row focus" data-testid="message-row">
     {@render faces()}
@@ -72,7 +73,7 @@
   {@render restore()}
   </div>
 {:else}
-  <div class="wrap seen row-hover" class:checked>
+  <div class="wrap seen row-hover" class:checked class:sel data-row={m.id} data-label={`${who}, ${m.subject || "(no subject)"}`}>
   {@render pick()}
   <a {href} onclick={open} class="row focus" data-testid="message-row">
     {@render faces()}
@@ -121,4 +122,6 @@
     background: var(--divider); color: var(--ink-2); line-height: var(--badge); text-align: center;
   }
   .time { white-space: nowrap; }
+  /* The selected row the keys act on; only where a pointer hovers, as a phone has no keys. */
+  @media (hover: hover) { .wrap.sel { background: var(--surface-focus); border-color: var(--accent); } }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import Avatar from "../components/Avatar.svelte";
   import DatePicker from "../components/DatePicker.svelte";
   import Icon from "../components/Icon.svelte";
@@ -10,7 +11,7 @@
   import { parseAddresses, replyTargets, unreadFrom } from "../lib/manage";
   import { andList, folded, fullTime, listTime, senderName, shortName } from "../lib/format";
   import { moment, nextInPile } from "../lib/remind";
-  import { act, announce, go, handle, lists, load, markSeen, nameOf, refresh, remindFailed, session, undo } from "../lib/state.svelte";
+  import { act, announce, go, handle, here, lists, load, markSeen, nameOf, refresh, remindFailed, session, undo } from "../lib/state.svelte";
 
   // focus is the focused reply mode of To reply: one message at a time with the reply box open;
   // after sending, the message leaves To reply and the next one opens. trash shows the conversation's
@@ -66,7 +67,9 @@
   }
   $effect(() => {
     void id;
-    replying = focus;
+    // r on a list row opens the conversation with the reply at the end open.
+    replying = focus || here.reply;
+    here.reply = false;
     mode = { kind: "reply" };
     picking = false;
     expanded = {};
@@ -321,13 +324,25 @@
     }
   }
 
-  // r opens the reply at the end, as in the terminal UI; never while typing in a field.
-  function key(e: KeyboardEvent) {
-    const t = e.target as HTMLElement;
-    if (e.key !== "r" || e.metaKey || e.ctrlKey || e.altKey || replying || !msg || t.closest("input, textarea, select, [contenteditable]")) return;
-    e.preventDefault();
-    compose("reply");
-  }
+  // The keys on the open conversation, for App's key handler; the trash only restores.
+  $effect(() => {
+    const live = (f: () => void) => () => msg && !trash && f();
+    here.thread = {
+      r: live(() => !replying && compose("reply")),
+      t: live(() => toggle("toreply")),
+      p: live(() => toggle("keep")),
+      a: live(() => conversationAct("archive")),
+      d: live(() => conversationAct("delete")),
+      U: live(() => conversationAct("unread")),
+      v: live(() => {
+        if (!menu) return;
+        moving = true;
+        menu.open = true;
+        void tick().then(() => menu?.querySelector<HTMLElement>("[role=menuitem]")?.focus());
+      }),
+    };
+    return () => (here.thread = null);
+  });
 
   function back(e: MouseEvent) {
     e.preventDefault();
@@ -337,7 +352,7 @@
 
 <div class="column column-thread">
   <div class="bar">
-    <a href={backHref} onclick={back} class="back focus"><Icon name="back" />{trash ? "Trash" : focus ? "To reply" : "Inbox"}</a>
+    <a href={backHref} onclick={back} class="back focus" data-back><Icon name="back" />{trash ? "Trash" : focus ? "To reply" : "Inbox"}</a>
     {#if focus && position}<span class="t-small muted">{position}</span>{/if}
     {#if msg && trash}
       <div class="tools"><button type="button" class="btn btn-s press focus" disabled={acting} onclick={() => conversationAct("restore")}><Icon name="restore" />Restore</button></div>
@@ -355,7 +370,7 @@
         {/if}
         <button type="button" class="btn btn-s icon-btn press focus" aria-label="Archive" title="Archive" disabled={acting} onclick={() => conversationAct("archive")}><Icon name="archive" class="icon-m" /></button>
         <button type="button" class="btn btn-s icon-btn press focus" aria-label="Delete" title="Delete" disabled={acting} onclick={() => conversationAct("delete")}><Icon name="trash" class="icon-m" /></button>
-        <details class="menu-anchor" bind:this={menu} ontoggle={() => (moving = false)}>
+        <details class="menu-anchor" bind:this={menu} ontoggle={() => !menu?.open && (moving = false)}>
           <summary class="btn btn-s icon-btn press focus" aria-label="More actions"><Icon name="more" class="icon-m" /></summary>
           {#if moving}
             <MoveMenu onpick={(f) => conversationAct("move", f)} />
@@ -483,7 +498,6 @@
   {/if}
 </div>
 
-<svelte:window onkeydown={key} />
 
 {#snippet messageMenu(m: Message)}
   {#if !trash}

@@ -16,6 +16,8 @@ h1, h2, p { margin: 0; }
 button { font: inherit; }
 
 .muted { color: var(--muted); }
+/* A key on the keyboard, as the sidebar's / and the key sheet show it. */
+.key { flex: none; min-width: var(--badge); padding: 0 var(--space-1); border: var(--hairline) solid var(--border-control); border-radius: var(--radius-input); color: var(--ink-2); text-align: center; line-height: var(--badge); }
 .mono { font-family: var(--font-mono); font-size: var(--mono-size); font-weight: var(--mono-weight); }
 .sr { position: absolute; width: var(--hairline); height: var(--hairline); overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
