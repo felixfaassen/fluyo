@@ -215,7 +215,7 @@ func (m *Mail) listBox(ctx context.Context, box string, p Page) ([]Summary, erro
 	for _, e := range top.List {
 		ids = append(ids, e.ThreadID)
 	}
-	byThread, err := m.threads(ctx, ids)
+	byThread, err := m.threads(ctx, ids, threadProps)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +329,7 @@ func (m *Mail) threadOf(ctx context.Context, id string) ([]email, error) {
 		return nil, ErrNotFound
 	}
 	t := g.List[0].ThreadID
-	byThread, err := m.threads(ctx, []string{t})
+	byThread, err := m.threads(ctx, []string{t}, threadProps)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +341,7 @@ func (m *Mail) threadOf(ctx context.Context, id string) ([]email, error) {
 
 // threads returns every message of the conversations ids, by thread id. A conversation can hold
 // more messages than a server takes ids in one get call (maxObjectsInGet), so the ids go in batches.
-func (m *Mail) threads(ctx context.Context, ids []string) (map[string][]email, error) {
+func (m *Mail) threads(ctx context.Context, ids, props []string) (map[string][]email, error) {
 	var emailIDs []string
 	for chunk := range slices.Chunk(ids, batch) {
 		res, err := m.c.Call(ctx, jmap.Invocation{"Thread/get", map[string]any{"accountId": m.acct, "ids": chunk}, "0"})
@@ -360,7 +360,7 @@ func (m *Mail) threads(ctx context.Context, ids []string) (map[string][]email, e
 			emailIDs = append(emailIDs, t.EmailIDs...)
 		}
 	}
-	msgs, err := m.emails(ctx, emailIDs, threadProps)
+	msgs, err := m.emails(ctx, emailIDs, props)
 	if err != nil {
 		return nil, err
 	}
@@ -371,21 +371,31 @@ func (m *Mail) threads(ctx context.Context, ids []string) (map[string][]email, e
 	return out, nil
 }
 
-// emails gets the messages ids, a batch per call.
+// callsPerRequest is Stalwart's default maxCallsInRequest.
+const callsPerRequest = 16
+
+// emails gets the messages ids, a batch per get call and up to callsPerRequest calls per request:
+// Stalwart rate-limits requests per account, so fewer requests keep a search typed fast within it.
 func (m *Mail) emails(ctx context.Context, ids, props []string) ([]email, error) {
 	var out []email
-	for chunk := range slices.Chunk(ids, batch) {
-		res, err := m.c.Call(ctx, jmap.Invocation{"Email/get", map[string]any{"accountId": m.acct, "ids": chunk, "properties": props}, "0"})
+	for group := range slices.Chunk(slices.Collect(slices.Chunk(ids, batch)), callsPerRequest) {
+		calls := make([]jmap.Invocation, len(group))
+		for i, chunk := range group {
+			calls[i] = jmap.Invocation{"Email/get", map[string]any{"accountId": m.acct, "ids": chunk, "properties": props}, fmt.Sprint(i)}
+		}
+		res, err := m.c.Call(ctx, calls...)
 		if err != nil {
 			return nil, err
 		}
-		var g struct {
-			List []email `json:"list"`
+		for _, r := range res {
+			var g struct {
+				List []email `json:"list"`
+			}
+			if err := decode(r, &g); err != nil {
+				return nil, err
+			}
+			out = append(out, g.List...)
 		}
-		if err := decode(res[0], &g); err != nil {
-			return nil, err
-		}
-		out = append(out, g.List...)
 	}
 	return out, nil
 }

@@ -39,7 +39,7 @@
     <span class="muted ellipsis">{@render hl(line)}</span>
     {#if m.matches?.length}
       <span class="files">
-        {#each m.matches as f (f)}<span class="file t-small"><Icon name="attach" />{@render hl(f)}</span>{/each}
+        {#each m.matches as f (f)}<span class="file t-small"><Icon name="attach" /><span>{@render hl(f)}</span></span>{/each}
       </span>
     {/if}
   </span>

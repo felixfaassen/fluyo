@@ -79,14 +79,17 @@ func (m *Mail) Search(ctx context.Context, q Query, p Page) ([]Summary, error) {
 	for _, e := range found {
 		ids = append(ids, e.ThreadID)
 	}
-	byThread, err := m.threads(ctx, ids)
+	byThread, err := m.threads(ctx, ids, slices.Concat(threadProps, []string{"attachments"}))
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Summary, 0, len(found))
 	for _, e := range found {
-		s := m.conversation(e.summary(), byThread[e.ThreadID], e.MailboxIDs[m.boxes[roleTrash]])
-		out = append(out, m.place(s, e, q))
+		trashed := e.MailboxIDs[m.boxes[roleTrash]]
+		s := m.conversation(e.summary(), byThread[e.ThreadID], trashed)
+		// The attachment names of the whole conversation, as the list counts it.
+		msgs := slices.DeleteFunc(slices.Clone(byThread[e.ThreadID]), func(x email) bool { return x.Keywords["$draft"] || x.MailboxIDs[m.boxes[roleTrash]] != trashed })
+		out = append(out, m.place(s, e, append(msgs, e), q))
 	}
 	return out, nil
 }
@@ -99,7 +102,7 @@ func (m *Mail) SearchMessages(ctx context.Context, q Query, p Page) ([]Summary, 
 	}
 	out := make([]Summary, 0, len(found))
 	for _, e := range found {
-		out = append(out, m.place(e.summary(), e, q))
+		out = append(out, m.place(e.summary(), e, []email{e}, q))
 	}
 	return out, nil
 }
@@ -243,9 +246,9 @@ func (m *Mail) inFilter(in string) (filter map[string]any, ok bool, err error) {
 	return nil, false, fmt.Errorf("%w: in: takes a stream, a pile, archive, trash, spam, sent or a folder; there is no %q", ErrInvalid, in)
 }
 
-// place fills in where search found s (e, its message): the place, the piles and the attachment
-// names that hold a word of q.
-func (m *Mail) place(s Summary, e email, q Query) Summary {
+// place fills in where search found s (e, its message): the place, the piles, and the names of
+// the attachments of msgs that hold a word of q.
+func (m *Mail) place(s Summary, e email, msgs []email, q Query) Summary {
 	box := e.MailboxIDs
 	switch {
 	case box[m.boxes[roleTrash]]:
@@ -279,10 +282,12 @@ func (m *Mail) place(s Summary, e email, q Query) Summary {
 		}
 	}
 	words := words(q.Text)
-	for _, a := range e.Attachments {
-		name := strings.ToLower(a.Name)
-		if slices.ContainsFunc(words, func(w string) bool { return strings.Contains(name, w) }) {
-			s.Matches = append(s.Matches, a.Name)
+	for _, x := range msgs {
+		for _, a := range x.Attachments {
+			name := strings.ToLower(a.Name)
+			if !slices.Contains(s.Matches, a.Name) && slices.ContainsFunc(words, func(w string) bool { return strings.Contains(name, w) }) {
+				s.Matches = append(s.Matches, a.Name)
+			}
 		}
 	}
 	return s

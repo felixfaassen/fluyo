@@ -103,9 +103,9 @@
 <div class="column">
   <div class="head">
     <a href={searchBack.href} onclick={back} class="back focus"><Icon name="back" />{searchBack.label}</a>
-    <form role="search" class="field" onsubmit={submit}>
+    <form role="search" class="field focus-within" onsubmit={submit}>
       <Icon name="search" />
-      <input bind:this={input} bind:value={text} oninput={typing} type="search" id="search-q" class="focus" aria-label="Search all mail" placeholder="Search all mail" autocomplete="off" enterkeyhint="search" />
+      <input bind:this={input} bind:value={text} oninput={typing} type="search" id="search-q" aria-label="Search all mail" placeholder="Search all mail" autocomplete="off" enterkeyhint="search" />
       {#if text}<button type="button" class="clear press focus" aria-label="Clear the search" onclick={() => { text = ""; set({ q: "" }); input.focus(); }}><Icon name="close" /></button>{/if}
     </form>
     <div class="filters">

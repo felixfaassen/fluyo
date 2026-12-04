@@ -38,6 +38,7 @@ func pakhuis() *fakeStore {
 	f.emails["m1"].Subject = "Workshop at the Pakhuis"
 	f.emails["m1"].MailboxIDs["rp"] = true
 	f.emails["m1"].Attachments = []Attachment{{"bp", "pakhuis-floorplan.pdf", "application/pdf", 10}, {"ba", "agenda.pdf", "application/pdf", 10}}
+	f.emails["r1"].Attachments = []Attachment{{"bn", "pakhuis-notes.txt", "text/plain", 10}}
 	at := func(h int) time.Time { return t0.Add(-time.Duration(h) * time.Hour) }
 	f.emails["a1"] = &email{ID: "a1", ThreadID: "a", ReceivedAt: at(1), From: addr("sanne@example.nl"), Subject: "Photos from the Pakhuis", MailboxIDs: map[string]bool{"ar": true}, Keywords: map[string]bool{"$fluyo-toreply": true}}
 	f.emails["t1"] = &email{ID: "t1", ThreadID: "t", ReceivedAt: at(2), From: addr("jeroen@example.nl"), Subject: "Open evening at the Pakhuis", MailboxIDs: map[string]bool{"tr": true}, Keywords: map[string]bool{}}
@@ -69,7 +70,7 @@ func TestSearchByConversation(t *testing.T) {
 	if w.Count != 3 || len(w.Participants) != 2 || !w.Unread {
 		t.Errorf("the workshop as a conversation: %+v", w)
 	}
-	if w.In != "inbox" || !slices.Equal(w.Piles, []Stream{ToReply}) || !slices.Equal(w.Matches, []string{"pakhuis-floorplan.pdf"}) {
+	if w.In != "inbox" || !slices.Equal(w.Piles, []Stream{ToReply}) || !slices.Equal(w.Matches, []string{"pakhuis-notes.txt", "pakhuis-floorplan.pdf"}) {
 		t.Errorf("the workshop's pills: in %q piles %v matches %v", w.In, w.Piles, w.Matches)
 	}
 	if a := got[1]; a.In != "archive" || !slices.Equal(a.Piles, []Stream{ToReply}) {
@@ -84,7 +85,7 @@ func TestSearchByConversation(t *testing.T) {
 	}
 
 	msgs, err := m.SearchMessages(ctx, Query{Text: "pakhuis"}, Page{Limit: 10})
-	if err != nil || len(msgs) != 4 || msgs[0].Count != 0 || msgs[0].In != "inbox" {
+	if err != nil || len(msgs) != 5 || msgs[1].ID != "r1" || msgs[0].Count != 0 || msgs[0].In != "inbox" {
 		t.Errorf("by message: %v %+v", err, msgs)
 	}
 }

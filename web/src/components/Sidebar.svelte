@@ -18,15 +18,16 @@
     e.preventDefault();
     go(`/search${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
     q = "";
+    (document.activeElement as HTMLElement | null)?.blur();
   }
 </script>
 
 <nav aria-label="Mail" class="sidebar">
   <span class="wordmark t-wordmark"><Icon name="wave" class="icon-l" />fluyo</span>
 
-  <form role="search" class="search" onsubmit={search}>
+  <form role="search" class="search focus-within" onsubmit={search}>
     <Icon name="search" />
-    <input bind:value={q} type="search" id="search-side" class="focus" aria-label="Search all mail" aria-keyshortcuts="/" placeholder="Search" autocomplete="off" enterkeyhint="search" />
+    <input bind:value={q} type="search" id="search-side" aria-label="Search all mail" aria-keyshortcuts="/" placeholder="Search" autocomplete="off" enterkeyhint="search" />
     <kbd class="key t-caption" aria-hidden="true">/</kbd>
   </form>
 
