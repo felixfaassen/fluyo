@@ -94,6 +94,45 @@ func (f *fakeAPI) Keep(_ context.Context, id string, on bool) error {
 	return f.err
 }
 
+// Manage takes the conversations out of every stream, as archive, delete and move do; unread leaves them.
+func (f *fakeAPI) Manage(_ context.Context, a mail.Action, ids []string, folder string) (client.Managed, []byte, error) {
+	f.calls = append(f.calls, fmt.Sprintf("%s %s %s", a, strings.Join(ids, ","), folder))
+	if f.err != nil {
+		return client.Managed{}, nil, f.err
+	}
+	var out client.Managed
+	for _, id := range ids {
+		out.Results = append(out.Results, mail.Outcome{ID: id})
+		out.Undo = append(out.Undo, mail.Before{ID: id, MailboxIDs: []string{"inbox"}})
+	}
+	if a != mail.Unread {
+		for s, l := range f.lists {
+			var keep []mail.Summary
+			for _, x := range l {
+				if !strings.Contains(","+strings.Join(ids, ",")+",", ","+x.ID+",") {
+					keep = append(keep, x)
+				}
+			}
+			f.lists[s] = keep
+		}
+	}
+	return out, nil, nil
+}
+
+func (f *fakeAPI) Undo(_ context.Context, before []mail.Before) error {
+	ids := make([]string, len(before))
+	for i, b := range before {
+		ids[i] = b.ID
+	}
+	f.calls = append(f.calls, "undo "+strings.Join(ids, ","))
+	return f.err
+}
+
+func (f *fakeAPI) Folders(context.Context) ([]mail.Folder, []byte, error) {
+	f.calls = append(f.calls, "folders")
+	return []mail.Folder{{ID: "b-tr", Name: "Trash", Role: "trash"}, {ID: "b-hk", Name: "Havenkwartier"}, {ID: "b-ar", Name: "Archive", Role: "archive"}, {ID: "b-in", Name: "Inbox", Role: "inbox"}}, nil, f.err
+}
+
 // writes returns the calls other than lists.
 func (f *fakeAPI) writes() []string {
 	var out []string
@@ -129,7 +168,7 @@ func run(t *testing.T, m Model, cmd tea.Cmd) Model {
 			for _, c := range out {
 				m = run(t, m, c)
 			}
-		case listMsg, searchMsg, readMsg, doneMsg, sentMsg:
+		case listMsg, searchMsg, readMsg, doneMsg, sentMsg, foldersMsg:
 			m = step(t, m, out)
 		}
 	case <-time.After(10 * time.Millisecond):
@@ -245,6 +284,57 @@ func TestToReplyAndKeepToggle(t *testing.T) {
 	}
 	if m.status != "Added to Keep" {
 		t.Errorf("status %q", m.status)
+	}
+}
+
+func TestArchiveSelectAndUndo(t *testing.T) {
+	f := newFake()
+	m := keys(t, start(t, f, 120), "j", "a")
+	// The cursor stays at its place, on the conversation below the one archived.
+	if got := f.writes(); strings.Join(got, ",") != "archive j1 " {
+		t.Errorf("calls %v", got)
+	}
+	if sel := m.selected(); sel == nil || sel.ID != "m1" || !strings.HasPrefix(m.status, "Archived 1 conversation · z undoes") {
+		t.Errorf("after archive: selected %v, status %q", sel, m.status)
+	}
+	m = keys(t, m, "z")
+	if got := f.writes(); strings.Join(got, ",") != "undo j1" || m.status != "Back as it was" || m.undo != nil {
+		t.Errorf("undo: calls %v, status %q", got, m.status)
+	}
+	if m = keys(t, m, "z"); m.status != "Nothing to undo" {
+		t.Errorf("a second z: status %q", m.status)
+	}
+	// s ticks conversations and ticks off again; U acts on the ticked ones, not the cursor's.
+	// The list is Anna, Mila, Sam (the fake's undo leaves Joost out), the cursor on Mila.
+	m = keys(t, m, "s", "j", "s", "s", "k", "k", "s", "U")
+	if got := f.writes(); strings.Join(got, ",") != "unread a1,m1 " {
+		t.Errorf("ticked: calls %v", got)
+	}
+	if len(m.marked) != 0 {
+		t.Errorf("ticks stay after the action: %v", m.marked)
+	}
+	// From an open message, d goes back to the list.
+	m = keys(t, m, enter, "d")
+	if got := f.writes(); strings.Join(got, ",") != "read a1,delete a1 " || m.mode != browse || m.open != nil {
+		t.Errorf("from an open message: calls %v, mode %d", got, m.mode)
+	}
+}
+
+func TestMoveToFolder(t *testing.T) {
+	f := newFake()
+	m := keys(t, start(t, f, 120), "v")
+	if m.mode != moving || len(m.folders) != 3 || m.folders[0].Name != "Inbox" || m.folders[2].Name != "Havenkwartier" {
+		t.Fatalf("mode %d, folders %v", m.mode, m.folders)
+	}
+	if !strings.Contains(screen(t, m), "Havenkwartier") {
+		t.Errorf("the folders do not show:\n%s", screen(t, m))
+	}
+	if m = keys(t, m, esc); m.mode != browse {
+		t.Errorf("esc did not cancel")
+	}
+	m = keys(t, m, "v", "j", "j", "j", enter)
+	if got := f.writes(); strings.Join(got, ",") != "folders,folders,move a1 b-hk" || !strings.HasPrefix(m.status, "Moved 1 conversation to Havenkwartier") {
+		t.Errorf("calls %v, status %q", got, m.status)
 	}
 }
 

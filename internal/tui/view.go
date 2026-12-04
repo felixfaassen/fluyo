@@ -64,6 +64,8 @@ func (m Model) render() string {
 	switch {
 	case m.mode == helping:
 		body = box("Keys", helpLines, m.w, h)
+	case m.mode == moving:
+		body = box("Move to · ↵ moves · esc cancels", m.folderLines(), m.w, h)
 	case m.w < wide && m.mode != browse && m.mode != searching:
 		body = box("", m.pane(m.w-4, h-2), m.w, h)
 	case m.w < wide:
@@ -103,11 +105,24 @@ func (m Model) hints() string {
 	case m.mode == composing:
 		return "tab next field · ctrl+s send · esc cancel"
 	case m.mode == reading:
-		return "esc back · j/k scroll · r reply · t to reply · p keep · ? help"
+		return "esc back · j/k scroll · r reply · t to reply · p keep · a archive · d delete · ? help"
 	case m.current() == mail.NewSenders && m.results == nil:
 		return "y inbox · u updates · e receipts · x block · j/k move · ↵ open · ? help"
 	}
-	return "j/k move · ↵ open · r reply · t to reply · p keep · / search · ? help"
+	return "j/k move · ↵ open · r reply · a archive · d delete · s select · z undo · ? help"
+}
+
+// folderLines lists where v moves to, with the cursor on one.
+func (m Model) folderLines() []string {
+	lines := make([]string, len(m.folders))
+	for i, f := range m.folders {
+		if i == m.pick {
+			lines[i] = accent.Render("▸ " + f.Name)
+		} else {
+			lines[i] = "  " + f.Name
+		}
+	}
+	return lines
 }
 
 var helpLines = []string{
@@ -119,6 +134,10 @@ var helpLines = []string{
 	"c             new message; ctrl+s sends",
 	"t             add to or take out of To reply",
 	"p             add to or take out of Keep",
+	"a d U         archive, delete, mark unread",
+	"v             move to a folder",
+	"s             select, for actions on several",
+	"z             undo the last action",
 	"y u e x       New senders: Inbox, Updates, Receipts, block",
 	"/             search all mail",
 	"R             refresh",
@@ -173,9 +192,12 @@ func (m Model) listBox(w, h int) string {
 }
 
 func (m Model) row(it mail.Summary, sel bool, w int) string {
-	marker := "  "
+	marker := []rune("  ")
 	if sel {
-		marker = "▸ "
+		marker[0] = '▸'
+	}
+	if m.marked[it.ID] {
+		marker[1] = '✓'
 	}
 	fw := min(18, w/4)
 	who := sender(it.From)
@@ -199,7 +221,7 @@ func (m Model) row(it mail.Summary, sel bool, w int) string {
 	if it.Count > 1 {
 		subject = fmt.Sprintf("%s (%d)", subject, it.Count)
 	}
-	left := ansi.Truncate(marker+from+pills+subject, max(0, w-len(date)-1), "…")
+	left := ansi.Truncate(string(marker)+from+pills+subject, max(0, w-len(date)-1), "…")
 	line := left + strings.Repeat(" ", max(1, w-ansi.StringWidth(left)-len(date))) + quiet.Render(date)
 	if sel {
 		line = accent.Render(ansi.Strip(line))
