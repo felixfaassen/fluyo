@@ -91,7 +91,8 @@ to the mail server directly.
 `fluyo tui` shows the streams on the left, the message list in the middle and the selected
 message on the right. Below 100 columns the reading pane folds away: Enter opens the message
 full-screen and Esc returns. Like `fluyo mail` it calls the Fluyo API (`--api`, else config key
-`api`) with `Fluyo-Client: cli`, so every action passes the same checks and lands in the audit log.
+`api`) with `Fluyo-Client: cli`, so every action passes the same checks and lands in the audit log. The
+web app has the same keys.
 It needs a terminal and a `fluyo login`.
 
 | Key | What it does |
@@ -104,6 +105,10 @@ It needs a terminal and a `fluyo login`.
 | `c` | New message: To, Cc, Subject and the text; `tab` moves between them, `ctrl+s` sends (`send-message`) |
 | `t` | Add the message to To reply, or take it out (`put-to-reply`, `delete-to-reply`) |
 | `p` | Add the message to Keep, or take it out (`put-keep`, `delete-keep`) |
+| `a`, `d`, `U` | Archive the conversation, delete it to the trash, or mark it unread (`archive`, `delete`, `mark-unread`); on an open message, back to the list with the next one selected |
+| `v` | Move the conversation to a folder: pick the Inbox, the Archive or a folder with `j`/`k`, `↵` moves, `esc` cancels (`list-folders`, `move`) |
+| `s` | Tick the conversation (`✓`), or untick it; `a`, `d`, `U` and `v` then act on every ticked one. Switching stream clears the ticks |
+| `z` | Undo the last `a`, `d`, `U` or `v` (`undo`) |
 | `y` `u` `e` `x` | In New senders: the sender goes to Inbox, Updates or Receipts, or is blocked (`decide-sender`) |
 | `/` | Search all mail, typed operators included; the results replace the list until `esc` (`search`) |
 | `R` | Refresh every stream |

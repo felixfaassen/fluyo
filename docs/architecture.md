@@ -197,6 +197,17 @@ of it was unread (`put-seen`). The reply field at its end answers everyone in th
 (`reply` with `all`). The CLI's
 `fluyo mail read` and the TUI leave the seen state alone; `fluyo mail seen` sets it.
 
+**The keyboard** works from page load with the same keys as the TUI (canvas row 14; `?` or "All
+keys" on a list page shows them). One handler in `App.svelte` takes every key, except while
+typing in a field, while a dialog is open, or with Ctrl, Cmd or Alt held. Each list marks its rows
+with `data-row` and `data-label`; one row is selected at a time, the first on a page just opened.
+After an action takes a row away, the one below is selected, or the one above at the end; `a` and
+`d` on an open conversation go back to the list with the next one selected. Focus in a row selects
+it, so Tab and the selection stay the same row. The keys call the same API as the buttons (the
+manage calls with their undo list, `decide-sender`, the piles), and `z` runs the Undo of the last
+action. The status line's region is the app's one `role="status"`: it says the action with "Undo
+with z", and where the selection went ("Lotte Smeets, Draft report v3, 2 of 4").
+
 **The browser holds no token.** `fluyo serve` runs the OIDC authorization code flow with PKCE
 against Stalwart itself and keeps the tokens:
 

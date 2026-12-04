@@ -282,7 +282,7 @@
       <div role="status" class="live">
         {#if toast.text}
           <div class="status fade-in" data-testid="status-line">
-            <span class="status-text">{toast.text}{#if toast.undo && toast.label === "Undo"}<span class="sr">{" Undo with z."}</span>{/if}</span>
+            <span class="status-text">{toast.text}{#if toast.undo && toast.label === "Undo"}<span class="sr">&#32;Undo with z.</span>{/if}</span>
             {#if toast.undo}
               <button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; last.undo = null; u?.(); }}>
                 {toast.label}{#if toast.label === "Undo"}<kbd class="key t-caption z" aria-hidden="true">z</kbd>{/if}
