@@ -85,6 +85,23 @@ test("two conversations are archived from the selection bar and come back with U
   expect(calls).toEqual(["archive m1,m2", "undo m1,m2"]);
 });
 
+test("More on the selection bar holds Mark unread, Move to and Spam, and Move to picks a folder", async ({ page }) => {
+  const calls = await stub(page);
+  await page.goto("/");
+  await page.getByLabel("Select the conversation with Ruben de Wit").check();
+  await page.getByLabel("Select the conversation with Mark Jansen").check();
+  const bar = page.getByRole("toolbar", { name: "2 selected" });
+  await expect(bar.getByRole("button")).toHaveText(["To reply", "Keep", "Remind me", "Archive", "Delete", "Clear"]);
+  await bar.getByTitle("More").click();
+  const more = page.getByRole("menu", { name: "More actions" });
+  await expect(more.getByRole("menuitem")).toHaveText(["Mark unread", "Move to…", "Spam"]);
+  await more.getByRole("menuitem", { name: "Move to…" }).click();
+  await page.getByRole("menu", { name: "Move to" }).getByRole("menuitem", { name: "Havenkwartier" }).click();
+
+  await expect(page.getByRole("status")).toContainText("2 conversations moved to Havenkwartier.");
+  expect(calls).toEqual(["move m1,m2"]);
+});
+
 test("one message of a conversation is deleted from its menu, and Undo brings it back", async ({ page }) => {
   const calls = await stub(page);
   await page.goto("/message/m1");
@@ -108,11 +125,11 @@ test("the Trash lists a deleted conversation and Restore puts it back", async ({
   await page.getByRole("navigation", { name: "Mail" }).getByRole("link", { name: "Trash" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Trash");
   await expect(page.getByRole("button", { name: "Empty trash" })).toBeVisible();
-  // Restore is how mail leaves the trash: the selection bar offers no Move to there.
+  // Restore is how mail leaves the trash: the selection bar offers no More (Move to) there.
   await page.getByLabel("Select the conversation with Sanne Vos").check();
   const bar = page.getByRole("toolbar", { name: "1 selected" });
   await expect(bar.getByRole("button", { name: "Restore" })).toBeVisible();
-  await expect(bar.getByText("Move to")).toHaveCount(0);
+  await expect(bar.getByTitle("More")).toHaveCount(0);
   await bar.getByRole("button", { name: "Clear" }).click();
   await page.getByRole("button", { name: "Restore" }).click();
 

@@ -10,7 +10,7 @@
   import { ignored, numbered, pick } from "./lib/keys";
   import {
     act, announce, cursor, decideSender, folderList, folders, go, handle, here, keySheet, last, lists, live, loadAll, loadFolders, nameOf, refresh, route,
-    searchBack, selection, session, streams, toast, togglePile,
+    searchBack, selection, session, streams, toast, togglePile, barMenu,
   } from "./lib/state.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
   import DecidePage from "./pages/DecidePage.svelte";
@@ -197,12 +197,13 @@
       done();
       selection.ids = selection.ids.includes(m.id) ? selection.ids.filter((x) => x !== m.id) : [...selection.ids, m.id];
     } else if (k === "v" && selectable) {
-      // Move to opens on the selection bar; with nothing ticked it moves the selected row. That tick
+      // More opens on Move to in the selection bar; with nothing ticked it moves the selected row. That tick
       // is v's own: closing the menu without a pick takes it away, so a later a acts on the selected row.
       done();
       const own = !ticked.length;
       if (own) selection.ids = [m.id];
-      flushSync(); // the selection bar renders now, with its Move to menu
+      barMenu.move = true;
+      flushSync(); // the selection bar renders now, with More showing Move to
       const d = document.querySelector<HTMLDetailsElement>("[data-testid=selection-bar] details");
       if (!d) return;
       if (own) {

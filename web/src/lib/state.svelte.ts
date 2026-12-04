@@ -33,6 +33,9 @@ window.addEventListener("popstate", () => {
 /** The conversations ticked in the open list, by the id of the message the list shows. */
 export const selection = $state<{ ids: string[] }>({ ids: [] });
 
+/** The selection bar's More menu shows Move to in place of its actions: v opens it that way. */
+export const barMenu = $state({ move: false });
+
 /** The one selected row the keys act on: its data-row id and place in the list at path. */
 export const cursor = $state({ path: "", id: "", index: 0 });
 

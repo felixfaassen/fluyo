@@ -185,7 +185,10 @@ test("in Keep one ticked conversation is taken off from the bar", async ({ page 
   await expect(page.getByTestId("pile-item")).toHaveCount(1);
 
   await tick(page, "Ruben de Wit");
-  await page.getByRole("toolbar", { name: "1 selected" }).getByRole("button", { name: "Take off Keep" }).click();
+  // Take off Keep stands in Keep's place among the piles.
+  const bar = page.getByRole("toolbar", { name: "1 selected" });
+  await expect(bar.getByRole("button")).toHaveText(["To reply", "Take off Keep", "Remind me", "Archive", "Delete", "Clear"]);
+  await bar.getByRole("button", { name: "Take off Keep" }).click();
   await expect(page.getByRole("status")).toContainText("1 conversation taken off Keep.");
   await expect(page.getByText("Nothing kept yet")).toBeVisible();
   expect(calls).toEqual(["PUT keep m1", "DELETE keep m1"]);
