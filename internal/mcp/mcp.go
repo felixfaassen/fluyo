@@ -57,7 +57,14 @@ var tools = []tool{
 	{name: "seen", ops: []string{"put-seen", "delete-seen"}, desc: "Mark the whole conversation of a message as seen (on true, the default) or " +
 		"the message alone as unseen (on false). Take the id from list_stream or search."},
 	{name: "send_message", ops: []string{"send-message"}, desc: "Send a new mail from the user's own address. " +
-		"Only send what the user asked for; to answer a message use reply instead."},
+		"Only send what the user asked for; to answer a message use reply instead. Bcc goes in the envelope only. " +
+		"attachments resends files of a message by the blobIds read_message lists; with draft set, that draft leaves Drafts once sent."},
+	{name: "list_drafts", ops: []string{"list-drafts"}, readOnly: true, desc: "List the user's drafts, newest first: messages started " +
+		"in Fluyo or any other mail app and not sent yet."},
+	{name: "read_draft", ops: []string{"read-draft"}, readOnly: true, desc: "Open one draft whole: recipients, Bcc, subject, text and " +
+		"attachments. Take the id from list_drafts."},
+	{name: "delete_draft", ops: []string{"delete-draft"}, desc: "Discard a draft for good, in every mail app. Only when the user asked " +
+		"for it. Take the id from list_drafts."},
 	{name: "reply", ops: []string{"reply"}, desc: "Reply to a message, in its thread. To defaults to the original's Reply-To " +
 		"or From, the subject to Re: and the original subject; with all true it goes to everyone in the conversation. " +
 		"Take the id from list_stream or search."},

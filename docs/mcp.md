@@ -63,16 +63,43 @@ changes mail. Mark the whole conversation of a message as seen (on true, the def
 
 ## send_message
 
-changes mail. Send a new mail from the user's own address. Only send what the user asked for; to answer a message use reply instead.
+changes mail. Send a new mail from the user's own address. Only send what the user asked for; to answer a message use reply instead. Bcc goes in the envelope only. attachments resends files of a message by the blobIds read_message lists; with draft set, that draft leaves Drafts once sent.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `all` | boolean | no |  | Reply only: answer everyone in the conversation. An empty To becomes the original's Reply-To or From and its To, an empty Cc its Cc, your own addresses left out |
+| `attachments` | array of object {blobId, name, size, type} | no | maxItems 100 | Files to send, each by blobId: one upload-attachment returned, or an attachment of a message you can read (read-message lists them) |
 | `bcc` | array of object {email, name} | no |  | Blind copy: they get the message, and no recipient sees their address |
 | `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
+| `draft` | string | no | maxLength 255 | The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent |
 | `subject` | string | no |  | Subject line; a reply defaults to Re: and the original subject |
-| `text` | string | yes |  | Message text, plain |
+| `text` | string | no |  | Message text, plain; may be empty, for a draft just started or a message that only carries files |
 | `to` | array of object {email, name} | no |  | Recipients; required for a new message, a reply defaults to the original's Reply-To or From |
+
+## list_drafts
+
+read-only. List the user's drafts, newest first: messages started in Fluyo or any other mail app and not sent yet.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `limit` | integer | no | default 20; minimum 1; maximum 100 | Number of messages to return |
+| `offset` | integer | no | default 0; minimum 0 | Number of messages to skip |
+
+## read_draft
+
+read-only. Open one draft whole: recipients, Bcc, subject, text and attachments. Take the id from list_drafts.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | maxLength 255 | Draft id, as list-drafts or save-draft gives it |
+
+## delete_draft
+
+changes mail. Discard a draft for good, in every mail app. Only when the user asked for it. Take the id from list_drafts.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | maxLength 255 | Draft id, as list-drafts or save-draft gives it |
 
 ## reply
 
@@ -81,11 +108,13 @@ changes mail. Reply to a message, in its thread. To defaults to the original's R
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `all` | boolean | no |  | Reply only: answer everyone in the conversation. An empty To becomes the original's Reply-To or From and its To, an empty Cc its Cc, your own addresses left out |
+| `attachments` | array of object {blobId, name, size, type} | no | maxItems 100 | Files to send, each by blobId: one upload-attachment returned, or an attachment of a message you can read (read-message lists them) |
 | `bcc` | array of object {email, name} | no |  | Blind copy: they get the message, and no recipient sees their address |
 | `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
+| `draft` | string | no | maxLength 255 | The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent |
 | `id` | string | yes | maxLength 255 | Message id |
 | `subject` | string | no |  | Subject line; a reply defaults to Re: and the original subject |
-| `text` | string | yes |  | Message text, plain |
+| `text` | string | no |  | Message text, plain; may be empty, for a draft just started or a message that only carries files |
 | `to` | array of object {email, name} | no |  | Recipients; required for a new message, a reply defaults to the original's Reply-To or From |
 
 ## decide_sender
@@ -166,11 +195,13 @@ changes mail. Forward a message to someone: the user's text, then the original q
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `all` | boolean | no |  | Reply only: answer everyone in the conversation. An empty To becomes the original's Reply-To or From and its To, an empty Cc its Cc, your own addresses left out |
+| `attachments` | array of object {blobId, name, size, type} | no | maxItems 100 | Files to send, each by blobId: one upload-attachment returned, or an attachment of a message you can read (read-message lists them) |
 | `bcc` | array of object {email, name} | no |  | Blind copy: they get the message, and no recipient sees their address |
 | `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
+| `draft` | string | no | maxLength 255 | The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent |
 | `id` | string | yes | maxLength 255 | Message id |
 | `subject` | string | no |  | Subject line; a reply defaults to Re: and the original subject |
-| `text` | string | yes |  | Message text, plain |
+| `text` | string | no |  | Message text, plain; may be empty, for a draft just started or a message that only carries files |
 | `to` | array of object {email, name} | no |  | Recipients; required for a new message, a reply defaults to the original's Reply-To or From |
 
 ## archive

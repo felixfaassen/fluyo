@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -97,6 +98,9 @@ func (f *fake) UnreadFrom(_ context.Context, id string) ([]mail.Before, error) {
 }
 
 func (f *fake) Forward(_ context.Context, id string, d mail.Draft) (string, error) {
+	if len(d.To) == 0 {
+		return "", mail.ErrInvalid // as Mail.Forward answers
+	}
 	f.calls = append(f.calls, "Forward "+id+" "+d.To[0].Email)
 	return "new", f.err
 }
@@ -132,6 +136,9 @@ func (f *fake) SearchMessages(_ context.Context, q mail.Query, p mail.Page) ([]m
 }
 
 func (f *fake) Send(_ context.Context, d mail.Draft) (string, error) {
+	if len(d.To) == 0 {
+		return "", mail.ErrInvalid // as Mail.Send answers
+	}
 	f.calls = append(f.calls, "Send "+d.To[0].Email)
 	return "new", f.err
 }
@@ -188,6 +195,38 @@ func (f *fake) SchedulerKey(context.Context) (string, error) {
 	f.calls = append(f.calls, "SchedulerKey")
 	return "key-secret", f.err
 }
+
+func (f *fake) SaveDraft(_ context.Context, d mail.Draft) (string, error) {
+	f.calls = append(f.calls, "SaveDraft "+d.DraftID)
+	return "d2", f.err
+}
+
+func (f *fake) ReadDraft(_ context.Context, id string) (mail.SavedDraft, error) {
+	f.calls = append(f.calls, "ReadDraft "+id)
+	return mail.SavedDraft{ID: id}, f.err
+}
+
+func (f *fake) Drafts(context.Context, mail.Page) ([]mail.DraftSummary, error) {
+	f.calls = append(f.calls, "Drafts")
+	return []mail.DraftSummary{{ID: "d1"}}, f.err
+}
+
+func (f *fake) DeleteDraft(_ context.Context, id string) error {
+	f.calls = append(f.calls, "DeleteDraft "+id)
+	return f.err
+}
+
+func (f *fake) People(context.Context) ([]jmap.Address, error) {
+	return []jmap.Address{{Name: "Femke Hoogland", Email: "femke@example.nl"}}, f.err
+}
+
+func (f *fake) Upload(_ context.Context, name, typ string, body io.Reader) (mail.Attachment, error) {
+	b, _ := io.ReadAll(body)
+	f.calls = append(f.calls, "Upload "+name+" "+typ)
+	return mail.Attachment{BlobID: "blob", Name: name, Type: typ, Size: int64(len(b))}, f.err
+}
+
+func (f *fake) MaxUpload(context.Context) (int64, error) { return 10, nil }
 
 // config is an API over f with a fresh audit log; token "agent" is issued to client agent-client,
 // token "alice" belongs to alice@x.test, every other token to bob@x.test.
@@ -286,6 +325,11 @@ func TestRoutes(t *testing.T) {
 		{"POST", "/api/v1/mail/senders/decide", `{"sender":"@x.test","decision":"block"}`, 204, "Decide @x.test block"},
 		{"POST", "/api/v1/mail/streams/updates/clear", "", 200, "Clear updates"},
 		{"POST", "/api/v1/mail/streams/receipts/restore", `{"ids":["m1","m2"]}`, 200, "Restore receipts m1,m2"},
+		{"GET", "/api/v1/mail/drafts", "", 200, "Drafts"},
+		{"POST", "/api/v1/mail/drafts", `{"subject":"half","draft":"d1"}`, 201, "SaveDraft d1"},
+		{"GET", "/api/v1/mail/drafts/d1", "", 200, "ReadDraft d1"},
+		{"DELETE", "/api/v1/mail/drafts/d1", "", 204, "DeleteDraft d1"},
+		{"GET", "/api/v1/mail/compose", "", 200, ""},
 	} {
 		t.Run(c.method+" "+c.path, func(t *testing.T) {
 			f := &fake{}

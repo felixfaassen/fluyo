@@ -136,11 +136,13 @@ func TestMCPProxy(t *testing.T) {
 }
 
 // TestAgentDefaultLeavesOutUndo: undo takes the mailboxes from its caller, so it can move any
-// message anywhere; the suggested agent grant keeps it out, with delete, spam and move.
+// message anywhere; the suggested agent grant keeps it out, with delete, spam and move, and drafts:
+// they hold what the user wrote and did not send, so an agent reads them only on an explicit grant.
 func TestAgentDefaultLeavesOutUndo(t *testing.T) {
 	for _, op := range strings.Split(agentDefault, ",") {
 		switch op {
-		case "undo", "delete", "spam", "move", "delete-message", "empty-trash", "forward":
+		case "undo", "delete", "spam", "move", "delete-message", "empty-trash", "forward",
+			"compose-info", "list-drafts", "save-draft", "read-draft", "delete-draft", "upload-attachment":
 			t.Errorf("the default agent grant holds %s", op)
 		}
 	}

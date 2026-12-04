@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -66,7 +67,18 @@ func (f *fake) Restore(context.Context, mail.Stream, []string) ([]string, error)
 func (f *fake) Pile(context.Context, mail.Stream, bool, time.Time, []string) ([]mail.Outcome, []mail.Before, error) {
 	return nil, nil, f.err
 }
-func (f *fake) SchedulerKey(context.Context) (string, error) { return "k", f.err }
+func (f *fake) SchedulerKey(context.Context) (string, error)          { return "k", f.err }
+func (f *fake) SaveDraft(context.Context, mail.Draft) (string, error) { return "d", f.err }
+func (f *fake) ReadDraft(context.Context, string) (mail.SavedDraft, error) {
+	return mail.SavedDraft{}, f.err
+}
+func (f *fake) Drafts(context.Context, mail.Page) ([]mail.DraftSummary, error) { return nil, f.err }
+func (f *fake) DeleteDraft(context.Context, string) error                      { return f.err }
+func (f *fake) People(context.Context) ([]jmap.Address, error)                 { return nil, f.err }
+func (f *fake) Upload(context.Context, string, string, io.Reader) (mail.Attachment, error) {
+	return mail.Attachment{}, f.err
+}
+func (f *fake) MaxUpload(context.Context) (int64, error) { return 1, f.err }
 func (f *fake) ListMessages(context.Context, mail.Stream, mail.Page) ([]mail.Summary, error) {
 	return []mail.Summary{{ID: "m1", Subject: "hi"}}, f.err
 }

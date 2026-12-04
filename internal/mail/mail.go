@@ -112,8 +112,11 @@ type Draft struct {
 	Cc      []jmap.Address `json:"cc,omitempty" doc:"Recipients in copy, visible to every recipient"`
 	Bcc     []jmap.Address `json:"bcc,omitempty" doc:"Blind copy: they get the message, and no recipient sees their address"`
 	Subject string         `json:"subject,omitempty" doc:"Subject line; a reply defaults to Re: and the original subject"`
-	Text    string         `json:"text" doc:"Message text, plain"`
+	Text    string         `json:"text,omitempty" doc:"Message text, plain; may be empty, for a draft just started or a message that only carries files"`
 	All     bool           `json:"all,omitempty" doc:"Reply only: answer everyone in the conversation. An empty To becomes the original's Reply-To or From and its To, an empty Cc its Cc, your own addresses left out"`
+	// Attachments and DraftID are what New message adds to a message (#67).
+	Attachments []Attachment `json:"attachments,omitempty" maxItems:"100" doc:"Files to send, each by blobId: one upload-attachment returned, or an attachment of a message you can read (read-message lists them)"`
+	DraftID     string       `json:"draft,omitempty" maxLength:"255" doc:"The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent"`
 }
 
 // Mail is one user's mail. Create it per caller with New; it is not safe for concurrent use.
@@ -138,6 +141,7 @@ type email struct {
 	From       []jmap.Address  `json:"from"`
 	To         []jmap.Address  `json:"to"`
 	Cc         []jmap.Address  `json:"cc"`
+	Bcc        []jmap.Address  `json:"bcc"`
 	ReplyTo    []jmap.Address  `json:"replyTo"`
 	Subject    string          `json:"subject"`
 	Preview    string          `json:"preview"`
