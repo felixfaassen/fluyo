@@ -285,7 +285,7 @@
             <span class="status-text">{toast.text}{#if toast.undo && toast.label === "Undo"}<span class="sr">&#32;Undo with z.</span>{/if}</span>
             {#if toast.undo}
               <button type="button" class="undo press focus" onclick={() => { const u = toast.undo; toast.text = ""; toast.undo = null; last.undo = null; u?.(); }}>
-                {toast.label}{#if toast.label === "Undo"}<kbd class="key t-caption z" aria-hidden="true">z</kbd>{/if}
+                {toast.label}{#if toast.label === "Undo"}<kbd class="key t-caption z desktop-only" aria-hidden="true">z</kbd>{/if}
               </button>
             {/if}
           </div>

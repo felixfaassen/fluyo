@@ -178,7 +178,10 @@
   .group { display: flex; flex-direction: column; gap: var(--space-3); }
   .item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-5); border-top: var(--hairline) solid var(--divider); }
   .item.first { border-top-color: transparent; }
-  @media (hover: hover) { .item.sel { background: var(--surface-focus); outline: var(--hairline) solid var(--accent); } }
+  @media (hover: hover) {
+    .item.sel { background: var(--surface-focus); box-shadow: inset 0 0 0 calc(var(--hairline) * 2) var(--accent); }
+    .item.sel .link.focus:focus-visible { border-color: transparent !important; box-shadow: none; }
+  }
   .sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-6); }
   .link {
     flex: 1 1 var(--measure-text); min-width: 0; display: grid; grid-template-columns: var(--avatar-l) minmax(0, 1fr) auto; gap: var(--space-4); align-items: start;

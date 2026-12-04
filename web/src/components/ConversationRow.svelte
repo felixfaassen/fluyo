@@ -123,5 +123,9 @@
   }
   .time { white-space: nowrap; }
   /* The selected row the keys act on; only where a pointer hovers, as a phone has no keys. */
-  @media (hover: hover) { .wrap.sel { background: var(--surface-focus); border-color: var(--accent); } }
+  /* The row's frame is the focus mark there: the link inside drops its own ring. */
+  @media (hover: hover) {
+    .wrap.sel { background: var(--surface-focus); border-color: var(--accent); box-shadow: inset 0 0 0 var(--hairline) var(--accent); }
+    .wrap.sel .row.focus:focus-visible { border-color: transparent !important; box-shadow: none; }
+  }
 </style>
