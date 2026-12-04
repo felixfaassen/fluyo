@@ -1,0 +1,143 @@
+package server
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/mail"
+)
+
+// SignatureFields are a person's own fields in the signature.
+type SignatureFields struct {
+	Name  string `json:"name" maxLength:"200" pattern:"^[^\\r\\n]*$" patternDescription:"one line" doc:"Your name in the signature; empty: the name of your mail identity"`
+	Role  string `json:"role" maxLength:"200" pattern:"^[^\\r\\n]*$" patternDescription:"one line" doc:"Your role; empty leaves its line out"`
+	Phone string `json:"phone" maxLength:"200" pattern:"^[^\\r\\n]*$" patternDescription:"one line" doc:"Your phone number; empty leaves its line out"`
+}
+
+type signatureOutput struct {
+	Body struct {
+		Template string `json:"template" doc:"The signature for everyone, plain text with {name}, {role}, {phone} and {email}; empty: no signature"`
+		SignatureFields
+		Email     string `json:"email" doc:"Your sending address, the {email} field"`
+		Signature string `json:"signature" doc:"Your signature as Fluyo adds it under the \"-- \" line when you send; empty when there is none"`
+		Admin     bool   `json:"admin" doc:"You may change the template (set-signature-template)"`
+	}
+}
+
+func registerSignature(api huma.API, c Config) {
+	m := func(ctx context.Context) Mailer { return c.Open(ctx.Value(tokenKey{}).(string)) }
+	me := func(ctx context.Context) string { return ctx.Value(identityKey{}).(Identity).User }
+	show := func(ctx context.Context) (*signatureOutput, error) {
+		out := &signatureOutput{}
+		s := c.setting(me(ctx))
+		out.Body.Template, out.Body.Admin = c.setting(audit.Org).Signature, c.isAdmin(me(ctx))
+		out.Body.SignatureFields = SignatureFields{Name: s.Name, Role: s.Role, Phone: s.Phone}
+		id, err := m(ctx).Me(ctx)
+		if err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		out.Body.Email = id.Email
+		if out.Body.Name == "" {
+			out.Body.Name = id.Name
+		}
+		out.Body.Signature = mail.Signature(out.Body.Template, fields(out.Body.SignatureFields, id.Email))
+		return out, nil
+	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-signature", Method: http.MethodGet, Path: "/api/v1/settings/signature",
+		Summary: "Your signature: the template for everyone, your own fields and the result", Tags: []string{"Settings"},
+		Description: "Fluyo adds signature under a \"-- \" line to every message you send through it (new, reply, forward), once. " +
+			"Mail from another mail app does not get it: paste signature into that app.",
+	}, func(ctx context.Context, _ *struct{}) (*signatureOutput, error) { return show(ctx) })
+
+	huma.Register(api, huma.Operation{
+		OperationID: "put-signature-fields", Method: http.MethodPut, Path: "/api/v1/settings/signature",
+		Summary: "Fill in your own fields of the signature", Tags: []string{"Settings"},
+		Description: "A line of the template with a field you leave empty is left out.",
+	}, func(ctx context.Context, in *struct{ Body SignatureFields }) (*signatureOutput, error) {
+		s := c.setting(me(ctx))
+		s.Name, s.Role, s.Phone = strings.TrimSpace(in.Body.Name), strings.TrimSpace(in.Body.Role), strings.TrimSpace(in.Body.Phone)
+		if err := c.put(me(ctx), s); err != nil {
+			return nil, err
+		}
+		return show(ctx)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "set-signature-template", Method: http.MethodPut, Path: "/api/v1/settings/signature/template",
+		Summary: "Set the signature for everyone (admins only)", Tags: []string{"Settings"},
+		Description: "Plain text with the fields {name}, {role}, {phone} and {email}, filled from each person's own; " +
+			"a line with an empty field is left out. Empty: no signature. Only the accounts fluyo serve names in --admins may set it; " +
+			"anyone else gets 403.",
+	}, func(ctx context.Context, in *struct {
+		Body struct {
+			Template string `json:"template" maxLength:"2000" doc:"The signature for everyone, plain text"`
+		}
+	}) (*signatureOutput, error) {
+		if !c.isAdmin(me(ctx)) {
+			return nil, huma.Error403Forbidden("only a Fluyo admin may change the signature for everyone")
+		}
+		if err := mail.ValidSignature(in.Body.Template); err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		s := c.setting(audit.Org)
+		s.Signature = strings.TrimSpace(strings.ReplaceAll(in.Body.Template, "\r\n", "\n"))
+		if err := c.put(audit.Org, s); err != nil {
+			return nil, err
+		}
+		return show(ctx)
+	})
+}
+
+func fields(f SignatureFields, email string) map[string]string {
+	return map[string]string{"name": f.Name, "role": f.Role, "phone": f.Phone, "email": email}
+}
+
+func (c Config) setting(person string) audit.Setting {
+	if c.Settings == nil {
+		return audit.Setting{}
+	}
+	return c.Settings.Get(person)
+}
+
+func (c Config) put(person string, s audit.Setting) error {
+	if c.Settings == nil {
+		return huma.Error500InternalServerError("setting not saved")
+	}
+	if err := c.Settings.Put(person, s); err != nil {
+		slog.Error("saving a setting", "err", err)
+		return huma.Error500InternalServerError("setting not saved")
+	}
+	return nil
+}
+
+func (c Config) isAdmin(user string) bool {
+	return user != "" && slices.ContainsFunc(c.Admins, func(a string) bool { return strings.EqualFold(a, user) })
+}
+
+// signed sets d's signature: the template for everyone, filled with the sender's fields. Every
+// client sends through here, so web, CLI and MCP mail carry the same signature.
+func signed(ctx context.Context, c Config, x Mailer, d mail.Draft) (mail.Draft, error) {
+	t := c.setting(audit.Org).Signature
+	if t == "" {
+		return d, nil
+	}
+	s := c.setting(ctx.Value(identityKey{}).(Identity).User)
+	id, err := x.Me(ctx)
+	if err != nil {
+		return d, err
+	}
+	f := SignatureFields{Name: s.Name, Role: s.Role, Phone: s.Phone}
+	if f.Name == "" {
+		f.Name = id.Name
+	}
+	d.Signature = mail.Signature(t, fields(f, id.Email))
+	return d, nil
+}

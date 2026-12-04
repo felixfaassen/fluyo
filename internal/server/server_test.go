@@ -26,6 +26,7 @@ const specFile = "../../docs/api/openapi.json"
 
 // fake records the calls and answers with err, or with one summary per page slot.
 type fake struct {
+	signed   []string // the signature of each message sent, replied or forwarded
 	token    string
 	err      error
 	calls    []string
@@ -102,6 +103,7 @@ func (f *fake) Forward(_ context.Context, id string, d mail.Draft) (string, erro
 		return "", mail.ErrInvalid // as Mail.Forward answers
 	}
 	f.calls = append(f.calls, "Forward "+id+" "+d.To[0].Email)
+	f.signed = append(f.signed, d.Signature)
 	return "new", f.err
 }
 
@@ -140,11 +142,13 @@ func (f *fake) Send(_ context.Context, d mail.Draft) (string, error) {
 		return "", mail.ErrInvalid // as Mail.Send answers
 	}
 	f.calls = append(f.calls, "Send "+d.To[0].Email)
+	f.signed = append(f.signed, d.Signature)
 	return "new", f.err
 }
 
 func (f *fake) Reply(_ context.Context, id string, d mail.Draft) (string, error) {
 	f.calls = append(f.calls, "Reply "+id+" "+d.Text)
+	f.signed = append(f.signed, d.Signature)
 	return "new", f.err
 }
 
@@ -227,6 +231,9 @@ func (f *fake) Upload(_ context.Context, name, typ string, body io.Reader) (mail
 }
 
 func (f *fake) MaxUpload(context.Context) (int64, error) { return 10, nil }
+func (f *fake) Me(context.Context) (jmap.Address, error) {
+	return jmap.Address{Name: "Noor Bakker", Email: "noor@example.nl"}, nil
+}
 
 // config is an API over f with a fresh audit log; token "agent" is issued to client agent-client,
 // token "alice" belongs to alice@x.test, every other token to bob@x.test.

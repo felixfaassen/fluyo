@@ -117,6 +117,8 @@ type Draft struct {
 	// Attachments and DraftID are what New message adds to a message (#67).
 	Attachments []Attachment `json:"attachments,omitempty" maxItems:"100" doc:"Files to send, each by blobId: one upload-attachment returned, or an attachment of a message you can read (read-message lists them)"`
 	DraftID     string       `json:"draft,omitempty" maxLength:"255" doc:"The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent"`
+	// Signature is the rendered signature the server adds when it sends; a client cannot set it.
+	Signature string `json:"-"`
 }
 
 // Mail is one user's mail. Create it per caller with New; it is not safe for concurrent use.

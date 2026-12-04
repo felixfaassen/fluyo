@@ -312,6 +312,40 @@ func (c *Client) SetMCP(ctx context.Context, on bool) error {
 	return err
 }
 
+// Signature is the caller's signature: the template for everyone, their own fields and the result.
+type Signature struct {
+	Template  string `json:"template"`
+	Name      string `json:"name"`
+	Role      string `json:"role"`
+	Phone     string `json:"phone"`
+	Email     string `json:"email"`
+	Signature string `json:"signature"`
+	Admin     bool   `json:"admin"`
+}
+
+// Signature returns the caller's signature.
+func (c *Client) Signature(ctx context.Context) (Signature, []byte, error) {
+	var out Signature
+	raw, err := c.do(ctx, "get-signature", "", http.MethodGet, "/settings/signature", nil, &out)
+	return out, raw, err
+}
+
+// SetSignatureFields stores the caller's own fields of the signature.
+func (c *Client) SetSignatureFields(ctx context.Context, name, role, phone string) (Signature, []byte, error) {
+	var out Signature
+	raw, err := c.do(ctx, "put-signature-fields", "", http.MethodPut, "/settings/signature",
+		map[string]string{"name": name, "role": role, "phone": phone}, &out)
+	return out, raw, err
+}
+
+// SetSignatureTemplate sets the signature for everyone; only an admin may.
+func (c *Client) SetSignatureTemplate(ctx context.Context, template string) (Signature, []byte, error) {
+	var out Signature
+	raw, err := c.do(ctx, "set-signature-template", "", http.MethodPut, "/settings/signature/template",
+		map[string]string{"template": template}, &out)
+	return out, raw, err
+}
+
 func page(p mail.Page, q url.Values) string {
 	if q == nil {
 		q = url.Values{}
@@ -387,6 +421,8 @@ func (c *Client) apiError(status int, rid string, raw []byte, op, id string) err
 	switch {
 	case status == http.StatusUnauthorized:
 		return ErrUnauthorized
+	case status == http.StatusForbidden && c.Agent == "" && p.Detail != "":
+		return &Error{status, rid, p.Detail} // a person refused, not an agent: say why
 	case status == http.StatusForbidden:
 		agent := c.Agent
 		if agent == "" {

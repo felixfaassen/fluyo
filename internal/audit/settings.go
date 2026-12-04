@@ -11,7 +11,16 @@ import (
 // Setting is one person's settings; the zero value is the default.
 type Setting struct {
 	MCP bool `json:"mcp,omitempty"` // AI tools may use the mail through /mcp
+	// A person's own fields in the signature; an empty name falls back to their mail identity.
+	Name  string `json:"name,omitempty"`
+	Role  string `json:"role,omitempty"`
+	Phone string `json:"phone,omitempty"`
+	// Signature is the organisation's template; only the Org entry holds it.
+	Signature string `json:"signature,omitempty"`
 }
+
+// Org is the entry for the whole instance; no Stalwart account name starts with @.
+const Org = "@org"
 
 // Settings holds every person's settings in one JSON file next to the grants.
 type Settings struct {

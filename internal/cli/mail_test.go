@@ -272,6 +272,9 @@ func (s *stubMail) Upload(_ context.Context, name, typ string, r io.Reader) (mai
 }
 
 func (s *stubMail) MaxUpload(context.Context) (int64, error) { return 1 << 20, nil }
+func (s *stubMail) Me(context.Context) (jmap.Address, error) {
+	return jmap.Address{Name: "Noor Bakker", Email: "noor@example.nl"}, nil
+}
 
 // loggedIn logs in against the fake and stores its URL as the API.
 func loggedIn(t *testing.T) (*fakeStalwart, *harness) {

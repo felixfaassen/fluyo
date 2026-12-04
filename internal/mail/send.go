@@ -17,6 +17,7 @@ func (m *Mail) Send(ctx context.Context, d Draft) (string, error) {
 	if err := m.ensure(ctx); err != nil {
 		return "", err
 	}
+	d.Text = sign(d.Text, d.Signature)
 	return m.submit(ctx, d, nil, nil, nil)
 }
 
@@ -53,6 +54,7 @@ func (m *Mail) Reply(ctx context.Context, id string, d Draft) (string, error) {
 			d.Subject = "Re: " + d.Subject
 		}
 	}
+	d.Text = sign(d.Text, d.Signature)
 	return m.submit(ctx, d, o.MessageID, append(o.References, o.MessageID...), nil)
 }
 

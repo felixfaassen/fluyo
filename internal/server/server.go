@@ -59,6 +59,7 @@ type Mailer interface {
 	People(ctx context.Context) ([]jmap.Address, error)
 	Upload(ctx context.Context, name, typ string, body io.Reader) (mail.Attachment, error)
 	MaxUpload(ctx context.Context) (int64, error)
+	Me(ctx context.Context) (jmap.Address, error)
 }
 
 // Opener returns the mail of the user who owns the access token.
@@ -79,6 +80,8 @@ type Config struct {
 	Grants *audit.Grants
 	// Settings holds each person's settings; nil serves the defaults and refuses changes.
 	Settings *audit.Settings
+	// Admins are the accounts that may set the signature for everyone.
+	Admins []string
 	// Web is the browser login; nil serves no /auth routes and accepts bearer tokens only.
 	Web *Web
 	// Scheduler returns Remind me messages; nil sets reminders without creating a scheduler key.
@@ -140,6 +143,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	register(api, c)
 	registerAudit(api, c)
 	registerSettings(api, c)
+	registerSignature(api, c)
 	if c.Web != nil {
 		c.Web.Register(mux)
 	}
@@ -337,7 +341,12 @@ func register(api huma.API, c Config) {
 		Description: "Bcc goes in the envelope only: no copy, the sent one included, carries a Bcc header. attachments sends files by blobId " +
 			"(upload-attachment, or an attachment read-message lists). With draft, the saved draft leaves Drafts once the message is sent.",
 	}, func(ctx context.Context, in *struct{ Body mail.Draft }) (*idOutput, error) {
-		id, err := m(ctx).Send(ctx, in.Body)
+		x := m(ctx)
+		d, err := signed(ctx, c, x, in.Body)
+		if err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		id, err := x.Send(ctx, d)
 		return sent(ctx, id, err)
 	})
 
@@ -350,7 +359,12 @@ func register(api huma.API, c Config) {
 		MessageID
 		Body mail.Draft
 	}) (*idOutput, error) {
-		id, err := m(ctx).Reply(ctx, in.ID, in.Body)
+		x := m(ctx)
+		d, err := signed(ctx, c, x, in.Body)
+		if err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		id, err := x.Reply(ctx, in.ID, d)
 		return sent(ctx, id, err)
 	})
 
@@ -494,7 +508,7 @@ func register(api huma.API, c Config) {
 		skipped, err := m(ctx).Restore(ctx, mail.Stream(in.Stream), in.Body.IDs)
 		return idsOut(ctx, skipped, err)
 	})
-	registerManage(api, m)
+	registerManage(api, c, m)
 	registerCompose(api, c, m)
 }
 
