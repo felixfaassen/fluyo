@@ -84,10 +84,13 @@ export interface Message extends Summary {
 export class ApiError extends Error {
   status: number;
   requestId: string;
-  constructor(status: number, message: string, requestId: string) {
+  /** Seconds the server asks to wait before trying again, from Retry-After on a 429. */
+  retryAfter: number;
+  constructor(status: number, message: string, requestId: string, retryAfter = 0) {
     super(message);
     this.status = status;
     this.requestId = requestId;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -99,7 +102,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, { ...init, headers, credentials: "same-origin" });
-  } catch {
+  } catch (err) {
+    if (init.signal?.aborted) throw err; // the caller cancelled it: no error to show
     throw new ApiError(0, "Fluyo could not be reached.", "");
   }
   const requestId = res.headers.get("Fluyo-Request-Id") ?? "";
@@ -113,7 +117,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       // Not JSON: /auth answers in plain text.
     }
-    throw new ApiError(res.status, detail, id);
+    throw new ApiError(res.status, detail, id, Number(res.headers.get("Retry-After")) || 0);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -140,12 +144,12 @@ export const api = {
   list: async (stream: Stream, limit = 50) =>
     (await call<{ items: Summary[] }>(`${mail}/streams/${stream}?limit=${limit}`)).items,
   /** Conversations matching s, newest first. */
-  search: async (s: Search, limit = 50) => {
+  search: async (s: Search, limit = 50, signal?: AbortSignal) => {
     const p = new URLSearchParams({ q: s.q, limit: String(limit) });
     if (s.from) p.set("from", s.from);
     if (s.hasAttachment) p.set("hasAttachment", "true");
     if (s.in) p.set("in", s.in);
-    return (await call<{ items: Summary[] }>(`${mail}/search?${p}`)).items;
+    return (await call<{ items: Summary[] }>(`${mail}/search?${p}`, { signal })).items;
   },
   read: (id: string) => call<Message>(`${mail}/messages/${encodeURIComponent(id)}`),
   /** A conversation; with trash, its messages in the trash instead. */

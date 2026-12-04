@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { flushSync } from "svelte";
   import type { Stream } from "../lib/api";
-  import { folders, go, lists, session } from "../lib/state.svelte";
+  import { folders, go, lists, replace, route, session } from "../lib/state.svelte";
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
   import NavItem from "./NavItem.svelte";
@@ -13,7 +14,20 @@
   const unread = $derived(lists.inbox.items.filter((m) => m.unread).length);
 
   // The search field opens the results page with what was typed; / focuses it from every page.
+  // The first key already opens it: the page's field takes over the text and the caret, and the
+  // results follow the typing there (row 13 of the canvas).
   let q = $state("");
+  function typing(e: Event) {
+    if (!q.trim()) return;
+    const at = (e.currentTarget as HTMLInputElement).selectionStart ?? q.length;
+    // One history entry for a search: Back returns to the page the person came from.
+    (route.path === "/search" ? replace : go)(`/search?q=${encodeURIComponent(q)}`);
+    q = "";
+    flushSync();
+    const field = document.getElementById("search-q") as HTMLInputElement | null;
+    field?.focus();
+    field?.setSelectionRange(at, at);
+  }
   function search(e: SubmitEvent) {
     e.preventDefault();
     go(`/search${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
@@ -27,7 +41,7 @@
 
   <form role="search" class="search focus-within" onsubmit={search}>
     <Icon name="search" />
-    <input bind:value={q} type="search" id="search-side" aria-label="Search all mail" aria-keyshortcuts="/" placeholder="Search" autocomplete="off" enterkeyhint="search" />
+    <input bind:value={q} oninput={typing} type="search" id="search-side" aria-label="Search all mail" aria-keyshortcuts="/" placeholder="Search" autocomplete="off" enterkeyhint="search" />
     <kbd class="key t-caption" aria-hidden="true">/</kbd>
   </form>
 

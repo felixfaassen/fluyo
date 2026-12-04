@@ -157,10 +157,13 @@ test("? opens the key sheet, esc closes it and focus goes back; / still searches
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
 
-  // Keys rest in a field and with a modifier held.
+  // Keys rest in a field and with a modifier held: a key typed in the search field searches, and esc comes back.
   await page.getByRole("searchbox", { name: "Search all mail" }).focus();
   await page.keyboard.press("a");
-  await page.getByRole("searchbox", { name: "Search all mail" }).blur();
+  await expect(page).toHaveURL(/\/search\?q=a$/);
+  await expect(page.locator("#search-q")).toHaveValue("a");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/$/);
   await page.keyboard.press("Control+a");
   await expect(rows(page)).toHaveCount(4);
 

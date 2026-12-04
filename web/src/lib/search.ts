@@ -1,5 +1,7 @@
 // Search: the typed query as the API reads it (words, and the operators from:, has:attachment and
-// in:), the words to highlight, and where a result is.
+// in:), the words to highlight, where a result is, and one search at a time while typing.
+
+import { ApiError } from "./api";
 
 /** Splits on spaces outside double quotes; a token keeps its quotes, as the API's parser does. */
 export function tokens(q: string): string[] {
@@ -49,3 +51,43 @@ export function placeName(r: { in?: string; folder?: string }): string {
 export const places = ["inbox", "newsenders", "updates", "receipts", "toreply", "keep", "remind", "archive", "trash", "spam", "sent"].map(
   (key) => ({ key, name: placeNames[key] }),
 );
+
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((done) => {
+    const t = setTimeout(done, ms);
+    signal.addEventListener("abort", () => (clearTimeout(t), done()));
+  });
+
+/**
+ * One search at a time for a field: a newer run aborts the one in flight, and an answer that comes
+ * after it never counts (the run resolves undefined). A busy or unreachable server (429, 502, 503,
+ * no answer) gets one more try after its Retry-After, or a second; onslow says the first try failed.
+ */
+export function latest<T>(wait = pause) {
+  let ctrl: AbortController | undefined;
+  const run = async (task: (signal: AbortSignal) => Promise<T>, onslow?: () => void): Promise<T | undefined> => {
+    ctrl?.abort();
+    const c = (ctrl = new AbortController());
+    const once = async () => {
+      try {
+        return { r: await task(c.signal) };
+      } catch (err) {
+        if (c.signal.aborted) return null;
+        throw err;
+      }
+    };
+    let got: { r: T } | null;
+    try {
+      got = await once();
+    } catch (err) {
+      if (!(err instanceof ApiError) || ![0, 429, 502, 503].includes(err.status)) throw err;
+      onslow?.();
+      // shortcut: a Retry-After beyond 5 s waits 5 s; honour longer waits once the server sets them on purpose.
+      await wait(Math.min(err.retryAfter || 1, 5) * 1000, c.signal);
+      if (c.signal.aborted) return undefined;
+      got = await once();
+    }
+    return got && !c.signal.aborted ? got.r : undefined;
+  };
+  return Object.assign(run, { cancel: () => ctrl?.abort() });
+}

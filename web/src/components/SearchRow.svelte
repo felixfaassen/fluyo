@@ -70,7 +70,7 @@
     display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--hairline) var(--space-2);
     border-radius: var(--radius-pill); background: var(--surface-chip); color: var(--ink-2);
   }
-  mark { padding: 0 var(--hairline); border-radius: var(--hairline); background: var(--accent-tint); color: inherit; }
+  mark { padding: 0; border-radius: var(--hairline); background: var(--accent-tint); color: inherit; }
   .time { white-space: nowrap; }
   @media (hover: hover) { .row.sel { background: var(--surface-focus); border-color: var(--accent); } }
 </style>

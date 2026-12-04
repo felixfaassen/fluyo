@@ -29,7 +29,7 @@ The canvas has fifteen numbered rows. Each row maps to the issues that build it.
 | 10. New components | the issue of the screen that uses each one; the action card with an Alma proposal, marked "Later", is #42 |
 | 11. Conversations | #57: one row per conversation, the conversation page with the reply field at the end |
 | 12. Archive, delete and move | #55: multi-select, undo, Archive and Trash with Restore, emptying the trash, folders, and the menu of one message: reply to it, forward it, delete it, mark unread from it |
-| 13. Search | #56 |
+| 13. Search | #56; the results while typing are #66 |
 | 14. The keyboard | #51: the selected row, the key sheet behind `?`, where the selection goes after an action |
 | 15. New components and layout tokens | #50 for the token frame; each component goes with the issue of the screen that uses it |
 

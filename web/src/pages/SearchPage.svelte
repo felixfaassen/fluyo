@@ -5,7 +5,7 @@
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
   import { api, type ApiError, type Search, type Summary } from "../lib/api";
-  import { isOperator, places, tokens, words as wordsOf, withoutOperators } from "../lib/search";
+  import { isOperator, latest, places, tokens, words as wordsOf, withoutOperators } from "../lib/search";
   import { folders, go, handle, replace, route, searchBack } from "../lib/state.svelte";
 
   // Row 13 of the canvas: search all mail. The address holds the search (/search?q=&from=&has=attachment&in=),
@@ -43,10 +43,26 @@
   }
   // A pending replace after the page closed would bring /search back over the page opened.
   $effect(() => () => clearTimeout(timer));
-  function submit(e: SubmitEvent) {
-    e.preventDefault();
+  // ↵ and ↓ search what is typed now and move into the results, where j and k walk them; esc goes back.
+  function into() {
     clearTimeout(timer);
     replace(hrefOf({ ...s, q: text }));
+    document.querySelector<HTMLElement>("main [data-row]")?.focus();
+  }
+  function submit(e: SubmitEvent) {
+    e.preventDefault();
+    into();
+  }
+  function keydown(e: KeyboardEvent) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      into();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      clearTimeout(timer);
+      text = "";
+      go(searchBack.href);
+    }
   }
   const set = (change: Partial<Search>) => {
     clearTimeout(timer);
@@ -56,22 +72,26 @@
   let items = $state<Summary[]>([]);
   let loading = $state(false);
   let error = $state<ApiError | null>(null);
-  let asked = 0; // only the newest answer counts, when typing outruns the server
+  let shown = $state(""); // the typed words of the results on screen, while a newer search runs
+  let slow = $state(false); // the first try failed; the results on screen stay while it tries again
   let tries = $state(0);
+  // One search in flight: a newer one aborts it, so typing that outruns the server never shows an older answer.
+  const run = latest<Summary[]>();
+  $effect(() => () => run.cancel());
   $effect(() => {
     const q = { ...s };
     void tries;
     if (empty) {
-      asked++; // an answer still on its way for the old text is dropped
-      [items, loading, error] = [[], false, null];
+      run.cancel();
+      [items, loading, error, slow] = [[], false, null, false];
       return;
     }
-    const n = ++asked;
     loading = true;
     error = null;
-    api.search(q).then(
-      (r) => n === asked && ([items, loading] = [r, false]),
-      (err) => n === asked && ([error, loading] = [handle(err), false]),
+    slow = false;
+    run((signal) => api.search(q, 50, signal), () => (slow = true)).then(
+      (r) => r && ([items, loading, slow, shown] = [r, false, false, withoutOperators(q.q).trim()]),
+      (err) => ([error, loading, slow] = [handle(err), false, false]),
     );
   });
 
@@ -108,7 +128,7 @@
     <a href={searchBack.href} onclick={back} class="back focus" data-back><Icon name="back" />{searchBack.label}</a>
     <form role="search" class="field focus-within" onsubmit={submit}>
       <Icon name="search" />
-      <input bind:this={input} bind:value={text} oninput={typing} onkeydown={(e) => e.key === "Escape" && (e.preventDefault(), input.blur())} type="search" id="search-q" aria-label="Search all mail" placeholder="Search all mail" autocomplete="off" enterkeyhint="search" />
+      <input bind:this={input} bind:value={text} oninput={typing} onkeydown={keydown} type="search" id="search-q" aria-label="Search all mail" placeholder="Search all mail" autocomplete="off" enterkeyhint="search" />
       {#if text}<button type="button" class="clear press focus" aria-label="Clear the search" onclick={() => { text = ""; set({ q: "" }); input.focus(); }}><Icon name="close" /></button>{/if}
     </form>
     <div class="filters">
@@ -151,7 +171,7 @@
     <States title="Search did not finish" text={error.status === 422 || error.status === 400 ? error.message : "Fluyo could not reach the mail server. Your mail is safe. Try again in a moment."} {error} onretry={() => tries++} />
   {:else if loading && !items.length}
     <section aria-busy="true" class="group">
-      <h2 class="t-small muted">Searching all mail</h2>
+      <h2 class="t-small muted" aria-live="polite">{slow ? "Still searching…" : "Searching all mail"}</h2>
       <Skeleton label="Searching all mail" />
     </section>
   {:else if !items.length}
@@ -159,7 +179,7 @@
   {:else}
     <section aria-labelledby="results-h" class="group" aria-busy={loading}>
       <h2 id="results-h" class="t-small muted" aria-live="polite">
-        {items.length === 1 ? "1 conversation" : `${items.length} conversations`}{typed ? ` with “${typed}”` : ""}, newest first
+        {#if slow}Still searching…{:else}{items.length === 1 ? "1 conversation" : `${items.length} conversations`}{shown ? ` with “${shown}”` : ""}, newest first{/if}
       </h2>
       <div class="card results">
         {#each items as m (m.id)}<SearchRow {m} {words} />{/each}
