@@ -62,10 +62,10 @@ func TestFilesOfMessage(t *testing.T) {
 		return out
 	}
 	for _, c := range []struct {
-		kind          Kind
-		words         []string
-		from, inside  bool
-		want          []string
+		kind         Kind
+		words        []string
+		from, inside bool
+		want         []string
 	}{
 		{"", nil, false, false, []string{"floorplan.pdf:false", "photo.jpg:false", "agenda.docx:false"}},
 		{Image, nil, false, false, []string{"photo.jpg:false"}},

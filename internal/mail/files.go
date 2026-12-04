@@ -292,7 +292,7 @@ func KindOf(typ, name string) Kind {
 
 var byExt = map[string]Kind{
 	".png": Image, ".jpg": Image, ".jpeg": Image, ".gif": Image, ".webp": Image, ".heic": Image, ".svg": Image,
-	".pdf": PDF,
+	".pdf":  PDF,
 	".xlsx": Sheet, ".xls": Sheet, ".ods": Sheet, ".csv": Sheet,
 	".docx": Document, ".doc": Document, ".odt": Document, ".rtf": Document, ".txt": Document, ".md": Document,
 	".pptx": Document, ".ppt": Document, ".odp": Document,
