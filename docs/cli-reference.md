@@ -50,6 +50,8 @@ Verbs:
   seen         mark the conversation of a message as seen, or the message as unseen with --off
   search       find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; the text may carry from:, has:attachment and in:, and its last word also matches the start of a word
   send         send a new message; the body comes from stdin without --body or --body-file
+  files        the files people sent you, newest first, with sender, date and message; --query finds a part of a name, a sender, or words inside the files
+  download     download a file by the blobId `fluyo mail files` or `fluyo mail read` shows; to stdout without -o
   draft        your drafts, saved in Fluyo or any other mail app: list them, show one whole, or discard one for good
   reply        reply to the sender; the body comes from stdin without a flag
   decide       decide on a sender waiting in New senders, or on anyone at a domain
@@ -207,6 +209,54 @@ Flags:
     	subject
   -to addr
     	recipient, addr or "Name <addr>"; repeat or separate with commas
+```
+
+## fluyo mail files
+
+```
+Usage: fluyo mail files [--query <text>] [--type pdf|image|sheet|doc|other] [--limit N] [--cursor C]
+
+the files people sent you, newest first, with sender, date and message; --query finds a part of a name, a sender, or words inside the files.
+
+Example:
+  fluyo mail files --type pdf --query invoice
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -cursor string
+    	continue where a listing said More: ended
+  -json
+    	print the API's JSON
+  -limit int
+    	number of files, 1 to 100 (default 20)
+  -query string
+    	words in a file's name, its sender, or inside its message's files
+  -type string
+    	only pdf, image, sheet (spreadsheets), doc (documents) or other
+```
+
+## fluyo mail download
+
+```
+Usage: fluyo mail download <blobId> [-o path] [--name N] [--type T]
+
+download a file by the blobId `fluyo mail files` or `fluyo mail read` shows; to stdout without -o.
+
+Example:
+  fluyo mail download Bxyz -o invoice.pdf
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -name string
+    	the file's name, for the mail server
+  -o path
+    	write the file to path
+  -type string
+    	the file's media type, for the mail server
 ```
 
 ## fluyo mail draft

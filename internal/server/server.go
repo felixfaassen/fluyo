@@ -59,6 +59,8 @@ type Mailer interface {
 	People(ctx context.Context) ([]jmap.Address, error)
 	Upload(ctx context.Context, name, typ string, body io.Reader) (mail.Attachment, error)
 	MaxUpload(ctx context.Context) (int64, error)
+	Files(ctx context.Context, q mail.FileQuery, cursor string, limit int) (mail.Files, error)
+	Download(ctx context.Context, blobID, name, typ string) (io.ReadCloser, error)
 }
 
 // Opener returns the mail of the user who owns the access token.
@@ -496,6 +498,7 @@ func register(api huma.API, c Config) {
 	})
 	registerManage(api, m)
 	registerCompose(api, c, m)
+	registerFiles(api, m)
 }
 
 type requestIDKey struct{}

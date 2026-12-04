@@ -70,3 +70,13 @@ func TestUpload(t *testing.T) {
 		t.Errorf("413: %v, want ErrTooLarge", err)
 	}
 }
+
+// TestDownloadURL: every variable of the template is filled in and escaped, so a name cannot add a path or a query.
+func TestDownloadURL(t *testing.T) {
+	got := downloadURL("https://mail.test/jmap/download/{accountId}/{blobId}/{name}?accept={type}",
+		"a b", "B1", `rapport "q4"/../x?y=1.pdf`, "application/pdf; charset=x")
+	want := "https://mail.test/jmap/download/a%20b/B1/rapport%20%22q4%22%2F..%2Fx%3Fy=1.pdf?accept=application%2Fpdf%3B+charset%3Dx"
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}

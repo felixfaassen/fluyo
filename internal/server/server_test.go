@@ -228,6 +228,16 @@ func (f *fake) Upload(_ context.Context, name, typ string, body io.Reader) (mail
 
 func (f *fake) MaxUpload(context.Context) (int64, error) { return 10, nil }
 
+func (f *fake) Files(_ context.Context, q mail.FileQuery, cursor string, limit int) (mail.Files, error) {
+	f.calls = append(f.calls, fmt.Sprintf("Files %q %s %q %d", q.Text, q.Kind, cursor, limit))
+	return mail.Files{Files: []mail.File{{BlobID: "b1", Name: "plan.pdf", Kind: mail.PDF, MessageID: "m1", ThreadID: "t1"}}, Next: "50"}, f.err
+}
+
+func (f *fake) Download(_ context.Context, blobID, name, typ string) (io.ReadCloser, error) {
+	f.calls = append(f.calls, "Download "+blobID+" "+name+" "+typ)
+	return io.NopCloser(strings.NewReader("%PDF-1.4")), f.err
+}
+
 // config is an API over f with a fresh audit log; token "agent" is issued to client agent-client,
 // token "alice" belongs to alice@x.test, every other token to bob@x.test.
 func config(t *testing.T, f *fake) Config {

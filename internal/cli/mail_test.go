@@ -273,6 +273,27 @@ func (s *stubMail) Upload(_ context.Context, name, typ string, r io.Reader) (mai
 
 func (s *stubMail) MaxUpload(context.Context) (int64, error) { return 1 << 20, nil }
 
+// Files gives two files; a sheet takes a second call, as a scan that found nothing in its first window.
+func (s *stubMail) Files(_ context.Context, q mail.FileQuery, cursor string, limit int) (mail.Files, error) {
+	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	err := s.record(fmt.Sprintf("Files %q %s %q %d", q.Text, q.Kind, cursor, limit))
+	if q.Kind == mail.Sheet && cursor == "" {
+		return mail.Files{Files: []mail.File{}, Next: "500"}, err
+	}
+	if q.Kind == mail.Sheet {
+		return mail.Files{Files: []mail.File{{BlobID: "Bs", Name: "costs.xlsx", Kind: mail.Sheet, Size: 38_000, ReceivedAt: at,
+			From: []jmap.Address{{Name: "Noor Bakker", Email: "noor@fluyo.test"}}}}}, err
+	}
+	return mail.Files{Files: []mail.File{
+		{BlobID: "Bp", Name: "plan.pdf", Kind: mail.PDF, Size: 2_400_000, ReceivedAt: at, From: []jmap.Address{{Name: "Ruben de Wit", Email: "ruben@fluyo.test"}}},
+		{BlobID: "Bi", Name: "zone-map.jpg", Kind: mail.Image, Size: 840, ReceivedAt: at, Inside: true, From: []jmap.Address{{Email: "marloes@fluyo.test"}}},
+	}, Next: "2"}, err
+}
+
+func (s *stubMail) Download(_ context.Context, blobID, name, typ string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("%PDF-1.4 " + blobID)), s.record("Download " + blobID + " " + name + " " + typ)
+}
+
 // loggedIn logs in against the fake and stores its URL as the API.
 func loggedIn(t *testing.T) (*fakeStalwart, *harness) {
 	f, h := setup(t)
@@ -322,6 +343,9 @@ func TestMailVerbs(t *testing.T) {
 			`Send {"to":[{"name":"","email":"alice@fluyo.test"}],"subject":"Hi","text":"From stdin\n"}`},
 		{"send-attach", []string{"send", "--to", "alice@fluyo.test", "--subject", "Hi", "--body", "See attached", "--attach", body}, "",
 			`Send {"to":[{"name":"","email":"alice@fluyo.test"}],"subject":"Hi","text":"See attached","attachments":[{"blobId":"blob-body.txt","name":"body.txt","type":"text/plain","size":12}]}`},
+		{"files", []string{"files", "--limit", "2"}, "", `Files ""  "" 2`},
+		{"files-sheet", []string{"files", "--type", "sheet", "--query", "cost"}, "", `Files "cost" sheet "500" 20`},
+		{"download", []string{"download", "Bp", "--name", "plan.pdf", "--type", "application/pdf"}, "", "Download Bp plan.pdf application/pdf"},
 		{"draft-list", []string{"draft", "list"}, "", "Drafts 0 20"},
 		{"draft-show", []string{"draft", "show", "dr1"}, "", "ReadDraft dr1"},
 		{"draft-delete", []string{"draft", "delete", "dr1"}, "", "DeleteDraft dr1"},
@@ -469,7 +493,7 @@ func TestMailCoversAPI(t *testing.T) {
 	for path, ops := range spec.Paths {
 		for method, op := range ops {
 			if !slices.Contains(op.Tags, "Mail") && !slices.Contains(op.Tags, "Triage") && !slices.Contains(op.Tags, "Manage") &&
-				!slices.Contains(op.Tags, "Drafts") {
+				!slices.Contains(op.Tags, "Drafts") && !slices.Contains(op.Tags, "Files") {
 				continue
 			}
 			// New message in the web app saves as the person types; the CLI sends in one go.

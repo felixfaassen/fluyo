@@ -28,6 +28,9 @@ type RateLimited struct{ After time.Duration }
 func (e *RateLimited) Error() string { return "jmap: rate limited" }
 func (e *RateLimited) Unwrap() error { return ErrServer }
 
+// ErrNotFound means the server has no blob by that id for this account (HTTP 404).
+var ErrNotFound = errors.New("jmap: not found")
+
 // ErrTooLarge means the server refused an upload as larger than its limit (HTTP 413).
 var ErrTooLarge = errors.New("jmap: upload too large")
 
@@ -66,6 +69,7 @@ type Client struct {
 
 	apiURL    string
 	uploadURL string // with {accountId} still in it
+	downloadURL string // with {accountId}, {blobId}, {name} and {type} still in it
 	maxUpload int64
 	accountID string
 }
@@ -94,6 +98,7 @@ func (c *Client) Session(ctx context.Context) error {
 	var s struct {
 		APIURL          string            `json:"apiUrl"`
 		UploadURL       string            `json:"uploadUrl"`
+		DownloadURL     string            `json:"downloadUrl"`
 		PrimaryAccounts map[string]string `json:"primaryAccounts"`
 		Capabilities    struct {
 			Core struct {
@@ -106,6 +111,7 @@ func (c *Client) Session(ctx context.Context) error {
 	}
 	c.apiURL, c.accountID = s.APIURL, s.PrimaryAccounts["urn:ietf:params:jmap:mail"]
 	c.uploadURL, c.maxUpload = s.UploadURL, s.Capabilities.Core.MaxSizeUpload
+	c.downloadURL = s.DownloadURL
 	if c.apiURL == "" || c.accountID == "" {
 		return fmt.Errorf("%w: session has no mail account", ErrServer)
 	}
@@ -149,6 +155,50 @@ func (c *Client) Upload(ctx context.Context, contentType string, body io.Reader)
 		return "", 0, fmt.Errorf("%w: upload returned no blob id", ErrServer)
 	}
 	return out.BlobID, out.Size, nil
+}
+
+// Download streams the blob blobID of the primary mail account; the caller closes it. name and
+// typ fill the download URL's template, as the server may use them for its own headers.
+func (c *Client) Download(ctx context.Context, blobID, name, typ string) (io.ReadCloser, error) {
+	if c.apiURL == "" {
+		if err := c.Session(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if c.downloadURL == "" {
+		return nil, fmt.Errorf("%w: session has no download URL", ErrServer)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL(c.downloadURL, c.accountID, blobID, name, typ), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusOK {
+		return resp.Body, nil
+	}
+	_ = resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusUnauthorized:
+		return nil, ErrUnauthorized
+	case http.StatusNotFound:
+		return nil, ErrNotFound
+	case http.StatusTooManyRequests:
+		secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return nil, &RateLimited{After: time.Duration(max(secs, 0)) * time.Second}
+	}
+	return nil, fmt.Errorf("%w: HTTP %d", ErrServer, resp.StatusCode)
+}
+
+// downloadURL expands the session's download template (RFC 8620, section 2): each variable escaped.
+func downloadURL(tmpl, account, blobID, name, typ string) string {
+	return strings.NewReplacer(
+		"{accountId}", url.PathEscape(account), "{blobId}", url.PathEscape(blobID),
+		"{name}", url.PathEscape(name), "{type}", url.QueryEscape(typ),
+	).Replace(tmpl)
 }
 
 // Inbox returns the newest limit messages in the mailbox with role inbox.
