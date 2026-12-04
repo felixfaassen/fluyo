@@ -291,6 +291,34 @@ func TestArchiveBigConversation(t *testing.T) {
 	}
 }
 
+// A pile action and its undo on a conversation of more messages than the server takes in one call.
+func TestPileBigConversation(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeStore{emails: map[string]*email{}}
+	n := maxObjectsInGet + 100
+	for i := range n {
+		id := "b" + strconv.Itoa(i)
+		f.emails[id] = &email{ID: id, ThreadID: "big", ReceivedAt: t0.Add(time.Duration(i) * time.Minute),
+			From: addr("list@example.nl"), MailboxIDs: map[string]bool{"in": true}, Keywords: map[string]bool{}}
+	}
+	m := f.serve(t)
+	res, before, err := m.Pile(ctx, ToReply, true, time.Time{}, []string{"b0"})
+	if err != nil || res[0].Error != "" || len(before) != n {
+		t.Fatalf("to reply: %v %+v %d", err, res, len(before))
+	}
+	if !f.emails["b"+strconv.Itoa(n-1)].MailboxIDs["rp"] {
+		t.Fatal("the last message is not on To reply")
+	}
+	if err := m.Undo(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	for i := range n {
+		if e := f.emails["b"+strconv.Itoa(i)]; e.MailboxIDs["rp"] || !e.MailboxIDs["in"] {
+			t.Fatalf("undo did not reach b%d: %v", i, e.MailboxIDs)
+		}
+	}
+}
+
 // Each pile action on a selection puts every conversation on the pile or takes it off, reports per
 // id, and its undo list puts the messages back as they were.
 func TestPileSelectionAndUndo(t *testing.T) {
