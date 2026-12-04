@@ -121,38 +121,28 @@ func (m *Mail) identities(ctx context.Context) ([]identity, error) {
 	return ids.List, nil
 }
 
-// submit sends d; atts are attachments already in the account (a forward's), by blob id.
+// submit sends d; atts are attachments already in the account (a forward's), by blob id, sent
+// with d's own. A message from a saved draft (d.DraftID) leaves Drafts once it is sent.
 func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string, atts []Attachment) (string, error) {
 	if err := validDraft(d); err != nil {
 		return "", err
+	}
+	if d.DraftID != "" {
+		dr, err := m.draft(ctx, d.DraftID, []string{"inReplyTo", "references"})
+		if err != nil {
+			return "", err
+		}
+		if inReplyTo == nil && refs == nil { // a reply drafted in any mail app stays in its conversation
+			inReplyTo, refs = dr.InReplyTo, dr.References
+		}
 	}
 	ids, err := m.identities(ctx)
 	if err != nil {
 		return "", err
 	}
 	me := ids[0]
-	e := map[string]any{
-		"mailboxIds": map[string]bool{m.boxes[roleDrafts]: true},
-		"keywords":   map[string]bool{"$draft": true, "$seen": true},
-		"from":       addrs([]jmap.Address{{Name: me.Name, Email: me.Email}}),
-		"to":         addrs(d.To),
-		"subject":    d.Subject,
-		"bodyValues": map[string]any{"t": map[string]string{"value": d.Text}},
-		"textBody":   []any{map[string]string{"partId": "t", "type": "text/plain"}},
-	}
-	if len(d.Cc) > 0 {
-		e["cc"] = addrs(d.Cc)
-	}
-	if len(atts) > 0 {
-		var l []any
-		for _, a := range atts {
-			l = append(l, map[string]any{"blobId": a.BlobID, "type": a.Type, "name": a.Name, "disposition": "attachment"})
-		}
-		e["attachments"] = l
-	}
-	if len(inReplyTo) > 0 {
-		e["inReplyTo"], e["references"] = inReplyTo, refs
-	}
+	d.Attachments = append(append([]Attachment{}, atts...), d.Attachments...)
+	e := m.compose(d, me, inReplyTo, refs)
 	submission := map[string]any{"identityId": me.ID, "emailId": "#e"}
 	if len(d.Bcc) > 0 {
 		// Bcc goes in the SMTP envelope only, so no copy, the Sent one included, carries a Bcc header.
@@ -186,10 +176,41 @@ func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string, at
 		return "", err
 	}
 	if err := sub.err(); err != nil {
-		// The draft stays in Drafts, so nothing the user wrote is lost.
+		// The new copy stays in Drafts, and so does the saved draft: nothing the user wrote is lost.
 		return "", err
 	}
+	if d.DraftID != "" {
+		// The message is sent: failing here would make the person send it twice, so a draft left behind is the lesser harm.
+		_ = m.destroy(ctx, d.DraftID)
+	}
 	return es.Created["e"].ID, nil
+}
+
+// compose is the JMAP Email of d from me, in Drafts as a draft, plain text, with its attachments.
+func (m *Mail) compose(d Draft, me identity, inReplyTo, refs []string) map[string]any {
+	e := map[string]any{
+		"mailboxIds": map[string]bool{m.boxes[roleDrafts]: true},
+		"keywords":   map[string]bool{"$draft": true, "$seen": true},
+		"from":       addrs([]jmap.Address{{Name: me.Name, Email: me.Email}}),
+		"to":         addrs(d.To),
+		"subject":    d.Subject,
+		"bodyValues": map[string]any{"t": map[string]string{"value": d.Text}},
+		"textBody":   []any{map[string]string{"partId": "t", "type": "text/plain"}},
+	}
+	if len(d.Cc) > 0 {
+		e["cc"] = addrs(d.Cc)
+	}
+	if len(d.Attachments) > 0 {
+		var l []any
+		for _, a := range d.Attachments {
+			l = append(l, map[string]any{"blobId": a.BlobID, "type": a.Type, "name": a.Name, "disposition": "attachment"})
+		}
+		e["attachments"] = l
+	}
+	if len(inReplyTo) > 0 {
+		e["inReplyTo"], e["references"] = inReplyTo, refs
+	}
+	return e
 }
 
 // addrs leaves out empty names, which the server would otherwise write as `"" <addr>`.
@@ -217,7 +238,7 @@ func validDraft(d Draft) error {
 	if strings.ContainsAny(d.Subject, "\r\n") {
 		return fmt.Errorf("%w: subject must be one line", ErrInvalid)
 	}
-	return nil
+	return validAttachments(d.Attachments)
 }
 
 // recipients is To, Cc and Bcc in one list.

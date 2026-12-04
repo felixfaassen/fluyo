@@ -183,6 +183,39 @@ func (c *Client) Forward(ctx context.Context, id string, d mail.Draft) (string, 
 	return out.ID, raw, err
 }
 
+// file is a request body sent as it is, with its media type.
+type file struct {
+	typ string
+	r   io.Reader
+}
+
+// Upload stores a file to attach and returns it as an attachment for Send or SaveDraft.
+func (c *Client) Upload(ctx context.Context, name, typ string, r io.Reader) (mail.Attachment, []byte, error) {
+	var out mail.Attachment
+	raw, err := c.do(ctx, "upload-attachment", name, http.MethodPost, "/mail/attachments?name="+url.QueryEscape(name), file{typ, r}, &out)
+	return out, raw, err
+}
+
+// Drafts returns a page of the Drafts mailbox, newest first.
+func (c *Client) Drafts(ctx context.Context, p mail.Page) ([]mail.DraftSummary, []byte, error) {
+	var out struct{ Items []mail.DraftSummary }
+	raw, err := c.do(ctx, "list-drafts", "", http.MethodGet, "/mail/drafts"+page(p, nil), nil, &out)
+	return out.Items, raw, err
+}
+
+// ReadDraft returns draft id whole.
+func (c *Client) ReadDraft(ctx context.Context, id string) (mail.SavedDraft, []byte, error) {
+	var out mail.SavedDraft
+	raw, err := c.do(ctx, "read-draft", id, http.MethodGet, "/mail/drafts/"+url.PathEscape(id), nil, &out)
+	return out, raw, err
+}
+
+// DeleteDraft discards draft id for good.
+func (c *Client) DeleteDraft(ctx context.Context, id string) error {
+	_, err := c.do(ctx, "delete-draft", id, http.MethodDelete, "/mail/drafts/"+url.PathEscape(id), nil, nil)
+	return err
+}
+
 // Folders returns the folders a person can open and move mail to.
 func (c *Client) Folders(ctx context.Context) ([]mail.Folder, []byte, error) {
 	var out struct{ Items []mail.Folder }
@@ -298,7 +331,12 @@ func page(p mail.Page, q url.Values) string {
 // do sends one request to path under /api/v1; op names the operation and id the message in error messages.
 func (c *Client) do(ctx context.Context, op, id, method, path string, in, out any) ([]byte, error) {
 	var body io.Reader
-	if in != nil {
+	typ := "application/json"
+	switch f := in.(type) {
+	case nil:
+	case file:
+		body, typ = f.r, f.typ
+	default:
 		b, err := json.Marshal(in)
 		if err != nil {
 			return nil, err
@@ -310,7 +348,7 @@ func (c *Client) do(ctx context.Context, op, id, method, path string, in, out an
 		return nil, err
 	}
 	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", typ)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Fluyo-Client", c.Name)

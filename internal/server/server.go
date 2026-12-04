@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -51,6 +52,13 @@ type Mailer interface {
 	Restore(ctx context.Context, s mail.Stream, ids []string) ([]string, error)
 	Pile(ctx context.Context, p mail.Stream, on bool, at time.Time, ids []string) ([]mail.Outcome, []mail.Before, error)
 	SchedulerKey(ctx context.Context) (string, error)
+	SaveDraft(ctx context.Context, d mail.Draft) (string, error)
+	ReadDraft(ctx context.Context, id string) (mail.SavedDraft, error)
+	Drafts(ctx context.Context, p mail.Page) ([]mail.DraftSummary, error)
+	DeleteDraft(ctx context.Context, id string) error
+	People(ctx context.Context) ([]jmap.Address, error)
+	Upload(ctx context.Context, name, typ string, body io.Reader) (mail.Attachment, error)
+	MaxUpload(ctx context.Context) (int64, error)
 }
 
 // Opener returns the mail of the user who owns the access token.
@@ -326,6 +334,8 @@ func register(api huma.API, c Config) {
 	huma.Register(api, huma.Operation{
 		OperationID: "send-message", Method: http.MethodPost, Path: prefix + "/messages", DefaultStatus: http.StatusCreated,
 		Summary: "Send a new message", Tags: []string{"Mail"},
+		Description: "Bcc goes in the envelope only: no copy, the sent one included, carries a Bcc header. attachments sends files by blobId " +
+			"(upload-attachment, or an attachment read-message lists). With draft, the saved draft leaves Drafts once the message is sent.",
 	}, func(ctx context.Context, in *struct{ Body mail.Draft }) (*idOutput, error) {
 		id, err := m(ctx).Send(ctx, in.Body)
 		return sent(ctx, id, err)
@@ -485,6 +495,7 @@ func register(api huma.API, c Config) {
 		return idsOut(ctx, skipped, err)
 	})
 	registerManage(api, m)
+	registerCompose(api, c, m)
 }
 
 type requestIDKey struct{}
@@ -547,6 +558,8 @@ func apiErr(ctx context.Context, err error) error {
 		return huma.Error404NotFound("message not found")
 	case errors.Is(err, mail.ErrInvalid):
 		return huma.Error400BadRequest(err.Error())
+	case errors.Is(err, jmap.ErrTooLarge):
+		return huma.NewError(http.StatusRequestEntityTooLarge, "The file is larger than the mail server takes.")
 	case errors.As(err, &busy):
 		// The mail server's own limit: the client waits as long as it asked, at least a second.
 		after := strconv.Itoa(max(1, int(busy.After.Seconds())))

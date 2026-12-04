@@ -91,6 +91,31 @@
         ],
         "type": "object"
       },
+      "Compose-infoResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "maxUpload": {
+            "description": "The largest file upload-attachment takes, in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "people": {
+            "description": "Who you mailed with, newest first, each address once",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "people",
+          "maxUpload"
+        ],
+        "type": "object"
+      },
       "Decide-senderRequest": {
         "additionalProperties": false,
         "properties": {
@@ -125,6 +150,17 @@
             "description": "Reply only: answer everyone in the conversation. An empty To becomes the original's Reply-To or From and its To, an empty Cc its Cc, your own addresses left out",
             "type": "boolean"
           },
+          "attachments": {
+            "description": "Files to send, each by blobId: one upload-attachment returned, or an attachment of a message you can read (read-message lists them)",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "bcc": {
             "description": "Blind copy: they get the message, and no recipient sees their address",
             "items": {
@@ -145,12 +181,17 @@
               "null"
             ]
           },
+          "draft": {
+            "description": "The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent",
+            "maxLength": 255,
+            "type": "string"
+          },
           "subject": {
             "description": "Subject line; a reply defaults to Re: and the original subject",
             "type": "string"
           },
           "text": {
-            "description": "Message text, plain",
+            "description": "Message text, plain; may be empty, for a draft just started or a message that only carries files",
             "type": "string"
           },
           "to": {
@@ -164,8 +205,45 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "DraftSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Draft id",
+            "type": "string"
+          },
+          "preview": {
+            "description": "Start of the text, at most 256 characters",
+            "type": "string"
+          },
+          "savedAt": {
+            "description": "When it was last saved",
+            "format": "date-time",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject line; may be empty",
+            "type": "string"
+          },
+          "to": {
+            "description": "Recipients so far",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
         "required": [
-          "text"
+          "id",
+          "savedAt",
+          "to",
+          "subject",
+          "preview"
         ],
         "type": "object"
       },
@@ -461,6 +539,25 @@
             "description": "Newest first",
             "items": {
               "$ref": "#/components/schemas/Entry"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "List-draftsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/DraftSummary"
             },
             "type": [
               "array",
@@ -873,6 +970,79 @@
         },
         "required": [
           "ids"
+        ],
+        "type": "object"
+      },
+      "SavedDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "attachments": {
+            "description": "Files attached so far",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "bcc": {
+            "description": "Blind copy recipients",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cc": {
+            "description": "Recipients in copy",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Draft id; save-draft replaces it, send-message sends from it",
+            "type": "string"
+          },
+          "savedAt": {
+            "description": "When this version was saved",
+            "format": "date-time",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject line",
+            "type": "string"
+          },
+          "text": {
+            "description": "Message text, plain",
+            "type": "string"
+          },
+          "to": {
+            "description": "Recipients",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "savedAt",
+          "to",
+          "cc",
+          "bcc",
+          "subject",
+          "text",
+          "attachments"
         ],
         "type": "object"
       },
@@ -1335,6 +1505,106 @@
         "summary": "Read the audit log",
         "tags": [
           "Audit"
+        ]
+      }
+    },
+    "/api/v1/mail/attachments": {
+      "post": {
+        "description": "The request body is the file itself, its media type in Content-Type. Returns the attachment to put in the attachments of save-draft or send-message. A file over the mail server's upload limit (maxUpload of compose-info) answers 413.",
+        "operationId": "upload-attachment",
+        "parameters": [
+          {
+            "description": "File name",
+            "explode": false,
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "File name",
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Media type of the file; application/octet-stream when empty",
+            "in": "header",
+            "name": "Content-Type",
+            "schema": {
+              "description": "Media type of the file; application/octet-stream when empty",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload a file to attach",
+        "tags": [
+          "Drafts"
+        ]
+      }
+    },
+    "/api/v1/mail/compose": {
+      "get": {
+        "description": "people: who you mailed with, newest first, from the senders, recipients and copies of your newest 500 messages, without your own addresses. maxUpload: the largest file upload-attachment takes, in bytes, the mail server's own limit.",
+        "operationId": "compose-info",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Compose-infoResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What New message needs: people to suggest and the upload limit",
+        "tags": [
+          "Drafts"
         ]
       }
     },
@@ -1836,6 +2106,187 @@
         ]
       }
     },
+    "/api/v1/mail/drafts": {
+      "get": {
+        "description": "The Drafts mailbox, newest first: drafts saved in Fluyo and in any other mail app.",
+        "operationId": "list-drafts",
+        "parameters": [
+          {
+            "description": "Number of messages to skip",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "Number of messages to skip",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of messages to return",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "Number of messages to return",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List-draftsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List your drafts",
+        "tags": [
+          "Drafts"
+        ]
+      },
+      "post": {
+        "description": "Stores the message in Drafts, where every mail app sees it, and returns its new id. With draft, that earlier version goes in the same step, so Drafts holds the newest one only. A draft may be unfinished: recipients and subject can be empty. Send it with send-message and draft set to its id.",
+        "operationId": "save-draft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Draft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save a draft",
+        "tags": [
+          "Drafts"
+        ]
+      }
+    },
+    "/api/v1/mail/drafts/{id}": {
+      "delete": {
+        "description": "Deletes the draft for good, in every mail app. Only a draft in Drafts: any other id is not found.",
+        "operationId": "delete-draft",
+        "parameters": [
+          {
+            "description": "Draft id, as list-drafts or save-draft gives it",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Draft id, as list-drafts or save-draft gives it",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Discard a draft",
+        "tags": [
+          "Drafts"
+        ]
+      },
+      "get": {
+        "operationId": "read-draft",
+        "parameters": [
+          {
+            "description": "Draft id, as list-drafts or save-draft gives it",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Draft id, as list-drafts or save-draft gives it",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedDraft"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open a draft",
+        "tags": [
+          "Drafts"
+        ]
+      }
+    },
     "/api/v1/mail/folders": {
       "get": {
         "description": "The Inbox, the Archive, the trash, Junk and every folder made in any mail client, by name; Fluyo's streams, Drafts and Sent are left out.",
@@ -1942,6 +2393,7 @@
     },
     "/api/v1/mail/messages": {
       "post": {
+        "description": "Bcc goes in the envelope only: no copy, the sent one included, carries a Bcc header. attachments sends files by blobId (upload-attachment, or an attachment read-message lists). With draft, the saved draft leaves Drafts once the message is sent.",
         "operationId": "send-message",
         "requestBody": {
           "content": {

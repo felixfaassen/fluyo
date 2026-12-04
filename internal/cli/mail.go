@@ -68,15 +68,23 @@ var mailVerbs = []mailVerb{
 			c.in = c.String("in", "", "only mail in this place: inbox, newsenders, updates, receipts, remind, toreply, keep, archive, trash, spam, sent or a folder name")
 			c.pageFlags()
 		}, run: (*app).mailSearch},
-	{name: "send", args: "--to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> | --body-file <path>]", summary: "send a new message; the body comes from stdin without --body or --body-file",
-		example: `fluyo mail send --to alice@example.com --subject "Lunch" --body "Noon?"`, ops: []string{"send-message"},
+	{name: "send", args: "--to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--attach <file>...] [--body <text> | --body-file <path>]",
+		summary: "send a new message; the body comes from stdin without --body or --body-file",
+		example: `fluyo mail send --to alice@example.com --subject "Lunch" --body "Noon?"`, ops: []string{"send-message", "upload-attachment"},
 		flags: func(c *mailCmd) {
 			c.Func("to", "recipient, `addr` or \"Name <addr>\"; repeat or separate with commas", c.addrs(&c.to))
 			c.Func("cc", "cc recipient, like --to", c.addrs(&c.cc))
 			c.bccFlag()
 			c.subject = c.String("subject", "", "subject")
+			c.Func("attach", "attach the file at `path`; repeat for more files, up to the mail server's upload limit each", func(v string) error {
+				c.attach = append(c.attach, v)
+				return nil
+			})
 			c.bodyFlags()
 		}, run: (*app).mailSend},
+	{name: "draft", args: "list | show <id> | delete <id>", summary: "your drafts, saved in Fluyo or any other mail app: list them, show one whole, or discard one for good",
+		nargs: -1, example: "fluyo mail draft show eaaaaab", ops: []string{"list-drafts", "read-draft", "delete-draft"},
+		flags: (*mailCmd).pageFlags, run: (*app).mailDraft},
 	{name: "reply", args: "<id> [--bcc <addr>...] [--body <text> | --body-file <path>]", summary: "reply to the sender; the body comes from stdin without a flag", nargs: 1,
 		example: `fluyo mail reply eaaaaab --body "Thanks!"`, ops: []string{"reply"}, flags: func(c *mailCmd) {
 			c.bccFlag()
@@ -161,6 +169,7 @@ type mailCmd struct {
 	yes            *bool
 	sender, in     *string // search filters
 	attached       *bool
+	attach         []string // files for send
 }
 
 func (c *mailCmd) pageFlags() {
@@ -441,7 +450,15 @@ func (a *app) mailSend(ctx context.Context, c *mailCmd) error {
 	if err != nil {
 		return err
 	}
-	id, raw, err := cl.Send(ctx, mail.Draft{To: c.to, Cc: c.cc, Bcc: c.bcc, Subject: *c.subject, Text: text})
+	var atts []mail.Attachment
+	for _, path := range c.attach {
+		at, err := upload(ctx, cl, path)
+		if err != nil {
+			return err
+		}
+		atts = append(atts, at)
+	}
+	id, raw, err := cl.Send(ctx, mail.Draft{To: c.to, Cc: c.cc, Bcc: c.bcc, Subject: *c.subject, Text: text, Attachments: atts})
 	return a.printSent(c, id, raw, err)
 }
 

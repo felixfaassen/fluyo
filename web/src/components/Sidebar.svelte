@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Stream } from "../lib/api";
-  import { folders, lists, session } from "../lib/state.svelte";
+  import { drafts, folders, go, lists, session } from "../lib/state.svelte";
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
   import NavItem from "./NavItem.svelte";
@@ -15,6 +15,8 @@
 
 <nav aria-label="Mail" class="sidebar">
   <span class="wordmark t-wordmark"><Icon name="wave" class="icon-l" />fluyo</span>
+  <a href="/compose" class="btn btn-primary btn-l press focus write" aria-current={active === "compose" ? "page" : undefined} aria-keyshortcuts="c"
+    onclick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); go("/compose"); } }} data-testid="write"><Icon name="write" />Write</a>
 
   <div class="group">
     <span class="section-title label">Streams</span>
@@ -40,6 +42,7 @@
     <div class="items">
       <NavItem href="/stream/archive" icon="archive" label="Archive" current={active === "archive"} />
       <NavItem href="/stream/trash" icon="trash" label="Trash" current={active === "trash"} />
+      <NavItem href="/drafts" icon="drafts" label="Drafts" current={active === "drafts"} count={drafts.items.length} />
     </div>
   </div>
 
@@ -66,6 +69,7 @@
     padding: var(--space-7) var(--space-5);
     background: var(--ground-sidebar);
   }
+  .write { justify-content: center; text-decoration: none; }
   .wordmark { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); }
   .wordmark :global(svg) { color: var(--accent); }
   .group { display: flex; flex-direction: column; gap: var(--space-2); }

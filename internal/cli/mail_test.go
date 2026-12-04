@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -244,7 +245,33 @@ func (s *stubMail) Pile(_ context.Context, p mail.Stream, on bool, at time.Time,
 	return out, []mail.Before{{ID: ids[0], MailboxIDs: []string{"in"}, Seen: true}}, s.record(call)
 }
 
-func (s *stubMail) SchedulerKey(context.Context) (string, error) { return "", nil }
+func (s *stubMail) SchedulerKey(context.Context) (string, error)          { return "", nil }
+func (s *stubMail) SaveDraft(context.Context, mail.Draft) (string, error) { return "d", nil }
+
+func (s *stubMail) ReadDraft(_ context.Context, id string) (mail.SavedDraft, error) {
+	return mail.SavedDraft{ID: id, SavedAt: time.Date(2026, 12, 4, 10, 14, 0, 0, time.UTC), To: []jmap.Address{{Name: "Femke Hoogland", Email: "femke@fluyo.test"}},
+		Subject: "Travel claim", Text: "Hi Femke,\n\nHere is the receipt.\n",
+		Attachments: []mail.Attachment{{BlobID: "b1", Name: "ns-november.pdf", Type: "application/pdf", Size: 48213}}}, s.record("ReadDraft " + id)
+}
+
+func (s *stubMail) Drafts(_ context.Context, p mail.Page) ([]mail.DraftSummary, error) {
+	return []mail.DraftSummary{{ID: "dr1", SavedAt: time.Date(2026, 12, 4, 10, 14, 0, 0, time.UTC), To: []jmap.Address{{Email: "femke@fluyo.test"}}},
+		{ID: "dr2", SavedAt: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), Subject: "Workshop"}}, s.record(fmt.Sprintf("Drafts %d %d", p.Offset, p.Limit))
+}
+
+func (s *stubMail) DeleteDraft(_ context.Context, id string) error {
+	return s.record("DeleteDraft " + id)
+}
+
+func (s *stubMail) People(context.Context) ([]jmap.Address, error) { return nil, nil }
+
+// Upload records a file's name, type and bytes; Send records last, so a test sees the uploads in its draft.
+func (s *stubMail) Upload(_ context.Context, name, typ string, r io.Reader) (mail.Attachment, error) {
+	b, _ := io.ReadAll(r)
+	return mail.Attachment{BlobID: "blob-" + name, Name: name, Type: typ, Size: int64(len(b))}, s.record("Upload " + name)
+}
+
+func (s *stubMail) MaxUpload(context.Context) (int64, error) { return 1 << 20, nil }
 
 // loggedIn logs in against the fake and stores its URL as the API.
 func loggedIn(t *testing.T) (*fakeStalwart, *harness) {
@@ -293,6 +320,11 @@ func TestMailVerbs(t *testing.T) {
 			`Send {"to":[{"name":"Alice Test","email":"alice@fluyo.test"},{"name":"","email":"carol@fluyo.test"}],"cc":[{"name":"","email":"dan@fluyo.test"}],"bcc":[{"name":"","email":"erin@fluyo.test"}],"subject":"Hi","text":"Hello"}`},
 		{"send-json", []string{"send", "--json", "--to", "alice@fluyo.test", "--subject", "Hi"}, "From stdin\n",
 			`Send {"to":[{"name":"","email":"alice@fluyo.test"}],"subject":"Hi","text":"From stdin\n"}`},
+		{"send-attach", []string{"send", "--to", "alice@fluyo.test", "--subject", "Hi", "--body", "See attached", "--attach", body}, "",
+			`Send {"to":[{"name":"","email":"alice@fluyo.test"}],"subject":"Hi","text":"See attached","attachments":[{"blobId":"blob-body.txt","name":"body.txt","type":"text/plain","size":12}]}`},
+		{"draft-list", []string{"draft", "list"}, "", "Drafts 0 20"},
+		{"draft-show", []string{"draft", "show", "dr1"}, "", "ReadDraft dr1"},
+		{"draft-delete", []string{"draft", "delete", "dr1"}, "", "DeleteDraft dr1"},
 		{"reply", []string{"reply", "eaaaaab", "--bcc", "erin@fluyo.test", "--body-file", body}, "", `Reply eaaaaab {"bcc":[{"name":"","email":"erin@fluyo.test"}],"text":"From a file\n"}`},
 		{"decide", []string{"decide", "news@fluyo.test", "updates"}, "", "Decide news@fluyo.test updates"},
 		{"decide-json", []string{"decide", "--json", "news@fluyo.test", "block"}, "", "Decide news@fluyo.test block"},
@@ -436,7 +468,12 @@ func TestMailCoversAPI(t *testing.T) {
 	n := 0
 	for path, ops := range spec.Paths {
 		for method, op := range ops {
-			if !slices.Contains(op.Tags, "Mail") && !slices.Contains(op.Tags, "Triage") && !slices.Contains(op.Tags, "Manage") {
+			if !slices.Contains(op.Tags, "Mail") && !slices.Contains(op.Tags, "Triage") && !slices.Contains(op.Tags, "Manage") &&
+				!slices.Contains(op.Tags, "Drafts") {
+				continue
+			}
+			// New message in the web app saves as the person types; the CLI sends in one go.
+			if op.OperationID == "save-draft" || op.OperationID == "compose-info" {
 				continue
 			}
 			n++

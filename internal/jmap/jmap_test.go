@@ -3,8 +3,10 @@ package jmap
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -27,5 +29,44 @@ func TestRateLimited(t *testing.T) {
 		if !errors.As(err, &rl) || rl.After != c.want || !errors.Is(err, ErrServer) {
 			t.Errorf("Retry-After %q: %v, want RateLimited after %s", c.header, err, c.want)
 		}
+	}
+}
+
+// TestUpload: the blob goes to the session's uploadUrl for the account, with its type, and the
+// session's maxSizeUpload is the limit; a 413 is ErrTooLarge.
+func TestUpload(t *testing.T) {
+	var got struct{ path, typ, body string }
+	tooLarge := false
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/.well-known/jmap" {
+			_, _ = w.Write([]byte(`{"apiUrl":"` + srv.URL + `/api","uploadUrl":"` + srv.URL + `/upload/{accountId}/",` +
+				`"primaryAccounts":{"urn:ietf:params:jmap:mail":"a b"},"capabilities":{"urn:ietf:params:jmap:core":{"maxSizeUpload":50000000}}}`))
+			return
+		}
+		if tooLarge {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		got.path, got.typ, got.body = r.URL.EscapedPath(), r.Header.Get("Content-Type"), string(b)
+		_, _ = w.Write([]byte(`{"accountId":"a b","blobId":"G1","type":"text/plain","size":5}`))
+	}))
+	defer srv.Close()
+	c := &Client{HTTP: srv.Client(), Server: srv.URL, Token: "tok"}
+	ctx := context.Background()
+	if n, err := c.MaxUpload(ctx); err != nil || n != 50000000 {
+		t.Fatalf("MaxUpload = %d, %v", n, err)
+	}
+	id, size, err := c.Upload(ctx, "text/plain", strings.NewReader("hello"))
+	if err != nil || id != "G1" || size != 5 {
+		t.Fatalf("Upload = %q %d %v", id, size, err)
+	}
+	if got.path != "/upload/a%20b/" || got.typ != "text/plain" || got.body != "hello" {
+		t.Errorf("request %+v", got)
+	}
+	tooLarge = true
+	if _, _, err := c.Upload(ctx, "text/plain", strings.NewReader("x")); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("413: %v, want ErrTooLarge", err)
 	}
 }

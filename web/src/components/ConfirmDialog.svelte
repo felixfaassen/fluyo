@@ -1,9 +1,9 @@
 <script lang="ts">
-  import Icon from "./Icon.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
 
   // Asks before something undo cannot reverse. Escape and the scrim cancel; focus starts on cancel.
-  let { title, text, confirm, cancel = "Cancel", busy = false, onconfirm, oncancel }: {
-    title: string; text: string; confirm: string; cancel?: string; busy?: boolean; onconfirm: () => void; oncancel: () => void;
+  let { title, text, confirm, cancel = "Cancel", icon = "trash", busy = false, onconfirm, oncancel }: {
+    title: string; text: string; confirm: string; cancel?: string; icon?: IconName; busy?: boolean; onconfirm: () => void; oncancel: () => void;
   } = $props();
   let keep = $state<HTMLButtonElement>();
   $effect(() => keep?.focus());
@@ -17,7 +17,7 @@
     <h2 id="confirm-h" class="t-display-m">{title}</h2>
     <p id="confirm-t" class="ink-2">{text}</p>
     <div class="actions">
-      <button type="button" class="btn btn-primary btn-l press focus" disabled={busy} onclick={onconfirm}><Icon name="trash" />{confirm}</button>
+      <button type="button" class="btn btn-primary btn-l press focus" disabled={busy} onclick={onconfirm}><Icon name={icon} />{confirm}</button>
       <button type="button" class="btn btn-l press focus" bind:this={keep} onclick={oncancel}>{cancel}</button>
     </div>
   </div>

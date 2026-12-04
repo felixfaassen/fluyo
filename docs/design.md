@@ -55,6 +55,12 @@ The canvas has fifteen numbered rows. Each row maps to the issues that build it.
 
 ![Canvas row 5. A thread and writing](images/design/row-05-a-thread-and-writing.png)
 
+Writing a new message: New message filled in, an address suggestion, an address that is not one,
+a file over the upload limit, sending failed with the message kept, Discard asking first, Drafts
+under Find, and New message on a phone. Errors take the `status.error` tokens.
+
+![Canvas row 5. Writing a new message](images/design/row-05-writing-a-new-message.png)
+
 ### 6. To reply, Keep and Remind me
 
 ![Canvas row 6. To reply, Keep and Remind me](images/design/row-06-to-reply-keep-and-remind-me.png)

@@ -50,6 +50,7 @@ Verbs:
   seen         mark the conversation of a message as seen, or the message as unseen with --off
   search       find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; the text may carry from:, has:attachment and in:, and its last word also matches the start of a word
   send         send a new message; the body comes from stdin without --body or --body-file
+  draft        your drafts, saved in Fluyo or any other mail app: list them, show one whole, or discard one for good
   reply        reply to the sender; the body comes from stdin without a flag
   decide       decide on a sender waiting in New senders, or on anyone at a domain
   stream       change the stream a sender's mail goes to
@@ -180,7 +181,7 @@ Flags:
 ## fluyo mail send
 
 ```
-Usage: fluyo mail send --to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> | --body-file <path>]
+Usage: fluyo mail send --to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--attach <file>...] [--body <text> | --body-file <path>]
 
 send a new message; the body comes from stdin without --body or --body-file.
 
@@ -190,6 +191,8 @@ Example:
 Flags:
   -api url
     	Fluyo API url (default: config key "api")
+  -attach path
+    	attach the file at path; repeat for more files, up to the mail server's upload limit each
   -bcc value
     	blind copy recipient, like --to; no recipient sees the address
   -body string
@@ -204,6 +207,27 @@ Flags:
     	subject
   -to addr
     	recipient, addr or "Name <addr>"; repeat or separate with commas
+```
+
+## fluyo mail draft
+
+```
+Usage: fluyo mail draft list | show <id> | delete <id>
+
+your drafts, saved in Fluyo or any other mail app: list them, show one whole, or discard one for good.
+
+Example:
+  fluyo mail draft show eaaaaab
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -limit int
+    	number of messages, 1 to 100 (default 20)
+  -offset int
+    	number of messages to skip
 ```
 
 ## fluyo mail reply

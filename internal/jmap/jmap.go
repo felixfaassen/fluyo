@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -25,6 +27,9 @@ type RateLimited struct{ After time.Duration }
 
 func (e *RateLimited) Error() string { return "jmap: rate limited" }
 func (e *RateLimited) Unwrap() error { return ErrServer }
+
+// ErrTooLarge means the server refused an upload as larger than its limit (HTTP 413).
+var ErrTooLarge = errors.New("jmap: upload too large")
 
 var using = []string{
 	"urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission",
@@ -60,6 +65,8 @@ type Client struct {
 	Token  string
 
 	apiURL    string
+	uploadURL string // with {accountId} still in it
+	maxUpload int64
 	accountID string
 }
 
@@ -86,16 +93,62 @@ func (c *Client) Session(ctx context.Context) error {
 	}
 	var s struct {
 		APIURL          string            `json:"apiUrl"`
+		UploadURL       string            `json:"uploadUrl"`
 		PrimaryAccounts map[string]string `json:"primaryAccounts"`
+		Capabilities    struct {
+			Core struct {
+				MaxSizeUpload int64 `json:"maxSizeUpload"`
+			} `json:"urn:ietf:params:jmap:core"`
+		} `json:"capabilities"`
 	}
 	if err := c.do(req, &s); err != nil {
 		return err
 	}
 	c.apiURL, c.accountID = s.APIURL, s.PrimaryAccounts["urn:ietf:params:jmap:mail"]
+	c.uploadURL, c.maxUpload = s.UploadURL, s.Capabilities.Core.MaxSizeUpload
 	if c.apiURL == "" || c.accountID == "" {
 		return fmt.Errorf("%w: session has no mail account", ErrServer)
 	}
 	return nil
+}
+
+// MaxUpload is the largest blob the server takes in one upload, in bytes (its maxSizeUpload).
+func (c *Client) MaxUpload(ctx context.Context) (int64, error) {
+	if c.apiURL == "" {
+		if err := c.Session(ctx); err != nil {
+			return 0, err
+		}
+	}
+	return c.maxUpload, nil
+}
+
+// Upload stores body as a blob in the primary mail account and returns its id and size in bytes.
+func (c *Client) Upload(ctx context.Context, contentType string, body io.Reader) (blobID string, size int64, err error) {
+	if c.apiURL == "" {
+		if err := c.Session(ctx); err != nil {
+			return "", 0, err
+		}
+	}
+	if c.uploadURL == "" {
+		return "", 0, fmt.Errorf("%w: session has no upload URL", ErrServer)
+	}
+	u := strings.ReplaceAll(c.uploadURL, "{accountId}", url.PathEscape(c.accountID))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, body)
+	if err != nil {
+		return "", 0, err
+	}
+	req.Header.Set("Content-Type", contentType)
+	var out struct {
+		BlobID string `json:"blobId"`
+		Size   int64  `json:"size"`
+	}
+	if err := c.do(req, &out); err != nil {
+		return "", 0, err
+	}
+	if out.BlobID == "" {
+		return "", 0, fmt.Errorf("%w: upload returned no blob id", ErrServer)
+	}
+	return out.BlobID, out.Size, nil
 }
 
 // Inbox returns the newest limit messages in the mailbox with role inbox.
@@ -194,6 +247,9 @@ func (c *Client) do(req *http.Request, out any) error {
 	if resp.StatusCode == http.StatusTooManyRequests {
 		secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
 		return &RateLimited{After: time.Duration(max(secs, 0)) * time.Second}
+	}
+	if resp.StatusCode == http.StatusRequestEntityTooLarge {
+		return ErrTooLarge
 	}
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%w: HTTP %d", ErrServer, resp.StatusCode)
