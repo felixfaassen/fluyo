@@ -66,8 +66,8 @@
       e.preventDefault();
       clearTimeout(timer);
       text = "";
-      // Opened from a page of the app: Back is that page, without a new history entry.
-      if (searchBack.inApp) history.back();
+      // This entry was pushed by the app: Back is the page before, without a new history entry.
+      if (history.state?.app) history.back();
       else go(searchBack.href);
     }
   }

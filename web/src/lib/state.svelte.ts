@@ -6,7 +6,8 @@ import { decisionText, isFrom } from "./triage";
 export const route = $state({ path: location.pathname, search: location.search });
 
 export function go(path: string) {
-  history.pushState(null, "", path);
+  // The mark says the entry before this one is a page of the app, so Back stays in Fluyo.
+  history.pushState({ app: true }, "", path);
   route.path = location.pathname;
   route.search = location.search;
   selection.ids = [];
@@ -15,13 +16,13 @@ export function go(path: string) {
 
 /** Changes the address in place, as typing in search does, without a history entry or a scroll. */
 export function replace(path: string) {
-  history.replaceState(null, "", path);
+  history.replaceState(history.state, "", path);
   route.path = location.pathname;
   route.search = location.search;
 }
 
-/** Where the search page's back link goes: the last page before search; inApp once a page of the app showed before it. */
-export const searchBack = $state({ href: "/", label: "Inbox", inApp: false });
+/** Where the search page's back link goes: the last page before search. */
+export const searchBack = $state({ href: "/", label: "Inbox" });
 
 window.addEventListener("popstate", () => {
   route.path = location.pathname;

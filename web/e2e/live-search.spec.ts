@@ -168,3 +168,17 @@ test("esc on a search opened from its address goes to the Inbox", async ({ page 
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/$/);
 });
+
+test("esc on a search opened from its address stays in Fluyo after a result and Back, and follows the back link", async ({ page }) => {
+  await stub(page);
+  await page.goto("/search?q=pak");
+  await expect(rows(page)).toHaveCount(3);
+  await rows(page).first().click();
+  await expect(page).toHaveURL(/\/message\/m1$/);
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(3);
+  const back = await page.locator("[data-back]").getAttribute("href");
+  await field(page).focus();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.url()).toMatch(new RegExp(`^http://[^/]+${back}$`)); // history.back() here would leave the app
+});
