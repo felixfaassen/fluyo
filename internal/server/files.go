@@ -34,7 +34,9 @@ func registerFiles(api huma.API, m func(context.Context) Mailer) {
 		Cursor string `query:"cursor" maxLength:"20" doc:"Where the page starts: the next of the page before; empty for the first page"`
 		Limit  int    `query:"limit" minimum:"1" maximum:"100" default:"50" doc:"Most files to return"`
 	}) (*filesOutput, error) {
-		target(ctx, in.Q, in.Kind)
+		if in.Kind != "" { // the words stay out of the log, as in search
+			target(ctx, in.Kind)
+		}
 		page, err := m(ctx).Files(ctx, mail.FileQuery{Text: in.Q, Kind: mail.Kind(in.Kind)}, in.Cursor, in.Limit)
 		if err != nil {
 			return nil, apiErr(ctx, err)
@@ -55,7 +57,7 @@ func registerFiles(api huma.API, m func(context.Context) Mailer) {
 		Name   string `query:"name" maxLength:"255" doc:"The file's name, for the download; file when empty"`
 		Type   string `query:"type" maxLength:"255" doc:"The file's media type; application/octet-stream when empty"`
 	}) (*huma.StreamResponse, error) {
-		target(ctx, in.BlobID, in.Name)
+		target(ctx, in.BlobID)
 		name, typ := in.Name, in.Type
 		if name == "" {
 			name = "file"
