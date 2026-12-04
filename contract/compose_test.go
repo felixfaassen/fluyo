@@ -56,9 +56,7 @@ func TestComposeContract(t *testing.T) {
 		t.Fatalf("read-draft: %+v", saved)
 	}
 	call(t, tok, cli, "GET", "/api/v1/mail/drafts/"+d1.ID, nil, 404, nil)
-	if n := draftsOverIMAP(t, noor, noorPW, subject); n != 1 {
-		t.Fatalf("IMAP: %d drafts with the subject in Drafts, want the newest version only", n)
-	}
+	draftsOverIMAP(t, noor, noorPW, subject, 1)
 	t.Log("OK the draft shows once in Drafts over IMAP, its earlier version replaced")
 
 	var sent struct{ ID string }
@@ -101,9 +99,7 @@ func TestComposeContract(t *testing.T) {
 	}
 	t.Log("OK the Bcc recipient gets it too")
 
-	if n := draftsOverIMAP(t, noor, noorPW, subject); n != 0 {
-		t.Fatalf("IMAP: %d drafts left after sending", n)
-	}
+	draftsOverIMAP(t, noor, noorPW, subject, 0)
 	var list struct{ Items []mail.DraftSummary }
 	call(t, tok, cli, "GET", "/api/v1/mail/drafts", nil, 200, &list)
 	if slices.ContainsFunc(list.Items, func(d mail.DraftSummary) bool { return d.ID == d2.ID }) {
@@ -135,12 +131,21 @@ func upload(t *testing.T, tok, name, typ string, body []byte) mail.Attachment {
 	return a
 }
 
-// draftsOverIMAP counts the messages with the subject in the Drafts mailbox, as another mail app sees them.
-func draftsOverIMAP(t *testing.T, user, pw, subject string) int {
+// draftsOverIMAP waits until the Drafts mailbox holds want messages with the subject, as another
+// mail app sees them; the search index follows a change after a moment.
+func draftsOverIMAP(t *testing.T, user, pw, subject string, want int) {
 	t.Helper()
-	out, err := imapRun(instanceTLS(t), user, pw, "SELECT Drafts", fmt.Sprintf("SEARCH SUBJECT %q", subject))
-	if err != nil {
+	tc := instanceTLS(t)
+	if err := retry(func() error {
+		out, err := imapRun(tc, user, pw, "LIST \"\" \"*\"", "SELECT Drafts", fmt.Sprintf("SEARCH SUBJECT %q", subject))
+		if err != nil {
+			return err
+		}
+		if n := len(imapHits(out[2])); n != want {
+			return fmt.Errorf("IMAP: %d messages with the subject in Drafts, want %d; mailboxes %q", n, want, out[0])
+		}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
-	return len(imapHits(out[1]))
 }

@@ -207,6 +207,27 @@ of it was unread (`put-seen`). The reply field at its end answers everyone in th
 (`reply` with `all`). The CLI's
 `fluyo mail read` and the TUI leave the seen state alone; `fluyo mail seen` sets it.
 
+**Writing a new message.** Write in the sidebar, the Write tab on a phone and `c` open New message
+(`/compose`). To, Cc and Bcc take chips; as the person types, `compose-info` gives the people to
+suggest, the senders and recipients of their newest 500 messages without their own addresses,
+newest first, and the app shows at most eight that match on name or address. An address that is not
+one stays marked and blocks Send with the reason. At each pause in typing the app saves the message
+with `save-draft`: an `Email` in the Drafts mailbox with `$draft`, created in one `Email/set` with the
+destroy of the version before, so Drafts holds the newest only and every other mail app sees it.
+Drafts under Find (`list-drafts`) opens one again at `/compose/<id>` (`read-draft`). `send-message`
+with `draft` sends it and then destroys that draft; Discard asks first and calls `delete-draft`. The
+draft calls touch a message only when it is a `$draft` in Drafts, so no other id can be replaced or
+deleted through them. Drafts stay outside the default agent grant: an agent reads them only when the
+person grants `list-drafts` or `read-draft`.
+
+Files go up first with `upload-attachment` (the raw file as the request body) and are sent by the
+blob id it returns. The limit is the mail server's own, `maxSizeUpload` in Stalwart's JMAP session
+(50 MB by default): the app states it beside the paperclip and counts the files of one message
+against it, and the API refuses a larger body with 413, by its Content-Length before reading and by
+counting the bytes of one without. Stalwart also caps the uploads of one account within a short
+time; a 429 from it reaches the app with Retry-After, as search does. The API holds a file in
+memory while it passes it on.
+
 **The keyboard** works from page load with the same keys as the TUI (canvas row 14; `?` or "All
 keys" on a list page shows them). One handler in `App.svelte` takes every key, except while
 typing in a field, while a dialog is open, or with Ctrl, Cmd or Alt held. Each list marks its rows
