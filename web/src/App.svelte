@@ -10,7 +10,7 @@
   import { ignored, numbered, pick } from "./lib/keys";
   import {
     act, announce, cursor, decideSender, folderList, folders, go, handle, here, keySheet, last, lists, live, loadAll, loadFolders, nameOf, refresh, route,
-    searchBack, selection, session, streams, toast, togglePile,
+    searchBack, selection, session, streams, toast, togglePile, barMenu,
   } from "./lib/state.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
   import DecidePage from "./pages/DecidePage.svelte";
@@ -44,8 +44,11 @@
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
     view.page === "folder" ? { items: folderList.items, kind: "folder" as const }
-    : view.page === "stream" && !["newsenders", "toreply", "keep", "remind"].includes(view.stream)
-      ? { items: lists[view.stream].items, kind: view.stream === "archive" || view.stream === "trash" ? view.stream : ("stream" as const) }
+    : view.page === "stream" && view.stream !== "newsenders"
+      ? {
+          items: lists[view.stream].items,
+          kind: ["archive", "trash", "toreply", "keep", "remind"].includes(view.stream) ? (view.stream as Exclude<Stream, "inbox" | "updates" | "receipts" | "newsenders">) : ("stream" as const),
+        }
       : null,
   );
 
@@ -177,7 +180,7 @@
     }
   }
 
-  // The keys on the selected conversation of a list; a, d, U and v act on the ticked ones when there are.
+  // The keys on the selected conversation of a list; a, d, U, v, t and p act on the ticked ones when there are.
   function conversationKey(k: string, m: Summary, done: () => void) {
     const ticked = selectable ? selectable.items.filter((x) => selection.ids.includes(x.id)) : [];
     if (k === "r") {
@@ -186,7 +189,7 @@
       go(`/message/${encodeURIComponent(m.id)}`);
     } else if (k === "t" || k === "p") {
       done();
-      void togglePile(k === "t" ? "toreply" : "keep", m);
+      void togglePile(k === "t" ? "toreply" : "keep", ticked.length ? ticked : [m]);
     } else if (verbs[k]) {
       done();
       void act(verbs[k], ticked.length ? ticked : [m]);
@@ -194,12 +197,13 @@
       done();
       selection.ids = selection.ids.includes(m.id) ? selection.ids.filter((x) => x !== m.id) : [...selection.ids, m.id];
     } else if (k === "v" && selectable) {
-      // Move to opens on the selection bar; with nothing ticked it moves the selected row. That tick
+      // More opens on Move to in the selection bar; with nothing ticked it moves the selected row. That tick
       // is v's own: closing the menu without a pick takes it away, so a later a acts on the selected row.
       done();
       const own = !ticked.length;
       if (own) selection.ids = [m.id];
-      flushSync(); // the selection bar renders now, with its Move to menu
+      barMenu.move = true;
+      flushSync(); // the selection bar renders now, with More showing Move to
       const d = document.querySelector<HTMLDetailsElement>("[data-testid=selection-bar] details");
       if (!d) return;
       if (own) {

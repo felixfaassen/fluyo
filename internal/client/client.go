@@ -204,26 +204,19 @@ func (c *Client) EmptyTrash(ctx context.Context) (int, []byte, error) {
 	return out.Deleted, raw, err
 }
 
-// ToReply adds message id to To reply, or takes it out when on is false.
-func (c *Client) ToReply(ctx context.Context, id string, on bool) error {
-	return c.mark(ctx, "to-reply", id, on)
-}
-
-// Keep adds message id to Keep, or takes it out when on is false.
-func (c *Client) Keep(ctx context.Context, id string, on bool) error {
-	return c.mark(ctx, "keep", id, on)
-}
-
-// Remind takes message id out of its stream until at.
-func (c *Client) Remind(ctx context.Context, id string, at time.Time) error {
-	_, err := c.do(ctx, "put-remind", id, http.MethodPut, "/mail/messages/"+url.PathEscape(id)+"/remind",
-		map[string]string{"at": at.UTC().Format(time.RFC3339)}, nil)
-	return err
-}
-
-// Unremind cancels the reminder on message id: it goes back to the Inbox now.
-func (c *Client) Unremind(ctx context.Context, id string) error {
-	return c.mark(ctx, "remind", id, false)
+// Pile puts the conversations of ids on pile p (mail.ToReply, mail.Keep, or mail.Remind until
+// at) when on, or takes them off.
+func (c *Client) Pile(ctx context.Context, p mail.Stream, on bool, at time.Time, ids []string) (Managed, []byte, error) {
+	name := map[mail.Stream]string{mail.ToReply: "to-reply", mail.Keep: "keep", mail.Remind: "remind"}[p]
+	method, body := http.MethodPut, map[string]any{"ids": ids}
+	if !on {
+		method = http.MethodDelete
+	} else if p == mail.Remind {
+		body["at"] = at.UTC().Format(time.RFC3339)
+	}
+	var out Managed
+	raw, err := c.do(ctx, strings.ToLower(method)+"-"+name, "", method, "/mail/conversations/"+name, body, &out)
+	return out, raw, err
 }
 
 // Seen marks message id as seen, or as unseen when on is false.

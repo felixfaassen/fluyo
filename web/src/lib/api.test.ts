@@ -32,7 +32,26 @@ describe("api", () => {
 
   it("returns nothing on 204", async () => {
     stub(204, undefined);
-    expect(await api.keep("m1")).toBeUndefined();
+    expect(await api.seen("m1")).toBeUndefined();
+  });
+
+  it("puts a selection on a pile and takes it off, with the reminder's time", async () => {
+    const res = { results: [{ id: "m1" }, { id: "m2" }], undo: [] };
+    const fn = stub(200, res);
+    expect(await api.piles("to-reply", ["m1", "m2"])).toEqual(res);
+    await api.piles("remind", ["m1"], true, new Date("2026-12-05T07:00:00Z"));
+    await api.piles("keep", ["m1"], false);
+    const sent = (fn.mock.calls as unknown as [string, RequestInit][]).map(([u, i]) => [u, i.method, i.body]);
+    expect(sent).toEqual([
+      ["/api/v1/mail/conversations/to-reply", "PUT", '{"ids":["m1","m2"]}'],
+      ["/api/v1/mail/conversations/remind", "PUT", '{"ids":["m1"],"at":"2026-12-05T07:00:00.000Z"}'],
+      ["/api/v1/mail/conversations/keep", "DELETE", '{"ids":["m1"]}'],
+    ]);
+  });
+
+  it("fails one conversation's pile call with its own error", async () => {
+    stub(200, { results: [{ id: "m1", error: "the conversation is not in Remind me" }], undo: [] });
+    await expect(api.unremind("m1")).rejects.toThrow("the conversation is not in Remind me");
   });
 
   it("posts a reply to everyone with all", async () => {

@@ -34,6 +34,18 @@ type undoOutput struct {
 	}
 }
 
+func manageOut(ctx context.Context, res []mail.Outcome, before []mail.Before, err error) (*manageOutput, error) {
+	if err != nil {
+		return nil, apiErr(ctx, err)
+	}
+	out := &manageOutput{}
+	out.Body.Results, out.Body.Undo = res, before
+	if out.Body.Undo == nil {
+		out.Body.Undo = []mail.Before{}
+	}
+	return out, nil
+}
+
 func undoOut(ctx context.Context, before []mail.Before, err error) (*undoOutput, error) {
 	if err != nil {
 		return nil, apiErr(ctx, err)
@@ -71,15 +83,7 @@ func registerManage(api huma.API, m func(context.Context) Mailer) {
 	manage := func(ctx context.Context, a mail.Action, ids []string, folder string) (*manageOutput, error) {
 		target(ctx, ids...)
 		res, before, err := m(ctx).Manage(ctx, a, ids, folder)
-		if err != nil {
-			return nil, apiErr(ctx, err)
-		}
-		out := &manageOutput{}
-		out.Body.Results, out.Body.Undo = res, before
-		if out.Body.Undo == nil {
-			out.Body.Undo = []mail.Before{}
-		}
-		return out, nil
+		return manageOut(ctx, res, before, err)
 	}
 	for _, d := range actionDoc {
 		huma.Register(api, huma.Operation{
@@ -106,7 +110,7 @@ func registerManage(api huma.API, m func(context.Context) Mailer) {
 	huma.Register(api, huma.Operation{
 		OperationID: "undo", Method: http.MethodPost, Path: prefix + "/undo", DefaultStatus: http.StatusNoContent,
 		Summary: "Undo an action", Tags: []string{"Manage"},
-		Description: "Puts messages back as an action's undo list says they were: in those mailboxes, read or unread.",
+		Description: "Puts messages back as an action's undo list says they were: in those mailboxes, read or unread, on those piles, with that reminder.",
 	}, func(ctx context.Context, in *struct {
 		Body struct {
 			Undo []mail.Before `json:"undo" minItems:"1" maxItems:"10000" doc:"The undo list an action returned"`

@@ -11,7 +11,12 @@ export interface Before {
   id: string;
   mailboxIds: string[];
   seen: boolean;
+  marks?: string[];
+  remind?: string;
 }
+
+/** The piles a selection goes on: To reply, Keep and Remind me, by their API names. */
+export type Pile = "to-reply" | "keep" | "remind";
 
 /** A folder: the Inbox, the Archive, the trash, Junk (by role) or one made in any mail client. */
 export interface Folder {
@@ -134,6 +139,21 @@ const mail = "/api/v1/mail";
 const post = (body?: unknown) =>
   ({ method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }) as RequestInit;
 
+/** Puts the conversations of ids on a pile (on; Remind me until at) or takes them off, per id with an undo list. */
+const piles = (pile: Pile, ids: string[], on = true, at?: Date) =>
+  call<Managed>(`${mail}/conversations/${pile}`, {
+    method: on ? "PUT" : "DELETE",
+    body: JSON.stringify(on && at ? { ids, at: at.toISOString() } : { ids }),
+  });
+
+/** One conversation on or off a pile: its own failure is the call's. */
+async function pileOne(pile: Pile, id: string, on = true, at?: Date): Promise<Managed> {
+  const res = await piles(pile, [id], on, at);
+  const error = res.results[0]?.error;
+  if (error) throw new ApiError(409, error, "");
+  return res;
+}
+
 export const api = {
   me: () => call<{ user: string }>("/auth/me"),
   logout: () => call<void>("/auth/logout", { method: "POST" }),
@@ -157,13 +177,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify(all ? { text, all } : { text }),
     }),
+  piles,
   /** Puts the conversation of a message on To reply or Keep (on), or takes it off. */
-  pile: (pile: "to-reply" | "keep", id: string, on = true) =>
-    call<void>(`${mail}/messages/${encodeURIComponent(id)}/${pile}`, { method: on ? "PUT" : "DELETE" }),
-  keep: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/keep`, { method: "PUT" }),
-  remind: (id: string, at: Date) =>
-    call<void>(`${mail}/messages/${encodeURIComponent(id)}/remind`, { method: "PUT", body: JSON.stringify({ at: at.toISOString() }) }),
-  unremind: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/remind`, { method: "DELETE" }),
+  pile: (pile: "to-reply" | "keep", id: string, on = true) => pileOne(pile, id, on),
+  keep: (id: string) => pileOne("keep", id),
+  remind: (id: string, at: Date) => pileOne("remind", id, true, at),
+  unremind: (id: string) => pileOne("remind", id, false),
   decide: (sender: string, decision: Decision) => call<void>(`${mail}/senders/decide`, post({ sender, decision })),
   undecide: (sender: string) => call<void>(`${mail}/senders/undecide`, post({ sender })),
   moveSender: (sender: string, stream: "inbox" | "updates" | "receipts") =>

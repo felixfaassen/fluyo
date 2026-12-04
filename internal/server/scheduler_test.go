@@ -66,33 +66,33 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 	b := &browser{h: mux, cookies: map[string]*http.Cookie{}}
 	signIn(t, b, "good")
 	web := map[string]string{HeaderClient: "web"}
-	remind := `{"at":"2099-01-01T00:00:00Z"}`
+	remind := `{"ids":["m1"],"at":"2099-01-01T00:00:00Z"}`
 
 	// Before the first web reminder, an agent's reminder asks for the web app and creates no key.
-	if rec := call(c, "PUT", "/api/v1/mail/messages/m1/remind", "tok", remind, map[string]string{HeaderClient: "mcp"}); rec.Code != 409 ||
+	if rec := call(c, "PUT", "/api/v1/mail/conversations/remind", "tok", remind, map[string]string{HeaderClient: "mcp"}); rec.Code != 409 ||
 		!strings.Contains(rec.Body.String(), "Set your first reminder in the web app") {
 		t.Fatalf("agent before the key: %d %s", rec.Code, rec.Body)
 	}
 	// A web session from before the security scope: Stalwart refuses the key, the web app asks to sign in again.
 	f.err = mail.ErrForbidden
-	if rec := b.do("PUT", "/api/v1/mail/messages/m1/remind", web, remind); rec.Code != 403 {
+	if rec := b.do("PUT", "/api/v1/mail/conversations/remind", web, remind); rec.Code != 403 {
 		t.Fatalf("web without the scope: %d %s", rec.Code, rec.Body)
 	}
 	f.err = nil
 
 	// Two reminders from bob in the web app: one key, created on the first; then the agent may.
 	for _, id := range []string{"m1", "m2"} {
-		if rec := b.do("PUT", "/api/v1/mail/messages/"+id+"/remind", web, remind); rec.Code != 204 {
+		if rec := b.do("PUT", "/api/v1/mail/conversations/remind", web, `{"ids":["`+id+`"],"at":"2099-01-01T00:00:00Z"}`); rec.Code != 200 {
 			t.Fatalf("put-remind %s: %d %s", id, rec.Code, rec.Body)
 		}
 	}
-	if rec := call(c, "PUT", "/api/v1/mail/messages/m2/remind", "tok", remind, map[string]string{HeaderClient: "mcp"}); rec.Code != 204 {
+	if rec := call(c, "PUT", "/api/v1/mail/conversations/remind", "tok", `{"ids":["m2"],"at":"2099-01-01T00:00:00Z"}`, map[string]string{HeaderClient: "mcp"}); rec.Code != 200 {
 		t.Fatalf("agent after the key: %d %s", rec.Code, rec.Body)
 	}
 	if n := strings.Count(strings.Join(f.calls, " "), "SchedulerKey"); n != 2 {
 		t.Fatalf("SchedulerKey called %d times, want the refused one and one more: %q", n, f.calls)
 	}
-	if rec := call(c, "PUT", "/api/v1/mail/messages/m1/remind", "tok", `{"at":"2001-01-01T00:00:00Z"}`, nil); rec.Code != 400 {
+	if rec := call(c, "PUT", "/api/v1/mail/conversations/remind", "tok", `{"ids":["m1"],"at":"2001-01-01T00:00:00Z"}`, nil); rec.Code != 400 {
 		t.Errorf("a time in the past: %d, want 400", rec.Code)
 	}
 	st, err := os.Stat(path)

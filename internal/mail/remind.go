@@ -52,13 +52,11 @@ func (m *Mail) Remind(ctx context.Context, id string, at time.Time) error {
 	if at.IsZero() {
 		return fmt.Errorf("%w: a reminder needs a time", ErrInvalid)
 	}
-	if err := m.ensure(ctx); err != nil {
-		return err
-	}
-	msgs, err := m.threadOf(ctx, id)
-	if err != nil {
-		return err
-	}
+	return m.pileOne(ctx, Remind, true, at, id)
+}
+
+// remind moves the messages of a conversation into Remind me with the due time at.
+func (m *Mail) remind(msgs []email, id string, at time.Time) map[string]map[string]any {
 	box := m.boxes[mailboxOf[Remind]]
 	patches := map[string]map[string]any{}
 	for _, e := range msgs {
@@ -75,7 +73,7 @@ func (m *Mail) Remind(ctx context.Context, id string, at time.Time) error {
 		p["keywords/"+remindPrefix+strconv.FormatInt(at.Unix(), 10)] = true
 		patches[e.ID] = p
 	}
-	return m.update(ctx, patches)
+	return patches
 }
 
 // inStream is a message in the Inbox, New senders, Updates or Receipts.
@@ -86,18 +84,7 @@ func (m *Mail) inStream(e email) bool {
 // Unremind cancels the reminder of the conversation of message id: its messages in Remind me go
 // back to the Inbox right away, in their old place.
 func (m *Mail) Unremind(ctx context.Context, id string) error {
-	if err := m.ensure(ctx); err != nil {
-		return err
-	}
-	msgs, err := m.threadOf(ctx, id)
-	if err != nil {
-		return err
-	}
-	patches := m.unremind(msgs)
-	if len(patches) == 0 {
-		return fmt.Errorf("%w: the conversation is not in Remind me", ErrInvalid)
-	}
-	return m.update(ctx, patches)
+	return m.pileOne(ctx, Remind, false, time.Time{}, id)
 }
 
 // unremind moves the messages in Remind me to the Inbox and drops their due time.

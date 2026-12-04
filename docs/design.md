@@ -83,6 +83,14 @@ The canvas has fifteen numbered rows. Each row maps to the issues that build it.
 
 ![Canvas row 12. Archive, delete and move](images/design/row-12-archive-delete-and-move.png)
 
+The piles in the selection bar, on one line on a desktop: the count, then To reply, Keep and
+Remind me, then Archive and Delete, then More (⋯) with Mark unread, Move to… and Spam, and Clear at
+the right. In a pile's own view the button that takes the selection off it stands in that pile's
+place. The Archive and the trash keep Restore and Delete. On a phone each group wraps as a whole and
+Clear stays at the right of the first line; `v` opens More on Move to….
+
+![Canvas row 12. The piles in the selection bar](images/design/row-12-the-piles-in-the-selection-bar.png)
+
 ### 13. Search
 
 ![Canvas row 13. Search](images/design/row-13-search.png)
