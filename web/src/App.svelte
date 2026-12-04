@@ -4,18 +4,20 @@
   import SelectionBar from "./components/SelectionBar.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import { api, type Stream } from "./lib/api";
-  import { announce, folderList, go, handle, lists, loadAll, route, session, streams, toast } from "./lib/state.svelte";
+  import { announce, folderList, folders, go, handle, lists, loadAll, nameOf, route, searchBack, session, streams, toast } from "./lib/state.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
   import DecidePage from "./pages/DecidePage.svelte";
   import FolderPage from "./pages/FolderPage.svelte";
   import Login from "./pages/Login.svelte";
   import NewSendersPage from "./pages/NewSendersPage.svelte";
   import PilePage from "./pages/PilePage.svelte";
+  import SearchPage from "./pages/SearchPage.svelte";
   import StreamPage from "./pages/StreamPage.svelte";
   import ThreadPage from "./pages/ThreadPage.svelte";
 
   const view = $derived.by(() => {
     if (route.path === "/login") return { page: "login" as const };
+    if (route.path === "/search") return { page: "search" as const };
     const m = route.path.match(/^\/(message|reply)\/(.+)$/);
     if (m) return { page: "thread" as const, id: decodeURIComponent(m[2]), focus: m[1] === "reply", trash: new URLSearchParams(route.search).get("trash") === "true" };
     const folder = route.path.match(/^\/folder\/(.+)$/);
@@ -39,6 +41,27 @@
       ? { items: lists[view.stream].items, kind: view.stream === "archive" || view.stream === "trash" ? view.stream : ("stream" as const) }
       : null,
   );
+
+  // Search's back link returns to the last page before it.
+  $effect(() => {
+    if (view.page === "search" || view.page === "login") return;
+    searchBack.href = route.path + route.search;
+    searchBack.label =
+      view.page === "stream" ? nameOf(view.stream)
+      : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
+      : view.page === "sender" ? "New senders" : "Conversation";
+  });
+
+  // The / key searches from every page, except while typing in a field.
+  function key(e: KeyboardEvent) {
+    if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || !session.user) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea, select, [contenteditable]")) return;
+    e.preventDefault();
+    const field = (document.getElementById("search-q") ?? document.getElementById("search-side")) as HTMLInputElement | null;
+    if (field?.offsetParent) field.focus();
+    else go("/search");
+  }
 
   // Who is signed in decides between the login screen and the shell.
   $effect(() => {
@@ -77,6 +100,8 @@
   ] as const;
 </script>
 
+<svelte:window onkeydown={key} />
+
 {#if view.page === "login"}
   <Login reason={new URLSearchParams(route.search).get("error") ?? ""} />
 {:else if session.user}
@@ -85,10 +110,15 @@
     <main class="page">
       <div class="topbar phone-only">
         <span class="wordmark t-wordmark"><Icon name="wave" class="icon-l" />fluyo</span>
-        <button type="button" class="me press focus" aria-label={`Sign out ${session.user}`} onclick={logout}><Avatar person={session.user} size="m" self /></button>
+        <span class="tools">
+          <a href="/search" onclick={(e) => nav(e, "/search")} class="me find press focus" aria-label="Search all mail"><Icon name="search" class="icon-m" /></a>
+          <button type="button" class="me press focus" aria-label={`Sign out ${session.user}`} onclick={logout}><Avatar person={session.user} size="m" self /></button>
+        </span>
       </div>
       {#if selectable}<div class="selection"><SelectionBar items={selectable.items} kind={selectable.kind} /></div>{/if}
-      {#if view.page === "thread"}
+      {#if view.page === "search"}
+        <SearchPage />
+      {:else if view.page === "thread"}
         <ThreadPage id={view.id} focus={view.focus} trash={view.trash} onsent={announce} />
       {:else if view.page === "folder"}
         <FolderPage kind="folder" id={view.id} />
@@ -131,6 +161,8 @@
   .topbar { align-items: center; justify-content: space-between; margin-bottom: var(--space-6); }
   .wordmark { display: flex; align-items: center; gap: var(--space-2); }
   .wordmark :global(svg) { color: var(--accent); }
+  .tools { display: flex; align-items: center; gap: var(--space-2); }
+  .find { display: flex; align-items: center; justify-content: center; width: var(--control-l); height: var(--control-l); color: var(--ink-2); }
   .me { padding: var(--space-1); border: var(--hairline) solid transparent; border-radius: var(--radius-pill); background: transparent; cursor: pointer; }
   .status {
     position: fixed; left: 50%; bottom: var(--status-bottom); transform: translateX(-50%); z-index: 6;

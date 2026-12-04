@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Stream } from "../lib/api";
-  import { folders, lists, session } from "../lib/state.svelte";
+  import { folders, go, lists, session } from "../lib/state.svelte";
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
   import NavItem from "./NavItem.svelte";
@@ -11,10 +11,25 @@
 
   const count = (s: Stream) => lists[s].items.length;
   const unread = $derived(lists.inbox.items.filter((m) => m.unread).length);
+
+  // The search field opens the results page with what was typed; / focuses it from every page.
+  let q = $state("");
+  function search(e: SubmitEvent) {
+    e.preventDefault();
+    go(`/search${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
+    q = "";
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
 </script>
 
 <nav aria-label="Mail" class="sidebar">
   <span class="wordmark t-wordmark"><Icon name="wave" class="icon-l" />fluyo</span>
+
+  <form role="search" class="search focus-within" onsubmit={search}>
+    <Icon name="search" />
+    <input bind:value={q} type="search" id="search-side" aria-label="Search all mail" aria-keyshortcuts="/" placeholder="Search" autocomplete="off" enterkeyhint="search" />
+    <kbd class="key t-caption" aria-hidden="true">/</kbd>
+  </form>
 
   <div class="group">
     <span class="section-title label">Streams</span>
@@ -68,6 +83,13 @@
   }
   .wordmark { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); }
   .wordmark :global(svg) { color: var(--accent); }
+  .search {
+    display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-l); margin-top: calc(var(--space-3) * -1); padding: 0 var(--space-2) 0 var(--space-3);
+    border: var(--hairline) solid transparent; border-radius: var(--radius-input); background: var(--surface); color: var(--ink-2);
+  }
+  .search input { flex: 1 1 auto; min-width: 0; min-height: var(--control-s); border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--small-size); outline: none; }
+  .search input::-webkit-search-cancel-button { display: none; }
+  .key { flex: none; min-width: var(--badge); padding: 0 var(--space-1); border: var(--hairline) solid var(--border-control); border-radius: var(--radius-input); color: var(--ink-2); text-align: center; line-height: var(--badge); }
   .group { display: flex; flex-direction: column; gap: var(--space-2); }
   .label { padding: 0 var(--space-3); }
   .items { display: flex; flex-direction: column; gap: var(--hairline); }

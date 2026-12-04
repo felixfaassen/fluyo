@@ -25,6 +25,8 @@
     forward: ["M15 14l5-5-5-5", "M20 9H9.5a5.5 5.5 0 0 0 0 11H13"],
     restore: ["M9 14L4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"],
     close: ["M6 6l12 12M18 6L6 18"],
+    search: ["M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z", "M20 20l-4.2-4.2"],
+    down: ["M6 9l6 6 6-6"],
     wave: ["M3 9c3-3 6 3 9 0s6 3 9 0", "M3 15c3-3 6 3 9 0s6 3 9 0"],
   };
   export type IconName = keyof typeof paths;

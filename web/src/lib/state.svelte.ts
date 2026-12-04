@@ -13,6 +13,16 @@ export function go(path: string) {
   window.scrollTo(0, 0);
 }
 
+/** Changes the address in place, as typing in search does, without a history entry or a scroll. */
+export function replace(path: string) {
+  history.replaceState(null, "", path);
+  route.path = location.pathname;
+  route.search = location.search;
+}
+
+/** Where the search page's back link goes: the last page before search. */
+export const searchBack = $state({ href: "/", label: "Inbox" });
+
 window.addEventListener("popstate", () => {
   route.path = location.pathname;
   route.search = location.search;

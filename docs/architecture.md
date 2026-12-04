@@ -105,7 +105,14 @@ the web's "Decided today" reads the audit log.
 the newest of its messages in the stream, so a new message puts the conversation on top. Triage
 acts on the whole conversation: To reply and Keep put every received message of it in the
 mailbox (the user's own replies stay in Sent only), and a new message joins them. Agents that
-need single messages list with `?by=message` or search.
+need single messages list with `?by=message`.
+
+**Search is Stalwart's full-text index, by conversation.** `search` sends the words as JMAP's
+`text` filter and the filters as `from`, `hasAttachment` and `inMailbox` (a pile also by its
+keyword, so archived and deleted mail that was on it counts), with Junk and Drafts left out unless
+asked for. Stalwart indexes subjects, bodies, senders and the text inside attachments, not
+attachment names, so Fluyo reads the names of the newest 1,024 messages with an attachment itself
+and merges those hits by date; a word only in an older attachment's name is not found.
 
 **Archive, delete, spam and move take a conversation out of every stream and pile.** Each sets
 the mailboxes of every received message of the conversation to the one target (the Archive

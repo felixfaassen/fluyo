@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -258,6 +259,33 @@ func match(f map[string]any, e *email) bool {
 	}
 	if box, ok := f["inMailbox"].(string); ok && !e.MailboxIDs[box] {
 		return false
+	}
+	if not, ok := f["inMailboxOtherThan"].([]any); ok {
+		other := false
+		for b := range e.MailboxIDs {
+			other = other || !slices.Contains(not, any(b))
+		}
+		if !other {
+			return false
+		}
+	}
+	if kw, ok := f["hasKeyword"].(string); ok && !e.Keywords[kw] {
+		return false
+	}
+	if f["hasAttachment"] == true && len(e.Attachments) == 0 {
+		return false
+	}
+	if from, ok := f["from"].(string); ok && !strings.Contains(strings.ToLower(fmt.Sprint(e.From)), strings.ToLower(from)) {
+		return false
+	}
+	if text, ok := f["text"].(string); ok {
+		// Every word somewhere in the subject, the preview or the senders: like Stalwart, not in attachment names.
+		hay := strings.ToLower(fmt.Sprint(e.Subject, e.Preview, e.From))
+		for _, w := range strings.Fields(strings.ToLower(text)) {
+			if !strings.Contains(hay, w) {
+				return false
+			}
+		}
 	}
 	if after, ok := f["after"].(string); ok {
 		t, _ := time.Parse(time.RFC3339, after)

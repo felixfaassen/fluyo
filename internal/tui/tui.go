@@ -23,7 +23,7 @@ import (
 // API is the part of the Fluyo API client the TUI calls; *client.Client implements it.
 type API interface {
 	List(ctx context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, []byte, error)
-	Search(ctx context.Context, q string, p mail.Page) ([]mail.Summary, []byte, error)
+	Search(ctx context.Context, q mail.Query, p mail.Page) ([]mail.Summary, []byte, error)
 	Read(ctx context.Context, id string) (mail.Message, []byte, error)
 	Send(ctx context.Context, d mail.Draft) (string, []byte, error)
 	Reply(ctx context.Context, id string, d mail.Draft) (string, []byte, error)
@@ -383,7 +383,7 @@ func (m Model) searchKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		m.status = "Searching…"
 		return m, func() tea.Msg {
-			items, _, err := m.api.Search(m.ctx, q, mail.Page{Limit: pageSize})
+			items, _, err := m.api.Search(m.ctx, mail.Query{Text: q}, mail.Page{Limit: pageSize})
 			return searchMsg{items, err}
 		}
 	}

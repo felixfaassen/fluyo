@@ -59,10 +59,20 @@ func (c *Client) List(ctx context.Context, s mail.Stream, p mail.Page) ([]mail.S
 	return out.Items, raw, err
 }
 
-// Search returns a page of the messages matching q.
-func (c *Client) Search(ctx context.Context, q string, p mail.Page) ([]mail.Summary, []byte, error) {
+// Search returns a page of the conversations matching q; q.Text may carry typed operators.
+func (c *Client) Search(ctx context.Context, q mail.Query, p mail.Page) ([]mail.Summary, []byte, error) {
+	v := url.Values{"q": {q.Text}}
+	if q.From != "" {
+		v.Set("from", q.From)
+	}
+	if q.HasAttachment {
+		v.Set("hasAttachment", "true")
+	}
+	if q.In != "" {
+		v.Set("in", q.In)
+	}
 	var out struct{ Items []mail.Summary }
-	raw, err := c.do(ctx, "search", "", http.MethodGet, "/mail/search"+page(p, url.Values{"q": {q}}), nil, &out)
+	raw, err := c.do(ctx, "search", "", http.MethodGet, "/mail/search"+page(p, v), nil, &out)
 	return out.Items, raw, err
 }
 

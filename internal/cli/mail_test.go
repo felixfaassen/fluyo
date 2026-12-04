@@ -112,10 +112,17 @@ func (s *stubMail) Everyone(context.Context, string) ([]jmap.Address, []jmap.Add
 	return []jmap.Address{}, []jmap.Address{}, nil
 }
 
-func (s *stubMail) Search(_ context.Context, q string, p mail.Page) ([]mail.Summary, error) {
-	if err := s.record(fmt.Sprintf("Search %s %d %d", q, p.Offset, p.Limit)); err != nil {
+func (s *stubMail) Search(_ context.Context, q mail.Query, p mail.Page) ([]mail.Summary, error) {
+	if err := s.record(fmt.Sprintf("Search %+v %d %d", q, p.Offset, p.Limit)); err != nil {
 		return nil, err
 	}
+	l, err := s.summaries()
+	l[0].In, l[0].Piles = "archive", []mail.Stream{mail.ToReply}
+	l[1].In, l[1].Folder = "folder", "Havenkwartier"
+	return l, err
+}
+
+func (s *stubMail) SearchMessages(context.Context, mail.Query, mail.Page) ([]mail.Summary, error) {
 	return s.summaries()
 }
 
@@ -277,8 +284,10 @@ func TestMailVerbs(t *testing.T) {
 		{"thread", []string{"thread", "taaaaab"}, "", "Thread taaaaab"},
 		{"seen", []string{"seen", "eaaaaab"}, "", "Seen eaaaaab true"},
 		{"seen-off", []string{"seen", "eaaaaab", "--off"}, "", "Seen eaaaaab false"},
-		{"search", []string{"search", "spike", "--limit", "2"}, "", "Search spike 0 2"},
-		{"search-json", []string{"search", "--json", "spike"}, "", "Search spike 0 20"},
+		{"search", []string{"search", "spike", "--limit", "2"}, "", "Search {Text:spike From: HasAttachment:false In:} 0 2"},
+		{"search-json", []string{"search", "--json", "spike"}, "", "Search {Text:spike From: HasAttachment:false In:} 0 20"},
+		{"search-filters", []string{"search", "spike in:trash", "--from", "ruben", "--has-attachment"}, "", "Search {Text:spike From:ruben HasAttachment:true In:trash} 0 20"},
+		{"search-in", []string{"search", "", "--in", "Havenkwartier"}, "", "Search {Text: From: HasAttachment:false In:Havenkwartier} 0 20"},
 		{"send", []string{"send", "--to", "Alice Test <alice@fluyo.test>, carol@fluyo.test", "--cc", "dan@fluyo.test", "--bcc", "erin@fluyo.test", "--subject", "Hi", "--body", "Hello"}, "",
 			`Send {"to":[{"name":"Alice Test","email":"alice@fluyo.test"},{"name":"","email":"carol@fluyo.test"}],"cc":[{"name":"","email":"dan@fluyo.test"}],"bcc":[{"name":"","email":"erin@fluyo.test"}],"subject":"Hi","text":"Hello"}`},
 		{"send-json", []string{"send", "--json", "--to", "alice@fluyo.test", "--subject", "Hi"}, "From stdin\n",

@@ -121,8 +121,13 @@ func (f *fake) Seen(_ context.Context, id string, on bool) error {
 	return f.err
 }
 
-func (f *fake) Search(_ context.Context, q string, p mail.Page) ([]mail.Summary, error) {
-	f.calls = append(f.calls, fmt.Sprintf("Search %s %d %d", q, p.Offset, p.Limit))
+func (f *fake) Search(_ context.Context, q mail.Query, p mail.Page) ([]mail.Summary, error) {
+	f.calls = append(f.calls, fmt.Sprintf("Search %+v %d %d", q, p.Offset, p.Limit))
+	return f.page(p)
+}
+
+func (f *fake) SearchMessages(_ context.Context, q mail.Query, p mail.Page) ([]mail.Summary, error) {
+	f.calls = append(f.calls, fmt.Sprintf("SearchMessages %+v %d %d", q, p.Offset, p.Limit))
 	return f.page(p)
 }
 
@@ -247,7 +252,9 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/api/v1/mail/streams/updates", "", 200, "Follow; List updates 0 20"},
 		{"GET", "/api/v1/mail/streams/inbox?offset=40&limit=2", "", 200, "Follow; List inbox 40 2"},
 		{"GET", "/api/v1/mail/streams/keep?by=message", "", 200, "ListMessages keep 0 20"},
-		{"GET", "/api/v1/mail/search?q=invoice&limit=5", "", 200, "Search invoice 0 5"},
+		{"GET", "/api/v1/mail/search?q=invoice&limit=5", "", 200, "Search {Text:invoice From: HasAttachment:false In:} 0 5"},
+		{"GET", "/api/v1/mail/search?q=from:ruben+in:archive+pakhuis&from=sanne&hasAttachment=true", "", 200, "Search {Text:pakhuis From:sanne HasAttachment:true In:archive} 0 20"},
+		{"GET", "/api/v1/mail/search?in=trash&by=message", "", 200, "SearchMessages {Text: From: HasAttachment:false In:trash} 0 20"},
 		{"GET", "/api/v1/mail/messages/m1", "", 200, "Read m1"},
 		{"GET", "/api/v1/mail/threads/t1", "", 200, "Thread t1 false; Everyone b"},
 		{"GET", "/api/v1/mail/threads/t1?trash=true", "", 200, "Thread t1 true; Everyone b"},

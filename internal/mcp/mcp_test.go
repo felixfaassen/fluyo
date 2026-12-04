@@ -49,20 +49,25 @@ func (f *fake) EmptyTrash(context.Context) (int, error) { return 0, f.err }
 func (f *fake) Thread(_ context.Context, id string, _ bool) ([]mail.Message, error) {
 	return []mail.Message{{Summary: mail.Summary{ID: "m1", ThreadID: id}}}, f.err
 }
-func (f *fake) Seen(context.Context, string, bool) error                          { return f.err }
-func (f *fake) Search(context.Context, string, mail.Page) ([]mail.Summary, error) { return nil, f.err }
-func (f *fake) Send(context.Context, mail.Draft) (string, error)                  { return "new", f.err }
-func (f *fake) Reply(context.Context, string, mail.Draft) (string, error)         { return "new", f.err }
-func (f *fake) Decide(context.Context, string, mail.Decision) error               { return f.err }
-func (f *fake) MoveToStream(context.Context, string, mail.Stream) error           { return f.err }
-func (f *fake) Undecide(context.Context, string) error                            { return f.err }
-func (f *fake) Clear(context.Context, mail.Stream) ([]string, error)              { return []string{"m1"}, f.err }
-func (f *fake) Restore(context.Context, mail.Stream, []string) ([]string, error)  { return nil, f.err }
-func (f *fake) ToReply(context.Context, string, bool) error                       { return f.err }
-func (f *fake) Keep(context.Context, string, bool) error                          { return f.err }
-func (f *fake) Remind(context.Context, string, time.Time) error                   { return f.err }
-func (f *fake) Unremind(context.Context, string) error                            { return f.err }
-func (f *fake) SchedulerKey(context.Context) (string, error)                      { return "k", f.err }
+func (f *fake) Seen(context.Context, string, bool) error { return f.err }
+func (f *fake) Search(context.Context, mail.Query, mail.Page) ([]mail.Summary, error) {
+	return nil, f.err
+}
+func (f *fake) SearchMessages(context.Context, mail.Query, mail.Page) ([]mail.Summary, error) {
+	return nil, f.err
+}
+func (f *fake) Send(context.Context, mail.Draft) (string, error)                 { return "new", f.err }
+func (f *fake) Reply(context.Context, string, mail.Draft) (string, error)        { return "new", f.err }
+func (f *fake) Decide(context.Context, string, mail.Decision) error              { return f.err }
+func (f *fake) MoveToStream(context.Context, string, mail.Stream) error          { return f.err }
+func (f *fake) Undecide(context.Context, string) error                           { return f.err }
+func (f *fake) Clear(context.Context, mail.Stream) ([]string, error)             { return []string{"m1"}, f.err }
+func (f *fake) Restore(context.Context, mail.Stream, []string) ([]string, error) { return nil, f.err }
+func (f *fake) ToReply(context.Context, string, bool) error                      { return f.err }
+func (f *fake) Keep(context.Context, string, bool) error                         { return f.err }
+func (f *fake) Remind(context.Context, string, time.Time) error                  { return f.err }
+func (f *fake) Unremind(context.Context, string) error                           { return f.err }
+func (f *fake) SchedulerKey(context.Context) (string, error)                     { return "k", f.err }
 func (f *fake) ListMessages(context.Context, mail.Stream, mail.Page) ([]mail.Summary, error) {
 	return []mail.Summary{{ID: "m1", Subject: "hi"}}, f.err
 }

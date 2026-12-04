@@ -87,7 +87,7 @@ func TestMailContract(t *testing.T) {
 		t.Fatalf("Read of a missing id: %v, want ErrNotFound", err)
 	}
 	retry(t, "Search finds the message", func() error {
-		res, err := b.m.Search(ctx, "sender "+tag, page)
+		res, err := b.m.Search(ctx, mail.Query{Text: "sender " + tag}, page)
 		if err != nil {
 			return err
 		}
@@ -207,7 +207,7 @@ func TestMailContract(t *testing.T) {
 	s5 := "unwanted " + tag
 	send(t, a, b, s5)
 	retry(t, "blocked mail lands outside every stream", func() error {
-		res, err := b.m.Search(ctx, "unwanted "+tag, page)
+		res, err := b.m.Search(ctx, mail.Query{Text: "unwanted " + tag}, page)
 		if err != nil {
 			return err
 		}
@@ -425,7 +425,7 @@ func TestDomainFilterContract(t *testing.T) {
 		importMail(t, hc, b, fmt.Sprintf("filler%d@other.test", i), 0)
 	}
 	retry(t, "the full-text index has the imports", func() error {
-		res, err := b.m.Search(ctx, "mobilitydays", mail.Page{Limit: 10})
+		res, err := b.m.Search(ctx, mail.Query{Text: "mobilitydays"}, mail.Page{Limit: 10})
 		if err != nil || len(res) < 4 {
 			return fmt.Errorf("found %d (%w)", len(res), err)
 		}
@@ -552,7 +552,7 @@ func TestBcc(t *testing.T) {
 	for _, u := range []user{to, cc, bcc} {
 		var id string
 		retry(t, u.name+" receives the message", func() error {
-			res, err := u.m.Search(ctx, "check "+tag, mail.Page{Limit: 10})
+			res, err := u.m.Search(ctx, mail.Query{Text: "check " + tag}, mail.Page{Limit: 10})
 			if err != nil || len(res) == 0 {
 				return fmt.Errorf("not there (%w)", err)
 			}

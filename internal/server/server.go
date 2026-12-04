@@ -4,6 +4,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -38,7 +39,8 @@ type Mailer interface {
 	ListFolder(ctx context.Context, id string, p mail.Page) ([]mail.Summary, error)
 	EmptyTrash(ctx context.Context) (int, error)
 	Seen(ctx context.Context, id string, on bool) error
-	Search(ctx context.Context, q string, p mail.Page) ([]mail.Summary, error)
+	Search(ctx context.Context, q mail.Query, p mail.Page) ([]mail.Summary, error)
+	SearchMessages(ctx context.Context, q mail.Query, p mail.Page) ([]mail.Summary, error)
 	Send(ctx context.Context, d mail.Draft) (string, error)
 	Reply(ctx context.Context, id string, d mail.Draft) (string, error)
 	Decide(ctx context.Context, sender string, d mail.Decision) error
@@ -245,12 +247,30 @@ func register(api huma.API, c Config) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "search", Method: http.MethodGet, Path: prefix + "/search",
-		Summary: "Full-text search over all mail", Tags: []string{"Mail"},
+		Summary: "Search all mail", Tags: []string{"Mail"},
+		Description: "Finds mail by words in the subject, the text, attachment names and senders, in every stream, pile, " +
+			"the Archive, the trash, Sent and the folders; Junk only with in=spam. q may carry the filters as typed operators: " +
+			"from:ruben, has:attachment, in:archive (quote a value with spaces: from:\"ruben de wit\"); other words, an unknown " +
+			"operator included, are searched as words. A filter parameter overrides its operator in q. Give q or a filter.\n\n" +
+			"By conversation (the default): one item per conversation, its newest matching message, with count, participants " +
+			"and unread as list-stream gives them. Every item says where it is (in, folder), its piles and the names of its " +
+			"attachments that hold a searched word (matches). by=message lists every matching message on its own.",
 	}, func(ctx context.Context, in *struct {
-		Q string `query:"q" required:"true" minLength:"1" maxLength:"1000" doc:"Search text"`
+		Q             string `query:"q" maxLength:"1000" doc:"Words to find, and the typed operators from:, has:attachment and in:"`
+		From          string `query:"from" maxLength:"255" doc:"Only mail from this sender: a name or an address, or part of one"`
+		HasAttachment bool   `query:"hasAttachment" doc:"true: only mail with an attachment"`
+		In            string `query:"in" maxLength:"255" doc:"Only mail in this place: a stream (inbox, newsenders, updates, receipts, remind), a pile (toreply, keep), archive, trash, spam, sent, or a folder's name or id"`
+		By            string `query:"by" enum:"conversation,message" default:"conversation" doc:"conversation: one item per conversation. message: one item per message."`
 		PageParams
 	}) (*listOutput, error) {
-		items, err := m(ctx).Search(ctx, in.Q, in.page())
+		q := mail.ParseQuery(in.Q)
+		q.From, q.In = cmp.Or(in.From, q.From), cmp.Or(in.In, q.In)
+		q.HasAttachment = q.HasAttachment || in.HasAttachment
+		if in.By == "message" {
+			items, err := m(ctx).SearchMessages(ctx, q, in.page())
+			return list(ctx, items, err)
+		}
+		items, err := m(ctx).Search(ctx, q, in.page())
 		return list(ctx, items, err)
 	})
 

@@ -47,6 +47,21 @@ export interface Summary {
   count?: number;
   /** In a list by conversation: everyone who wrote in it, oldest first, without the user. */
   participants?: Address[];
+  /** Search: where it is, a stream, archive, trash, spam, sent or folder (then folder names it). */
+  in?: string;
+  folder?: string;
+  /** Search: the piles it is on. */
+  piles?: ("toreply" | "keep")[];
+  /** Search: its attachments whose names hold a searched word. */
+  matches?: string[];
+}
+
+/** A search: the typed text, which may carry from:, has:attachment and in:, and the picked filters. */
+export interface Search {
+  q: string;
+  from?: string;
+  hasAttachment?: boolean;
+  in?: string;
 }
 
 /** A conversation: its messages oldest first, and who a reply to everyone goes to. */
@@ -124,6 +139,14 @@ export const api = {
   logout: () => call<void>("/auth/logout", { method: "POST" }),
   list: async (stream: Stream, limit = 50) =>
     (await call<{ items: Summary[] }>(`${mail}/streams/${stream}?limit=${limit}`)).items,
+  /** Conversations matching s, newest first. */
+  search: async (s: Search, limit = 50) => {
+    const p = new URLSearchParams({ q: s.q, limit: String(limit) });
+    if (s.from) p.set("from", s.from);
+    if (s.hasAttachment) p.set("hasAttachment", "true");
+    if (s.in) p.set("in", s.in);
+    return (await call<{ items: Summary[] }>(`${mail}/search?${p}`)).items;
+  },
   read: (id: string) => call<Message>(`${mail}/messages/${encodeURIComponent(id)}`),
   /** A conversation; with trash, its messages in the trash instead. */
   thread: (threadId: string, trash = false) => call<Thread>(`${mail}/threads/${encodeURIComponent(threadId)}${trash ? "?trash=true" : ""}`),

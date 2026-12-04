@@ -23,6 +23,10 @@
           "name": "Dave Test",
           "email": "dave@fluyo.test"
         }
+      ],
+      "in": "archive",
+      "piles": [
+        "toreply"
       ]
     },
     {
@@ -37,7 +41,9 @@
       ],
       "subject": "spike message 1",
       "preview": "Hello Bob",
-      "unread": false
+      "unread": false,
+      "in": "folder",
+      "folder": "Havenkwartier"
     }
   ]
 }

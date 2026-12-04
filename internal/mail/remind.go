@@ -274,7 +274,7 @@ func (m *Mail) Follow(ctx context.Context, now time.Time) ([]Followed, error) {
 			ids = append(ids, t)
 		}
 	}
-	byThread, err := m.threads(ctx, ids)
+	byThread, err := m.threads(ctx, ids, threadProps)
 	if err != nil {
 		return nil, err
 	}

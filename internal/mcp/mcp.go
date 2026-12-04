@@ -42,8 +42,12 @@ var tools = []tool{
 		streams + " Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take, " +
 		"its threadId what read_thread takes. by message lists every message on its own. Page with offset and limit. " +
 		"Listing by conversation may apply the user's follow rules (at most once a minute): a new message ends a reminder and joins To reply or Keep."},
-	{name: "search", ops: []string{"search"}, readOnly: true, desc: "Full-text search over all of the user's mail, newest first. " +
-		"Use it to find a message by sender, subject or words in it; each item's id is what read_message takes."},
+	{name: "search", ops: []string{"search"}, readOnly: true, desc: "Search all of the user's mail by words in the subject, text, " +
+		"attachment names and senders, newest first: every stream, pile, the Archive, the trash, Sent and the folders; Junk only with in spam. " +
+		"Narrow it with from (a sender), hasAttachment and in (a stream, a pile, archive, trash, spam, sent or a folder name), " +
+		"or type them in q as from:ruben, has:attachment, in:archive. One item per conversation, its newest matching message, " +
+		"with in (where it is), piles and matches (attachment names holding a searched word); by message lists every message. " +
+		"Each item's id is what read_message takes, its threadId what read_thread takes."},
 	{name: "read_message", ops: []string{"read-message"}, readOnly: true, desc: "Read one message: headers, text body, " +
 		"attachment names and the streams it is in. Take the id from list_stream or search."},
 	{name: "read_thread", ops: []string{"read-thread"}, readOnly: true, desc: "Read a whole conversation, oldest first: " +
