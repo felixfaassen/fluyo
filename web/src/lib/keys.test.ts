@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ignored, pick } from "./keys";
 
-// A stand-in for an element: closest matches when the element is a field.
-const el = (field: boolean) => ({ closest: () => (field ? {} : null) }) as unknown as EventTarget;
+// A stand-in for an element: closest matches the selector against a field, or against a tick box
+// that is only a field to selectors that leave checkboxes out.
+const el = (field: boolean | "checkbox") =>
+  ({ closest: (sel: string) => (field === "checkbox" ? (sel.includes(":not([type=checkbox])") ? null : {}) : field ? {} : null) }) as unknown as EventTarget;
 const press = (over: Partial<KeyboardEvent> = {}) => ({ key: "a", metaKey: false, ctrlKey: false, altKey: false, target: el(false), ...over });
 
 describe("keys", () => {
@@ -13,6 +15,8 @@ describe("keys", () => {
     expect(ignored(press({ ctrlKey: true }))).toBe(true);
     expect(ignored(press({ altKey: true }))).toBe(true);
     expect(ignored(press({ target: null }))).toBe(false);
+    // A row's tick box has focus after a click or Tab: the keys still work.
+    expect(ignored(press({ target: el("checkbox") }))).toBe(false);
   });
 
   it("selects the row below after one leaves, the one above at the end", () => {
