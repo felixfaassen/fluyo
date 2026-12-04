@@ -66,6 +66,7 @@
   let column = $state<HTMLElement>();
   $effect(() => {
     void items.length;
+    void end;
     if (!column) return;
     const o = new IntersectionObserver((entries) => {
       for (const e of entries) {
@@ -234,6 +235,14 @@
       </footer>
     </article>
   {/each}
+  <!-- Inside the column, so the observer sees it: once it shows, every update on screen counts as read. -->
+  {#if end && items.length}
+    <div class="end" data-end>
+      <span class="t-body-strong">{unread ? "That is every update" : "You have read every update"}</span>
+      <span class="t-small muted">{items.length} {items.length === 1 ? "update" : "updates"} from {senders.length} {senders.length === 1 ? "sender" : "senders"}{unread ? "" : ", all read"}. Clear them when you are done: for a few seconds you can undo it, and search still finds every one.</span>
+      <button type="button" class="btn press focus" disabled={clearing} onclick={onclear}><Icon name="check" />{clearing ? "Clearing" : "Clear all"}</button>
+    </div>
+  {/if}
 </div>
 
 {#if error}
@@ -251,13 +260,7 @@
   </p>
 {/if}
 
-{#if end && items.length}
-  <div class="end" data-end>
-    <span class="t-body-strong">{unread ? "That is every update" : "You have read every update"}</span>
-    <span class="t-small muted">{items.length} {items.length === 1 ? "update" : "updates"} from {senders.length} {senders.length === 1 ? "sender" : "senders"}{unread ? "" : ", all read"}. Clear them when you are done: for a few seconds you can undo it, and search still finds every one.</span>
-    <button type="button" class="btn press focus" disabled={clearing} onclick={onclear}><Icon name="check" />{clearing ? "Clearing" : "Clear all"}</button>
-  </div>
-{:else if !end}
+{#if !end}
   <div bind:this={sentinel} aria-hidden="true"></div>
 {/if}
 

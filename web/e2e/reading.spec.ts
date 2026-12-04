@@ -140,6 +140,26 @@ test("the reading view marks what was scrolled past in one batch that z undoes, 
   expect(s.calls).toContain("restore updates");
 });
 
+test("the end of the column marks the updates on screen read, and then says every update is read", async ({ page }) => {
+  const s = await stub(page);
+  for (const u of s.updates.slice(0, 2)) u.unread = false;
+  // The two-second flush runs on Playwright's clock: everything scrolled past goes out as one batch.
+  await page.clock.install();
+  await page.goto("/stream/updates?view=reading");
+  const updates = page.getByTestId("update");
+  await expect(updates).toHaveCount(4);
+
+  const end = page.getByText(/That is every update|You have read every update/);
+  await page.mouse.move(700, 400);
+  for (let i = 0; i < 80 && !(await end.isVisible()); i++) await page.mouse.wheel(0, 600);
+  await expect(end).toHaveText("That is every update");
+  await page.mouse.wheel(0, 600);
+  await page.clock.runFor(2500);
+  await expect.poll(() => s.calls).toEqual(["read u3,u4"]);
+  await expect(end).toHaveText("You have read every update");
+  await expect(page.getByTestId("status-line")).toContainText("2 updates marked read.");
+});
+
 test("the reading view says when there is nothing to read", async ({ page }) => {
   const s = await stub(page);
   s.updates = [];
