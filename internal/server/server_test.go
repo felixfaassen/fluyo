@@ -367,6 +367,16 @@ func TestErrorMapping(t *testing.T) {
 			t.Errorf("%v: %d %s", c.err, rec.Code, rec.Body)
 		}
 	}
+	// The mail server's rate limit goes through as a 429 with its Retry-After, at least a second.
+	for _, c := range []struct {
+		after time.Duration
+		want  string
+	}{{7 * time.Second, "7"}, {0, "1"}} {
+		rec := serve(t, &fake{err: fmt.Errorf("search: %w", &jmap.RateLimited{After: c.after})}, "GET", "/api/v1/mail/messages/m1", "tok", "")
+		if rec.Code != 429 || rec.Header().Get("Retry-After") != c.want || !strings.Contains(rec.Body.String(), "The mail server is busy") {
+			t.Errorf("rate limited after %s: %d Retry-After %q %s", c.after, rec.Code, rec.Header().Get("Retry-After"), rec.Body)
+		}
+	}
 }
 
 // TestRequestID: every response names its request id in the header; an error body and the audit

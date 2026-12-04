@@ -11,6 +11,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -248,7 +249,9 @@ func register(api huma.API, c Config) {
 		Description: "Finds mail by words in the subject, the text, attachment names and senders, in every stream, pile, " +
 			"the Archive, the trash, Sent and the folders; Junk only with in=spam. q may carry the filters as typed operators: " +
 			"from:ruben, has:attachment, in:archive (quote a value with spaces: from:\"ruben de wit\"); other words, an unknown " +
-			"operator included, are searched as words. A filter parameter overrides its operator in q. Give q or a filter.\n\n" +
+			"operator included, are searched as words. The last word also matches the start of a word (pak finds Pakhuis), so " +
+			"results follow as it is typed; a space after it or quotes around it search it whole. A filter parameter overrides " +
+			"its operator in q. Give q or a filter.\n\n" +
 			"By conversation (the default): one item per conversation, its newest matching message, with count, participants " +
 			"and unread as list-stream gives them. Every item says where it is (in, folder), its piles and the names of its " +
 			"attachments that hold a searched word (matches). by=message lists every matching message on its own.",
@@ -534,6 +537,7 @@ func init() {
 
 // apiErr maps errors to short typed API errors; a mail server's own message never reaches the caller.
 func apiErr(ctx context.Context, err error) error {
+	var busy *jmap.RateLimited
 	switch {
 	case err == nil:
 		return nil
@@ -543,6 +547,10 @@ func apiErr(ctx context.Context, err error) error {
 		return huma.Error404NotFound("message not found")
 	case errors.Is(err, mail.ErrInvalid):
 		return huma.Error400BadRequest(err.Error())
+	case errors.As(err, &busy):
+		// The mail server's own limit: the client waits as long as it asked, at least a second.
+		after := strconv.Itoa(max(1, int(busy.After.Seconds())))
+		return huma.ErrorWithHeaders(huma.Error429TooManyRequests("The mail server is busy. Try again in a moment."), http.Header{"Retry-After": {after}})
 	default:
 		slog.Error("mail request failed", "err", err, "request_id", requestID(ctx))
 		return huma.Error502BadGateway("mail server error")

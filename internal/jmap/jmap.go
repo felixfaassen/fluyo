@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -17,6 +18,13 @@ var ErrUnauthorized = errors.New("jmap: unauthorized")
 
 // ErrServer is any other failed JMAP exchange; it carries a method error type at most, never a body.
 var ErrServer = errors.New("jmap: request failed")
+
+// RateLimited is the server refusing for now (HTTP 429); it is an ErrServer too. After is its
+// Retry-After in seconds, zero when it gave none.
+type RateLimited struct{ After time.Duration }
+
+func (e *RateLimited) Error() string { return "jmap: rate limited" }
+func (e *RateLimited) Unwrap() error { return ErrServer }
 
 var using = []string{
 	"urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission",
@@ -182,6 +190,10 @@ func (c *Client) do(req *http.Request, out any) error {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusUnauthorized {
 		return ErrUnauthorized
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return &RateLimited{After: time.Duration(max(secs, 0)) * time.Second}
 	}
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%w: HTTP %d", ErrServer, resp.StatusCode)

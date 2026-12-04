@@ -7,6 +7,7 @@
   import States from "../components/States.svelte";
   import StatusPill from "../components/StatusPill.svelte";
   import MoveMenu from "../components/MoveMenu.svelte";
+  import SearchChip from "../components/SearchChip.svelte";
   import { api, type Action, type Address, type ApiError, type Folder, type Message } from "../lib/api";
   import { parseAddresses, replyTargets, unreadFrom } from "../lib/manage";
   import { andList, folded, fullTime, listTime, senderName, shortName } from "../lib/format";
@@ -394,6 +395,7 @@
         </details>
       </div>
     {/if}
+    <SearchChip />
   </div>
 
   {#if error}

@@ -3,10 +3,51 @@ package mail
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 )
+
+// TestPrefix: the last word matches as the start of a word while it is typed; a trailing space,
+// quotes or a * the person typed leave the text as it is.
+func TestPrefix(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"p", "p*"},
+		{"pak", "pak*"},
+		{"workshop pak", "workshop pak*"},
+		{"pakhuis ", "pakhuis"},
+		{`"pakhuis roadmap"`, `"pakhuis roadmap"`},
+		{`roadmap "pak`, `roadmap "pak`},
+		{"pak*", "pak*"},
+		{"", ""},
+		{"  ", ""},
+	} {
+		if got := prefix(c.in); got != c.want {
+			t.Errorf("prefix(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestTextFilter: a prefixed last word goes out both ways in one OR, so it keeps its stems.
+func TestTextFilter(t *testing.T) {
+	or := func(typed, pre string) map[string]any {
+		return map[string]any{"operator": "OR", "conditions": []any{map[string]any{"text": typed}, map[string]any{"text": pre}}}
+	}
+	for _, c := range []struct {
+		in   string
+		want map[string]any
+	}{
+		{"rooms", or("rooms", "rooms*")},
+		{"workshop pak", or("workshop pak", "workshop pak*")},
+		{"rooms ", map[string]any{"text": "rooms"}},
+		{`"upper room"`, map[string]any{"text": `"upper room"`}},
+	} {
+		if got := textFilter(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("textFilter(%q) = %v, want %v", c.in, got, c.want)
+		}
+	}
+}
 
 func TestParseQuery(t *testing.T) {
 	for _, c := range []struct {
@@ -23,6 +64,9 @@ func TestParseQuery(t *testing.T) {
 		{"subject:pakhuis from:", Query{Text: "subject:pakhuis from:"}},
 		{`"pakhuis roadmap"  from:sanne`, Query{Text: `"pakhuis roadmap"`, From: "sanne"}},
 		{"  ", Query{}},
+		{"pakhuis ", Query{Text: "pakhuis "}},
+		{"pak from:ruben ", Query{Text: "pak ", From: "ruben"}},
+		{"from:ruben ", Query{From: "ruben"}},
 	} {
 		if got := ParseQuery(c.in); got != c.want {
 			t.Errorf("ParseQuery(%q) = %+v, want %+v", c.in, got, c.want)
@@ -107,6 +151,8 @@ func TestSearchFilters(t *testing.T) {
 		{"in:inbox pakhuis", []string{"m1"}},
 		{"in:havenkwartier", []string{"h1"}},
 		{"pakhuis roadmap", []string{}},
+		{"pakh in:archive", []string{"a1"}},
+		{"floorpl", []string{"m1"}},
 	} {
 		got, err := m.Search(ctx, ParseQuery(c.q), Page{Limit: 10})
 		if err != nil || !slices.Equal(ids(got), c.want) {

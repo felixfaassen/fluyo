@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/felixfaassen/fluyo/internal/jmap"
 )
 
 // Query is a search: words, and the filters a person picks or types as from:, has:attachment and in:.
 type Query struct {
-	Text          string // words in the subject, text, attachment names and senders
+	Text          string // words in the subject, text, attachment names and senders; a trailing space marks the last word as finished
 	From          string // a sender: a name or an address, or part of one
 	HasAttachment bool
 	In            string // a stream, a pile, archive, trash, spam, sent, or a folder's name or id; empty is everywhere but Junk
@@ -39,7 +40,36 @@ func ParseQuery(s string) Query {
 		}
 	}
 	q.Text = strings.Join(words, " ")
+	if q.Text != "" && strings.TrimRightFunc(s, unicode.IsSpace) != s {
+		q.Text += " " // the person typed past the last word: search it whole
+	}
 	return q
+}
+
+// textFilter is the text condition of a search: the words as typed, or also with the last word as
+// a prefix (see prefix). Stalwart loses a word's stems behind a * ("rooms*" misses "room", which
+// "rooms" finds), so both go in one OR, in the same query.
+func textFilter(text string) map[string]any {
+	typed := strings.TrimSpace(text)
+	p := prefix(strings.TrimLeftFunc(text, unicode.IsSpace))
+	if p == typed {
+		return map[string]any{"text": typed}
+	}
+	return map[string]any{"operator": "OR", "conditions": []any{map[string]any{"text": typed}, map[string]any{"text": p}}}
+}
+
+// prefix makes the last word of text match the start of a word, so search finds mail while that
+// word is being typed: Stalwart matches whole words and their stems, and a word ending in * as a
+// prefix. Text that ends in a space, a quoted last word and one that already ends in * stay as typed.
+func prefix(text string) string {
+	t := tokens(text)
+	if len(t) == 0 || strings.TrimRightFunc(text, unicode.IsSpace) != text {
+		return strings.TrimSpace(text)
+	}
+	if last := t[len(t)-1]; strings.HasPrefix(last, `"`) || strings.HasSuffix(last, "*") {
+		return text
+	}
+	return text + "*"
 }
 
 // tokens splits s on spaces outside double quotes; a token keeps its quotes.
@@ -115,6 +145,7 @@ var searchProps = slices.Concat(summaryProps, []string{"mailboxIds", "attachment
 const nameScan = 1024
 
 func (m *Mail) search(ctx context.Context, q Query, p Page, collapse bool) ([]email, error) {
+	text := textFilter(q.Text)
 	q.Text, q.From, q.In = strings.TrimSpace(q.Text), strings.TrimSpace(q.From), strings.TrimSpace(q.In)
 	if q == (Query{}) {
 		return nil, fmt.Errorf("%w: empty search query", ErrInvalid)
@@ -158,7 +189,7 @@ func (m *Mail) search(ctx context.Context, q Query, p Page, collapse bool) ([]em
 
 	// Stalwart's matches up to the end of the page, merged with the names matched in the scan.
 	res, err := m.c.Call(ctx,
-		query(slices.Concat(base, []any{map[string]any{"text": q.Text}}), 0, p.Offset+p.Limit, collapse, "0"),
+		query(slices.Concat(base, []any{text}), 0, p.Offset+p.Limit, collapse, "0"),
 		query(slices.Concat(base, []any{map[string]any{"hasAttachment": true}}), 0, nameScan, false, "1"))
 	if err != nil {
 		return nil, err
@@ -191,9 +222,9 @@ func (m *Mail) search(ctx context.Context, q Query, p Page, collapse bool) ([]em
 	return all[min(p.Offset, len(all)):min(p.Offset+p.Limit, len(all))], nil
 }
 
-// words are the searched words of text, lower case, without quotes.
+// words are the searched words of text, lower case, without quotes or a prefix's *.
 func words(text string) []string {
-	return strings.Fields(strings.ToLower(strings.ReplaceAll(text, `"`, " ")))
+	return strings.Fields(strings.ToLower(strings.NewReplacer(`"`, " ", "*", " ").Replace(text)))
 }
 
 // namesHold reports whether every word is in a name of e's attachments.
