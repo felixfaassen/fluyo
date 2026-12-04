@@ -31,6 +31,7 @@ type fake struct {
 	err      error
 	calls    []string
 	followed []mail.Followed // what Follow reports
+	name     string          // the identity's name Me reports; empty: Noor Bakker
 }
 
 func (f *fake) ListMessages(_ context.Context, s mail.Stream, p mail.Page) ([]mail.Summary, error) {
@@ -232,6 +233,9 @@ func (f *fake) Upload(_ context.Context, name, typ string, body io.Reader) (mail
 
 func (f *fake) MaxUpload(context.Context) (int64, error) { return 10, nil }
 func (f *fake) Me(context.Context) (jmap.Address, error) {
+	if f.name != "" {
+		return jmap.Address{Name: f.name, Email: "noor@example.nl"}, nil
+	}
 	return jmap.Address{Name: "Noor Bakker", Email: "noor@example.nl"}, nil
 }
 

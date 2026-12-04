@@ -18,8 +18,8 @@ func TestSignature(t *testing.T) {
 	}
 	c.Admins = []string{"Bob@x.test"}
 	get := func(tok string) (s struct {
-		Template, Name, Role, Phone, Email, Signature string
-		Admin                                         bool
+		Template, Name, AccountName, Role, Phone, Email, Signature string
+		Admin                                                      bool
 	}) {
 		rec := call(c, "GET", "/api/v1/settings/signature", tok, "", nil)
 		if rec.Code != 200 {
@@ -69,6 +69,24 @@ func TestSignature(t *testing.T) {
 	}
 	if got := f.signed[1:]; !slices.Equal(got, []string{want, want, want}) {
 		t.Errorf("signed %q", got)
+	}
+
+	// The name is stored as typed: empty stays empty, so a later rename of the identity reaches the
+	// signature, and a typed name wins over it.
+	if s := get("alice"); s.Name != "" || s.AccountName != "Noor Bakker" {
+		t.Errorf("stored name: %+v", s)
+	}
+	f.name = "Noor de Vries"
+	if s := get("alice"); s.Signature != "Noor de Vries\nConsultant · Bakker Advies" || s.Name != "" {
+		t.Errorf("after the rename: %+v", s)
+	}
+	call(c, "POST", "/api/v1/mail/messages", "alice", `{"to":[{"email":"femke@x.test"}],"text":"Hi"}`, nil)
+	if got := f.signed[len(f.signed)-1]; got != "Noor de Vries\nConsultant · Bakker Advies" {
+		t.Errorf("sent after the rename: %q", got)
+	}
+	call(c, "PUT", "/api/v1/settings/signature", "alice", `{"name":"N. Bakker","role":"Consultant","phone":""}`, nil)
+	if s := get("alice"); s.Name != "N. Bakker" || s.Signature != "N. Bakker\nConsultant · Bakker Advies" {
+		t.Errorf("typed name: %+v", s)
 	}
 
 	// Both the refused and the accepted change are in the audit log.

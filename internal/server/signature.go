@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
@@ -24,9 +25,10 @@ type signatureOutput struct {
 	Body struct {
 		Template string `json:"template" doc:"The signature for everyone, plain text with {name}, {role}, {phone} and {email}; empty: no signature"`
 		SignatureFields
-		Email     string `json:"email" doc:"Your sending address, the {email} field"`
-		Signature string `json:"signature" doc:"Your signature as Fluyo adds it under the \"-- \" line when you send; empty when there is none"`
-		Admin     bool   `json:"admin" doc:"You may change the template (set-signature-template)"`
+		AccountName string `json:"accountName" doc:"The name of your mail identity; the signature uses it while name is empty"`
+		Email       string `json:"email" doc:"Your sending address, the {email} field"`
+		Signature   string `json:"signature" doc:"Your signature as Fluyo adds it under the \"-- \" line when you send; empty when there is none"`
+		Admin       bool   `json:"admin" doc:"You may change the template (set-signature-template)"`
 	}
 }
 
@@ -42,11 +44,9 @@ func registerSignature(api huma.API, c Config) {
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}
-		out.Body.Email = id.Email
-		if out.Body.Name == "" {
-			out.Body.Name = id.Name
-		}
-		out.Body.Signature = mail.Signature(out.Body.Template, fields(out.Body.SignatureFields, id.Email))
+		// The stored name stays as typed, so a later rename of the identity reaches the signature.
+		out.Body.AccountName, out.Body.Email = id.Name, id.Email
+		out.Body.Signature = mail.Signature(out.Body.Template, fields(out.Body.SignatureFields, id))
 		return out, nil
 	}
 
@@ -96,8 +96,13 @@ func registerSignature(api huma.API, c Config) {
 	})
 }
 
-func fields(f SignatureFields, email string) map[string]string {
-	return map[string]string{"name": f.Name, "role": f.Role, "phone": f.Phone, "email": email}
+// fields fills the template's fields; an empty name falls back to the identity's name.
+func fields(f SignatureFields, id jmap.Address) map[string]string {
+	name := f.Name
+	if name == "" {
+		name = id.Name
+	}
+	return map[string]string{"name": name, "role": f.Role, "phone": f.Phone, "email": id.Email}
 }
 
 func (c Config) setting(person string) audit.Setting {
@@ -134,10 +139,6 @@ func signed(ctx context.Context, c Config, x Mailer, d mail.Draft) (mail.Draft, 
 	if err != nil {
 		return d, err
 	}
-	f := SignatureFields{Name: s.Name, Role: s.Role, Phone: s.Phone}
-	if f.Name == "" {
-		f.Name = id.Name
-	}
-	d.Signature = mail.Signature(t, fields(f, id.Email))
+	d.Signature = mail.Signature(t, fields(SignatureFields{Name: s.Name, Role: s.Role, Phone: s.Phone}, id))
 	return d, nil
 }

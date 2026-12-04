@@ -1,24 +1,16 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { renderSignature } from "../src/lib/signature";
 
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-// A stubbed server for the signature: it renders as the Go server does (a line with an empty field
-// drops out) and refuses the template from anyone but the admin.
+// A stubbed server for the signature: it renders with the app's own rule (a line with an empty field
+// drops out), keeps the name as typed and refuses the template from anyone but the admin.
 async function stub(page: Page, admin: boolean) {
   const st = { template: "", name: "", role: "", phone: "" };
   const sent: { text: string }[] = [];
-  const render = () =>
-    st.template.split("\n").flatMap((l) => {
-      let empty = false;
-      const o = l.replace(/\{(\w+)\}/g, (_, k: string) => {
-        const v = ({ name: st.name || "Noor Bakker", role: st.role, phone: st.phone, email: "noor@x.test" } as Record<string, string>)[k] ?? "";
-        if (!v) empty = true;
-        return v;
-      });
-      return empty ? [] : [o];
-    }).join("\n");
-  const body = () => ({ ...st, name: st.name || "Noor Bakker", email: "noor@x.test", signature: render(), admin });
+  const render = () => renderSignature(st.template, { name: st.name || "Noor Bakker", role: st.role, phone: st.phone, email: "noor@x.test" });
+  const body = () => ({ ...st, accountName: "Noor Bakker", email: "noor@x.test", signature: render(), admin });
   await page.route("**/auth/me", (r) => json(r, { user: "noor@x.test" }));
   await page.route("**/api/v1/mail/streams/*", (r) => json(r, { items: [] }));
   await page.route("**/api/v1/mail/folders", (r) => json(r, { items: [] }));
@@ -78,4 +70,13 @@ test("a person who is not an admin cannot change the signature for everyone", as
   await page.goto("/settings/signature/everyone");
   await expect(page.getByRole("heading", { name: "Only an admin can change this" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save for everyone" })).toHaveCount(0);
+});
+
+test("on phone, Sign out shows on Your signature while it fails to load", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stub(page, false);
+  await page.route("**/api/v1/settings/signature", (r) => json(r, { detail: "down" }, 503));
+  await page.goto("/settings/signature");
+  await expect(page.getByRole("heading", { name: "Your signature did not load" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });

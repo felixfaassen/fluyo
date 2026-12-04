@@ -1,17 +1,12 @@
 <script lang="ts">
   import type { Stream } from "../lib/api";
-  import { drafts, folders, go, lists, session } from "../lib/state.svelte";
+  import { drafts, folders, go, lists, nav, session } from "../lib/state.svelte";
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
   import NavItem from "./NavItem.svelte";
 
   // active is a stream, archive, trash or the id of an open folder.
   let { active, onlogout }: { active: string; onlogout: () => void } = $props();
-  function nav(e: MouseEvent, href: string) {
-    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-    e.preventDefault();
-    go(href);
-  }
   const made = $derived(folders.items.filter((f) => !f.role));
 
   const count = (s: Stream) => lists[s].items.length;

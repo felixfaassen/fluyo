@@ -54,6 +54,9 @@ func TestSignOnce(t *testing.T) {
 	if again := sign(once, sig); again != once {
 		t.Errorf("signed twice: %q", again)
 	}
+	if crlf := sign("Hi Femke,\r\n\r\n-- \r\nNoor Bakker\r\nbakker-advies.nl\r\n", sig); crlf != "Hi Femke,\n\n-- \n"+sig+"\n" {
+		t.Errorf("CRLF text signed again: %q", crlf)
+	}
 	if sign("", sig) != "-- \n"+sig || sign("Hi", "") != "Hi" {
 		t.Error("empty text or no signature")
 	}

@@ -1116,6 +1116,10 @@
       "SignatureOutputBody": {
         "additionalProperties": false,
         "properties": {
+          "accountName": {
+            "description": "The name of your mail identity; the signature uses it while name is empty",
+            "type": "string"
+          },
           "admin": {
             "description": "You may change the template (set-signature-template)",
             "type": "boolean"
@@ -1156,6 +1160,7 @@
         },
         "required": [
           "template",
+          "accountName",
           "email",
           "signature",
           "admin",

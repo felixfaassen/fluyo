@@ -5,7 +5,7 @@
   import States from "../components/States.svelte";
   import { api, type ApiError, type Signature } from "../lib/api";
   import { renderSignature } from "../lib/signature";
-  import { announce, go } from "../lib/state.svelte";
+  import { announce, nav } from "../lib/state.svelte";
 
   // Your signature, canvas row 8: the admin sets the template for everyone, each person fills in
   // their own fields. A field left empty leaves its line out.
@@ -21,11 +21,12 @@
   $effect(() => untrack(load));
 
   // The preview fills in as you type, as the server will: a line with an empty field drops out.
-  const preview = $derived(s ? renderSignature(s.template, { name, role, phone, email: s.email }) : "");
+  const preview = $derived(s ? renderSignature(s.template, { name: name || s.accountName, role, phone, email: s.email }) : "");
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     saving = true;
+    error = null;
     try {
       s = await api.signatureFields({ name, role, phone });
       announce("Your details are saved.");
@@ -34,11 +35,6 @@
     } finally {
       saving = false;
     }
-  }
-  function everyone(e: MouseEvent) {
-    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-    e.preventDefault();
-    go("/settings/signature/everyone");
   }
 </script>
 
@@ -66,7 +62,7 @@
     <form class="card box" aria-labelledby="det-h" onsubmit={save}>
       <div><h2 id="det-h" class="t-ui strong">Your details</h2><p class="muted t-small">Leave a detail empty to leave its line out.</p></div>
       <div class="grid">
-        <label class="field t-small">Name<input type="text" maxlength="200" bind:value={name} class="input focus" /></label>
+        <label class="field t-small">Name<input type="text" maxlength="200" bind:value={name} placeholder={s.accountName} class="input focus" /></label>
         <label class="field t-small">Role<input type="text" maxlength="200" bind:value={role} class="input focus" /></label>
         <label class="field t-small">Phone<input type="tel" maxlength="200" bind:value={phone} placeholder="Not filled in" class="input focus" /></label>
         <div class="field t-small"><span>Email</span><span class="input fixed">{s.email}</span></div>
@@ -79,9 +75,10 @@
     </form>
 
     <p class="muted t-small">Writing from Thunderbird or Outlook? Paste the same signature there; <span class="mono">fluyo signature show</span> prints it.
-      {#if s.admin}<a href="/settings/signature/everyone" onclick={everyone} class="focus">Change the signature for everyone</a>{/if}</p>
-    <p class="phone-only"><button type="button" class="btn btn-ghost btn-l press focus" onclick={onlogout}>Sign out</button></p>
+      {#if s.admin}<a href="/settings/signature/everyone" onclick={(e) => nav(e, "/settings/signature/everyone")} class="focus">Change the signature for everyone</a>{/if}</p>
   {/if}
+  <!-- The avatar opens this page on phone, so Sign out shows here whatever the page's state. -->
+  <p class="phone-only"><button type="button" class="btn btn-ghost btn-l press focus" onclick={onlogout}>Sign out</button></p>
 </div>
 
 <style>

@@ -70,6 +70,8 @@ func sign(text, sig string) string {
 		return text
 	}
 	block := "-- \n" + sig
+	// A client may send CRLF line ends; the suffix check and the result use LF alone.
+	text = strings.ReplaceAll(text, "\r\n", "\n")
 	body := strings.TrimRight(text, "\n ")
 	if strings.HasSuffix(body, block) {
 		return text

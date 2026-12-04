@@ -5,7 +5,7 @@
   import States from "../components/States.svelte";
   import { api, type ApiError, type Signature } from "../lib/api";
   import { renderSignature, signatureFields } from "../lib/signature";
-  import { announce, go } from "../lib/state.svelte";
+  import { announce, nav } from "../lib/state.svelte";
 
   // The signature for everyone, canvas row 8: one plain-text template with fields, a live preview with
   // the admin's own details. The server refuses anyone but an admin (403).
@@ -19,7 +19,7 @@
     api.signature().then((v) => { s = v; template = v.template; }, (e) => (error = e));
   }
   $effect(() => untrack(load));
-  const preview = $derived(s ? renderSignature(template, { name: s.name, role: s.role, phone: s.phone, email: s.email }) : "");
+  const preview = $derived(s ? renderSignature(template, { name: s.name || s.accountName, role: s.role, phone: s.phone, email: s.email }) : "");
 
   // Puts {field} where the cursor is, as the canvas's Insert a field buttons do.
   function insert(f: string) {
@@ -40,16 +40,11 @@
       saving = false;
     }
   }
-  function back(e: MouseEvent) {
-    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-    e.preventDefault();
-    go("/settings/signature");
-  }
   const label = (f: string) => f[0].toUpperCase() + f.slice(1);
 </script>
 
 <div class="column wide">
-  <nav aria-label="Breadcrumb" class="t-small muted"><a href="/settings/signature" onclick={back} class="focus">Settings</a> · Signature for everyone</nav>
+  <nav aria-label="Breadcrumb" class="t-small muted"><a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="focus">Settings</a> · Signature for everyone</nav>
   <header class="head">
     <div class="title">
       <h1 class="t-display-xl page-title">Signature</h1>

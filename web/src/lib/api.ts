@@ -176,6 +176,8 @@ export interface Signature {
   name: string;
   role: string;
   phone: string;
+  /** The identity's name; the signature uses it while name is empty. */
+  accountName: string;
   email: string;
   signature: string;
   admin: boolean;

@@ -314,13 +314,15 @@ func (c *Client) SetMCP(ctx context.Context, on bool) error {
 
 // Signature is the caller's signature: the template for everyone, their own fields and the result.
 type Signature struct {
-	Template  string `json:"template"`
-	Name      string `json:"name"`
-	Role      string `json:"role"`
-	Phone     string `json:"phone"`
-	Email     string `json:"email"`
-	Signature string `json:"signature"`
-	Admin     bool   `json:"admin"`
+	Template string `json:"template"`
+	Name     string `json:"name"`
+	Role     string `json:"role"`
+	Phone    string `json:"phone"`
+	// AccountName is the identity's name, which the signature uses while Name is empty.
+	AccountName string `json:"accountName"`
+	Email       string `json:"email"`
+	Signature   string `json:"signature"`
+	Admin       bool   `json:"admin"`
 }
 
 // Signature returns the caller's signature.

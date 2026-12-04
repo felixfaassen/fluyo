@@ -15,6 +15,13 @@ export function go(path: string) {
   window.scrollTo(0, 0);
 }
 
+/** Follows an app link in place; a modified click (new tab or window) is left to the browser. */
+export function nav(e: MouseEvent, href: string) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  go(href);
+}
+
 /** Changes the address in place, as typing in search does, without a history entry or a scroll. */
 export function replace(path: string) {
   history.replaceState(history.state, "", path);
