@@ -197,7 +197,7 @@
   }
   .sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-6); }
   .link {
-    flex: 1 1 calc(var(--measure-text) - var(--control-l)); min-width: 0; display: grid; grid-template-columns: var(--avatar-l) minmax(0, 1fr) auto; gap: var(--space-4); align-items: start;
+    flex: 1 1 calc(var(--pile-min) - var(--control-l)); min-width: 0; display: grid; grid-template-columns: var(--avatar-l) minmax(0, 1fr) auto; gap: var(--space-4); align-items: start;
     border: var(--hairline) solid transparent; border-radius: var(--radius-input); color: var(--ink); text-decoration: none;
   }
   .link:hover { color: var(--ink); }
