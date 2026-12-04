@@ -562,6 +562,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "folder": {
+            "description": "Search: the folder's name when in is folder",
+            "type": "string"
+          },
           "from": {
             "description": "Sender",
             "items": {
@@ -576,8 +580,22 @@
             "description": "Message id",
             "type": "string"
           },
+          "in": {
+            "description": "Search: where the message is: a stream (inbox, newsenders, updates, receipts, remind, or toreply or keep when it is in no stream), archive, trash, spam, sent or folder",
+            "type": "string"
+          },
           "inReplyTo": {
             "description": "Message-ID of the message this one answers",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "matches": {
+            "description": "Search: the names of the message's attachments that hold a searched word",
             "items": {
               "type": "string"
             },
@@ -600,6 +618,16 @@
             "description": "List by conversation: the senders in the conversation, oldest first, the user's own replies left out",
             "items": {
               "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "piles": {
+            "description": "Search: the piles it is on, toreply and keep; in the Archive or the trash the piles Restore puts it back on",
+            "items": {
+              "type": "string"
             },
             "type": [
               "array",
@@ -863,6 +891,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "folder": {
+            "description": "Search: the folder's name when in is folder",
+            "type": "string"
+          },
           "from": {
             "description": "Sender",
             "items": {
@@ -877,10 +909,34 @@
             "description": "Message id",
             "type": "string"
           },
+          "in": {
+            "description": "Search: where the message is: a stream (inbox, newsenders, updates, receipts, remind, or toreply or keep when it is in no stream), archive, trash, spam, sent or folder",
+            "type": "string"
+          },
+          "matches": {
+            "description": "Search: the names of the message's attachments that hold a searched word",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "participants": {
             "description": "List by conversation: the senders in the conversation, oldest first, the user's own replies left out",
             "items": {
               "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "piles": {
+            "description": "Search: the piles it is on, toreply and keep; in the Archive or the trash the piles Restore puts it back on",
+            "items": {
+              "type": "string"
             },
             "type": [
               "array",
@@ -2209,18 +2265,64 @@
     },
     "/api/v1/mail/search": {
       "get": {
+        "description": "Finds mail by words in the subject, the text, attachment names and senders, in every stream, pile, the Archive, the trash, Sent and the folders; Junk only with in=spam. q may carry the filters as typed operators: from:ruben, has:attachment, in:archive (quote a value with spaces: from:\"ruben de wit\"); other words, an unknown operator included, are searched as words. A filter parameter overrides its operator in q. Give q or a filter.\n\nBy conversation (the default): one item per conversation, its newest matching message, with count, participants and unread as list-stream gives them. Every item says where it is (in, folder), its piles and the names of its attachments that hold a searched word (matches). by=message lists every matching message on its own.",
         "operationId": "search",
         "parameters": [
           {
-            "description": "Search text",
+            "description": "Words to find, and the typed operators from:, has:attachment and in:",
             "explode": false,
             "in": "query",
             "name": "q",
-            "required": true,
             "schema": {
-              "description": "Search text",
+              "description": "Words to find, and the typed operators from:, has:attachment and in:",
               "maxLength": 1000,
-              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only mail from this sender: a name or an address, or part of one",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only mail from this sender: a name or an address, or part of one",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "true: only mail with an attachment",
+            "explode": false,
+            "in": "query",
+            "name": "hasAttachment",
+            "schema": {
+              "description": "true: only mail with an attachment",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only mail in this place: a stream (inbox, newsenders, updates, receipts, remind), a pile (toreply, keep), archive, trash, spam, sent, or a folder's name or id",
+            "explode": false,
+            "in": "query",
+            "name": "in",
+            "schema": {
+              "description": "Only mail in this place: a stream (inbox, newsenders, updates, receipts, remind), a pile (toreply, keep), archive, trash, spam, sent, or a folder's name or id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "conversation: one item per conversation. message: one item per message.",
+            "explode": false,
+            "in": "query",
+            "name": "by",
+            "schema": {
+              "default": "conversation",
+              "description": "conversation: one item per conversation. message: one item per message.",
+              "enum": [
+                "conversation",
+                "message"
+              ],
               "type": "string"
             }
           },
@@ -2274,7 +2376,7 @@
             "description": "Error"
           }
         },
-        "summary": "Full-text search over all mail",
+        "summary": "Search all mail",
         "tags": [
           "Mail"
         ]

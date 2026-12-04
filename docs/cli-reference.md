@@ -48,7 +48,7 @@ Verbs:
   read         headers, text body and attachments of a message
   thread       every message of a conversation, oldest first, your sent replies included
   seen         mark the conversation of a message as seen, or the message as unseen with --off
-  search       full-text search over all mail
+  search       find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; the text may carry from:, has:attachment and in:
   send         send a new message; the body comes from stdin without --body or --body-file
   reply        reply to the sender; the body comes from stdin without a flag
   decide       decide on a sender waiting in New senders, or on anyone at a domain
@@ -153,16 +153,22 @@ Flags:
 ## fluyo mail search
 
 ```
-Usage: fluyo mail search <text> [--limit N] [--offset N]
+Usage: fluyo mail search <text> [--from S] [--has-attachment] [--in PLACE] [--limit N] [--offset N]
 
-full-text search over all mail.
+find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; the text may carry from:, has:attachment and in:.
 
 Example:
-  fluyo mail search "invoice march"
+  fluyo mail search "pakhuis from:ruben in:archive"
 
 Flags:
   -api url
     	Fluyo API url (default: config key "api")
+  -from string
+    	only mail from this sender: a name or an address, or part of one
+  -has-attachment
+    	only mail with an attachment
+  -in string
+    	only mail in this place: inbox, newsenders, updates, receipts, remind, toreply, keep, archive, trash, spam, sent or a folder name
   -json
     	print the API's JSON
   -limit int

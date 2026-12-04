@@ -26,6 +26,7 @@ One line per document. Files marked *generated* come from the code: `make docs` 
 - [Web app](../web/README.md): build, run and test the web app, and the token rule.
 - [Web mail design](design.md): the approved canvas and design system, which screens belong to
   which issue, and the `tokens.json` rule.
+- [Lessons](lessons.md): rules this repository learned from corrections, for every session.
 - [PRD](prd.md): what Fluyo is for and what it must do.
 - [Roadmap](roadmap.md): the order in which it gets built.
 - [Research](research/): the building-block research and the Stalwart spike.

@@ -152,7 +152,7 @@ type email struct {
 	BodyValues map[string]struct {
 		Value string `json:"value"`
 	} `json:"bodyValues"`
-	Attachments []Attachment    `json:"attachments"`
+	Attachments []Attachment `json:"attachments"`
 }
 
 // list turns JMAP's null for an absent header into an empty list, as the API schema promises.
@@ -505,9 +505,7 @@ func (m *Mail) message(e email) Message {
 		text = append(text, e.BodyValues[p.PartID].Value)
 	}
 	msg.Text = strings.Join(text, "\n")
-	for _, a := range e.Attachments {
-		msg.Attachments = append(msg.Attachments, a)
-	}
+	msg.Attachments = append(msg.Attachments, e.Attachments...)
 	for _, s := range Streams {
 		if e.MailboxIDs[m.boxes[mailboxOf[s]]] {
 			msg.Streams = append(msg.Streams, s)

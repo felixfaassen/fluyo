@@ -48,7 +48,7 @@ to the mail server directly.
 | `read <id>` | `read-message`: headers, text body, attachment names and sizes. Reading does not mark the message seen |
 | `thread <thread-id>` | `read-thread`: every message of the conversation, oldest first, your own sent replies included; the thread id is a message's `threadId` |
 | `seen <id> [--off]` | `put-seen` marks the whole conversation of the message seen, `delete-seen` with `--off` the message alone unseen |
-| `search <text> [--limit N] [--offset N]` | `search` |
+| `search <text> [--from S] [--has-attachment] [--in PLACE] [--limit N] [--offset N]` | `search`: conversations whose subject, text, attachment names or senders hold every word, in every stream, pile, the Archive, the trash, Sent and the folders; Junk only with `--in spam`. The text may carry the filters as `from:ruben`, `has:attachment` and `in:archive` (quote a value with spaces, `from:"ruben de wit"`); any other `word:` is searched as a word. Each line ends with where the conversation is and its piles, `[archive, toreply]` |
 | `send --to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--body <text> \| --body-file <path>]` | `send-message`. Repeat `--to`, `--cc` and `--bcc` or separate addresses with commas; `"Name <addr>"` works. Without `--body` or `--body-file` the body comes from stdin. Bcc recipients get the message through the mail envelope only: no copy carries a Bcc header, so no recipient sees them, and the Sent copy does not list them either |
 | `reply <id> [--bcc <addr>...] [--body <text> \| --body-file <path>]` | `reply`, to the original's Reply-To or From |
 | `decide <sender\|@domain> in\|updates\|receipts\|block` | `decide-sender`. `@example.com` decides for anyone at that domain: later senders from it skip New senders. An address with its own decision keeps it, whichever came first |
@@ -105,7 +105,7 @@ It needs a terminal and a `fluyo login`.
 | `t` | Add the message to To reply, or take it out (`put-to-reply`, `delete-to-reply`) |
 | `p` | Add the message to Keep, or take it out (`put-keep`, `delete-keep`) |
 | `y` `u` `e` `x` | In New senders: the sender goes to Inbox, Updates or Receipts, or is blocked (`decide-sender`) |
-| `/` | Search all mail; the results replace the list until `esc` (`search`) |
+| `/` | Search all mail, typed operators included; the results replace the list until `esc` (`search`) |
 | `R` | Refresh every stream |
 | `?` | All keys |
 | `q`, `ctrl+c` | Quit |
@@ -173,7 +173,7 @@ It opens the device link in the browser; after Allow, `fluyo mail list` and `flu
 - **Conversations.** `list-stream` lists one item per conversation (JMAP `collapseThreads`): the
   newest of its messages in the stream, with `count`, `participants` and the unread state of the
   whole conversation, so a new message puts the conversation on top. `?by=message` lists every
-  message on its own, and `search` stays per message. To reply, Keep, Remind me and `put-seen`
+  message on its own; `search` lists by conversation too, with `?by=message` for single messages. To reply, Keep, Remind me and `put-seen`
   act on every message of the conversation; the user's own replies stay in Sent only. A reply with
   `all` goes to everyone in the conversation, and `read-thread` says who that is (`to`, `cc`).
 - **Remind me and the scheduler.** `fluyo serve` checks every minute for reminders that are due

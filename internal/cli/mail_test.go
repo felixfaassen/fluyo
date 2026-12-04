@@ -116,7 +116,10 @@ func (s *stubMail) Search(_ context.Context, q mail.Query, p mail.Page) ([]mail.
 	if err := s.record(fmt.Sprintf("Search %+v %d %d", q, p.Offset, p.Limit)); err != nil {
 		return nil, err
 	}
-	return s.summaries()
+	l, err := s.summaries()
+	l[0].In, l[0].Piles = "archive", []mail.Stream{mail.ToReply}
+	l[1].In, l[1].Folder = "folder", "Havenkwartier"
+	return l, err
 }
 
 func (s *stubMail) SearchMessages(context.Context, mail.Query, mail.Page) ([]mail.Summary, error) {
