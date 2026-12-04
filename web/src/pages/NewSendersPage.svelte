@@ -6,7 +6,7 @@
   import States from "../components/States.svelte";
   import { api, type Decision } from "../lib/api";
   import { listTime, senderName } from "../lib/format";
-  import { cursor, decideSender, go, handle, lists, load } from "../lib/state.svelte";
+  import { cursor, decideSender, deciding, go, handle, lists, load } from "../lib/state.svelte";
   import AllKeys from "../components/AllKeys.svelte";
   import { decidedToday, decisionLabel, waiting, whoText, type Decided, type Waiting } from "../lib/triage";
 
@@ -15,7 +15,6 @@
   const senders = $derived(waiting(list.items));
   const now = new Date();
 
-  let busy = $state<Record<string, boolean>>({});
   let today = $state<Decided[]>([]);
 
   async function loadToday() {
@@ -32,10 +31,7 @@
   });
 
   async function decide(w: Waiting, d: Decision) {
-    if (busy[w.addr]) return;
-    busy[w.addr] = true;
     await decideSender(w.addr, senderName(w.first.from), d);
-    busy[w.addr] = false;
   }
 
   // The name opens the decide page, where the decision can cover the whole domain.
@@ -68,7 +64,7 @@
         {@const name = senderName(w.first.from)}
         <!-- The card takes focus so the keys decide on the sender it shows. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <article class="sender card focus" class:sel={cursor.id === w.first.id} tabindex="0" aria-label={`${name}, ${w.addr}`} aria-busy={busy[w.addr] || undefined} data-row={w.first.id} data-label={`${name}, ${w.first.subject || "(no subject)"}`} data-testid="sender">
+        <article class="sender card focus" class:sel={cursor.id === w.first.id} tabindex="0" aria-label={`${name}, ${w.addr}`} aria-busy={deciding[w.addr] || undefined} data-row={w.first.id} data-label={`${name}, ${w.first.subject || "(no subject)"}`} data-testid="sender">
           <Avatar person={name} size="xl" />
           <div class="body">
             <div class="text">
@@ -81,10 +77,10 @@
               <span class="muted snippet">{w.first.preview}</span>
             </div>
             <div class="decide">
-              <button type="button" class="btn btn-primary press focus" disabled={busy[w.addr]} onclick={() => decide(w, "in")}><Icon name="check" />Let in</button>
-              <button type="button" class="btn press focus" disabled={busy[w.addr]} onclick={() => decide(w, "updates")}><Icon name="updates" />Updates</button>
-              <button type="button" class="btn press focus" disabled={busy[w.addr]} onclick={() => decide(w, "receipts")}><Icon name="receipts" />Receipts</button>
-              <button type="button" class="btn btn-ghost press focus block" disabled={busy[w.addr]} onclick={() => decide(w, "block")}><Icon name="block" />Block</button>
+              <button type="button" class="btn btn-primary press focus" disabled={deciding[w.addr]} onclick={() => decide(w, "in")}><Icon name="check" />Let in</button>
+              <button type="button" class="btn press focus" disabled={deciding[w.addr]} onclick={() => decide(w, "updates")}><Icon name="updates" />Updates</button>
+              <button type="button" class="btn press focus" disabled={deciding[w.addr]} onclick={() => decide(w, "receipts")}><Icon name="receipts" />Receipts</button>
+              <button type="button" class="btn btn-ghost press focus block" disabled={deciding[w.addr]} onclick={() => decide(w, "block")}><Icon name="block" />Block</button>
             </div>
           </div>
         </article>

@@ -225,7 +225,13 @@ export function announce(text: string, undo: (() => void) | null = null, label =
 const streamOf: Partial<Record<Decision, Stream>> = { in: "inbox", updates: "updates", receipts: "receipts" };
 
 /** Decides on who, an address or "@" and a domain, and takes their mail out of New senders, with Undo in the status bar. */
+/** The senders with a decision on its way, by address or "@" and a domain: the buttons and the keys check it,
+ * so a quick second key cannot send a second decision. */
+export const deciding = $state<Record<string, boolean>>({});
+
 export async function decideSender(who: string, name: string, d: Decision): Promise<boolean> {
+  if (deciding[who]) return false;
+  deciding[who] = true;
   try {
     await api.decide(who, d);
     lists.newsenders.items = lists.newsenders.items.filter((m) => !isFrom(m, who));
@@ -238,6 +244,8 @@ export async function decideSender(who: string, name: string, d: Decision): Prom
     const e = handle(err);
     announce(`Fluyo could not save that for ${name}. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`);
     return false;
+  } finally {
+    delete deciding[who];
   }
 }
 

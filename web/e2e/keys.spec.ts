@@ -29,9 +29,10 @@ async function stub(page: Page) {
   await page.route("**/api/v1/audit*", (r) => json(r, { items: [] }));
   await page.route("**/api/v1/mail/folders", (r) => json(r, { items: [{ id: "b-inbox", name: "Inbox", role: "inbox" }, { id: "b-archive", name: "Archive", role: "archive" }] }));
   await page.route("**/api/v1/mail/streams/*", (r) => json(r, { items: box[new URL(r.request().url()).pathname.split("/").pop()!] ?? [] }));
-  await page.route("**/api/v1/mail/senders/decide", (r) => {
+  await page.route("**/api/v1/mail/senders/decide", async (r) => {
     const b = r.request().postDataJSON();
     calls.push(`decide ${b.sender} ${b.decision}`);
+    await new Promise((done) => setTimeout(done, 300)); // a decision takes a moment, as on a real server
     box.newsenders = box.newsenders.filter((m) => m.from[0].email !== b.sender);
     return r.fulfill({ status: 204 });
   });
@@ -62,7 +63,9 @@ test("a new sender is decided with j and y from page load, without a click", asy
   await page.keyboard.press("j");
   await expect(page.getByTestId("sender").nth(1)).toBeFocused();
   await expect(said(page)).toHaveText("Stadslab Utrecht, Five street experiments, 2 of 2");
+  // x right after y, while the first decision is on its way, sends nothing more.
   await page.keyboard.press("y");
+  await page.keyboard.press("x");
   await expect(page.getByRole("status")).toContainText("Mail from Stadslab Utrecht");
   expect(calls).toEqual(["decide stadslab@x.test in"]);
   await expect(page.getByTestId("sender")).toHaveCount(1);
@@ -95,6 +98,24 @@ test("j, a and z archive the selected conversation, select the next and bring it
   await expect(rows(page)).toHaveCount(4);
   await expect(rows(page).filter({ hasText: "Lotte Smeets" })).toHaveCount(1);
   expect(calls).toEqual(["archive m2", "undo m2"]);
+});
+
+test("v with nothing ticked moves the selected row, and esc takes its tick away again", async ({ page }) => {
+  const calls = await stub(page);
+  // Move to lists the folders, which load after the streams.
+  const folders = page.waitForResponse("**/api/v1/mail/folders");
+  await page.goto("/");
+  await expect(rows(page)).toHaveCount(4);
+  await folders;
+  await page.keyboard.press("v");
+  await expect(page.getByRole("toolbar", { name: "1 selected" })).toBeVisible();
+  await expect(page.getByRole("menu", { name: "Move to" }).getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("selection-bar")).toHaveCount(0);
+  await page.keyboard.press("j");
+  await page.keyboard.press("a");
+  await expect(rows(page)).toHaveCount(3);
+  expect(calls).toEqual(["archive m2"]);
 });
 
 test("a and d on an open conversation go back to the list with the next one selected", async ({ page }) => {
