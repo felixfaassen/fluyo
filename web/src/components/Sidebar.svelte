@@ -40,6 +40,7 @@
   <div class="group">
     <span class="section-title label">Find</span>
     <div class="items">
+      <NavItem href="/files" icon="attach" label="Files" current={active === "files"} />
       <NavItem href="/stream/archive" icon="archive" label="Archive" current={active === "archive"} />
       <NavItem href="/stream/trash" icon="trash" label="Trash" current={active === "trash"} />
       <NavItem href="/drafts" icon="drafts" label="Drafts" current={active === "drafts"} count={drafts.items.length} />

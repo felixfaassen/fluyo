@@ -73,8 +73,8 @@ under Find, and New message on a phone. Errors take the `status.error` tokens.
 
 ![Canvas row 8. Files and signatures](images/design/row-08-files-and-signatures.png)
 
-The states of Files (#17): the list, Files on a phone, a type picked, a search on file names and
-senders, no file matching, no files yet, the next page loading at the end of the list, and a file
+The states of Files (#17): the list, Files on a phone, a type picked, a search on file names,
+senders and what's inside (a file found by a word inside its message says so), no file matching, no files yet, the next page loading at the end of the list, and a file
 selected from the keyboard (`j`/`k`, `↵` opens its conversation, `/` searches files). The types
 carry no counts and the sender is searched in the same field. On a phone the date joins the
 sender and a long name wraps.

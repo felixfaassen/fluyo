@@ -93,6 +93,28 @@ export interface Attachment {
   size: number;
 }
 
+export type FileKind = "image" | "pdf" | "sheet" | "doc" | "other";
+
+/** An attachment in Files, with the message and conversation it came with; inside: a searched word is inside this message's files. */
+export interface MailFile {
+  blobId: string;
+  name: string;
+  type: string;
+  kind: FileKind;
+  size: number;
+  messageId: string;
+  threadId: string;
+  from: Address[] | null;
+  subject: string;
+  receivedAt: string;
+  inside?: boolean;
+}
+
+export interface FilesPage {
+  files: MailFile[] | null;
+  next?: string;
+}
+
 /** What New message sends or saves; draft names the saved version it replaces. */
 export interface Draft {
   to?: Address[];
@@ -256,6 +278,16 @@ export const api = {
     call<Attachment>(`${mail}/attachments?name=${encodeURIComponent(f.name)}`, {
       method: "POST", body: f, signal, headers: { "Content-Type": f.type || "application/octet-stream" },
     }),
+  /** A page of Files from cursor; next is set while there is more, even after a page without files. */
+  files: (q: string, kind: FileKind | "", cursor: string, limit: number, signal?: AbortSignal) => {
+    const p = new URLSearchParams({ limit: String(limit) });
+    if (q) p.set("q", q);
+    if (kind) p.set("kind", kind);
+    if (cursor) p.set("cursor", cursor);
+    return call<FilesPage>(`${mail}/files?${p}`, { signal });
+  },
+  /** Where a file downloads: the session cookie signs a plain link in. */
+  fileHref: (f: MailFile) => `${mail}/files/${encodeURIComponent(f.blobId)}?${new URLSearchParams({ name: f.name, type: f.type })}`,
   folders: async () => (await call<{ items: Folder[] }>(`${mail}/folders`)).items,
   folder: async (id: string, limit = 50) => (await call<{ items: Summary[] }>(`${mail}/folders/${encodeURIComponent(id)}?limit=${limit}`)).items,
   emptyTrash: async () => (await call<{ deleted: number }>(`${mail}/trash/empty`, post())).deleted,
