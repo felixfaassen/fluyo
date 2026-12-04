@@ -30,7 +30,8 @@
       // Hidden senders are left out on the server, so the loaded column is the start of its list.
       const got = await api.updates(items.length, page);
       items = [...items, ...got.filter((r) => !items.some((x) => x.id === r.id))];
-      end = got.length < page;
+      // Only an empty page ends the column: the server may drop a hidden sender's mail from a full one.
+      end = got.length === 0;
     } catch (err) {
       error = handle(err);
     } finally {
@@ -39,6 +40,8 @@
   }
 
   async function restart() {
+    shown.clear();
+    visible.clear();
     items = [];
     end = false;
     marked = {};
@@ -111,6 +114,8 @@
 
   async function unmark(ids: string[], before: Before[]) {
     await undo(before);
+    // Forget they were on screen, or the next observer would mark them read again.
+    for (const id of ids) shown.delete(id);
     for (const r of items) if (ids.includes(r.id)) [r.unread, marked[r.id]] = [true, false];
   }
 

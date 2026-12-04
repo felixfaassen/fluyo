@@ -257,7 +257,7 @@ func build(api huma.API) ([]def, error) {
 			}
 			schema["required"] = both
 			schema["properties"].(map[string]any)["on"] = map[string]any{"type": "boolean", "default": true,
-				"description": "true puts the message on the pile, false takes it off"}
+				"description": "true (the default) does what the tool's description names first, false undoes it; the description says which is which"}
 		}
 		d.tool = &sdk.Tool{Name: t.name, Description: t.desc, InputSchema: schema,
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: t.readOnly}}

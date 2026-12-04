@@ -32,7 +32,9 @@ func registerUpdates(api huma.API, m func(context.Context) Mailer) {
 		Summary: "Read Updates as text", Tags: []string{"Mail"},
 		Description: "The Updates stream message by message, newest first, each with its whole body as text: an HTML-only " +
 			"newsletter is turned into text, paragraphs, headings and links kept, pictures left out (pictures counts them). " +
-			"Senders hidden from the reading view are left out; their mail stays in Updates and in list-stream. Page with offset and limit.",
+			"Senders hidden from the reading view are left out; their mail stays in Updates and in list-stream. Page with offset and limit: " +
+			"a page can hold fewer than limit while more follow, so only an empty page means the end, and a message can come again on " +
+			"the next page; skip ids you already have.",
 	}, func(ctx context.Context, in *struct {
 		Offset int `query:"offset" minimum:"0" default:"0" doc:"Number of messages to skip"`
 		Limit  int `query:"limit" minimum:"1" maximum:"50" default:"10" doc:"Number of messages to return"`

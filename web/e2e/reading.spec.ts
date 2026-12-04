@@ -95,6 +95,16 @@ test("the reading view marks what was scrolled past in one batch that z undoes, 
   await expect.poll(() => s.calls).toEqual(["read u1,u2", "undo u1,u2"]);
   await expect(updates.nth(0)).toContainText("Unread");
 
+  // The undone updates stay unread when the column changes: hiding a sender (and its Undo) sends no second batch for them.
+  await updates.nth(3).getByRole("button", { name: "Hide Mobiliteitsplatform here" }).click();
+  await expect(updates).toHaveCount(3);
+  await page.waitForTimeout(2500);
+  expect(s.calls.filter((c) => c.startsWith("read"))).toEqual(["read u1,u2"]);
+  await page.getByTestId("status-line").getByRole("button", { name: "Undo" }).click();
+  await expect(updates).toHaveCount(4);
+  await page.waitForTimeout(2500);
+  expect(s.calls.filter((c) => c.startsWith("read"))).toEqual(["read u1,u2"]);
+
   // n jumps to the next sender: from Stadslab Utrecht's first update past its second, to Pakhuis Agenda.
   await updates.nth(0).focus();
   await page.keyboard.press("n");

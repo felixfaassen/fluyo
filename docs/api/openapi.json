@@ -3429,7 +3429,7 @@
     },
     "/api/v1/mail/updates": {
       "get": {
-        "description": "The Updates stream message by message, newest first, each with its whole body as text: an HTML-only newsletter is turned into text, paragraphs, headings and links kept, pictures left out (pictures counts them). Senders hidden from the reading view are left out; their mail stays in Updates and in list-stream. Page with offset and limit.",
+        "description": "The Updates stream message by message, newest first, each with its whole body as text: an HTML-only newsletter is turned into text, paragraphs, headings and links kept, pictures left out (pictures counts them). Senders hidden from the reading view are left out; their mail stays in Updates and in list-stream. Page with offset and limit: a page can hold fewer than limit while more follow, so only an empty page means the end, and a message can come again on the next page; skip ids you already have.",
         "operationId": "read-updates",
         "parameters": [
           {

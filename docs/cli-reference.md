@@ -247,9 +247,9 @@ Flags:
   -json
     	print the API's JSON
   -limit int
-    	number of messages, 1 to 100 (default 20)
+    	number of updates, 1 to 50 (default 10)
   -offset int
-    	number of messages to skip
+    	number of updates to skip
 ```
 
 ## fluyo mail reply

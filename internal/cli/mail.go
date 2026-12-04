@@ -92,7 +92,11 @@ var mailVerbs = []mailVerb{
 		summary: "Updates newest first, each message in full as text; read marks updates read (undo with fluyo mail undo); " +
 			"hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them",
 		nargs: anyArgs, example: "fluyo mail updates --limit 5", ops: []string{"read-updates", "mark-read", "hide-sender", "show-sender", "list-hidden"},
-		flags: (*mailCmd).pageFlags, run: (*app).mailUpdates},
+		flags: func(c *mailCmd) {
+			// read-updates takes at most 50: whole messages are larger than list lines.
+			c.limit = c.Int("limit", 10, "number of updates, 1 to 50")
+			c.offset = c.Int("offset", 0, "number of updates to skip")
+		}, run: (*app).mailUpdates},
 	{name: "reply", args: "<id> [--bcc <addr>...] [--body <text> | --body-file <path>]", summary: "reply to the sender; the body comes from stdin without a flag", nargs: 1,
 		example: `fluyo mail reply eaaaaab --body "Thanks!"`, ops: []string{"reply"}, flags: func(c *mailCmd) {
 			c.bccFlag()
