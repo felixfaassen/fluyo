@@ -143,7 +143,7 @@
       go(s === "inbox" ? "/" : `/stream/${s}`);
     } else if (k === "/") {
       done();
-      const field = (document.getElementById("search-q") ?? document.getElementById("search-side")) as HTMLInputElement | null;
+      const field = document.getElementById("search-q") as HTMLInputElement | null;
       if (field?.offsetParent) field.focus();
       else go("/search");
     } else if (k === "?") {

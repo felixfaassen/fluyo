@@ -117,8 +117,9 @@ matches whole words and their stems, so the last word of the text also goes out 
 Stalwart's prefix match: `pak` finds Pakhuis while it is typed. Behind a `*` Stalwart loses the
 stems (`rooms*` misses "room"), so the text as typed and the prefixed text go in one OR, in the same
 query. A space after the last word, quotes around it
-or a `*` the person typed leave it as typed. The web app searches as the person types: the first
-key in the sidebar field opens the results page, which searches again 250 ms after each pause,
+or a `*` the person typed leave it as typed. The web app searches as the person types: the Search
+chip in the page head, `/` or the magnifier in the phone's top bar opens the results page with its
+field focused, and that page searches again 250 ms after each pause,
 keeps one request in flight (a newer one aborts the older) and, after a 429, 502, 503 or no answer,
 keeps the last results on screen and tries once more after `Retry-After`. Stalwart's own rate limit
 reaches every client as a 429 with Stalwart's `Retry-After` (at least a second), not as a 502.

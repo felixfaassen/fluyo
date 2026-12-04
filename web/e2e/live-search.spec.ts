@@ -40,13 +40,41 @@ async function stub(page: Page, answer: Answer = (r, q) => json(r, { items: foun
 const field = (page: Page) => page.locator("#search-q");
 const rows = (page: Page) => page.getByTestId("search-row");
 
+// Search opens from the Search chip in the page head (or /), with the focus in the results page's field.
 async function fromStream(page: Page) {
   await page.goto("/stream/updates");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.locator("#search-side").focus();
+  await page.getByRole("link", { name: "Search all mail" }).click();
+  await expect(field(page)).toBeFocused();
 }
 
-test("typing in the sidebar shows the results without Enter, the field keeps focus, and more letters narrow the list", async ({ page }) => {
+test("the sidebar has no search field; the Search chip sits in the head of every page with one", async ({ page }) => {
+  await stub(page);
+  for (const path of ["/", "/stream/updates", "/stream/toreply", "/stream/newsenders", "/stream/archive", "/stream/trash", "/message/m1"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const chip = page.getByRole("link", { name: "Search all mail" });
+    await expect(chip, path).toBeVisible();
+    await expect(chip).toHaveAttribute("aria-keyshortcuts", "/");
+    await expect(page.locator("nav[aria-label=Mail] input")).toHaveCount(0);
+  }
+  await page.goto("/search?q=pak");
+  await expect(rows(page)).toHaveCount(3);
+  await expect(page.getByRole("link", { name: "Search all mail" })).toHaveCount(0); // the field is right there
+});
+
+test("on a phone the magnifier in the top bar opens search with its field focused", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stub(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Search all mail" })).toHaveCount(1); // the head's chip is for desktop
+  await page.locator(".topbar").getByRole("link", { name: "Search all mail" }).click();
+  await expect(page).toHaveURL(/\/search$/);
+  await expect(field(page)).toBeFocused();
+});
+
+test("the Search chip opens search, typing shows the results without Enter, the field keeps focus, and more letters narrow the list", async ({ page }) => {
   await stub(page);
   await fromStream(page);
   await page.keyboard.type("pak");
@@ -142,22 +170,19 @@ test("esc in the field goes back to the stream page, without a new history entry
   await expect(rows(page)).toHaveCount(3);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/stream\/updates$/);
-  await expect(page.locator("#search-side")).toHaveValue("");
   await page.goForward();
   await expect(page).toHaveURL(/\/search\?q=pak$/);
 });
 
-test("a composition (a dead key, an IME) stays in the sidebar field until it is done", async ({ page }) => {
+test("/ on a page opens search with the focus in its field", async ({ page }) => {
   await stub(page);
-  await fromStream(page);
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.imeSetComposition", { text: "´", selectionStart: 1, selectionEnd: 1 });
-  await expect(page.locator("#search-side")).toBeFocused();
-  await expect(page).toHaveURL(/\/stream\/updates$/);
-  await cdp.send("Input.insertText", { text: "é" });
-  await expect(page).toHaveURL(/\/search\?q=%C3%A9$/);
+  await page.goto("/stream/updates");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(page).toHaveURL(/\/search$/);
   await expect(field(page)).toBeFocused();
-  await expect(field(page)).toHaveValue("é");
+  await page.keyboard.type("pak");
+  await expect(rows(page)).toHaveCount(3);
 });
 
 test("esc on a search opened from its address goes to the Inbox", async ({ page }) => {
