@@ -126,6 +126,74 @@ func (c *Client) Restore(ctx context.Context, s mail.Stream, ids []string) ([]st
 	return out.IDs, raw, err
 }
 
+// Managed is the answer of an action on conversations: per id what happened, and the undo list.
+type Managed struct {
+	Results []mail.Outcome
+	Undo    []mail.Before
+}
+
+// Manage applies action a to the conversations of ids; folder is the target of mail.Move.
+func (c *Client) Manage(ctx context.Context, a mail.Action, ids []string, folder string) (Managed, []byte, error) {
+	var out Managed
+	op, body := string(a), map[string]any{"ids": ids}
+	if a == mail.Unread {
+		op = "mark-unread"
+	}
+	if a == mail.Move {
+		body["folder"] = folder
+	}
+	raw, err := c.do(ctx, op, "", http.MethodPost, "/mail/conversations/"+string(a), body, &out)
+	return out, raw, err
+}
+
+// Undo puts messages back as an action's undo list says they were.
+func (c *Client) Undo(ctx context.Context, before []mail.Before) error {
+	_, err := c.do(ctx, "undo", "", http.MethodPost, "/mail/undo", map[string]any{"undo": before}, nil)
+	return err
+}
+
+// DeleteMessage moves message id alone to the trash and returns the undo list.
+func (c *Client) DeleteMessage(ctx context.Context, id string) ([]mail.Before, []byte, error) {
+	var out struct{ Undo []mail.Before }
+	raw, err := c.do(ctx, "delete-message", id, http.MethodDelete, "/mail/messages/"+url.PathEscape(id), nil, &out)
+	return out.Undo, raw, err
+}
+
+// UnreadFrom marks message id and every later message of its conversation unread.
+func (c *Client) UnreadFrom(ctx context.Context, id string) ([]mail.Before, []byte, error) {
+	var out struct{ Undo []mail.Before }
+	raw, err := c.do(ctx, "unread-from", id, http.MethodPost, "/mail/messages/"+url.PathEscape(id)+"/unread-from", nil, &out)
+	return out.Undo, raw, err
+}
+
+// Forward forwards message id and returns the id of the new message.
+func (c *Client) Forward(ctx context.Context, id string, d mail.Draft) (string, []byte, error) {
+	var out struct{ ID string }
+	raw, err := c.do(ctx, "forward", id, http.MethodPost, "/mail/messages/"+url.PathEscape(id)+"/forward", d, &out)
+	return out.ID, raw, err
+}
+
+// Folders returns the folders a person can open and move mail to.
+func (c *Client) Folders(ctx context.Context) ([]mail.Folder, []byte, error) {
+	var out struct{ Items []mail.Folder }
+	raw, err := c.do(ctx, "list-folders", "", http.MethodGet, "/mail/folders", nil, &out)
+	return out.Items, raw, err
+}
+
+// ListFolder returns a page of folder id by conversation.
+func (c *Client) ListFolder(ctx context.Context, id string, p mail.Page) ([]mail.Summary, []byte, error) {
+	var out struct{ Items []mail.Summary }
+	raw, err := c.do(ctx, "list-folder", "", http.MethodGet, "/mail/folders/"+url.PathEscape(id)+page(p, nil), nil, &out)
+	return out.Items, raw, err
+}
+
+// EmptyTrash deletes every message in the trash for good and returns how many.
+func (c *Client) EmptyTrash(ctx context.Context) (int, []byte, error) {
+	var out struct{ Deleted int }
+	raw, err := c.do(ctx, "empty-trash", "", http.MethodPost, "/mail/trash/empty", nil, &out)
+	return out.Deleted, raw, err
+}
+
 // ToReply adds message id to To reply, or takes it out when on is false.
 func (c *Client) ToReply(ctx context.Context, id string, on bool) error {
 	return c.mark(ctx, "to-reply", id, on)

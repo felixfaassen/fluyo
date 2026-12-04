@@ -180,8 +180,17 @@ func (m *Mail) List(ctx context.Context, s Stream, p Page) ([]Summary, error) {
 	if err != nil {
 		return nil, err
 	}
+	return m.listBox(ctx, box, p)
+}
+
+// listBox lists mailbox box by conversation. In the trash a conversation counts its messages
+// there; elsewhere its visible ones.
+func (m *Mail) listBox(ctx context.Context, box string, p Page) ([]Summary, error) {
 	if err := valid(p); err != nil {
 		return nil, err
+	}
+	if box == "" { // an Archive that does not exist yet
+		return []Summary{}, nil
 	}
 	res, err := m.c.Call(ctx,
 		jmap.Invocation{"Email/query", map[string]any{
@@ -212,7 +221,7 @@ func (m *Mail) List(ctx context.Context, s Stream, p Page) ([]Summary, error) {
 	}
 	out := make([]Summary, 0, len(top.List))
 	for _, e := range top.List {
-		out = append(out, m.conversation(e.summary(), byThread[e.ThreadID]))
+		out = append(out, m.conversation(e.summary(), byThread[e.ThreadID], box == m.boxes[roleTrash]))
 	}
 	return out, nil
 }
@@ -223,16 +232,28 @@ func (m *Mail) ListMessages(ctx context.Context, s Stream, p Page) ([]Summary, e
 	if err != nil {
 		return nil, err
 	}
+	if box == "" {
+		return []Summary{}, valid(p)
+	}
 	return m.query(ctx, map[string]any{"inMailbox": box}, p)
 }
 
 func (m *Mail) streamBox(ctx context.Context, s Stream) (string, error) {
 	key, ok := mailboxOf[s]
-	if !ok {
+	if !ok && s != ArchiveBox && s != TrashBox {
 		return "", fmt.Errorf("%w: unknown stream %q", ErrInvalid, s)
 	}
 	if err := m.ensure(ctx); err != nil {
 		return "", err
+	}
+	switch s {
+	case TrashBox:
+		return m.boxes[roleTrash], nil
+	case ArchiveBox:
+		if id := m.boxes["archive"]; id != "" {
+			return id, nil
+		}
+		return m.boxes[archiveName], nil
 	}
 	return m.boxes[key], nil
 }
@@ -248,12 +269,13 @@ func valid(p Page) error {
 var threadProps = []string{"id", "blobId", "threadId", "receivedAt", "from", "keywords", "mailboxIds"}
 
 // conversation fills in what s, the newest message of a conversation in a list, says about the
-// whole conversation in msgs: the count, the participants and whether any of it is unread.
-func (m *Mail) conversation(s Summary, msgs []email) Summary {
+// whole conversation in msgs: the count, the participants and whether any of it is unread. In
+// the trash (trashed) the conversation is its messages there.
+func (m *Mail) conversation(s Summary, msgs []email, trashed bool) Summary {
 	slices.SortStableFunc(msgs, func(a, b email) int { return a.ReceivedAt.Compare(b.ReceivedAt) })
 	seen := map[string]bool{}
 	for _, e := range msgs {
-		if !m.visible(e) {
+		if trashed != e.MailboxIDs[m.boxes[roleTrash]] || e.Keywords["$draft"] {
 			continue
 		}
 		s.Count++
@@ -413,8 +435,8 @@ func (m *Mail) Read(ctx context.Context, id string) (Message, error) {
 }
 
 // Thread returns every message of a conversation, oldest first, the user's own sent replies
-// included. Drafts and messages in the trash are left out.
-func (m *Mail) Thread(ctx context.Context, id string) ([]Message, error) {
+// included. Drafts and messages in the trash are left out; with trashed, only those in the trash.
+func (m *Mail) Thread(ctx context.Context, id string, trashed bool) ([]Message, error) {
 	if err := m.ensure(ctx); err != nil {
 		return nil, err
 	}
@@ -444,7 +466,7 @@ func (m *Mail) Thread(ctx context.Context, id string) ([]Message, error) {
 	}
 	out := []Message{}
 	for _, e := range g.List {
-		if !e.Keywords["$draft"] && !e.MailboxIDs[m.boxes[roleTrash]] {
+		if !e.Keywords["$draft"] && e.MailboxIDs[m.boxes[roleTrash]] == trashed {
 			out = append(out, m.message(e))
 		}
 	}

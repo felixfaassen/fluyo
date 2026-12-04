@@ -79,3 +79,23 @@ button { font: inherit; }
   border: var(--hairline) solid transparent; border-radius: var(--radius-input);
   text-decoration: none; font-size: var(--ui-size); font-weight: var(--ui-weight);
 }
+
+/* Menu: ActionMenu of the design system, opened from a <details> summary. */
+.menu-anchor { position: relative; }
+.menu-anchor > summary { list-style: none; }
+.menu-anchor > summary::-webkit-details-marker { display: none; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + var(--space-2)); z-index: 4; min-width: max-content;
+  display: flex; flex-direction: column; gap: var(--hairline); padding: var(--space-2); box-shadow: var(--shadow-dialog);
+}
+.menu-start { left: 0; right: auto; }
+.menu-title { padding: var(--space-2) var(--space-3) var(--space-1); color: var(--label); font-weight: var(--section-weight); }
+.menu-note { padding: var(--space-1) var(--space-3); max-width: var(--picker-width); }
+.menu-line { height: var(--hairline); margin: var(--space-1); background: var(--divider); }
+.menu-item {
+  display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-l); padding: 0 var(--space-3);
+  border: var(--hairline) solid transparent; border-radius: var(--radius-input); background: transparent; color: var(--ink);
+  font-size: var(--ui-size); text-align: left; cursor: pointer;
+}
+.menu-item svg { color: var(--ink-2); }
+.menu-item[disabled] { color: var(--muted); cursor: default; }

@@ -134,3 +134,14 @@ func TestMCPProxy(t *testing.T) {
 		t.Errorf("API call: op %q client %q", f.op, f.header.Get("Fluyo-Client"))
 	}
 }
+
+// TestAgentDefaultLeavesOutUndo: undo takes the mailboxes from its caller, so it can move any
+// message anywhere; the suggested agent grant keeps it out, with delete, spam and move.
+func TestAgentDefaultLeavesOutUndo(t *testing.T) {
+	for _, op := range strings.Split(agentDefault, ",") {
+		switch op {
+		case "undo", "delete", "spam", "move", "delete-message", "empty-trash", "forward":
+			t.Errorf("the default agent grant holds %s", op)
+		}
+	}
+}

@@ -1,0 +1,16 @@
+{
+  "results": [
+    {
+      "id": "eaaaaab"
+    }
+  ],
+  "undo": [
+    {
+      "id": "eaaaaab",
+      "mailboxIds": [
+        "in"
+      ],
+      "seen": true
+    }
+  ]
+}

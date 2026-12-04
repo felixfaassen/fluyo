@@ -21,7 +21,10 @@ type fakeStore struct {
 	next        int
 	failDestroy bool
 	failImport  string // the blob id whose import is refused
+	failUpdate  string // the message id whose update the server fails
 	calls       []string
+	extraBoxes  []map[string]any // mailboxes created with Mailbox/set
+	sent        []map[string]any // emails created with Email/set and submitted
 }
 
 // maxObjectsInGet is the fake's cap on the ids of one get call and the updates of one set call,
@@ -69,7 +72,20 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 			}
 			switch name {
 			case "Mailbox/get":
-				res = map[string]any{"list": fakeBoxes}
+				res = map[string]any{"list": slices.Concat(fakeBoxes, f.extraBoxes)}
+			case "Mailbox/set":
+				created := map[string]any{}
+				for k, v := range args["create"].(map[string]any) {
+					b := maps.Clone(v.(map[string]any))
+					b["id"] = "box-" + k
+					f.extraBoxes = append(f.extraBoxes, b)
+					created[k] = map[string]any{"id": b["id"]}
+				}
+				res = map[string]any{"created": created}
+			case "Identity/get":
+				res = map[string]any{"list": []any{map[string]any{"id": "me", "name": "Noor", "email": "noor@example.nl"}}}
+			case "EmailSubmission/set":
+				res = map[string]any{"created": map[string]any{"s": map[string]any{"id": "sub"}}}
 			case "SieveScript/get":
 				res = map[string]any{"state": "s", "list": []any{}}
 			case "Blob/get":
@@ -150,6 +166,13 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 				f.emails[nid] = ne
 				res = map[string]any{"created": map[string]any{"e": map[string]any{"id": nid}}}
 			case "Email/set":
+				created := map[string]any{}
+				if c, ok := args["create"].(map[string]any); ok {
+					for k, v := range c {
+						f.sent = append(f.sent, v.(map[string]any))
+						created[k] = map[string]any{"id": "sent-" + k}
+					}
+				}
 				notDestroyed := map[string]any{}
 				if l, ok := args["destroy"].([]any); ok {
 					for _, v := range l {
@@ -164,6 +187,10 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 				if u, ok := args["update"].(map[string]any); ok {
 					for k, p := range u {
 						e := f.emails[k]
+						if k == f.failUpdate {
+							notUpdated[k] = map[string]any{"type": "serverFail"}
+							continue
+						}
 						boxes, kw := maps.Clone(e.MailboxIDs), maps.Clone(e.Keywords)
 						for path, v := range p.(map[string]any) {
 							kind, key, patch := strings.Cut(path, "/")
@@ -190,7 +217,7 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 						e.MailboxIDs, e.Keywords = boxes, kw
 					}
 				}
-				res = map[string]any{"notDestroyed": notDestroyed, "notUpdated": notUpdated}
+				res = map[string]any{"created": created, "notDestroyed": notDestroyed, "notUpdated": notUpdated}
 			default:
 				t.Errorf("unexpected method %s", name)
 			}

@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { Stream } from "../lib/api";
-  import { lists, session } from "../lib/state.svelte";
+  import { folders, lists, session } from "../lib/state.svelte";
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
   import NavItem from "./NavItem.svelte";
 
-  let { active, onlogout }: { active: Stream | ""; onlogout: () => void } = $props();
+  // active is a stream, archive, trash or the id of an open folder.
+  let { active, onlogout }: { active: string; onlogout: () => void } = $props();
+  const made = $derived(folders.items.filter((f) => !f.role));
 
   const count = (s: Stream) => lists[s].items.length;
   const unread = $derived(lists.inbox.items.filter((m) => m.unread).length);
@@ -32,6 +34,23 @@
       <NavItem href="/stream/remind" icon="remind" label="Remind me" current={active === "remind"} count={count("remind")} />
     </div>
   </div>
+
+  <div class="group">
+    <span class="section-title label">Find</span>
+    <div class="items">
+      <NavItem href="/stream/archive" icon="archive" label="Archive" current={active === "archive"} />
+      <NavItem href="/stream/trash" icon="trash" label="Trash" current={active === "trash"} />
+    </div>
+  </div>
+
+  {#if made.length}
+    <div class="group">
+      <span class="section-title label">Folders</span>
+      <div class="items">
+        {#each made as f (f.id)}<NavItem href={`/folder/${encodeURIComponent(f.id)}`} icon="folder" label={f.name} current={active === f.id} />{/each}
+      </div>
+    </div>
+  {/if}
 
   <div class="me">
     <Avatar person={session.user} size="m" self />

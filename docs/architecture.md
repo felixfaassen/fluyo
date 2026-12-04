@@ -107,6 +107,18 @@ acts on the whole conversation: To reply and Keep put every received message of 
 mailbox (the user's own replies stay in Sent only), and a new message joins them. Agents that
 need single messages list with `?by=message` or search.
 
+**Archive, delete, spam and move take a conversation out of every stream and pile.** Each sets
+the mailboxes of every received message of the conversation to the one target (the Archive
+folder, the trash, Junk or a folder made in any client), keeps the user's own replies in Sent, and
+creates the Archive or Junk folder with its JMAP role when it is missing. A message that leaves To
+reply or Keep gets the keyword `$fluyo-toreply` or `$fluyo-keep`, so restore puts it back on
+them. Restore has no stored origin: it sends the conversation to the stream the sender's decision
+in the Sieve script names (Updates or Receipts), else the Inbox. Undo is a second call: every
+action returns the messages it changed with their mailboxes and read state as they were, and
+`undo` sets them back; the web holds that list for its toast, the CLI keeps the last one in
+`undo.json` beside its config file. The Trash view counts and shows only the messages in the
+trash, and emptying it destroys the messages that are in no other folder.
+
 **The scheduler brings Remind me messages back.** A reminder moves the conversation from its
 stream into Remind me and stores the due time on each of its messages, as the keyword
 `$fluyo-remind-<unix seconds>`. Once a minute the scheduler in `fluyo serve` returns what is due:

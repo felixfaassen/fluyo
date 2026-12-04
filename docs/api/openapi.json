@@ -47,6 +47,45 @@
         ],
         "type": "object"
       },
+      "Before": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Message id",
+            "type": "string"
+          },
+          "mailboxIds": {
+            "description": "The mailboxes the message was in",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "marks": {
+            "description": "The pile keywords the message had ($fluyo-toreply, $fluyo-keep): the piles Restore puts it back on",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "seen": {
+            "description": "Whether the message was read",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "mailboxIds",
+          "seen"
+        ],
+        "type": "object"
+      },
       "Decide-senderRequest": {
         "additionalProperties": false,
         "properties": {
@@ -122,6 +161,20 @@
         },
         "required": [
           "text"
+        ],
+        "type": "object"
+      },
+      "EmptyOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "deleted": {
+            "description": "Number of messages deleted for good",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
         ],
         "type": "object"
       },
@@ -276,6 +329,47 @@
         },
         "type": "object"
       },
+      "Folder": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Mailbox id; list-folder lists it, move takes it as folder",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name, as every mail client shows it",
+            "type": "string"
+          },
+          "role": {
+            "description": "archive, trash, junk or inbox for those; empty for a folder a person made",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "FoldersOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "By name",
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Grant": {
         "additionalProperties": false,
         "properties": {
@@ -390,6 +484,36 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "ManageOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "description": "One per id, in order",
+            "items": {
+              "$ref": "#/components/schemas/Outcome"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "undo": {
+            "description": "Every message that changed as it was before; send it to undo to put them back",
+            "items": {
+              "$ref": "#/components/schemas/Before"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "results",
+          "undo"
         ],
         "type": "object"
       },
@@ -599,6 +723,51 @@
         ],
         "type": "object"
       },
+      "MoveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "Mailbox id from list-folders; not Drafts or Sent",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "ids": {
+            "description": "Message ids, one per conversation: the id list-stream gives",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "folder",
+          "ids"
+        ],
+        "type": "object"
+      },
+      "Outcome": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Empty when the conversation changed; else why not: not found, why restore refused it, the mail server could not change it, or not tried (after a server failure)",
+            "type": "string"
+          },
+          "id": {
+            "description": "The message id as given",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "Put-agentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -649,6 +818,27 @@
               "type": "string"
             },
             "maxItems": 10000,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
+      "Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "Message ids, one per conversation: the id list-stream gives",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
             "minItems": 1,
             "type": [
               "array",
@@ -789,6 +979,46 @@
         },
         "required": [
           "sender"
+        ],
+        "type": "object"
+      },
+      "UndoOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "undo": {
+            "description": "Every message that changed as it was before; send it to undo to put them back",
+            "items": {
+              "$ref": "#/components/schemas/Before"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "undo"
+        ],
+        "type": "object"
+      },
+      "UndoRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "undo": {
+            "description": "The undo list an action returned",
+            "items": {
+              "$ref": "#/components/schemas/Before"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "undo"
         ],
         "type": "object"
       }
@@ -1034,6 +1264,362 @@
         ]
       }
     },
+    "/api/v1/mail/conversations/archive": {
+      "post": {
+        "description": "Every message of each conversation moves to the Archive folder (created if missing), out of every stream and pile; search still finds it. Your own replies stay in Sent. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "archive",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Archive conversations",
+        "tags": [
+          "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/conversations/delete": {
+      "post": {
+        "description": "Every message of each conversation moves to the trash, out of every stream and pile. Your own replies stay in Sent. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete conversations",
+        "tags": [
+          "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/conversations/move": {
+      "post": {
+        "description": "Every message of each conversation moves to the folder, out of every stream and pile. list-folders gives the folders. Your own replies stay in Sent. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "move",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Move conversations to a folder",
+        "tags": [
+          "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/conversations/restore": {
+      "post": {
+        "description": "Each id names a message in the Archive, the trash or Junk; the messages of its conversation there go back to the sender's stream (Updates or Receipts when the sender has that decision, else the Inbox), and back onto To reply and Keep if they were on them. Your own replies stay in Sent. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restore conversations from the Archive, the trash or Junk",
+        "tags": [
+          "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/conversations/spam": {
+      "post": {
+        "description": "Every message of each conversation moves to the Junk folder (created if missing). The decision on the sender stays as it is. Your own replies stay in Sent. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "spam",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark conversations as spam",
+        "tags": [
+          "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/conversations/unread": {
+      "post": {
+        "description": "Every received message of each conversation becomes unread. Your own replies stay in Sent. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "mark-unread",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark conversations unread",
+        "tags": [
+          "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/folders": {
+      "get": {
+        "description": "The Inbox, the Archive, the trash, Junk and every folder made in any mail client, by name; Fluyo's streams, Drafts and Sent are left out.",
+        "operationId": "list-folders",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoldersOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the folders",
+        "tags": [
+          "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/folders/{id}": {
+      "get": {
+        "description": "Like list-stream by conversation, for any folder from list-folders.",
+        "operationId": "list-folder",
+        "parameters": [
+          {
+            "description": "Mailbox id from list-folders",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Mailbox id from list-folders",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Number of messages to skip",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "Number of messages to skip",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of messages to return",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "Number of messages to return",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List a folder by conversation",
+        "tags": [
+          "Manage"
+        ]
+      }
+    },
     "/api/v1/mail/messages": {
       "post": {
         "operationId": "send-message",
@@ -1076,6 +1662,49 @@
       }
     },
     "/api/v1/mail/messages/{id}": {
+      "delete": {
+        "description": "Moves this message alone to the trash, your own reply too; the rest of the conversation stays. undo puts it back.",
+        "operationId": "delete-message",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete one message",
+        "tags": [
+          "Manage"
+        ]
+      },
       "get": {
         "operationId": "read-message",
         "parameters": [
@@ -1114,6 +1743,61 @@
           }
         },
         "summary": "Read a message: headers, text body and attachment metadata",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/messages/{id}/forward": {
+      "post": {
+        "description": "Sends the message on to To, Cc and Bcc: your text, then the original quoted under its From, Date, Subject and To, with its attachments attached. Subject defaults to Fwd: and the original subject.",
+        "operationId": "forward",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Draft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forward a message",
         "tags": [
           "Mail"
         ]
@@ -1478,6 +2162,51 @@
         ]
       }
     },
+    "/api/v1/mail/messages/{id}/unread-from": {
+      "post": {
+        "description": "This message and every later message of its conversation become unread; your own replies stay read. undo puts them back.",
+        "operationId": "unread-from",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark unread from a message",
+        "tags": [
+          "Manage"
+        ]
+      }
+    },
     "/api/v1/mail/search": {
       "get": {
         "operationId": "search",
@@ -1662,12 +2391,12 @@
         "operationId": "list-stream",
         "parameters": [
           {
-            "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt.",
+            "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt. archive: the Archive folder. trash: the trash, each conversation with its messages there.",
             "in": "path",
             "name": "stream",
             "required": true,
             "schema": {
-              "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt.",
+              "description": "Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt. archive: the Archive folder. trash: the trash, each conversation with its messages there.",
               "enum": [
                 "inbox",
                 "newsenders",
@@ -1675,7 +2404,9 @@
                 "receipts",
                 "toreply",
                 "keep",
-                "remind"
+                "remind",
+                "archive",
+                "trash"
               ],
               "type": "string"
             }
@@ -1859,7 +2590,7 @@
     },
     "/api/v1/mail/threads/{id}": {
       "get": {
-        "description": "Includes the user's own sent replies; drafts and messages in the trash are left out. To and Cc say who a reply to everyone goes to.",
+        "description": "Includes the user's own sent replies; drafts and messages in the trash are left out (with trash=true, only those). To and Cc say who a reply to everyone goes to.",
         "operationId": "read-thread",
         "parameters": [
           {
@@ -1871,6 +2602,16 @@
               "description": "Thread id, the threadId of any of its messages",
               "maxLength": 255,
               "type": "string"
+            }
+          },
+          {
+            "description": "true: the conversation's messages in the trash instead, as the trash lists them",
+            "explode": false,
+            "in": "query",
+            "name": "trash",
+            "schema": {
+              "description": "true: the conversation's messages in the trash instead, as the trash lists them",
+              "type": "boolean"
             }
           }
         ],
@@ -1899,6 +2640,73 @@
         "summary": "Read a conversation: every message, oldest first",
         "tags": [
           "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/trash/empty": {
+      "post": {
+        "description": "Deletes every message in the trash for good; there is no undo. A message that is in another folder too only leaves the trash.",
+        "operationId": "empty-trash",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptyOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Empty the trash",
+        "tags": [
+          "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/undo": {
+      "post": {
+        "description": "Puts messages back as an action's undo list says they were: in those mailboxes, read or unread.",
+        "operationId": "undo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Undo an action",
+        "tags": [
+          "Manage"
         ]
       }
     },

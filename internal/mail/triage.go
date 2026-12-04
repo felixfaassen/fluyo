@@ -546,32 +546,6 @@ func (m *Mail) move(ctx context.Context, who string, own map[string]bool, target
 // archiveName is the folder cleared mail goes to when the account has no archive mailbox yet.
 const archiveName = "Archive"
 
-// archive returns the id of the account's archive mailbox and creates it when it is missing.
-func (m *Mail) archive(ctx context.Context) (string, error) {
-	if id := m.boxes["archive"]; id != "" {
-		return id, nil
-	}
-	if id := m.boxes[archiveName]; id != "" {
-		return id, nil
-	}
-	res, err := m.c.Call(ctx, jmap.Invocation{"Mailbox/set", map[string]any{"accountId": m.acct, "create": map[string]any{
-		"a": map[string]any{"name": archiveName, "role": "archive", "isSubscribed": true},
-	}}, "0"})
-	if err != nil {
-		return "", err
-	}
-	var s setResult
-	if err := decode(res[0], &s); err != nil {
-		return "", err
-	}
-	if err := s.err(); err != nil {
-		return "", err
-	}
-	id := s.Created["a"].ID
-	m.boxes["archive"], m.names[id] = id, archiveName
-	return id, nil
-}
-
 // clearable checks that s is a stream Clear empties and returns its mailbox key.
 func clearable(s Stream) (string, error) {
 	if s != Updates && s != Receipts {
@@ -590,7 +564,7 @@ func (m *Mail) Clear(ctx context.Context, s Stream) ([]string, error) {
 	if err := m.ensure(ctx); err != nil {
 		return nil, err
 	}
-	arch, err := m.archive(ctx)
+	arch, err := m.special(ctx, "archive", archiveName)
 	if err != nil {
 		return nil, err
 	}

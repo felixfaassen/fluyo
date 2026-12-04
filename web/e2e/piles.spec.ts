@@ -68,7 +68,7 @@ test("a message goes on To reply, is answered in focused mode and leaves the pil
   // Focused mode: the thread with the reply box already open.
   await expect(page).toHaveURL(/\/reply\/m1$/);
   await expect(page.getByText("1 of 1 on To reply")).toBeVisible();
-  await page.getByLabel("Message").fill("The agenda follows on Thursday.");
+  await page.getByLabel("Message", { exact: true }).fill("The agenda follows on Thursday.");
   await page.getByRole("button", { name: "Send" }).click();
 
   await expect(page).toHaveURL(/\/stream\/toreply$/);

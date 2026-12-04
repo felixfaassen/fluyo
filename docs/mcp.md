@@ -12,14 +12,14 @@ Each tool's arguments are the API operation's own parameters, with its names, en
 
 ## list_stream
 
-read-only. List the newest conversations in one of the user's streams: one item per conversation, its newest message there, with count and participants. Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt). Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take, its threadId what read_thread takes. by message lists every message on its own. Page with offset and limit. Listing by conversation may apply the user's follow rules (at most once a minute): a new message ends a reminder and joins To reply or Keep.
+read-only. List the newest conversations in one of the user's streams: one item per conversation, its newest message there, with count and participants. Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), updates (Updates), receipts (Receipts), toreply (To reply), keep (Keep), remind (Remind me: out of the Inbox until remindAt), archive (the Archive folder) and trash (the trash). Use it to see what came in; each item's id is what read_message, reply, to_reply and keep take, its threadId what read_thread takes. by message lists every message on its own. Page with offset and limit. Listing by conversation may apply the user's follow rules (at most once a minute): a new message ends a reminder and joins To reply or Keep.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `by` | string | no | `conversation`, `message`; default conversation | conversation: one item per conversation. message: one item per message. |
 | `limit` | integer | no | default 20; minimum 1; maximum 100 | Number of messages to return |
 | `offset` | integer | no | default 0; minimum 0 | Number of messages to skip |
-| `stream` | string | yes | `inbox`, `newsenders`, `updates`, `receipts`, `toreply`, `keep`, `remind` | Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt. |
+| `stream` | string | yes | `inbox`, `newsenders`, `updates`, `receipts`, `toreply`, `keep`, `remind`, `archive`, `trash` | Triage stream. inbox: the Inbox, mail from senders you let in. newsenders: New senders, first mail from a sender you have not decided on. updates: Updates, newsletters and notifications. receipts: Receipts, orders, invoices and confirmations. toreply: To reply, conversations you marked to answer. keep: Keep, conversations you keep at hand. remind: Remind me, conversations out of the Inbox until their remindAt. archive: the Archive folder. trash: the trash, each conversation with its messages there. |
 
 ## search
 
@@ -46,6 +46,7 @@ read-only. Read a whole conversation, oldest first: every message with headers a
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `id` | string | yes | maxLength 255 | Thread id, the threadId of any of its messages |
+| `trash` | boolean | no |  | true: the conversation's messages in the trash instead, as the trash lists them |
 
 ## seen
 
@@ -153,3 +154,112 @@ changes mail. Remind the user of a conversation later: with on true (the default
 | `at` | string | no |  | When the message comes back (RFC 3339), in the future |
 | `id` | string | yes | maxLength 255 | Message id |
 | `on` | boolean | no | default true | true puts the message on the pile, false takes it off |
+
+## forward
+
+changes mail. Forward a message to someone: the user's text, then the original quoted under its headers, with its attachments. Only forward what the user asked to; take the id from list_stream, search or read_thread.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `all` | boolean | no |  | Reply only: answer everyone in the conversation. An empty To becomes the original's Reply-To or From and its To, an empty Cc its Cc, your own addresses left out |
+| `bcc` | array of object {email, name} | no |  | Blind copy: they get the message, and no recipient sees their address |
+| `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
+| `id` | string | yes | maxLength 255 | Message id |
+| `subject` | string | no |  | Subject line; a reply defaults to Re: and the original subject |
+| `text` | string | yes |  | Message text, plain |
+| `to` | array of object {email, name} | no |  | Recipients; required for a new message, a reply defaults to the original's Reply-To or From |
+
+## archive
+
+changes mail. Archive the conversations of the given message ids: out of every stream and pile, into the Archive folder, where search still finds them. The user's own replies stay in Sent. Only do this when the user asked for it. Returns results per id and an undo list: keep it, undo with it puts everything back.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
+
+## delete
+
+changes mail. Delete the conversations of the given message ids: they move to the trash, until the user empties it. The user's own replies stay in Sent. Only do this when the user asked for it. Returns results per id and an undo list: keep it, undo with it puts everything back.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
+
+## mark_spam
+
+changes mail. Mark the conversations of the given message ids as spam: they move to the Junk folder. The user's own replies stay in Sent. Only do this when the user asked for it. Returns results per id and an undo list: keep it, undo with it puts everything back.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
+
+## mark_unread
+
+changes mail. Mark the conversations of the given message ids unread. The user's own replies stay in Sent. Only do this when the user asked for it. Returns results per id and an undo list: keep it, undo with it puts everything back.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
+
+## move
+
+changes mail. Move the conversations of the given message ids to a folder; take the folder id from list_folders. The user's own replies stay in Sent. Only do this when the user asked for it. Returns results per id and an undo list: keep it, undo with it puts everything back.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `folder` | string | yes | minLength 1; maxLength 255 | Mailbox id from list-folders; not Drafts or Sent |
+| `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
+
+## restore
+
+changes mail. Bring conversations back from the Archive, the trash or Junk to the sender's stream; take the ids from list_stream with archive or trash. The user's own replies stay in Sent. Only do this when the user asked for it. Returns results per id and an undo list: keep it, undo with it puts everything back.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
+
+## undo
+
+changes mail. Undo archive, delete, mark_spam, mark_unread, move, restore, delete_message or unread_from: pass the undo list it returned.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `undo` | array of object {id, mailboxIds, marks, seen} | yes | minItems 1; maxItems 10000 | The undo list an action returned |
+
+## delete_message
+
+changes mail. Delete one message, not its whole conversation: it moves to the trash. Returns an undo list. Take the id from read_thread.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | maxLength 255 | Message id |
+
+## unread_from
+
+changes mail. Mark a message and every later message of its conversation unread. Returns an undo list. Take the id from read_thread.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | maxLength 255 | Message id |
+
+## list_folders
+
+read-only. List the user's folders: the Inbox, the Archive, the trash, Junk and the folders they made in any mail app. Each id is what list_folder and move take.
+
+No arguments.
+
+## list_folder
+
+read-only. List a folder from list_folders by conversation, newest first, like list_stream.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | maxLength 255 | Mailbox id from list-folders |
+| `limit` | integer | no | default 20; minimum 1; maximum 100 | Number of messages to return |
+| `offset` | integer | no | default 0; minimum 0 | Number of messages to skip |
+
+## empty_trash
+
+changes mail. Delete every message in the trash for good. There is no undo: only call it when the user asked to empty the trash in so many words, and say how many messages went.
+
+No arguments.

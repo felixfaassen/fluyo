@@ -5,14 +5,17 @@
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
   import StatusPill from "../components/StatusPill.svelte";
-  import { api, type Address, type ApiError, type Message } from "../lib/api";
+  import MoveMenu from "../components/MoveMenu.svelte";
+  import { api, type Action, type Address, type ApiError, type Folder, type Message } from "../lib/api";
+  import { parseAddresses, replyTargets, unreadFrom } from "../lib/manage";
   import { andList, folded, fullTime, listTime, senderName, shortName } from "../lib/format";
   import { moment, nextInPile } from "../lib/remind";
-  import { announce, go, handle, lists, load, markSeen, nameOf, remindFailed, session } from "../lib/state.svelte";
+  import { act, announce, go, handle, lists, load, markSeen, nameOf, refresh, remindFailed, session, undo } from "../lib/state.svelte";
 
   // focus is the focused reply mode of To reply: one message at a time with the reply box open;
-  // after sending, the message leaves To reply and the next one opens.
-  let { id, onsent, focus = false }: { id: string; onsent: (text: string) => void; focus?: boolean } = $props();
+  // after sending, the message leaves To reply and the next one opens. trash shows the conversation's
+  // messages in the trash, opened from the Trash view.
+  let { id, onsent, focus = false, trash = false }: { id: string; onsent: (text: string) => void; focus?: boolean; trash?: boolean } = $props();
 
   let msg = $state<Message | null>(null);
   let thread = $state<Message[]>([]);
@@ -28,6 +31,11 @@
   let keep = $state(true);
   let sending = $state(false);
   let sendError = $state<ApiError | null>(null);
+  // What the composer writes: a reply at the end, a reply to one message (from its menu) or a forward.
+  let mode = $state<{ kind: "reply" } | { kind: "one" | "forward"; m: Message }>({ kind: "reply" });
+  let fwdTo = $state("");
+  let fwdSubject = $state("");
+  let noTo = $state(false);
 
   // One call after another: Stalwart refuses an account's calls beyond a few at once.
   async function fetchMessage() {
@@ -53,12 +61,13 @@
     }
   }
   async function fetchThread(threadId: string) {
-    const t = await api.thread(threadId);
+    const t = await api.thread(threadId, trash);
     [thread, to, cc] = [t.items, t.to ?? [], t.cc ?? []];
   }
   $effect(() => {
     void id;
     replying = focus;
+    mode = { kind: "reply" };
     picking = false;
     expanded = {};
     unfolded = false;
@@ -82,16 +91,56 @@
     return n >= 2 ? n : 0; // a fold of one message hides nothing worth folding
   });
 
-  async function send(e: SubmitEvent) {
-    e.preventDefault();
-    if (!msg || !text.trim() || sending) return;
+  // The composer's recipients: everyone in the conversation, or those of the one message replied to.
+  const one = $derived(mode.kind === "one" ? replyTargets(mode.m, session.user) : null);
+  const composeTo = $derived(one ? one.to : toLine);
+  const composeCc = $derived(one ? one.cc : cc);
+  const composeNames = $derived(one ? andList([...one.to, ...one.cc].map(shortName)) : recipients);
+
+  function compose(kind: "reply" | "one" | "forward", m?: Message, e?: Event) {
+    const menu = (e?.currentTarget as HTMLElement | undefined)?.closest("details");
+    if (menu) menu.open = false;
+    mode = kind === "reply" || !m ? { kind: "reply" } : { kind, m };
+    if (kind === "forward" && m) [fwdTo, fwdSubject] = ["", /^fwd?:/i.test(m.subject) ? m.subject : `Fwd: ${m.subject}`];
+    sendError = null;
+    noTo = false;
+    replying = true;
+  }
+  function discard() {
+    replying = false;
+    text = "";
+    mode = { kind: "reply" };
+  }
+
+  async function forward(m: Message) {
+    const to = parseAddresses(fwdTo);
+    noTo = !to.length;
+    if (noTo) return;
     sending = true;
     sendError = null;
     try {
-      const sent = await api.reply(newest.id, text, true);
+      await api.forward(m.id, { to, subject: fwdSubject, text });
+      discard();
+      onsent(`Forwarded to ${andList(to.map(shortName))}.`);
+    } catch (err) {
+      sendError = handle(err);
+    } finally {
+      sending = false;
+    }
+  }
+
+  async function send(e: SubmitEvent) {
+    e.preventDefault();
+    if (!msg || sending) return;
+    if (mode.kind === "forward") return forward(mode.m);
+    if (!text.trim()) return;
+    sending = true;
+    sendError = null;
+    const recipients = composeNames;
+    try {
+      const sent = await api.reply(mode.kind === "one" ? mode.m.id : newest.id, text, true);
       if (keep) await api.keep(msg.id);
-      text = "";
-      replying = false;
+      discard();
       onsent(`Reply sent to ${recipients}.${keep ? " The conversation is in Keep." : ""}`);
       if (focus) {
         await next(msg.id);
@@ -215,25 +264,84 @@
     }
   }
 
+  // Actions on the whole conversation; afterwards the list it came from shows again.
+  const backHref = $derived(trash ? "/stream/trash" : focus ? "/stream/toreply" : "/");
+  let acting = $state(false);
+  let moving = $state(false);
+  async function conversationAct(a: Action, f?: Folder) {
+    if (!msg || acting) return;
+    if (menu) menu.open = false;
+    acting = true;
+    if (await act(a, [msg], f)) go(backHref);
+    acting = false;
+  }
+
+  // Actions on one message, from its menu.
+  function closeMenu(e: Event) {
+    const d = (e.currentTarget as HTMLElement).closest("details");
+    if (d) d.open = false;
+  }
+  async function deleteOne(m: Message, e: Event) {
+    closeMenu(e);
+    try {
+      const before = await api.deleteMessage(m.id);
+      thread = thread.filter((x) => x.id !== m.id);
+      if (msg?.id === m.id) msg = thread.at(-1) ?? null;
+      const t = m.threadId;
+      announce("Message deleted. The rest of the conversation stays.", async () => {
+        await undo(before);
+        try {
+          await fetchThread(t);
+          if (!msg) msg = thread.at(-1) ?? null;
+        } catch (err) {
+          handle(err);
+        }
+      });
+      if (!msg) go(backHref);
+      void refresh();
+    } catch (err) {
+      const x = handle(err);
+      announce(`Fluyo could not delete that message. Try again in a moment.${x.requestId ? ` Request id ${x.requestId}.` : ""}`);
+    }
+  }
+  async function unreadOne(m: Message, e: Event) {
+    closeMenu(e);
+    try {
+      const before = await api.unreadFrom(m.id);
+      const ids = unreadFrom(conversation, m.id, session.user);
+      for (const x of conversation) if (ids.includes(x.id)) x.unread = true;
+      for (const s of Object.values(lists)) for (const x of s.items) if (x.threadId === m.threadId) x.unread = true;
+      announce(`Marked unread from ${shortName(m.from?.[0] ?? { email: "" })}’s message of ${listTime(m.receivedAt, new Date())}. Your own replies stay read.`, async () => {
+        await undo(before);
+        for (const x of conversation) x.unread = false;
+      });
+    } catch (err) {
+      const x = handle(err);
+      announce(`Fluyo could not mark that unread. Try again in a moment.${x.requestId ? ` Request id ${x.requestId}.` : ""}`);
+    }
+  }
+
   // r opens the reply at the end, as in the terminal UI; never while typing in a field.
   function key(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
     if (e.key !== "r" || e.metaKey || e.ctrlKey || e.altKey || replying || !msg || t.closest("input, textarea, select, [contenteditable]")) return;
     e.preventDefault();
-    replying = true;
+    compose("reply");
   }
 
   function back(e: MouseEvent) {
     e.preventDefault();
-    go(focus ? "/stream/toreply" : "/");
+    go(backHref);
   }
 </script>
 
 <div class="column column-thread">
   <div class="bar">
-    <a href={focus ? "/stream/toreply" : "/"} onclick={back} class="back focus"><Icon name="back" />{focus ? "To reply" : "Inbox"}</a>
+    <a href={backHref} onclick={back} class="back focus"><Icon name="back" />{trash ? "Trash" : focus ? "To reply" : "Inbox"}</a>
     {#if focus && position}<span class="t-small muted">{position}</span>{/if}
-    {#if msg}
+    {#if msg && trash}
+      <div class="tools"><button type="button" class="btn btn-s press focus" disabled={acting} onclick={() => conversationAct("restore")}><Icon name="restore" />Restore</button></div>
+    {:else if msg}
       <div class="tools" role="group" aria-label="Triage">
         <button type="button" class="btn btn-s press focus" aria-pressed={on("toreply")} class:pressed={on("toreply")} disabled={triaging} onclick={() => toggle("toreply")}><Icon name="toreply" />To reply</button>
         <button type="button" class="btn btn-s press focus" aria-pressed={on("keep")} class:pressed={on("keep")} disabled={triaging} onclick={() => toggle("keep")}><Icon name="keep" />Keep</button>
@@ -245,20 +353,30 @@
             {#if picking}<div class="pop"><DatePicker busy={triaging} onpick={remind} oncancel={() => (picking = false)} /></div>{/if}
           </span>
         {/if}
-        {#if msg.from?.[0]?.email}
-          <details class="more" bind:this={menu}>
-            <summary class="btn btn-s icon-btn press focus" aria-label="More actions"><Icon name="more" class="icon-m" /></summary>
-            <div class="menu card" role="group" aria-label={`Where mail from ${who} goes`}>
-              <span class="t-small muted menu-title">Mail from {who} goes to</span>
-              {#each targets as t (t)}
-                {@const here = msg.streams?.includes(t)}
-                <button type="button" class="item row-hover focus" disabled={here} onclick={() => moveSender(t)}>
-                  <Icon name={t} />{nameOf(t)}{#if here}<span class="t-small muted"> · now</span>{/if}
-                </button>
-              {/each}
+        <button type="button" class="btn btn-s icon-btn press focus" aria-label="Archive" title="Archive" disabled={acting} onclick={() => conversationAct("archive")}><Icon name="archive" class="icon-m" /></button>
+        <button type="button" class="btn btn-s icon-btn press focus" aria-label="Delete" title="Delete" disabled={acting} onclick={() => conversationAct("delete")}><Icon name="trash" class="icon-m" /></button>
+        <details class="menu-anchor" bind:this={menu} ontoggle={() => (moving = false)}>
+          <summary class="btn btn-s icon-btn press focus" aria-label="More actions"><Icon name="more" class="icon-m" /></summary>
+          {#if moving}
+            <MoveMenu onpick={(f) => conversationAct("move", f)} />
+          {:else}
+            <div class="menu card" role="menu" aria-label="More actions">
+              <button type="button" role="menuitem" class="menu-item row-hover focus" disabled={acting} onclick={() => conversationAct("unread")}><Icon name="unread" />Mark unread</button>
+              <button type="button" role="menuitem" class="menu-item row-hover focus" onclick={(e) => { e.preventDefault(); moving = true; }}><Icon name="folder" />Move to a folder</button>
+              <button type="button" role="menuitem" class="menu-item row-hover focus" disabled={acting} onclick={() => conversationAct("spam")}><Icon name="spam" />Mark as spam</button>
+              {#if msg.from?.[0]?.email}
+                <span class="menu-line" role="separator"></span>
+                <span class="t-small menu-title" role="presentation">Mail from {who} goes to</span>
+                {#each targets as t (t)}
+                  {@const here = msg.streams?.includes(t)}
+                  <button type="button" role="menuitemradio" aria-checked={here} class="menu-item row-hover focus" disabled={here} onclick={() => moveSender(t)}>
+                    <Icon name={t} />{nameOf(t)}{#if here}<span class="t-small muted"> · now</span>{/if}
+                  </button>
+                {/each}
+              {/if}
             </div>
-          </details>
-        {/if}
+          {/if}
+        </details>
       </div>
     {/if}
   </div>
@@ -289,43 +407,74 @@
             {@render article(m)}
             {#if sentTo?.id === m.id}<p class="t-small muted" data-testid="sent-to">{sentTo.text}</p>{/if}
           {:else}
-            <button type="button" class="collapsed card lift focus" onclick={() => (expanded[m.id] = true)} data-testid="collapsed">
-              <Avatar person={senderName(m.from)} size="m" />
-              <span class="ellipsis"><span class="name">{senderName(m.from)}</span><span class="muted">&nbsp;· {m.preview}</span></span>
-              <span class="t-small muted">{listTime(m.receivedAt, new Date())}</span>
-            </button>
+            <div class="collapsed card lift">
+              <button type="button" class="expand focus" onclick={() => (expanded[m.id] = true)} data-testid="collapsed">
+                <Avatar person={senderName(m.from)} size="m" />
+                <span class="ellipsis">{#if m.unread}<span class="dot" aria-hidden="true"></span><span class="sr">Unread. </span>{/if}<span class="name">{senderName(m.from)}</span><span class="muted">&nbsp;· {m.preview}</span></span>
+                <span class="t-small muted">{listTime(m.receivedAt, new Date())}</span>
+              </button>
+              {@render messageMenu(m)}
+            </div>
           {/if}
         {/if}
       {/each}
     </div>
 
     {#if replying}
-      <form class="composer card focus-within" aria-label={`Reply to ${recipients}`} onsubmit={send}>
-        <div class="to t-ui muted">
-          <span>To</span>
-          {#each toLine as a (a.email)}
-            <span class="chip"><Avatar person={a.name || a.email} size="xs" />{a.name || a.email}</span>
-          {/each}
-          {#if cc.length}
-            <span>Cc</span>
-            {#each cc as a (a.email)}<span class="chip"><Avatar person={a.name || a.email} size="xs" />{a.name || a.email}</span>{/each}
+      <form class="composer card focus-within" aria-label={mode.kind === "forward" ? "Forward" : `Reply to ${composeNames}`} onsubmit={send} data-testid="composer">
+        {#if mode.kind === "forward"}
+          <label class="to t-ui muted">
+            <span>To</span>
+            <!-- svelte-ignore a11y_autofocus -->
+            <input class="field focus" type="text" bind:value={fwdTo} placeholder="Name or address, comma between them" autocomplete="email" autofocus aria-invalid={noTo} data-testid="forward-to" />
+          </label>
+          {#if noTo}<p class="t-small error" role="alert">Add the address to forward to.</p>{/if}
+          <div class="rule"></div>
+          <label class="to t-ui muted"><span>Subject</span><input class="field focus" type="text" bind:value={fwdSubject} /></label>
+        {:else}
+          <div class="to t-ui muted">
+            <span>To</span>
+            {#each composeTo as a (a.email)}
+              <span class="chip"><Avatar person={a.name || a.email} size="xs" />{a.name || a.email}</span>
+            {/each}
+            {#if composeCc.length}
+              <span>Cc</span>
+              {#each composeCc as a (a.email)}<span class="chip"><Avatar person={a.name || a.email} size="xs" />{a.name || a.email}</span>{/each}
+            {/if}
+          </div>
+          {#if mode.kind === "one"}
+            <p class="quote t-small" data-testid="reply-quote">Replying to {senderName(mode.m.from)}, {listTime(mode.m.receivedAt, new Date())}: {mode.m.preview}</p>
           {/if}
-        </div>
+        {/if}
         <div class="rule"></div>
         <label for="reply-body" class="sr">Message</label>
         <!-- svelte-ignore a11y_autofocus -->
-        <textarea id="reply-body" rows="9" class="body focus" bind:value={text} autofocus></textarea>
+        <textarea id="reply-body" rows={mode.kind === "forward" ? 4 : 9} class="body focus" bind:value={text} autofocus={mode.kind !== "forward"}></textarea>
+        {#if mode.kind === "forward"}
+          {@const f = mode.m}
+          <div class="forwarded t-small" data-testid="forwarded">
+            <span class="muted">---------- Forwarded message ----------</span>
+            <span><span class="muted">From:</span> {(f.from ?? []).map((a) => a.name ? `${a.name} <${a.email}>` : a.email).join(", ")}</span>
+            <span><span class="muted">Date:</span> {fullTime(f.receivedAt, new Date())}</span>
+            <span><span class="muted">Subject:</span> {f.subject}</span>
+            {#if f.to?.length}<span><span class="muted">To:</span> {f.to.map((a) => a.name || a.email).join(", ")}</span>{/if}
+            <span class="fwd-text">{f.text}</span>
+            {#if f.attachments?.length}
+              <span class="files">{#each f.attachments as a (a.name)}<span class="file"><Icon name="attach" />{a.name}</span>{/each}</span>
+            {/if}
+          </div>
+        {/if}
         {#if sendError}
           <p class="t-small error" role="alert">Couldn't send. Try again in a moment.{#if sendError.requestId} Request id <span class="mono">{sendError.requestId}</span>{/if}</p>
         {/if}
         <div class="actions">
-          <button type="submit" class="btn btn-primary btn-l press focus" disabled={sending || !text.trim()}><Icon name="send" />{sending ? "Sending" : "Send"}</button>
-          <label class="keep t-small"><input type="checkbox" bind:checked={keep} class="focus" />Move to Keep after sending</label>
-          <button type="button" class="btn btn-ghost btn-s press focus discard" onclick={() => { replying = false; text = ""; }}>Discard</button>
+          <button type="submit" class="btn btn-primary btn-l press focus" disabled={sending || (mode.kind !== "forward" && !text.trim())}><Icon name="send" />{sending ? "Sending" : "Send"}</button>
+          {#if mode.kind !== "forward"}<label class="keep t-small"><input type="checkbox" bind:checked={keep} class="focus" />Move to Keep after sending</label>{/if}
+          <button type="button" class="btn btn-ghost btn-s press focus discard" onclick={discard}>Discard</button>
         </div>
       </form>
     {:else}
-      <button type="button" class="prompt press focus" aria-keyshortcuts="r" onclick={() => (replying = true)} data-testid="reply-field">
+      <button type="button" class="prompt press focus" aria-keyshortcuts="r" onclick={() => compose("reply")} data-testid="reply-field">
         <Avatar person={session.user} size="m" self />
         <span class="ellipsis grow">Reply to {recipients}</span>
         <kbd class="kbd mono" aria-hidden="true">r</kbd>
@@ -336,15 +485,31 @@
 
 <svelte:window onkeydown={key} />
 
+{#snippet messageMenu(m: Message)}
+  {#if !trash}
+    <details class="menu-anchor">
+      <summary class="btn btn-ghost btn-s icon-btn press focus" aria-label={`Actions for the message from ${senderName(m.from)}`} data-testid="message-menu"><Icon name="more" class="icon-m" /></summary>
+      <div class="menu card" role="menu" aria-label="Message actions">
+        <button type="button" role="menuitem" class="menu-item row-hover focus" onclick={(e) => compose("one", m, e)}><Icon name="reply" />Reply</button>
+        <button type="button" role="menuitem" class="menu-item row-hover focus" onclick={(e) => compose("forward", m, e)}><Icon name="forward" />Forward</button>
+        <span class="menu-line" role="separator"></span>
+        <button type="button" role="menuitem" class="menu-item row-hover focus" onclick={(e) => unreadOne(m, e)}><Icon name="unread" />Mark unread from here</button>
+        <button type="button" role="menuitem" class="menu-item row-hover focus" onclick={(e) => deleteOne(m, e)}><Icon name="trash" />Delete this message</button>
+      </div>
+    </details>
+  {/if}
+{/snippet}
+
 {#snippet article(m: Message)}
   <article class="message card">
     <div class="from">
       <Avatar person={senderName(m.from)} size="xl" />
       <span class="who">
-        <span class="t-body-strong">{senderName(m.from)}</span>
+        <span class="t-body-strong">{#if m.unread}<span class="dot" aria-hidden="true"></span><span class="sr">Unread. </span>{/if}{senderName(m.from)}</span>
         <span class="t-small muted ellipsis">{m.from?.[0]?.email ?? ""}{m.to?.length ? ` · to ${m.to.map((a) => a.name || a.email).join(", ")}` : ""}</span>
       </span>
       <span class="t-small muted">{fullTime(m.receivedAt, new Date())}</span>
+      {@render messageMenu(m)}
     </div>
     <div class="t-body-l text">{m.text}</div>
     {#if m.attachments?.length}
@@ -359,21 +524,7 @@
   .pressed { background: var(--accent-tint); border-color: transparent; color: var(--accent-ink); }
   .anchor { position: relative; }
   .pop { position: absolute; left: 0; top: calc(100% + var(--space-2)); z-index: 4; }
-  .more { position: relative; }
-  .more summary { list-style: none; }
-  .more summary::-webkit-details-marker { display: none; }
   .icon-btn { width: var(--control-s); padding: 0; justify-content: center; }
-  .menu {
-    position: absolute; right: 0; top: calc(100% + var(--space-2)); z-index: 4; min-width: max-content;
-    display: flex; flex-direction: column; padding: var(--space-2); box-shadow: var(--shadow-raised);
-  }
-  .menu-title { padding: var(--space-2) var(--space-3); }
-  .item {
-    display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-m); padding: 0 var(--space-3);
-    border: var(--hairline) solid transparent; border-radius: var(--radius-input); background: transparent; color: var(--ink);
-    font-size: var(--ui-size); text-align: left; cursor: pointer;
-  }
-  .item[disabled] { color: var(--muted); cursor: default; }
   .bar-skeleton { width: 70%; height: var(--space-8); border-radius: var(--radius-pill); background: var(--divider); }
   .head { display: flex; flex-direction: column; gap: var(--space-2); }
   .subject { text-wrap: balance; }
@@ -383,13 +534,22 @@
     border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-2); cursor: pointer;
   }
   .stack { display: flex; flex-direction: column; gap: var(--space-3); }
-  .collapsed {
-    display: grid; grid-template-columns: var(--avatar-m) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center;
-    padding: var(--space-3) var(--space-5); color: var(--ink-2); text-align: left; cursor: pointer; font: inherit;
+  .collapsed { display: flex; align-items: center; gap: var(--space-2); padding-right: var(--space-3); }
+  .collapsed:has(details[open]) { position: relative; z-index: 3; }
+  .expand {
+    flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: var(--avatar-m) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center;
+    padding: var(--space-3) var(--space-2) var(--space-3) var(--space-5); border: var(--hairline) solid transparent; border-radius: var(--radius-card);
+    background: transparent; color: var(--ink-2); text-align: left; cursor: pointer; font: inherit;
   }
+  .dot { display: inline-block; margin-right: var(--space-2); vertical-align: middle; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--accent); }
+  .quote { padding-left: var(--space-3); border-left: calc(var(--hairline) * 2) solid var(--divider); color: var(--ink-2); }
+  .field { flex: 1 1 auto; min-width: 0; min-height: var(--control-m); padding: 0 var(--space-2); border: var(--hairline) solid transparent; border-radius: var(--radius-input); background: transparent; color: var(--ink); font: inherit; }
+  .forwarded { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4); border-radius: var(--radius-input); background: var(--ground); color: var(--ink-2); }
+  .fwd-text { margin-top: var(--space-2); max-height: calc(var(--control-l) * 4); overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
   .name { font-weight: var(--ui-weight); color: var(--ink); }
   .message { padding: var(--space-7) var(--space-8) var(--space-8); display: flex; flex-direction: column; gap: var(--space-6); }
-  .from { display: grid; grid-template-columns: var(--avatar-xl) minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; }
+  .from { display: grid; grid-template-columns: var(--avatar-xl) minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: center; }
+  .message:has(details[open]) { position: relative; z-index: 3; }
   .who { display: flex; flex-direction: column; min-width: 0; }
   .text { max-width: var(--measure-body); white-space: pre-wrap; overflow-wrap: anywhere; }
   .files { display: flex; flex-wrap: wrap; gap: var(--space-2); }

@@ -133,7 +133,50 @@ func (s *stubMail) Read(_ context.Context, id string) (mail.Message, error) {
 	return m, nil
 }
 
-func (s *stubMail) Thread(_ context.Context, id string) ([]mail.Message, error) {
+func (s *stubMail) Manage(_ context.Context, a mail.Action, ids []string, folder string) ([]mail.Outcome, []mail.Before, error) {
+	out := []mail.Outcome{}
+	for _, id := range ids {
+		o := mail.Outcome{ID: id}
+		if id == "gone" {
+			o.Error = "not found"
+		}
+		out = append(out, o)
+	}
+	return out, []mail.Before{{ID: ids[0], MailboxIDs: []string{"in"}, Seen: true}},
+		s.record(strings.TrimSpace(fmt.Sprintf("Manage %s %s %s", a, strings.Join(ids, ","), folder)))
+}
+
+func (s *stubMail) Undo(_ context.Context, b []mail.Before) error {
+	return s.record("Undo " + mustJSON(b))
+}
+
+func (s *stubMail) DeleteMessage(_ context.Context, id string) ([]mail.Before, error) {
+	return []mail.Before{{ID: id, MailboxIDs: []string{"se"}, Seen: true}}, s.record("DeleteMessage " + id)
+}
+
+func (s *stubMail) UnreadFrom(_ context.Context, id string) ([]mail.Before, error) {
+	return []mail.Before{{ID: id, MailboxIDs: []string{"in"}, Seen: true}}, s.record("UnreadFrom " + id)
+}
+
+func (s *stubMail) Forward(_ context.Context, id string, d mail.Draft) (string, error) {
+	return "sent-3", s.record("Forward " + id + " " + mustJSON(d))
+}
+
+func (s *stubMail) Folders(context.Context) ([]mail.Folder, error) {
+	return []mail.Folder{{ID: "b1", Name: "Belastingen 2026"}, {ID: "in", Name: "Inbox", Role: "inbox"}, {ID: "tr", Name: "Trash", Role: "trash"}},
+		s.record("Folders")
+}
+
+func (s *stubMail) ListFolder(_ context.Context, id string, p mail.Page) ([]mail.Summary, error) {
+	if err := s.record(fmt.Sprintf("ListFolder %s %d %d", id, p.Offset, p.Limit)); err != nil {
+		return nil, err
+	}
+	return s.summaries()
+}
+
+func (s *stubMail) EmptyTrash(context.Context) (int, error) { return 3, s.record("EmptyTrash") }
+
+func (s *stubMail) Thread(_ context.Context, id string, _ bool) ([]mail.Message, error) {
 	if err := s.record("Thread " + id); err != nil {
 		return nil, err
 	}
@@ -247,6 +290,19 @@ func TestMailVerbs(t *testing.T) {
 		{"undecide", []string{"undecide", "news@fluyo.test"}, "", "Undecide news@fluyo.test"},
 		{"clear", []string{"clear", "updates"}, "", "Clear updates"},
 		{"restore", []string{"restore", "updates", "m1", "gone"}, "", "Restore updates m1,gone"},
+		{"restore-conversation", []string{"restore", "eaaaaab"}, "", "Manage restore eaaaaab"},
+		{"archive", []string{"archive", "eaaaaab", "gone"}, "", "Manage archive eaaaaab,gone"},
+		{"undo", []string{"undo"}, "", `Undo [{"id":"eaaaaab","mailboxIds":["in"],"seen":true}]`},
+		{"delete", []string{"delete", "eaaaaab"}, "", "Manage delete eaaaaab"},
+		{"delete-message", []string{"delete", "--message", "eaaaaab"}, "", "DeleteMessage eaaaaab"},
+		{"spam-json", []string{"spam", "--json", "eaaaaab"}, "", "Manage spam eaaaaab"},
+		{"unread", []string{"unread", "eaaaaab"}, "", "Manage unread eaaaaab"},
+		{"unread-from", []string{"unread", "--from", "eaaaaab"}, "", "UnreadFrom eaaaaab"},
+		{"move", []string{"move", "eaaaaab", "--folder", "belastingen 2026"}, "", "Manage move eaaaaab b1"},
+		{"folders", []string{"folders"}, "", "Folders"},
+		{"list-folder", []string{"list", "--folder", "b1"}, "", "ListFolder b1 0 20"},
+		{"empty-trash", []string{"empty-trash", "--yes"}, "", "EmptyTrash"},
+		{"forward", []string{"forward", "eaaaaab", "--to", "ines@fluyo.test", "--body", "FYI"}, "", `Forward eaaaaab {"to":[{"name":"","email":"ines@fluyo.test"}],"text":"FYI"}`},
 		{"to-reply", []string{"to-reply", "eaaaaab"}, "", "ToReply eaaaaab true"},
 		{"to-reply-off", []string{"to-reply", "eaaaaab", "--off"}, "", "ToReply eaaaaab false"},
 		{"keep", []string{"keep", "eaaaaab"}, "", "Keep eaaaaab true"},
@@ -304,7 +360,10 @@ func TestMailErrors(t *testing.T) {
 	check(1, "decision", "decide", "news@fluyo.test", "maybe")   // the API's 422 detail names the field
 	check(2, "Usage: fluyo mail read <id>", "read")
 	check(2, "--to and --subject are required", "send", "--subject", "x", "--body", "y")
-	check(2, "unknown verb", "delete", "x")
+	check(2, "unknown verb", "zap", "x")
+	check(2, "add --yes", "empty-trash")
+	check(2, "--folder is required", "move", "eaaaaab")
+	check(1, `no folder "Nope"`, "move", "eaaaaab", "--folder", "Nope")
 
 	f.live = "" // the server no longer accepts the token
 	check(1, "run `fluyo login <address>`", "list")
@@ -367,7 +426,7 @@ func TestMailCoversAPI(t *testing.T) {
 	n := 0
 	for path, ops := range spec.Paths {
 		for method, op := range ops {
-			if !slices.Contains(op.Tags, "Mail") && !slices.Contains(op.Tags, "Triage") {
+			if !slices.Contains(op.Tags, "Mail") && !slices.Contains(op.Tags, "Triage") && !slices.Contains(op.Tags, "Manage") {
 				continue
 			}
 			n++
@@ -376,7 +435,7 @@ func TestMailCoversAPI(t *testing.T) {
 			}
 		}
 	}
-	if n != len(covered) {
+	if covered = slices.Compact(slices.Sorted(slices.Values(covered))); n != len(covered) {
 		t.Errorf("spec has %d mail operations, the verbs name %d", n, len(covered))
 	}
 }

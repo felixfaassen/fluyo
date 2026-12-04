@@ -1,14 +1,21 @@
 <script lang="ts">
   import type { Stream, Summary } from "../lib/api";
   import { listTime, senderName, shortName } from "../lib/format";
-  import { go, lists } from "../lib/state.svelte";
+  import { go, lists, selection } from "../lib/state.svelte";
+  import Icon from "./Icon.svelte";
   import Avatar from "./Avatar.svelte";
   import StatusPill from "./StatusPill.svelte";
 
   // One row per conversation: everyone in it, the count, the subject and the newest line. A new
   // (unread) row sits in the list card; a seen row stands on the ground and lights up on hover.
-  let { m, first = false, stream }: { m: Summary; first?: boolean; stream?: Stream } = $props();
-  const href = $derived(`/message/${encodeURIComponent(m.id)}`);
+  // The checkbox puts the row in the selection; it shows on hover, on focus and while any row is ticked.
+  let { m, first = false, stream, onrestore }: { m: Summary; first?: boolean; stream?: Stream; onrestore?: () => void } = $props();
+  const href = $derived(`/message/${encodeURIComponent(m.id)}${stream === "trash" ? "?trash=true" : ""}`);
+  const checked = $derived(selection.ids.includes(m.id));
+  function tick(e: Event) {
+    const on = (e.currentTarget as HTMLInputElement).checked;
+    selection.ids = on ? [...selection.ids, m.id] : selection.ids.filter((x) => x !== m.id);
+  }
   const people = $derived(m.participants?.length ? m.participants : (m.from ?? []));
   const who = $derived(people.map((a) => a.name || a.email).join(", ") || senderName(m.from));
   const count = $derived(m.count ?? 1);
@@ -40,8 +47,20 @@
   {#if pill}<StatusPill kind={pill} />{/if}
 {/snippet}
 
+{#snippet pick()}
+  <label class="pick" class:on={selection.ids.length > 0}>
+    <input type="checkbox" class="focus" {checked} onchange={tick} data-testid="select-row" /><span class="sr">Select the conversation with {who}</span>
+  </label>
+{/snippet}
+
+{#snippet restore()}
+  {#if onrestore}<button type="button" class="btn btn-s press focus restore" onclick={onrestore}><Icon name="restore" />Restore</button>{/if}
+{/snippet}
+
 {#if m.unread}
-  <a {href} onclick={open} class="row new focus" class:first data-testid="message-row">
+  <div class="wrap new" class:first class:checked>
+  {@render pick()}
+  <a {href} onclick={open} class="row focus" data-testid="message-row">
     {@render faces()}
     <span class="text">
       <span class="line">{@render head(true)}</span>
@@ -50,8 +69,12 @@
     </span>
     <span class="t-small muted time">{listTime(m.receivedAt, new Date())}</span>
   </a>
+  {@render restore()}
+  </div>
 {:else}
-  <a {href} onclick={open} class="row seen row-hover focus" data-testid="message-row">
+  <div class="wrap seen row-hover" class:checked>
+  {@render pick()}
+  <a {href} onclick={open} class="row focus" data-testid="message-row">
     {@render faces()}
     <span class="text">
       <span class="line">{@render head(false)}</span>
@@ -59,17 +82,32 @@
     </span>
     <span class="t-small muted time">{listTime(m.receivedAt, new Date())}</span>
   </a>
+  {@render restore()}
+  </div>
 {/if}
 
 <style>
+  .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); border: var(--hairline) solid transparent; }
+  .wrap.checked { background: var(--surface-focus); }
+  .pick {
+    flex: none; display: flex; align-items: center; justify-content: center; width: var(--control-l); height: var(--control-l);
+    margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) calc(var(--space-2) * -1) calc(var(--space-3) * -1);
+    opacity: 0; cursor: pointer;
+  }
+  .pick input { width: var(--icon-s); height: var(--icon-s); margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .wrap:hover .pick, .pick:focus-within, .pick.on, .checked .pick { opacity: 1; }
+  @media (hover: none) { .pick { opacity: 1; } }
+  .restore { flex: none; margin-left: auto; }
   .row {
-    display: grid; grid-template-columns: calc(var(--avatar-s) * 2 - var(--space-2)) minmax(0, 1fr) auto; gap: var(--space-3); align-items: start;
+    flex: 1 1 calc(var(--pile-min) - var(--control-l)); min-width: 0; display: grid; grid-template-columns: calc(var(--avatar-s) * 2 - var(--space-2)) minmax(0, 1fr) auto; gap: var(--space-3); align-items: start;
     border: var(--hairline) solid transparent; text-decoration: none; color: var(--ink);
   }
-  .row:hover { color: var(--ink); }
+  .wrap .row:hover { color: var(--ink); }
+  .row { border-radius: var(--radius-row); }
   .new { padding: var(--space-5); border-top-color: var(--divider); }
   .new.first { border-top-color: transparent; border-radius: var(--radius-card) var(--radius-card) 0 0; }
-  .seen { padding: var(--space-3) var(--space-5); border-radius: var(--radius-row); color: var(--ink-2); }
+  .seen { padding: var(--space-3) var(--space-5); border-radius: var(--radius-row); }
+  .seen .row { color: var(--ink-2); }
   .faces { display: flex; height: var(--avatar-l); }
   .faces :global(.avatar.s) { margin-top: var(--space-1); }
   .faces :global(.avatar.s + .avatar.s) { margin-left: calc(var(--space-2) * -1); }

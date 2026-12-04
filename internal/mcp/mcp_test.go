@@ -34,7 +34,19 @@ func (f *fake) Read(_ context.Context, id string) (mail.Message, error) {
 	}
 	return mail.Message{Summary: mail.Summary{ID: id}}, f.err
 }
-func (f *fake) Thread(_ context.Context, id string) ([]mail.Message, error) {
+func (f *fake) Manage(_ context.Context, _ mail.Action, ids []string, _ string) ([]mail.Outcome, []mail.Before, error) {
+	return []mail.Outcome{{ID: ids[0]}}, []mail.Before{{ID: ids[0], MailboxIDs: []string{"in"}}}, f.err
+}
+func (f *fake) Undo(context.Context, []mail.Before) error                    { return f.err }
+func (f *fake) DeleteMessage(context.Context, string) ([]mail.Before, error) { return nil, f.err }
+func (f *fake) UnreadFrom(context.Context, string) ([]mail.Before, error)    { return nil, f.err }
+func (f *fake) Forward(context.Context, string, mail.Draft) (string, error)  { return "new", f.err }
+func (f *fake) Folders(context.Context) ([]mail.Folder, error)               { return nil, f.err }
+func (f *fake) ListFolder(context.Context, string, mail.Page) ([]mail.Summary, error) {
+	return nil, f.err
+}
+func (f *fake) EmptyTrash(context.Context) (int, error) { return 0, f.err }
+func (f *fake) Thread(_ context.Context, id string, _ bool) ([]mail.Message, error) {
 	return []mail.Message{{Summary: mail.Summary{ID: "m1", ThreadID: id}}}, f.err
 }
 func (f *fake) Seen(context.Context, string, bool) error                          { return f.err }
@@ -159,7 +171,7 @@ func TestToolsCoverAPI(t *testing.T) {
 	n := 0
 	for _, methods := range doc.Paths {
 		for _, o := range methods {
-			if slices.Contains(o.Tags, "Mail") || slices.Contains(o.Tags, "Triage") {
+			if slices.Contains(o.Tags, "Mail") || slices.Contains(o.Tags, "Triage") || slices.Contains(o.Tags, "Manage") {
 				n++
 				if !slices.Contains(covered, o.OperationID) {
 					t.Errorf("operation %s has no MCP tool", o.OperationID)
@@ -280,7 +292,7 @@ func TestInputMistakesAreInstructions(t *testing.T) {
 	}{
 		{"read_message", map[string]any{"id": "gone"}, "No message with id gone. Call list_stream or search first"},
 		{"read_message", map[string]any{}, "needs an id"},
-		{"list_stream", map[string]any{"stream": "archive"}, "list_stream did not accept the arguments (stream:"},
+		{"list_stream", map[string]any{"stream": "junk"}, "list_stream did not accept the arguments (stream:"},
 		{"search", map[string]any{"q": "x", "folder": "y"}, `search takes no argument "folder"`},
 	} {
 		r, err := s.CallTool(context.Background(), &sdk.CallToolParams{Name: c.tool, Arguments: c.args})
