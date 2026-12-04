@@ -22,7 +22,7 @@ func TestSignatureContract(t *testing.T) {
 	if s.Admin || s.Email != name+"@"+domain {
 		t.Fatalf("get-signature: %+v", s)
 	}
-	call(t, tok, cli, "PUT", "/api/v1/settings/signature", map[string]string{"role": "Consultant"}, 200, &s)
+	call(t, tok, cli, "PUT", "/api/v1/settings/signature", map[string]string{"name": "Noor Bakker", "role": "Consultant", "phone": ""}, 200, &s)
 	if s.Role != "Consultant" {
 		t.Fatalf("put-signature-fields: %+v", s)
 	}
