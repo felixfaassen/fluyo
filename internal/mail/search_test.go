@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -24,6 +25,26 @@ func TestPrefix(t *testing.T) {
 	} {
 		if got := prefix(c.in); got != c.want {
 			t.Errorf("prefix(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestTextFilter: a prefixed last word goes out both ways in one OR, so it keeps its stems.
+func TestTextFilter(t *testing.T) {
+	or := func(typed, pre string) map[string]any {
+		return map[string]any{"operator": "OR", "conditions": []any{map[string]any{"text": typed}, map[string]any{"text": pre}}}
+	}
+	for _, c := range []struct {
+		in   string
+		want map[string]any
+	}{
+		{"rooms", or("rooms", "rooms*")},
+		{"workshop pak", or("workshop pak", "workshop pak*")},
+		{"rooms ", map[string]any{"text": "rooms"}},
+		{`"upper room"`, map[string]any{"text": `"upper room"`}},
+	} {
+		if got := textFilter(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("textFilter(%q) = %v, want %v", c.in, got, c.want)
 		}
 	}
 }

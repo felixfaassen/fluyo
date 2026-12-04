@@ -118,12 +118,53 @@ test("↓ then ↵ opens a result, Back returns to the results and Back again to
   await expect(page).toHaveURL(/\/stream\/updates$/);
 });
 
-test("esc in the field goes back to the stream page", async ({ page }) => {
+test("↓ before the answer for the typed text moves into that answer once it is on screen", async ({ page }) => {
+  let held: Route | undefined;
+  await stub(page, (r, q) => (q === "pakh" ? void (held = r) : json(r, { items: found(q) })));
+  await page.goto("/search?q=pak");
+  await expect(rows(page)).toHaveCount(3);
+  await field(page).focus();
+  await page.keyboard.press("End");
+  await page.keyboard.type("h");
+  await page.keyboard.press("ArrowDown"); // within the pause: the three rows on screen are for "pak"
+  await expect(field(page)).toBeFocused();
+  await expect.poll(() => held).toBeTruthy();
+  await json(held!, { items: found("pakh") });
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).first()).toBeFocused();
+});
+
+test("esc in the field goes back to the stream page, without a new history entry", async ({ page }) => {
   await stub(page);
   await fromStream(page);
   await page.keyboard.type("pak");
+  await expect(page).toHaveURL(/\/search\?q=pak$/);
   await expect(rows(page)).toHaveCount(3);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/stream\/updates$/);
   await expect(page.locator("#search-side")).toHaveValue("");
+  await page.goForward();
+  await expect(page).toHaveURL(/\/search\?q=pak$/);
+});
+
+test("a composition (a dead key, an IME) stays in the sidebar field until it is done", async ({ page }) => {
+  await stub(page);
+  await fromStream(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "´", selectionStart: 1, selectionEnd: 1 });
+  await expect(page.locator("#search-side")).toBeFocused();
+  await expect(page).toHaveURL(/\/stream\/updates$/);
+  await cdp.send("Input.insertText", { text: "é" });
+  await expect(page).toHaveURL(/\/search\?q=%C3%A9$/);
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveValue("é");
+});
+
+test("esc on a search opened from its address goes to the Inbox", async ({ page }) => {
+  await stub(page);
+  await page.goto("/search?q=pak");
+  await expect(rows(page)).toHaveCount(3);
+  await field(page).focus();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/$/);
 });

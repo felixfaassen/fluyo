@@ -20,8 +20,8 @@ export function replace(path: string) {
   route.search = location.search;
 }
 
-/** Where the search page's back link goes: the last page before search. */
-export const searchBack = $state({ href: "/", label: "Inbox" });
+/** Where the search page's back link goes: the last page before search; inApp once a page of the app showed before it. */
+export const searchBack = $state({ href: "/", label: "Inbox", inApp: false });
 
 window.addEventListener("popstate", () => {
   route.path = location.pathname;

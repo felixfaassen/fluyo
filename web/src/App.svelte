@@ -60,6 +60,7 @@
     if (view.page === "search" || view.page === "login") return;
     searchBack.href = route.path + route.search;
     searchBack.label = pageName;
+    searchBack.inApp = true;
   });
 
   // The selected row (row 14 of the canvas). Every list marks its rows with data-row (an id) and

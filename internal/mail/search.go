@@ -46,6 +46,18 @@ func ParseQuery(s string) Query {
 	return q
 }
 
+// textFilter is the text condition of a search: the words as typed, or also with the last word as
+// a prefix (see prefix). Stalwart loses a word's stems behind a * ("rooms*" misses "room", which
+// "rooms" finds), so both go in one OR, in the same query.
+func textFilter(text string) map[string]any {
+	typed := strings.TrimSpace(text)
+	p := prefix(strings.TrimLeftFunc(text, unicode.IsSpace))
+	if p == typed {
+		return map[string]any{"text": typed}
+	}
+	return map[string]any{"operator": "OR", "conditions": []any{map[string]any{"text": typed}, map[string]any{"text": p}}}
+}
+
 // prefix makes the last word of text match the start of a word, so search finds mail while that
 // word is being typed: Stalwart matches whole words and their stems, and a word ending in * as a
 // prefix. Text that ends in a space, a quoted last word and one that already ends in * stay as typed.
@@ -133,7 +145,7 @@ var searchProps = slices.Concat(summaryProps, []string{"mailboxIds", "attachment
 const nameScan = 1024
 
 func (m *Mail) search(ctx context.Context, q Query, p Page, collapse bool) ([]email, error) {
-	text := prefix(strings.TrimLeftFunc(q.Text, unicode.IsSpace))
+	text := textFilter(q.Text)
 	q.Text, q.From, q.In = strings.TrimSpace(q.Text), strings.TrimSpace(q.From), strings.TrimSpace(q.In)
 	if q == (Query{}) {
 		return nil, fmt.Errorf("%w: empty search query", ErrInvalid)
@@ -177,7 +189,7 @@ func (m *Mail) search(ctx context.Context, q Query, p Page, collapse bool) ([]em
 
 	// Stalwart's matches up to the end of the page, merged with the names matched in the scan.
 	res, err := m.c.Call(ctx,
-		query(slices.Concat(base, []any{map[string]any{"text": text}}), 0, p.Offset+p.Limit, collapse, "0"),
+		query(slices.Concat(base, []any{text}), 0, p.Offset+p.Limit, collapse, "0"),
 		query(slices.Concat(base, []any{map[string]any{"hasAttachment": true}}), 0, nameScan, false, "1"))
 	if err != nil {
 		return nil, err

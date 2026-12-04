@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import Icon from "../components/Icon.svelte";
   import SearchRow from "../components/SearchRow.svelte";
   import Skeleton from "../components/Skeleton.svelte";
@@ -37,17 +37,22 @@
   });
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let entering = false; // ↵ or ↓ came before the answer for the text: focus its first row once it is on screen
   function typing() {
+    entering = false;
     clearTimeout(timer);
     timer = setTimeout(() => replace(hrefOf({ ...s, q: text })), 250);
   }
   // A pending replace after the page closed would bring /search back over the page opened.
   $effect(() => () => clearTimeout(timer));
   // ↵ and ↓ search what is typed now and move into the results, where j and k walk them; esc goes back.
+  const firstRow = () => document.querySelector<HTMLElement>("main [data-row]")?.focus();
   function into() {
+    const answered = text === s.q && !loading; // the rows on screen are the answer for this text
     clearTimeout(timer);
     replace(hrefOf({ ...s, q: text }));
-    document.querySelector<HTMLElement>("main [data-row]")?.focus();
+    if (answered) firstRow();
+    else entering = true;
   }
   function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -61,7 +66,9 @@
       e.preventDefault();
       clearTimeout(timer);
       text = "";
-      go(searchBack.href);
+      // Opened from a page of the app: Back is that page, without a new history entry.
+      if (searchBack.inApp) history.back();
+      else go(searchBack.href);
     }
   }
   const set = (change: Partial<Search>) => {
@@ -90,8 +97,13 @@
     error = null;
     slow = false;
     run((signal) => api.search(q, 50, signal), () => (slow = true)).then(
-      (r) => r && ([items, loading, slow, shown] = [r, false, false, withoutOperators(q.q).trim()]),
-      (err) => ([error, loading, slow] = [handle(err), false, false]),
+      (r) => {
+        if (!r) return;
+        [items, loading, slow, shown] = [r, false, false, withoutOperators(q.q).trim()];
+        if (entering) void tick().then(firstRow);
+        entering = false;
+      },
+      (err) => ([error, loading, slow, entering] = [handle(err), false, false, false]),
     );
   });
 

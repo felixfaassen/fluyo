@@ -18,7 +18,8 @@
   // results follow the typing there (row 13 of the canvas).
   let q = $state("");
   function typing(e: Event) {
-    if (!q.trim()) return;
+    // Mid-composition (a dead key, an IME) the text is not final: compositionend hands it over.
+    if ((e as InputEvent).isComposing || !q.trim()) return;
     const at = (e.currentTarget as HTMLInputElement).selectionStart ?? q.length;
     // One history entry for a search: Back returns to the page the person came from.
     (route.path === "/search" ? replace : go)(`/search?q=${encodeURIComponent(q)}`);
@@ -41,7 +42,7 @@
 
   <form role="search" class="search focus-within" onsubmit={search}>
     <Icon name="search" />
-    <input bind:value={q} oninput={typing} type="search" id="search-side" aria-label="Search all mail" aria-keyshortcuts="/" placeholder="Search" autocomplete="off" enterkeyhint="search" />
+    <input bind:value={q} oninput={typing} oncompositionend={typing} type="search" id="search-side" aria-label="Search all mail" aria-keyshortcuts="/" placeholder="Search" autocomplete="off" enterkeyhint="search" />
     <kbd class="key t-caption" aria-hidden="true">/</kbd>
   </form>
 
