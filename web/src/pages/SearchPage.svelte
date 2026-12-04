@@ -41,6 +41,8 @@
     clearTimeout(timer);
     timer = setTimeout(() => replace(hrefOf({ ...s, q: text })), 250);
   }
+  // A pending replace after the page closed would bring /search back over the page opened.
+  $effect(() => () => clearTimeout(timer));
   function submit(e: SubmitEvent) {
     e.preventDefault();
     clearTimeout(timer);
@@ -60,6 +62,7 @@
     const q = { ...s };
     void tries;
     if (empty) {
+      asked++; // an answer still on its way for the old text is dropped
       [items, loading, error] = [[], false, null];
       return;
     }

@@ -67,3 +67,13 @@ test("a search that finds nothing says so, and its button clears the filter", as
   await expect(page.getByTestId("search-row")).toHaveCount(3);
   expect(asked).toEqual(["q=pakhuis+roadmap&limit=50&hasAttachment=true", "q=pakhuis+roadmap&limit=50"]);
 });
+
+test("a result opened right after typing stays open", async ({ page }) => {
+  await stub(page);
+  await page.goto("/search?q=pakhuis");
+  await expect(page.getByTestId("search-row")).toHaveCount(3);
+  await page.getByRole("searchbox", { name: "Search all mail" }).last().pressSequentially(" ");
+  await page.getByTestId("search-row").first().click();
+  await page.waitForTimeout(400); // past the typing delay
+  await expect(page).toHaveURL(/\/message\/m1$/);
+});
