@@ -367,5 +367,5 @@
   .tab.on { color: var(--ink); font-weight: var(--body-strong-weight); }
   .pill { display: flex; align-items: center; justify-content: center; width: var(--tab-pill-w); height: var(--tab-pill-h); border-radius: var(--radius-pill); }
   .on .pill { background: var(--accent-tint); }
-  .write { background: var(--accent); color: var(--on-accent); }
+  .write, .on .write { background: var(--accent); color: var(--on-accent); }
 </style>

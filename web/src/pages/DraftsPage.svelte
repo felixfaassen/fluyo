@@ -48,7 +48,7 @@
           </span>
           <span class="text">
             <span class="line"><span class="name">{who}</span><span class="pill t-caption">Draft</span></span>
-            <span class="ellipsis">{d.subject || "(no subject)"}{#if d.preview}<span class="muted"> · {d.preview}</span>{/if}</span>
+            <span class="ellipsis">{d.subject || "(no subject)"}{#if d.preview}<span class="muted">{` · ${d.preview}`}</span>{/if}</span>
           </span>
           <span class="t-small muted time">{listTime(d.savedAt, new Date())}</span>
         </a>
