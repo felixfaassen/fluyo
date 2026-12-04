@@ -14,7 +14,7 @@ import (
 
 // upload sends the file at path to attach, its type taken from its extension.
 func upload(ctx context.Context, cl *client.Client, path string) (mail.Attachment, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(filepath.Clean(path)) // the person names their own file to attach
 	if err != nil {
 		return mail.Attachment{}, err
 	}

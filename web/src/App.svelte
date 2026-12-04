@@ -13,7 +13,9 @@
     searchBack, selection, session, streams, toast, togglePile, barMenu,
   } from "./lib/state.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
+  import ComposePage from "./pages/ComposePage.svelte";
   import DecidePage from "./pages/DecidePage.svelte";
+  import DraftsPage from "./pages/DraftsPage.svelte";
   import FolderPage from "./pages/FolderPage.svelte";
   import Login from "./pages/Login.svelte";
   import NewSendersPage from "./pages/NewSendersPage.svelte";
@@ -25,6 +27,9 @@
   const view = $derived.by(() => {
     if (route.path === "/login") return { page: "login" as const };
     if (route.path === "/search") return { page: "search" as const };
+    if (route.path === "/drafts") return { page: "drafts" as const };
+    const draft = route.path.match(/^\/compose(?:\/(.+))?$/);
+    if (draft) return { page: "compose" as const, id: draft[1] ? decodeURIComponent(draft[1]) : "" };
     const m = route.path.match(/^\/(message|reply)\/(.+)$/);
     if (m) return { page: "thread" as const, id: decodeURIComponent(m[2]), focus: m[1] === "reply", trash: new URLSearchParams(route.search).get("trash") === "true" };
     const folder = route.path.match(/^\/folder\/(.+)$/);
@@ -39,7 +44,7 @@
     view.page === "stream" ? view.stream
     : view.page === "folder" ? view.id
     : view.page === "thread" ? (view.trash ? "trash" : view.focus ? "toreply" : "inbox")
-    : view.page === "sender" ? "newsenders" : "",
+    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" ? view.page : "",
   );
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
@@ -55,12 +60,12 @@
   const pageName = $derived(
     view.page === "stream" ? nameOf(view.stream)
     : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
-    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : "Conversation",
+    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : "Conversation",
   );
 
   // Search's back link returns to the last page before it.
   $effect(() => {
-    if (view.page === "search" || view.page === "login") return;
+    if (view.page === "search" || view.page === "login" || view.page === "compose") return;
     searchBack.href = route.path + route.search;
     searchBack.label = pageName;
   });
@@ -157,8 +162,9 @@
       announce("Refreshing.");
       void refresh().then(loadFolders).then(() => announce("Up to date."));
     } else if (k === "c") {
+      if (view.page === "compose") return;
       done();
-      announce("Writing a new message comes in a later release. Reply works on any conversation.");
+      go("/compose");
     } else if (k === "z") {
       if (!last.undo) return;
       done();
@@ -274,6 +280,10 @@
       {#if selectable}<div class="selection"><SelectionBar items={selectable.items} kind={selectable.kind} /></div>{/if}
       {#if view.page === "search"}
         <SearchPage />
+      {:else if view.page === "compose"}
+        <ComposePage id={view.id} />
+      {:else if view.page === "drafts"}
+        <DraftsPage />
       {:else if view.page === "thread"}
         <ThreadPage id={view.id} focus={view.focus} trash={view.trash} onsent={announce} />
       {:else if view.page === "folder"}
@@ -313,7 +323,9 @@
           <span class="pill"><Icon name={t.key} class="icon-m" /></span>{t.label}
         </a>
       {/each}
-      <span class="tab placeholder" aria-disabled="true" title="Coming in a later release"><span class="pill write"><Icon name="write" class="icon-m" /></span>Write</span>
+      <a href="/compose" onclick={(e) => nav(e, "/compose")} aria-current={active === "compose" ? "page" : undefined} class="tab press focus" class:on={active === "compose"} data-testid="write-tab">
+        <span class="pill write"><Icon name="write" class="icon-m" /></span>Write
+      </a>
     </nav>
   </div>
 {/if}
@@ -356,5 +368,4 @@
   .pill { display: flex; align-items: center; justify-content: center; width: var(--tab-pill-w); height: var(--tab-pill-h); border-radius: var(--radius-pill); }
   .on .pill { background: var(--accent-tint); }
   .write { background: var(--accent); color: var(--on-accent); }
-  .placeholder { opacity: .55; }
 </style>

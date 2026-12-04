@@ -85,6 +85,46 @@ export interface Message extends Summary {
   streams: Stream[] | null;
 }
 
+/** A file on a message or a draft: blobId names its bytes in the mail server. */
+export interface Attachment {
+  blobId: string;
+  name: string;
+  type: string;
+  size: number;
+}
+
+/** What New message sends or saves; draft names the saved version it replaces. */
+export interface Draft {
+  to?: Address[];
+  cc?: Address[];
+  bcc?: Address[];
+  subject?: string;
+  text?: string;
+  attachments?: Attachment[];
+  draft?: string;
+}
+
+/** A draft in the Drafts mailbox, whole. */
+export interface SavedDraft {
+  id: string;
+  savedAt: string;
+  to: Address[] | null;
+  cc: Address[] | null;
+  bcc: Address[] | null;
+  subject: string;
+  text: string;
+  attachments: Attachment[] | null;
+}
+
+/** A draft in the Drafts list. */
+export interface DraftSummary {
+  id: string;
+  savedAt: string;
+  to: Address[] | null;
+  subject: string;
+  preview: string;
+}
+
 /** ApiError carries the status and the request id the server log and audit entry name. */
 export class ApiError extends Error {
   status: number;
@@ -103,7 +143,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Fluyo-Client", "web");
   headers.set("Accept", "application/json");
-  if (init.body !== undefined) headers.set("Content-Type", "application/json");
+  if (init.body !== undefined && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   let res: Response;
   try {
     res = await fetch(path, { ...init, headers, credentials: "same-origin" });
@@ -202,6 +242,20 @@ export const api = {
   unreadFrom: async (id: string) => (await call<{ undo: Before[] }>(`${mail}/messages/${encodeURIComponent(id)}/unread-from`, post())).undo,
   forward: (id: string, d: { to: Address[]; subject?: string; text: string }) =>
     call<{ id: string }>(`${mail}/messages/${encodeURIComponent(id)}/forward`, post(d)),
+  /** Who to suggest in an address field, newest first, and the largest file the mail server takes. */
+  composeInfo: () => call<{ people: Address[] | null; maxUpload: number }>(`${mail}/compose`),
+  drafts: async () => (await call<{ items: DraftSummary[] }>(`${mail}/drafts?limit=100`)).items,
+  draft: (id: string) => call<SavedDraft>(`${mail}/drafts/${encodeURIComponent(id)}`),
+  /** Saves d in Drafts, in place of d.draft, and returns the new id. */
+  saveDraft: async (d: Draft) => (await call<{ id: string }>(`${mail}/drafts`, post(d))).id,
+  deleteDraft: (id: string) => call<void>(`${mail}/drafts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Sends a new message; with d.draft, that draft leaves Drafts once it is sent. */
+  send: async (d: Draft) => (await call<{ id: string }>(`${mail}/messages`, post(d))).id,
+  /** Stores a file to attach; a file over the mail server's limit answers 413. */
+  upload: (f: File, signal?: AbortSignal) =>
+    call<Attachment>(`${mail}/attachments?name=${encodeURIComponent(f.name)}`, {
+      method: "POST", body: f, signal, headers: { "Content-Type": f.type || "application/octet-stream" },
+    }),
   folders: async () => (await call<{ items: Folder[] }>(`${mail}/folders`)).items,
   folder: async (id: string, limit = 50) => (await call<{ items: Summary[] }>(`${mail}/folders/${encodeURIComponent(id)}?limit=${limit}`)).items,
   emptyTrash: async () => (await call<{ deleted: number }>(`${mail}/trash/empty`, post())).deleted,

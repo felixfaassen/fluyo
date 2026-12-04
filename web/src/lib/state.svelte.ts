@@ -1,4 +1,4 @@
-import { api, ApiError, type Action, type Before, type Decision, type Folder, type Pile, type Stream, type Summary } from "./api";
+import { api, ApiError, type Action, type Before, type Decision, type DraftSummary, type Folder, type Pile, type Stream, type Summary } from "./api";
 import { doneText, outcome, pileText } from "./manage";
 import { moment } from "./remind";
 import { decisionText, isFrom } from "./triage";
@@ -114,6 +114,22 @@ export async function loadFolder(id: string) {
   }
 }
 
+/** The Drafts mailbox: the sidebar counts it, the Drafts page lists it. */
+export const drafts = $state<{ items: DraftSummary[]; loading: boolean; loaded: boolean; error: ApiError | null }>({ items: [], loading: false, loaded: false, error: null });
+
+export async function loadDrafts() {
+  drafts.loading = true;
+  drafts.error = null;
+  try {
+    drafts.items = await api.drafts();
+  } catch (err) {
+    drafts.error = handle(err);
+  } finally {
+    drafts.loading = false;
+    drafts.loaded = true;
+  }
+}
+
 /** Loads every list that was loaded before, one by one: after an action or its undo, each may have changed. */
 export async function refresh() {
   for (const p of places) if (lists[p.key].loaded && session.user) await load(p.key);
@@ -215,6 +231,7 @@ export async function loadAll(first: Stream) {
     if (s.key !== first && session.user) await load(s.key);
   }
   if (session.user) await loadFolders();
+  if (session.user) await loadDrafts();
 }
 
 /** The status bar at the foot of the page: a short confirmation, with a button (Undo, or label) when undo is given. */

@@ -223,15 +223,27 @@ func sendMail(tc *tls.Config, user, password, addr, subject string) error {
 
 // imapFind logs in, selects INBOX and searches for the subject; just enough IMAP for the contract.
 func imapFind(tc *tls.Config, user, password, subject string) error {
-	conn, err := tls.Dial("tcp", imaps, tc)
+	out, err := imapRun(tc, user, password, "SELECT INBOX", fmt.Sprintf("SEARCH SUBJECT %q", subject))
 	if err != nil {
 		return err
+	}
+	if len(imapHits(out[1])) == 0 {
+		return errors.New("message not in INBOX")
+	}
+	return nil
+}
+
+// imapRun logs in and runs the commands in order, returning each one's untagged lines.
+func imapRun(tc *tls.Config, user, password string, cmds ...string) ([][]string, error) {
+	conn, err := tls.Dial("tcp", imaps, tc)
+	if err != nil {
+		return nil, err
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
 	r := bufio.NewReader(conn)
 	if _, err := r.ReadString('\n'); err != nil {
-		return err
+		return nil, err
 	}
 	n := 0
 	cmd := func(line string) ([]string, error) {
@@ -249,7 +261,7 @@ func imapFind(tc *tls.Config, user, password, subject string) error {
 			l = strings.TrimRight(l, "\r\n")
 			if strings.HasPrefix(l, tag+" ") {
 				if !strings.HasPrefix(l, tag+" OK") {
-					return nil, fmt.Errorf("IMAP %s", strings.TrimPrefix(l, tag+" "))
+					return nil, fmt.Errorf("IMAP %s: %s", line, strings.TrimPrefix(l, tag+" "))
 				}
 				return untagged, nil
 			}
@@ -257,22 +269,28 @@ func imapFind(tc *tls.Config, user, password, subject string) error {
 		}
 	}
 	if _, err := cmd(fmt.Sprintf("LOGIN %q %q", user, password)); err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := cmd("SELECT INBOX"); err != nil {
-		return err
-	}
-	lines, err := cmd(fmt.Sprintf("SEARCH SUBJECT %q", subject))
-	if err != nil {
-		return err
+	var out [][]string
+	for _, c := range cmds {
+		lines, err := cmd(c)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, lines)
 	}
 	_, _ = cmd("LOGOUT")
+	return out, nil
+}
+
+// imapHits is the message numbers of a SEARCH answer.
+func imapHits(lines []string) []string {
 	for _, l := range lines {
-		if strings.HasPrefix(l, "* SEARCH ") && len(strings.Fields(l)) > 2 {
-			return nil
+		if f := strings.Fields(l); len(f) > 2 && f[0] == "*" && f[1] == "SEARCH" {
+			return f[2:]
 		}
 	}
-	return errors.New("message not in INBOX")
+	return nil
 }
 
 // retry gives asynchronous delivery up to 30 seconds.
