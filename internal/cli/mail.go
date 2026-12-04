@@ -110,7 +110,7 @@ var mailVerbs = []mailVerb{
 		flags: func(c *mailCmd) {
 			c.folder = c.String("folder", "", "folder `name` or id, as `fluyo mail folders` lists it")
 		}, run: (*app).mailMove},
-	{name: "undo", args: "", summary: "undo the last archive, delete, spam, unread, move or restore made with this CLI", nargs: 0,
+	{name: "undo", args: "", summary: "undo the last archive, delete, spam, unread, move, restore, to-reply, keep or remind made with this CLI", nargs: 0,
 		example: "fluyo mail undo", ops: []string{"undo"}, run: (*app).mailUndo},
 	{name: "folders", args: "", summary: "the folders: the Inbox, the Archive, the trash, Junk and the folders made in any mail app", nargs: 0,
 		example: "fluyo mail folders", ops: []string{"list-folders"}, run: (*app).mailFolders},
@@ -127,19 +127,19 @@ var mailVerbs = []mailVerb{
 			c.subject = c.String("subject", "", "subject (default: Fwd: and the original subject)")
 			c.bodyFlags()
 		}, run: (*app).mailForward},
-	{name: "to-reply", args: "<id> [--off]", summary: "add the conversation of a message to To reply, or take it out with --off", nargs: 1,
-		example: "fluyo mail to-reply eaaaaab", ops: []string{"put-to-reply", "delete-to-reply"},
+	{name: "to-reply", args: "<id>... [--off]", summary: "add the conversations of these messages to To reply, or take them out with --off", nargs: -1,
+		example: "fluyo mail to-reply eaaaaab eaaaaac", ops: []string{"put-to-reply", "delete-to-reply"},
 		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
-			return a.mailMark(ctx, c, "To reply", (*client.Client).ToReply)
+			return a.mailPile(ctx, c, mail.ToReply, time.Time{})
 		}},
-	{name: "keep", args: "<id> [--off]", summary: "add the conversation of a message to Keep, or take it out with --off", nargs: 1,
+	{name: "keep", args: "<id>... [--off]", summary: "add the conversations of these messages to Keep, or take them out with --off", nargs: -1,
 		example: "fluyo mail keep eaaaaab --off", ops: []string{"put-keep", "delete-keep"},
 		flags: (*mailCmd).offFlag, run: func(a *app, ctx context.Context, c *mailCmd) error {
-			return a.mailMark(ctx, c, "Keep", (*client.Client).Keep)
+			return a.mailPile(ctx, c, mail.Keep, time.Time{})
 		}},
-	{name: "remind", args: "<id> <when> | <id> --off", summary: "take the conversation of a message out of the Inbox until <when>: later, tomorrow, next-week, " +
-		"a duration such as 2h, or a time such as \"2026-12-14 08:00\"; --off brings it back now", nargs: -1,
-		example: "fluyo mail remind eaaaaab tomorrow", ops: []string{"put-remind", "delete-remind"},
+	{name: "remind", args: "<id>... <when> | <id>... --off", summary: "take the conversations of these messages out of the Inbox until <when>: later, tomorrow, next-week, " +
+		"a duration such as 2h, or a time such as \"2026-12-14 08:00\"; --off brings them back now", nargs: -1,
+		example: "fluyo mail remind eaaaaab eaaaaac tomorrow", ops: []string{"put-remind", "delete-remind"},
 		flags: (*mailCmd).offFlag, run: (*app).mailRemind},
 }
 
@@ -555,16 +555,19 @@ func (a *app) mailRestore(ctx context.Context, c *mailCmd) error {
 	return nil
 }
 
-func (a *app) mailMark(ctx context.Context, c *mailCmd, pile string, set func(*client.Client, context.Context, string, bool) error) error {
-	cl, err := a.client(ctx, c)
-	if err != nil {
-		return err
+// mailPile puts the conversations of the arguments on pile p, or takes them off with --off.
+func (a *app) mailPile(ctx context.Context, c *mailCmd, p mail.Stream, at time.Time) error {
+	name := map[mail.Stream]string{mail.ToReply: "To reply", mail.Keep: "Keep", mail.Remind: "Remind me"}[p]
+	done := "Added to " + name + ":"
+	switch {
+	case *c.off && p == mail.Remind:
+		done = "Brought back to the Inbox:"
+	case *c.off:
+		done = "Took out of " + name + ":"
+	case p == mail.Remind:
+		done = "Reminding you at " + at.Format("Mon 2 Jan 15:04") + ":"
 	}
-	done := "Added " + c.args[0] + " to " + pile
-	if *c.off {
-		done = "Took " + c.args[0] + " out of " + pile
-	}
-	return a.printDone(c, done, set(cl, ctx, c.args[0], !*c.off))
+	return a.managed(ctx, c, func(cl *client.Client) (client.Managed, []byte, error) { return cl.Pile(ctx, p, !*c.off, at, c.args) }, done)
 }
 
 // printDone reports a write without a response body: the message, or {} with --json.
@@ -594,26 +597,20 @@ func (a *app) printJSON(raw []byte, err error) error {
 }
 
 func (a *app) mailRemind(ctx context.Context, c *mailCmd) error {
-	if *c.off != (len(c.args) == 1) || len(c.args) > 2 {
-		_, _ = fmt.Fprintln(a.errOut, "fluyo mail remind: give <id> <when>, or <id> --off")
+	if len(c.args) < 1 || !*c.off && len(c.args) < 2 {
+		_, _ = fmt.Fprintln(a.errOut, "fluyo mail remind: give <id>... <when>, or <id>... --off")
 		return errUsage
 	}
 	var at time.Time
 	if !*c.off {
 		var err error
-		if at, err = parseWhen(c.args[1], a.now()); err != nil {
+		if at, err = parseWhen(c.args[len(c.args)-1], a.now()); err != nil {
 			_, _ = fmt.Fprintf(a.errOut, "fluyo mail remind: %v\n", err)
 			return errUsage
 		}
+		c.args = c.args[:len(c.args)-1]
 	}
-	cl, err := a.client(ctx, c)
-	if err != nil {
-		return err
-	}
-	if *c.off {
-		return a.printDone(c, "Brought "+c.args[0]+" back to the Inbox", cl.Unremind(ctx, c.args[0]))
-	}
-	return a.printDone(c, "Reminding you of "+c.args[0]+" at "+at.Format("Mon 2 Jan 15:04"), cl.Remind(ctx, c.args[0], at))
+	return a.mailPile(ctx, c, mail.Remind, at)
 }
 
 // parseWhen reads a reminder time in local time, with the moments the web's Remind me offers:

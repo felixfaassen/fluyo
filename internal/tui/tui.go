@@ -28,8 +28,7 @@ type API interface {
 	Send(ctx context.Context, d mail.Draft) (string, []byte, error)
 	Reply(ctx context.Context, id string, d mail.Draft) (string, []byte, error)
 	Decide(ctx context.Context, sender string, d mail.Decision) error
-	ToReply(ctx context.Context, id string, on bool) error
-	Keep(ctx context.Context, id string, on bool) error
+	Pile(ctx context.Context, p mail.Stream, on bool, at time.Time, ids []string) (client.Managed, []byte, error)
 	Manage(ctx context.Context, a mail.Action, ids []string, folder string) (client.Managed, []byte, error)
 	Undo(ctx context.Context, before []mail.Before) error
 	Folders(ctx context.Context) ([]mail.Folder, []byte, error)
@@ -79,7 +78,7 @@ type Model struct {
 	body    textarea.Model    // reply and compose text
 	focus   int               // compose: 0–2 a field, 3 the body
 	confirm bool              // asking whether to discard the draft
-	marked  map[string]bool   // s: the conversations a, d, U and v act on, by id, instead of the cursor's
+	marked  map[string]bool   // s: the conversations a, d, U, v, t and p act on, by id, instead of the cursor's
 	undo    []mail.Before     // what z puts back: the undo list of the last action
 	folders []mail.Folder     // v: where the conversations can move
 	pick    int               // v: the folder under the cursor
@@ -358,18 +357,29 @@ func (m Model) browseKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.body.Blur()
 		return m, m.fields[0].Focus()
 	case "t", "p":
-		if sel != nil {
-			s, name, set := mail.ToReply, "To reply", m.api.ToReply
+		if ids := m.targets(); len(ids) > 0 {
+			s := mail.ToReply
 			if k == "p" {
-				s, name, set = mail.Keep, "Keep", m.api.Keep
+				s = mail.Keep
 			}
-			on, id := !m.in(s, *sel), sel.ID
-			text := "Added to " + name
-			if !on {
-				text = "Took out of " + name
+			// On the pile unless every target is on it already: then t and p take them off.
+			on := false
+			for _, id := range ids {
+				it := mail.Summary{ID: id}
+				if m.open != nil && m.open.ID == id {
+					it = m.open.Summary
+				}
+				for _, x := range m.items() {
+					if x.ID == id {
+						it = x
+					}
+				}
+				on = on || !m.in(s, it)
 			}
-			reload := m.changed(s)
-			return m, func() tea.Msg { return doneMsg{text: text, err: set(m.ctx, id, on), reload: reload} }
+			if m.mode != reading {
+				m.marked = nil
+			}
+			return m, m.pile(s, on, ids)
 		}
 	case "y", "u", "e", "x":
 		if sel != nil && m.current() == mail.NewSenders && m.results == nil && len(sel.From) > 0 {
@@ -433,7 +443,7 @@ func (m Model) browseKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// targets is what a, d, U and v act on: the open message while one is read, else the conversations
+// targets is what a, d, U, v, t and p act on: the open message while one is read, else the conversations
 // ticked with s in the list, else the one under the cursor.
 func (m Model) targets() []string {
 	if m.mode == reading && m.open != nil {
@@ -468,6 +478,36 @@ func (m Model) manage(a mail.Action, ids []string, f mail.Folder) tea.Cmd {
 			}
 		}
 		return doneMsg{text: doneText(a, done, len(res.Results)-done, f.Name), reload: mail.Streams, undo: res.Undo}
+	}
+}
+
+// pile puts the conversations of ids on pile s or takes them off; z can undo it.
+func (m Model) pile(s mail.Stream, on bool, ids []string) tea.Cmd {
+	reload := m.changed(s)
+	return func() tea.Msg {
+		res, _, err := m.api.Pile(m.ctx, s, on, time.Time{}, ids)
+		if err != nil {
+			return doneMsg{err: err}
+		}
+		done := 0
+		for _, r := range res.Results {
+			if r.Error == "" {
+				done++
+			}
+		}
+		n := "1 conversation"
+		if done != 1 {
+			n = fmt.Sprintf("%d conversations", done)
+		}
+		name := map[mail.Stream]string{mail.ToReply: "To reply", mail.Keep: "Keep"}[s]
+		text := "Added " + n + " to " + name
+		if !on {
+			text = "Took " + n + " out of " + name
+		}
+		if failed := len(res.Results) - done; failed > 0 {
+			text += fmt.Sprintf("; %d could not be changed", failed)
+		}
+		return doneMsg{text: text + " · z undoes", reload: reload, undo: res.Undo}
 	}
 }
 

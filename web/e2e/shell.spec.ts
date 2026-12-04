@@ -39,7 +39,7 @@ test("the Inbox lists conversations, one opens folded with the reply at the end,
     thread.push({ ...full("sent1", felix, "Thanks Ruben, the upper room is perfect.", today), streams: [] });
     return json(r, { id: "sent1" }, 201);
   });
-  await page.route("**/api/v1/mail/messages/m5/keep", (r) => r.fulfill({ status: 204 }));
+  await page.route("**/api/v1/mail/conversations/keep", (r) => json(r, { results: [{ id: "m5" }], undo: [] }));
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Good (morning|afternoon|evening), Felix$/);

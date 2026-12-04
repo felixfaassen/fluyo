@@ -76,15 +76,17 @@ var tools = []tool{
 		"Only clear when the user asked for it."},
 	{name: "restore_stream", ops: []string{"restore-stream"}, desc: "Undo clear_stream: move the given message ids from the " +
 		"Archive folder back into Updates or Receipts. Ids not in the Archive folder are skipped and returned."},
-	{name: "to_reply", ops: []string{"put-to-reply", "delete-to-reply"}, desc: "Put the conversation of a message on the user's To reply pile " +
-		"(on true, the default) or take it off (on false). It stays in its stream; a new message in it joins To reply. Take the id from list_stream or search."},
-	{name: "keep", ops: []string{"put-keep", "delete-keep"}, desc: "Put the conversation of a message on the user's Keep pile, for things to " +
-		"keep at hand (on true, the default), or take it off (on false). It stays in its stream; a new message in it joins Keep. " +
-		"Take the id from list_stream or search."},
-	{name: "remind", ops: []string{"put-remind", "delete-remind"}, desc: "Remind the user of a conversation later: with on true " +
-		"(the default) and at (an RFC 3339 time in the future), the conversation leaves the Inbox for Remind me and comes back to the " +
+	{name: "to_reply", ops: []string{"put-to-reply", "delete-to-reply"}, desc: "Put the conversations of the given message ids on the user's To reply pile " +
+		"(on true, the default) or take them off (on false). They stay in their stream; a new message in one joins To reply. Take the ids from list_stream or search. " +
+		"Returns results per id and an undo list."},
+	{name: "keep", ops: []string{"put-keep", "delete-keep"}, desc: "Put the conversations of the given message ids on the user's Keep pile, for things to " +
+		"keep at hand (on true, the default), or take them off (on false). They stay in their stream; a new message in one joins Keep. " +
+		"Take the ids from list_stream or search. Returns results per id and an undo list."},
+	{name: "remind", ops: []string{"put-remind", "delete-remind"}, desc: "Remind the user of conversations later: with on true " +
+		"(the default) and at (an RFC 3339 time in the future), the conversations of the given message ids leave the Inbox for Remind me and each comes back to the " +
 		"top of the Inbox, unread, at that time or when a new message arrives in it; its newest message gets a new id. " +
-		"With on false the reminder is cancelled and the conversation is back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search. " +
+		"With on false the reminders are cancelled and the conversations are back in the Inbox now. Only set a reminder the user asked for. Take the ids from list_stream or search. " +
+		"Returns results per id and an undo list. " +
 		"The user's first reminder is set in the web app; before that this tool answers that it must be."},
 	{name: "forward", ops: []string{"forward"}, desc: "Forward a message to someone: the user's text, then the original quoted under its " +
 		"headers, with its attachments. Only forward what the user asked to; take the id from list_stream, search or read_thread."},
@@ -94,7 +96,7 @@ var tools = []tool{
 	{name: "mark_unread", ops: []string{"mark-unread"}, desc: manageDesc("Mark the conversations of the given message ids unread.")},
 	{name: "move", ops: []string{"move"}, desc: manageDesc("Move the conversations of the given message ids to a folder; take the folder id from list_folders.")},
 	{name: "restore", ops: []string{"restore"}, desc: manageDesc("Bring conversations back from the Archive, the trash or Junk to the sender's stream; take the ids from list_stream with archive or trash.")},
-	{name: "undo", ops: []string{"undo"}, desc: "Undo archive, delete, mark_spam, mark_unread, move, restore, delete_message or unread_from: pass the undo list it returned."},
+	{name: "undo", ops: []string{"undo"}, desc: "Undo archive, delete, mark_spam, mark_unread, move, restore, to_reply, keep, remind, delete_message or unread_from: pass the undo list it returned."},
 	{name: "delete_message", ops: []string{"delete-message"}, desc: "Delete one message, not its whole conversation: it moves to the trash. Returns an undo list. " +
 		"Take the id from read_thread."},
 	{name: "unread_from", ops: []string{"unread-from"}, desc: "Mark a message and every later message of its conversation unread. Returns an undo list. Take the id from read_thread."},

@@ -21,6 +21,13 @@ export function doneText(action: Action, n: number, folder = ""): string {
   }
 }
 
+/** The status line after a pile action: "3 conversations on To reply.", "2 conversations taken off Keep." or "2 conversations come back tomorrow at 08:00." */
+export function pileText(pile: string, on: boolean, n: number, at = ""): string {
+  const what = conversations(n);
+  if (pile === "Remind me") return on ? `${what} ${n === 1 ? "comes" : "come"} back ${at}.` : `${what} ${n === 1 ? "is back in its stream" : "are back in their streams"}.`;
+  return on ? `${what} on ${pile}.` : `${what} taken off ${pile}.`;
+}
+
 /** The ids an action changed, and a sentence for the ones it could not change ("" when none failed). */
 export function outcome(m: Managed): { done: string[]; failed: string } {
   const done = m.results.filter((r) => !r.error).map((r) => r.id);

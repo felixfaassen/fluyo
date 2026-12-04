@@ -61,13 +61,13 @@ Verbs:
   spam         mark the conversations of these messages as spam: they move to the Junk folder
   unread       mark the conversations of these messages unread; --from marks that message and every later one
   move         move the conversations of these messages to a folder
-  undo         undo the last archive, delete, spam, unread, move or restore made with this CLI
+  undo         undo the last archive, delete, spam, unread, move, restore, to-reply, keep or remind made with this CLI
   folders      the folders: the Inbox, the Archive, the trash, Junk and the folders made in any mail app
   empty-trash  delete every message in the trash for good; there is no undo
   forward      forward a message with its attachments; your text comes from --body, --body-file or stdin
-  to-reply     add the conversation of a message to To reply, or take it out with --off
-  keep         add the conversation of a message to Keep, or take it out with --off
-  remind       take the conversation of a message out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings it back now
+  to-reply     add the conversations of these messages to To reply, or take them out with --off
+  keep         add the conversations of these messages to Keep, or take them out with --off
+  remind       take the conversations of these messages out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings them back now
 
 Every verb takes --json and --api <url>. `fluyo mail <verb> --help` shows its flags.
 ```
@@ -410,7 +410,7 @@ Flags:
 ```
 Usage: fluyo mail undo 
 
-undo the last archive, delete, spam, unread, move or restore made with this CLI.
+undo the last archive, delete, spam, unread, move, restore, to-reply, keep or remind made with this CLI.
 
 Example:
   fluyo mail undo
@@ -490,12 +490,12 @@ Flags:
 ## fluyo mail to-reply
 
 ```
-Usage: fluyo mail to-reply <id> [--off]
+Usage: fluyo mail to-reply <id>... [--off]
 
-add the conversation of a message to To reply, or take it out with --off.
+add the conversations of these messages to To reply, or take them out with --off.
 
 Example:
-  fluyo mail to-reply eaaaaab
+  fluyo mail to-reply eaaaaab eaaaaac
 
 Flags:
   -api url
@@ -509,9 +509,9 @@ Flags:
 ## fluyo mail keep
 
 ```
-Usage: fluyo mail keep <id> [--off]
+Usage: fluyo mail keep <id>... [--off]
 
-add the conversation of a message to Keep, or take it out with --off.
+add the conversations of these messages to Keep, or take them out with --off.
 
 Example:
   fluyo mail keep eaaaaab --off
@@ -528,12 +528,12 @@ Flags:
 ## fluyo mail remind
 
 ```
-Usage: fluyo mail remind <id> <when> | <id> --off
+Usage: fluyo mail remind <id>... <when> | <id>... --off
 
-take the conversation of a message out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings it back now.
+take the conversations of these messages out of the Inbox until <when>: later, tomorrow, next-week, a duration such as 2h, or a time such as "2026-12-14 08:00"; --off brings them back now.
 
 Example:
-  fluyo mail remind eaaaaab tomorrow
+  fluyo mail remind eaaaaab eaaaaac tomorrow
 
 Flags:
   -api url

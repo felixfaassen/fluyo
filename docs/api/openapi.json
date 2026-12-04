@@ -74,6 +74,11 @@
               "null"
             ]
           },
+          "remind": {
+            "description": "When the message was due back from Remind me, if it had a reminder",
+            "format": "date-time",
+            "type": "string"
+          },
           "seen": {
             "description": "Whether the message was read",
             "type": "boolean"
@@ -827,13 +832,26 @@
         "additionalProperties": false,
         "properties": {
           "at": {
-            "description": "When the message comes back (RFC 3339), in the future",
+            "description": "When the conversations come back (RFC 3339), in the future",
             "format": "date-time",
             "type": "string"
+          },
+          "ids": {
+            "description": "Message ids, one per conversation: the id list-stream gives",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
-          "at"
+          "at",
+          "ids"
         ],
         "type": "object"
       },
@@ -1404,6 +1422,88 @@
         ]
       }
     },
+    "/api/v1/mail/conversations/keep": {
+      "delete": {
+        "description": "Acts on every message of the conversation of each id; your own replies stay in Sent. Each conversation stays in its stream. A new message in a conversation on Keep joins it. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "delete-keep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take conversations out of Keep",
+        "tags": [
+          "Triage"
+        ]
+      },
+      "put": {
+        "description": "Acts on every message of the conversation of each id; your own replies stay in Sent. Each conversation stays in its stream. A new message in a conversation on Keep joins it. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "put-keep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add conversations to Keep",
+        "tags": [
+          "Triage"
+        ]
+      }
+    },
     "/api/v1/mail/conversations/move": {
       "post": {
         "description": "Every message of each conversation moves to the folder, out of every stream and pile. list-folders gives the folders. Your own replies stay in Sent. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
@@ -1443,6 +1543,88 @@
         "summary": "Move conversations to a folder",
         "tags": [
           "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/conversations/remind": {
+      "delete": {
+        "description": "Their messages keep their ids and their place by date. A conversation that is not in Remind me fails its id. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "delete-remind",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Cancel reminders: the conversations go back to the Inbox now",
+        "tags": [
+          "Triage"
+        ]
+      },
+      "put": {
+        "description": "Each conversation leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. At the time it comes back to the top of the Inbox, unread: its newest message with a new id, the others in place. A new message in the conversation ends the reminder early. A second call changes the time. The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own audit entry, create-scheduler-key. Before that key exists a token request answers 409; a web session from before Remind me answers 403 and signs in again. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "put-remind",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Put-remindRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remind me: take conversations out of their stream until a time",
+        "tags": [
+          "Triage"
         ]
       }
     },
@@ -1527,6 +1709,88 @@
         "summary": "Mark conversations as spam",
         "tags": [
           "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/conversations/to-reply": {
+      "delete": {
+        "description": "Acts on every message of the conversation of each id; your own replies stay in Sent. Each conversation stays in its stream. A new message in a conversation on To reply joins it. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "delete-to-reply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take conversations out of To reply",
+        "tags": [
+          "Triage"
+        ]
+      },
+      "put": {
+        "description": "Acts on every message of the conversation of each id; your own replies stay in Sent. Each conversation stays in its stream. A new message in a conversation on To reply joins it. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "operationId": "put-to-reply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add conversations to To reply",
+        "tags": [
+          "Triage"
         ]
       }
     },
@@ -1859,164 +2123,6 @@
         ]
       }
     },
-    "/api/v1/mail/messages/{id}/keep": {
-      "delete": {
-        "description": "Acts on every message of the conversation; your own replies stay in Sent. The conversation stays in its stream. A new message in a conversation on Keep joins it.",
-        "operationId": "delete-keep",
-        "parameters": [
-          {
-            "description": "Message id",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "Message id",
-              "maxLength": 255,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Take the conversation of a message out of Keep",
-        "tags": [
-          "Triage"
-        ]
-      },
-      "put": {
-        "description": "Acts on every message of the conversation; your own replies stay in Sent. The conversation stays in its stream. A new message in a conversation on Keep joins it.",
-        "operationId": "put-keep",
-        "parameters": [
-          {
-            "description": "Message id",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "Message id",
-              "maxLength": 255,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Add the conversation of a message to Keep",
-        "tags": [
-          "Triage"
-        ]
-      }
-    },
-    "/api/v1/mail/messages/{id}/remind": {
-      "delete": {
-        "description": "Its messages keep their ids and their place by date. A conversation that is not in Remind me is an error.",
-        "operationId": "delete-remind",
-        "parameters": [
-          {
-            "description": "Message id",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "Message id",
-              "maxLength": 255,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Cancel a reminder: the conversation goes back to the Inbox now",
-        "tags": [
-          "Triage"
-        ]
-      },
-      "put": {
-        "description": "The conversation leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. At the time it comes back to the top of the Inbox, unread: its newest message with a new id, the others in place. A new message in the conversation ends the reminder early. A second call changes the time. The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own audit entry, create-scheduler-key. Before that key exists a token request answers 409; a web session from before Remind me answers 403 and signs in again.",
-        "operationId": "put-remind",
-        "parameters": [
-          {
-            "description": "Message id",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "Message id",
-              "maxLength": 255,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Put-remindRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Remind me: take the conversation of a message out of its stream until a time",
-        "tags": [
-          "Triage"
-        ]
-      }
-    },
     "/api/v1/mail/messages/{id}/reply": {
       "post": {
         "description": "To defaults to the original's Reply-To or From, Subject to Re: and the original subject. With all, the reply goes to everyone in the conversation: the original's sender and recipients, its Cc in Cc, without you.",
@@ -2141,80 +2247,6 @@
         "summary": "Mark the conversation of a message as seen",
         "tags": [
           "Mail"
-        ]
-      }
-    },
-    "/api/v1/mail/messages/{id}/to-reply": {
-      "delete": {
-        "description": "Acts on every message of the conversation; your own replies stay in Sent. The conversation stays in its stream. A new message in a conversation on To reply joins it.",
-        "operationId": "delete-to-reply",
-        "parameters": [
-          {
-            "description": "Message id",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "Message id",
-              "maxLength": 255,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Take the conversation of a message out of To reply",
-        "tags": [
-          "Triage"
-        ]
-      },
-      "put": {
-        "description": "Acts on every message of the conversation; your own replies stay in Sent. The conversation stays in its stream. A new message in a conversation on To reply joins it.",
-        "operationId": "put-to-reply",
-        "parameters": [
-          {
-            "description": "Message id",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "description": "Message id",
-              "maxLength": 255,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Add the conversation of a message to To reply",
-        "tags": [
-          "Triage"
         ]
       }
     },
@@ -2779,7 +2811,7 @@
     },
     "/api/v1/mail/undo": {
       "post": {
-        "description": "Puts messages back as an action's undo list says they were: in those mailboxes, read or unread.",
+        "description": "Puts messages back as an action's undo list says they were: in those mailboxes, read or unread, on those piles, with that reminder.",
         "operationId": "undo",
         "requestBody": {
           "content": {

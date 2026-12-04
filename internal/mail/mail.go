@@ -545,25 +545,78 @@ func (m *Mail) get(ctx context.Context, id string, props []string) (email, error
 
 // ToReply adds the conversation of message id to To reply (on) or takes it out; it stays in its stream.
 func (m *Mail) ToReply(ctx context.Context, id string, on bool) error {
-	return m.mark(ctx, id, mailboxOf[ToReply], on)
+	return m.pileOne(ctx, ToReply, on, time.Time{}, id)
 }
 
 // Keep adds the conversation of message id to Keep (on) or takes it out; it stays in its stream.
 func (m *Mail) Keep(ctx context.Context, id string, on bool) error {
-	return m.mark(ctx, id, mailboxOf[Keep], on)
+	return m.pileOne(ctx, Keep, on, time.Time{}, id)
+}
+
+func (m *Mail) pileOne(ctx context.Context, s Stream, on bool, at time.Time, id string) error {
+	if err := m.ensure(ctx); err != nil {
+		return err
+	}
+	patches, _, err := m.pilePlan(ctx, s, on, at, id)
+	if err != nil {
+		return err
+	}
+	return m.update(ctx, patches)
+}
+
+// Piles are the streams Pile puts conversations on and takes them off.
+var Piles = []Stream{ToReply, Keep, Remind}
+
+// Pile puts the conversation of each message id on pile s (on) or takes it off: To reply and
+// Keep as ToReply and Keep do, Remind me as Remind (until at) and Unremind do. Each conversation
+// succeeds or fails on its own, reported per id; Before holds what Undo needs for every message
+// that changed.
+func (m *Mail) Pile(ctx context.Context, s Stream, on bool, at time.Time, ids []string) ([]Outcome, []Before, error) {
+	if !slices.Contains(Piles, s) {
+		return nil, nil, fmt.Errorf("%w: %q is no pile", ErrInvalid, s)
+	}
+	if s == Remind && on && at.IsZero() {
+		return nil, nil, fmt.Errorf("%w: a reminder needs a time", ErrInvalid)
+	}
+	if err := m.ensure(ctx); err != nil {
+		return nil, nil, err
+	}
+	out, before := m.each(ctx, ids, func(id string) (map[string]map[string]any, []Before, error) {
+		return m.pilePlan(ctx, s, on, at, id)
+	})
+	return out, before, nil
+}
+
+// pilePlan returns the patches that put the conversation of message id on pile s or take it off,
+// and its messages as they were.
+func (m *Mail) pilePlan(ctx context.Context, s Stream, on bool, at time.Time, id string) (map[string]map[string]any, []Before, error) {
+	msgs, err := m.threadOf(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	var patches map[string]map[string]any
+	switch {
+	case s == Remind && on:
+		patches = m.remind(msgs, id, at)
+	case s == Remind:
+		if patches = m.unremind(msgs); len(patches) == 0 {
+			return nil, nil, fmt.Errorf("%w: the conversation is not in Remind me", ErrInvalid)
+		}
+	default:
+		patches = m.mark(msgs, id, m.boxes[mailboxOf[s]], on)
+	}
+	var before []Before
+	for _, e := range msgs {
+		if patches[e.ID] != nil {
+			before = append(before, m.before(e))
+		}
+	}
+	return patches, before, nil
 }
 
 // mark puts every received message of the conversation in the mailbox, or takes every message
 // of it out. The user's own replies stay in Sent only.
-func (m *Mail) mark(ctx context.Context, id, key string, on bool) error {
-	if err := m.ensure(ctx); err != nil {
-		return err
-	}
-	msgs, err := m.threadOf(ctx, id)
-	if err != nil {
-		return err
-	}
-	box := m.boxes[key]
+func (m *Mail) mark(msgs []email, id, box string, on bool) map[string]map[string]any {
 	patches := map[string]map[string]any{}
 	for _, e := range msgs {
 		switch {
@@ -573,7 +626,7 @@ func (m *Mail) mark(ctx context.Context, id, key string, on bool) error {
 			patches[e.ID] = map[string]any{"mailboxIds/" + box: nil} // JMAP removes a patched key whose value is null
 		}
 	}
-	return m.update(ctx, patches)
+	return patches
 }
 
 // update applies Email/set patches and maps the first failure.
