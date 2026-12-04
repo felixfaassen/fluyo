@@ -60,7 +60,7 @@ var mailVerbs = []mailVerb{
 		}},
 	{name: "search", args: "<text> [--from S] [--has-attachment] [--in PLACE] [--limit N] [--offset N]",
 		summary: "find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; " +
-			"the text may carry from:, has:attachment and in:", nargs: 1,
+			"the text may carry from:, has:attachment and in:, and its last word also matches the start of a word", nargs: 1,
 		example: `fluyo mail search "pakhuis from:ruben in:archive"`, ops: []string{"search"},
 		flags: func(c *mailCmd) {
 			c.sender = c.String("from", "", "only mail from this sender: a name or an address, or part of one")

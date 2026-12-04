@@ -48,7 +48,7 @@ Verbs:
   read         headers, text body and attachments of a message
   thread       every message of a conversation, oldest first, your sent replies included
   seen         mark the conversation of a message as seen, or the message as unseen with --off
-  search       find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; the text may carry from:, has:attachment and in:
+  search       find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; the text may carry from:, has:attachment and in:, and its last word also matches the start of a word
   send         send a new message; the body comes from stdin without --body or --body-file
   reply        reply to the sender; the body comes from stdin without a flag
   decide       decide on a sender waiting in New senders, or on anyone at a domain
@@ -155,7 +155,7 @@ Flags:
 ```
 Usage: fluyo mail search <text> [--from S] [--has-attachment] [--in PLACE] [--limit N] [--offset N]
 
-find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; the text may carry from:, has:attachment and in:.
+find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; the text may carry from:, has:attachment and in:, and its last word also matches the start of a word.
 
 Example:
   fluyo mail search "pakhuis from:ruben in:archive"

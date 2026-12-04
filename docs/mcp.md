@@ -23,7 +23,7 @@ read-only. List the newest conversations in one of the user's streams: one item 
 
 ## search
 
-read-only. Search all of the user's mail by words in the subject, text, attachment names and senders, newest first: every stream, pile, the Archive, the trash, Sent and the folders; Junk only with in spam. Narrow it with from (a sender), hasAttachment and in (a stream, a pile, archive, trash, spam, sent or a folder name), or type them in q as from:ruben, has:attachment, in:archive. One item per conversation, its newest matching message, with in (where it is), piles and matches (attachment names holding a searched word); by message lists every message. Each item's id is what read_message takes, its threadId what read_thread takes.
+read-only. Search all of the user's mail by words in the subject, text, attachment names and senders, newest first: every stream, pile, the Archive, the trash, Sent and the folders; Junk only with in spam. Narrow it with from (a sender), hasAttachment and in (a stream, a pile, archive, trash, spam, sent or a folder name), or type them in q as from:ruben, has:attachment, in:archive. The last word of q also matches the start of a word (pak finds Pakhuis); a space after it or quotes around it search it whole. One item per conversation, its newest matching message, with in (where it is), piles and matches (attachment names holding a searched word); by message lists every message. Each item's id is what read_message takes, its threadId what read_thread takes.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |

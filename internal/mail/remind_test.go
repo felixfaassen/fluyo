@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/felixfaassen/fluyo/internal/jmap"
 )
@@ -279,10 +280,12 @@ func match(f map[string]any, e *email) bool {
 		return false
 	}
 	if text, ok := f["text"].(string); ok {
-		// Every word somewhere in the subject, the preview or the senders: like Stalwart, not in attachment names.
-		hay := strings.ToLower(fmt.Sprint(e.Subject, e.Preview, e.From))
+		// Every word a whole word of the subject, the preview or the senders, or its start when it ends
+		// in *: like Stalwart, not in attachment names.
+		hay := strings.FieldsFunc(strings.ToLower(fmt.Sprint(e.Subject, " ", e.Preview, " ", e.From)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 		for _, w := range strings.Fields(strings.ToLower(text)) {
-			if !strings.Contains(hay, w) {
+			stem, pre := strings.CutSuffix(w, "*")
+			if !slices.ContainsFunc(hay, func(h string) bool { return h == stem || pre && strings.HasPrefix(h, stem) }) {
 				return false
 			}
 		}

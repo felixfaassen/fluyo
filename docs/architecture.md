@@ -112,7 +112,13 @@ need single messages list with `?by=message`.
 keyword, so archived and deleted mail that was on it counts), with Junk and Drafts left out unless
 asked for. Stalwart indexes subjects, bodies, senders and the text inside attachments, not
 attachment names, so Fluyo reads the names of the newest 1,024 messages with an attachment itself
-and merges those hits by date; a word only in an older attachment's name is not found.
+and merges those hits by date; a word only in an older attachment's name is not found. Stalwart
+matches whole words and their stems, so the last word of the text goes out with a `*`, Stalwart's
+prefix match: `pak` finds Pakhuis while it is typed. A space after the last word, quotes around it
+or a `*` the person typed leave it as typed. The web app searches as the person types: the first
+key in the sidebar field opens the results page, which searches again 250 ms after each pause,
+keeps one request in flight (a newer one aborts the older) and, after a 429, 502, 503 or no answer,
+keeps the last results on screen and tries once more after `Retry-After`.
 
 **Archive, delete, spam and move take a conversation out of every stream and pile.** Each sets
 the mailboxes of every received message of the conversation to the one target (the Archive
