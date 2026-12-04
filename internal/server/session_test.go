@@ -200,7 +200,7 @@ func TestWebCSRFHeader(t *testing.T) {
 		t.Fatalf("logout without header: %d", rec.Code)
 	}
 	// With the header the request reaches validation (no body: 400s, not 403).
-	if rec := b.do("PUT", "/api/v1/mail/messages/m1/keep", map[string]string{HeaderClient: "web"}); rec.Code != 204 {
+	if rec := b.do("PUT", "/api/v1/mail/conversations/keep", map[string]string{HeaderClient: "web"}, `{"ids":["m1"]}`); rec.Code != 200 {
 		t.Fatalf("keep with header: %d %s", rec.Code, rec.Body)
 	}
 }

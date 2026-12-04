@@ -63,11 +63,10 @@ func (f *fake) MoveToStream(context.Context, string, mail.Stream) error         
 func (f *fake) Undecide(context.Context, string) error                           { return f.err }
 func (f *fake) Clear(context.Context, mail.Stream) ([]string, error)             { return []string{"m1"}, f.err }
 func (f *fake) Restore(context.Context, mail.Stream, []string) ([]string, error) { return nil, f.err }
-func (f *fake) ToReply(context.Context, string, bool) error                      { return f.err }
-func (f *fake) Keep(context.Context, string, bool) error                         { return f.err }
-func (f *fake) Remind(context.Context, string, time.Time) error                  { return f.err }
-func (f *fake) Unremind(context.Context, string) error                           { return f.err }
-func (f *fake) SchedulerKey(context.Context) (string, error)                     { return "k", f.err }
+func (f *fake) Pile(context.Context, mail.Stream, bool, time.Time, []string) ([]mail.Outcome, []mail.Before, error) {
+	return nil, nil, f.err
+}
+func (f *fake) SchedulerKey(context.Context) (string, error) { return "k", f.err }
 func (f *fake) ListMessages(context.Context, mail.Stream, mail.Page) ([]mail.Summary, error) {
 	return []mail.Summary{{ID: "m1", Subject: "hi"}}, f.err
 }
@@ -204,10 +203,10 @@ var calls = []struct {
 	{"undecide_sender", map[string]any{"sender": "a@x.test"}, "undecide-sender"},
 	{"clear_stream", map[string]any{"stream": "updates"}, "clear-stream"},
 	{"restore_stream", map[string]any{"stream": "updates", "ids": []string{"m1"}}, "restore-stream"},
-	{"to_reply", map[string]any{"id": "m1"}, "put-to-reply"},
-	{"to_reply", map[string]any{"id": "m1", "on": false}, "delete-to-reply"},
-	{"keep", map[string]any{"id": "m1", "on": true}, "put-keep"},
-	{"keep", map[string]any{"id": "m1", "on": false}, "delete-keep"},
+	{"to_reply", map[string]any{"ids": []string{"m1", "m2"}}, "put-to-reply"},
+	{"to_reply", map[string]any{"ids": []string{"m1"}, "on": false}, "delete-to-reply"},
+	{"keep", map[string]any{"ids": []string{"m1"}, "on": true}, "put-keep"},
+	{"keep", map[string]any{"ids": []string{"m1"}, "on": false}, "delete-keep"},
 }
 
 func TestEveryToolWritesOneEntry(t *testing.T) {

@@ -133,30 +133,30 @@ changes mail. Undo clear_stream: move the given message ids from the Archive fol
 
 ## to_reply
 
-changes mail. Put the conversation of a message on the user's To reply pile (on true, the default) or take it off (on false). It stays in its stream; a new message in it joins To reply. Take the id from list_stream or search.
+changes mail. Put the conversations of the given message ids on the user's To reply pile (on true, the default) or take them off (on false). They stay in their stream; a new message in one joins To reply. Take the ids from list_stream or search. Returns results per id and an undo list.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `id` | string | yes | maxLength 255 | Message id |
+| `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
 | `on` | boolean | no | default true | true puts the message on the pile, false takes it off |
 
 ## keep
 
-changes mail. Put the conversation of a message on the user's Keep pile, for things to keep at hand (on true, the default), or take it off (on false). It stays in its stream; a new message in it joins Keep. Take the id from list_stream or search.
+changes mail. Put the conversations of the given message ids on the user's Keep pile, for things to keep at hand (on true, the default), or take them off (on false). They stay in their stream; a new message in one joins Keep. Take the ids from list_stream or search. Returns results per id and an undo list.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `id` | string | yes | maxLength 255 | Message id |
+| `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
 | `on` | boolean | no | default true | true puts the message on the pile, false takes it off |
 
 ## remind
 
-changes mail. Remind the user of a conversation later: with on true (the default) and at (an RFC 3339 time in the future), the conversation leaves the Inbox for Remind me and comes back to the top of the Inbox, unread, at that time or when a new message arrives in it; its newest message gets a new id. With on false the reminder is cancelled and the conversation is back in the Inbox now. Only set a reminder the user asked for. Take the id from list_stream or search. The user's first reminder is set in the web app; before that this tool answers that it must be.
+changes mail. Remind the user of conversations later: with on true (the default) and at (an RFC 3339 time in the future), the conversations of the given message ids leave the Inbox for Remind me and each comes back to the top of the Inbox, unread, at that time or when a new message arrives in it; its newest message gets a new id. With on false the reminders are cancelled and the conversations are back in the Inbox now. Only set a reminder the user asked for. Take the ids from list_stream or search. Returns results per id and an undo list. The user's first reminder is set in the web app; before that this tool answers that it must be.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `at` | string | no |  | When the message comes back (RFC 3339), in the future |
-| `id` | string | yes | maxLength 255 | Message id |
+| `at` | string | no |  | When the conversations come back (RFC 3339), in the future |
+| `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
 | `on` | boolean | no | default true | true puts the message on the pile, false takes it off |
 
 ## forward
@@ -224,11 +224,11 @@ changes mail. Bring conversations back from the Archive, the trash or Junk to th
 
 ## undo
 
-changes mail. Undo archive, delete, mark_spam, mark_unread, move, restore, delete_message or unread_from: pass the undo list it returned.
+changes mail. Undo archive, delete, mark_spam, mark_unread, move, restore, to_reply, keep, remind, delete_message or unread_from: pass the undo list it returned.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `undo` | array of object {id, mailboxIds, marks, seen} | yes | minItems 1; maxItems 10000 | The undo list an action returned |
+| `undo` | array of object {id, mailboxIds, marks, remind, seen} | yes | minItems 1; maxItems 10000 | The undo list an action returned |
 
 ## delete_message
 

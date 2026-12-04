@@ -10,6 +10,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/felixfaassen/fluyo/internal/client"
 	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
@@ -20,11 +21,16 @@ func manageVerb(a mail.Action, done string) func(*app, context.Context, *mailCmd
 }
 
 func (a *app) manage(ctx context.Context, c *mailCmd, act mail.Action, folder, done string) error {
+	return a.managed(ctx, c, func(cl *client.Client) (client.Managed, []byte, error) { return cl.Manage(ctx, act, c.args, folder) }, done)
+}
+
+// managed runs an action on conversations, keeps its undo list and reports it per id.
+func (a *app) managed(ctx context.Context, c *mailCmd, run func(*client.Client) (client.Managed, []byte, error), done string) error {
 	cl, err := a.client(ctx, c)
 	if err != nil {
 		return err
 	}
-	res, raw, err := cl.Manage(ctx, act, c.args, folder)
+	res, raw, err := run(cl)
 	if err == nil {
 		err = saveUndo(res.Undo)
 	}

@@ -84,14 +84,14 @@ func (f *fakeAPI) Decide(_ context.Context, sender string, d mail.Decision) erro
 	return f.err
 }
 
-func (f *fakeAPI) ToReply(_ context.Context, id string, on bool) error {
-	f.calls = append(f.calls, fmt.Sprintf("toreply %s %v", id, on))
-	return f.err
-}
-
-func (f *fakeAPI) Keep(_ context.Context, id string, on bool) error {
-	f.calls = append(f.calls, fmt.Sprintf("keep %s %v", id, on))
-	return f.err
+func (f *fakeAPI) Pile(_ context.Context, p mail.Stream, on bool, _ time.Time, ids []string) (client.Managed, []byte, error) {
+	f.calls = append(f.calls, fmt.Sprintf("%s %s %v", p, strings.Join(ids, ","), on))
+	var out client.Managed
+	for _, id := range ids {
+		out.Results = append(out.Results, mail.Outcome{ID: id})
+		out.Undo = append(out.Undo, mail.Before{ID: id, MailboxIDs: []string{"inbox"}})
+	}
+	return out, nil, f.err
 }
 
 // Manage takes the conversations out of every stream, as archive, delete and move do; unread leaves them.
@@ -282,8 +282,24 @@ func TestToReplyAndKeepToggle(t *testing.T) {
 	if got := strings.Join(f.writes(), ","); got != want {
 		t.Errorf("calls %s, want %s", got, want)
 	}
-	if m.status != "Added to Keep" {
+	if m.status != "Added 1 conversation to Keep · z undoes" {
 		t.Errorf("status %q", m.status)
+	}
+}
+
+// With rows ticked, t and p act on the ticks, as a and d do, and z undoes it.
+func TestPileTicked(t *testing.T) {
+	f := newFake()
+	m := keys(t, start(t, f, 120), "s", "j", "s", "t")
+	if got := strings.Join(f.writes(), ","); got != "toreply a1,j1 true" {
+		t.Errorf("calls %s", got)
+	}
+	if len(m.marked) != 0 || m.status != "Added 2 conversations to To reply · z undoes" {
+		t.Errorf("marked %v, status %q", m.marked, m.status)
+	}
+	keys(t, m, "z")
+	if got := f.writes(); len(got) != 1 || !strings.HasPrefix(got[0], "undo ") {
+		t.Errorf("z: %v", got)
 	}
 }
 

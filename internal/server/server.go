@@ -48,10 +48,7 @@ type Mailer interface {
 	Undecide(ctx context.Context, sender string) error
 	Clear(ctx context.Context, s mail.Stream) ([]string, error)
 	Restore(ctx context.Context, s mail.Stream, ids []string) ([]string, error)
-	ToReply(ctx context.Context, id string, on bool) error
-	Keep(ctx context.Context, id string, on bool) error
-	Remind(ctx context.Context, id string, at time.Time) error
-	Unremind(ctx context.Context, id string) error
+	Pile(ctx context.Context, p mail.Stream, on bool, at time.Time, ids []string) ([]mail.Outcome, []mail.Before, error)
 	SchedulerKey(ctx context.Context) (string, error)
 }
 
@@ -344,46 +341,55 @@ func register(api huma.API, c Config) {
 		return sent(ctx, id, err)
 	})
 
+	// The piles take a selection, as archive does: results per id and an undo list.
+	pileOut := func(ctx context.Context, p mail.Stream, on bool, at time.Time, ids []string, x Mailer) (*manageOutput, error) {
+		res, before, err := x.Pile(ctx, p, on, at, ids)
+		return manageOut(ctx, res, before, err)
+	}
+	const pileCommon = " Each conversation succeeds or fails on its own; results say which. " +
+		"undo lists every message that changed as it was: send it to undo to put them back."
 	for _, mark := range []struct {
 		path, name string
-		set        func(Mailer) func(context.Context, string, bool) error
+		pile       mail.Stream
 	}{
-		{"to-reply", "To reply", func(x Mailer) func(context.Context, string, bool) error { return x.ToReply }},
-		{"keep", "Keep", func(x Mailer) func(context.Context, string, bool) error { return x.Keep }},
+		{"to-reply", "To reply", mail.ToReply},
+		{"keep", "Keep", mail.Keep},
 	} {
 		for _, on := range []bool{true, false} {
-			method, verb := http.MethodPut, "Add the conversation of a message to "
+			method, verb := http.MethodPut, "Add conversations to "
 			if !on {
-				method, verb = http.MethodDelete, "Take the conversation of a message out of "
+				method, verb = http.MethodDelete, "Take conversations out of "
 			}
 			huma.Register(api, huma.Operation{
 				OperationID: strings.ToLower(method) + "-" + mark.path, Method: method,
-				Path: prefix + "/messages/{id}/" + mark.path, DefaultStatus: http.StatusNoContent,
+				Path:    prefix + "/conversations/" + mark.path,
 				Summary: verb + mark.name, Tags: []string{"Triage"},
-				Description: "Acts on every message of the conversation; your own replies stay in Sent. The conversation stays in its stream. " +
-					"A new message in a conversation on " + mark.name + " joins it.",
-			}, func(ctx context.Context, in *MessageID) (*struct{}, error) {
-				return nil, apiErr(ctx, mark.set(m(ctx))(ctx, in.ID, on))
+				Description: "Acts on every message of the conversation of each id; your own replies stay in Sent. Each conversation stays in its stream. " +
+					"A new message in a conversation on " + mark.name + " joins it." + pileCommon,
+			}, func(ctx context.Context, in *struct{ Body Selection }) (*manageOutput, error) {
+				target(ctx, in.Body.IDs...)
+				return pileOut(ctx, mark.pile, on, time.Time{}, in.Body.IDs, m(ctx))
 			})
 		}
 	}
 
 	huma.Register(api, huma.Operation{
-		OperationID: "put-remind", Method: http.MethodPut, Path: prefix + "/messages/{id}/remind", DefaultStatus: http.StatusNoContent,
-		Summary: "Remind me: take the conversation of a message out of its stream until a time", Tags: []string{"Triage"},
-		Description: "The conversation leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. " +
+		OperationID: "put-remind", Method: http.MethodPut, Path: prefix + "/conversations/remind",
+		Summary: "Remind me: take conversations out of their stream until a time", Tags: []string{"Triage"},
+		Description: "Each conversation leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. " +
 			"At the time it comes back to the top of the Inbox, unread: its newest message with a new id, the others in place. " +
 			"A new message in the conversation ends the reminder early. A second call changes the time. " +
 			"The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key " +
 			"for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own " +
 			"audit entry, create-scheduler-key. Before that key exists a token request answers 409; a web session from before " +
-			"Remind me answers 403 and signs in again.",
+			"Remind me answers 403 and signs in again." + pileCommon,
 	}, func(ctx context.Context, in *struct {
-		MessageID
 		Body struct {
-			At time.Time `json:"at" doc:"When the message comes back (RFC 3339), in the future"`
+			Selection
+			At time.Time `json:"at" doc:"When the conversations come back (RFC 3339), in the future"`
 		}
-	}) (*struct{}, error) {
+	}) (*manageOutput, error) {
+		target(ctx, in.Body.IDs...) // refused reminders name their conversations too
 		if !in.Body.At.After(time.Now()) {
 			return nil, huma.Error400BadRequest("at must be in the future")
 		}
@@ -391,15 +397,16 @@ func register(api huma.API, c Config) {
 		if err := schedulerKey(ctx, c, x); err != nil {
 			return nil, err // already an API error
 		}
-		return nil, apiErr(ctx, x.Remind(ctx, in.ID, in.Body.At))
+		return pileOut(ctx, mail.Remind, true, in.Body.At, in.Body.IDs, x)
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "delete-remind", Method: http.MethodDelete, Path: prefix + "/messages/{id}/remind", DefaultStatus: http.StatusNoContent,
-		Summary: "Cancel a reminder: the conversation goes back to the Inbox now", Tags: []string{"Triage"},
-		Description: "Its messages keep their ids and their place by date. A conversation that is not in Remind me is an error.",
-	}, func(ctx context.Context, in *MessageID) (*struct{}, error) {
-		return nil, apiErr(ctx, m(ctx).Unremind(ctx, in.ID))
+		OperationID: "delete-remind", Method: http.MethodDelete, Path: prefix + "/conversations/remind",
+		Summary: "Cancel reminders: the conversations go back to the Inbox now", Tags: []string{"Triage"},
+		Description: "Their messages keep their ids and their place by date. A conversation that is not in Remind me fails its id." + pileCommon,
+	}, func(ctx context.Context, in *struct{ Body Selection }) (*manageOutput, error) {
+		target(ctx, in.Body.IDs...)
+		return pileOut(ctx, mail.Remind, false, time.Time{}, in.Body.IDs, m(ctx))
 	})
 
 	huma.Register(api, huma.Operation{

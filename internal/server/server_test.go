@@ -166,24 +166,22 @@ func (f *fake) Restore(_ context.Context, st mail.Stream, ids []string) ([]strin
 	return nil, f.err
 }
 
-func (f *fake) ToReply(_ context.Context, id string, on bool) error {
-	f.calls = append(f.calls, fmt.Sprintf("ToReply %s %v", id, on))
-	return f.err
-}
-
-func (f *fake) Keep(_ context.Context, id string, on bool) error {
-	f.calls = append(f.calls, fmt.Sprintf("Keep %s %v", id, on))
-	return f.err
-}
-
-func (f *fake) Remind(_ context.Context, id string, at time.Time) error {
-	f.calls = append(f.calls, fmt.Sprintf("Remind %s %s", id, at.UTC().Format(time.RFC3339)))
-	return f.err
-}
-
-func (f *fake) Unremind(_ context.Context, id string) error {
-	f.calls = append(f.calls, "Unremind "+id)
-	return f.err
+func (f *fake) Pile(_ context.Context, p mail.Stream, on bool, at time.Time, ids []string) ([]mail.Outcome, []mail.Before, error) {
+	call := map[mail.Stream]string{mail.ToReply: "ToReply", mail.Keep: "Keep", mail.Remind: "Remind"}[p] + " " + strings.Join(ids, ",")
+	switch {
+	case p == mail.Remind && on:
+		call += " " + at.UTC().Format(time.RFC3339)
+	case p == mail.Remind:
+		call = "Unremind " + strings.Join(ids, ",")
+	default:
+		call += fmt.Sprintf(" %v", on)
+	}
+	f.calls = append(f.calls, call)
+	out := make([]mail.Outcome, len(ids))
+	for i, id := range ids {
+		out[i] = mail.Outcome{ID: id}
+	}
+	return out, []mail.Before{{ID: ids[0], MailboxIDs: []string{"in"}}}, f.err
 }
 
 func (f *fake) SchedulerKey(context.Context) (string, error) {
@@ -276,12 +274,12 @@ func TestRoutes(t *testing.T) {
 		{"DELETE", "/api/v1/mail/messages/m1/seen", "", 204, "Seen m1 false"},
 		{"POST", "/api/v1/mail/messages", `{"to":[{"email":"a@x.test"}],"subject":"hi","text":"x"}`, 201, "Send a@x.test"},
 		{"POST", "/api/v1/mail/messages/m1/reply", `{"text":"ok"}`, 201, "Reply m1 ok"},
-		{"PUT", "/api/v1/mail/messages/m1/to-reply", "", 204, "ToReply m1 true"},
-		{"DELETE", "/api/v1/mail/messages/m1/to-reply", "", 204, "ToReply m1 false"},
-		{"PUT", "/api/v1/mail/messages/m1/keep", "", 204, "Keep m1 true"},
-		{"DELETE", "/api/v1/mail/messages/m1/keep", "", 204, "Keep m1 false"},
-		{"PUT", "/api/v1/mail/messages/m1/remind", `{"at":"2099-12-14T08:00:00+01:00"}`, 204, "Remind m1 2099-12-14T07:00:00Z"},
-		{"DELETE", "/api/v1/mail/messages/m1/remind", "", 204, "Unremind m1"},
+		{"PUT", "/api/v1/mail/conversations/to-reply", `{"ids":["m1","m2"]}`, 200, "ToReply m1,m2 true"},
+		{"DELETE", "/api/v1/mail/conversations/to-reply", `{"ids":["m1"]}`, 200, "ToReply m1 false"},
+		{"PUT", "/api/v1/mail/conversations/keep", `{"ids":["m1"]}`, 200, "Keep m1 true"},
+		{"DELETE", "/api/v1/mail/conversations/keep", `{"ids":["m1"]}`, 200, "Keep m1 false"},
+		{"PUT", "/api/v1/mail/conversations/remind", `{"ids":["m1","m2"],"at":"2099-12-14T08:00:00+01:00"}`, 200, "Remind m1,m2 2099-12-14T07:00:00Z"},
+		{"DELETE", "/api/v1/mail/conversations/remind", `{"ids":["m1"]}`, 200, "Unremind m1"},
 		{"POST", "/api/v1/mail/senders/decide", `{"sender":"a@x.test","decision":"updates"}`, 204, "Decide a@x.test updates"},
 		{"POST", "/api/v1/mail/senders/stream", `{"sender":"a@x.test","stream":"inbox"}`, 204, "MoveToStream a@x.test inbox"},
 		{"POST", "/api/v1/mail/senders/undecide", `{"sender":"a@x.test"}`, 204, "Undecide a@x.test"},

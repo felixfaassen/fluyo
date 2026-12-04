@@ -290,3 +290,84 @@ func TestArchiveBigConversation(t *testing.T) {
 		}
 	}
 }
+
+// Each pile action on a selection puts every conversation on the pile or takes it off, reports per
+// id, and its undo list puts the messages back as they were.
+func TestPileSelectionAndUndo(t *testing.T) {
+	ctx := context.Background()
+	at := t0.Add(48 * time.Hour)
+	for _, c := range []struct {
+		pile Stream
+		on   bool
+		prep func(f *fakeStore)
+		is   func(e *email) bool // the conversation's received messages after the action
+	}{
+		{ToReply, true, nil, func(e *email) bool { return e.MailboxIDs["rp"] && e.MailboxIDs["in"] }},
+		{Keep, true, nil, func(e *email) bool { return e.MailboxIDs["kp"] && e.MailboxIDs["in"] }},
+		{Remind, true, nil, func(e *email) bool { return e.MailboxIDs["rm"] && !e.MailboxIDs["in"] && countRemind(e.Keywords) == 1 }},
+		{ToReply, false, func(f *fakeStore) { onBox(f, "rp") }, func(e *email) bool { return !e.MailboxIDs["rp"] }},
+		{Keep, false, func(f *fakeStore) { onBox(f, "kp") }, func(e *email) bool { return !e.MailboxIDs["kp"] }},
+		{Remind, false, func(f *fakeStore) { reminded(f, at) }, func(e *email) bool { return e.MailboxIDs["in"] && !e.MailboxIDs["rm"] && countRemind(e.Keywords) == 0 }},
+	} {
+		name := string(c.pile) + map[bool]string{true: " on", false: " off"}[c.on]
+		f := workshop()
+		if c.prep != nil {
+			c.prep(f)
+		}
+		was := map[string]email{}
+		for id, e := range f.emails {
+			was[id] = email{MailboxIDs: maps.Clone(e.MailboxIDs), Keywords: maps.Clone(e.Keywords)}
+		}
+		m := f.serve(t)
+		out, before, err := m.Pile(ctx, c.pile, c.on, at, []string{"m1", "i1", "gone"})
+		if err != nil || len(out) != 3 || out[0].Error != "" || out[1].Error != "" || out[2].Error != "not found" {
+			t.Fatalf("%s: %v %+v", name, err, out)
+		}
+		for _, id := range []string{"r1", "m1", "i1"} {
+			if !c.is(f.emails[id]) {
+				t.Errorf("%s: %s is %+v", name, id, f.emails[id])
+			}
+		}
+		if !slices.Equal(boxesOf(f.emails["s1"]), []string{"se"}) {
+			t.Errorf("%s: the user's reply left Sent", name)
+		}
+		if err := m.Undo(ctx, before); err != nil {
+			t.Fatalf("%s: undo: %v", name, err)
+		}
+		for id, w := range was {
+			if e := f.emails[id]; !maps.Equal(e.MailboxIDs, w.MailboxIDs) || !maps.Equal(e.Keywords, w.Keywords) {
+				t.Errorf("%s: undo left %s as %+v, want %+v", name, id, e, w)
+			}
+		}
+	}
+}
+
+// Taking a conversation off a pile it is not on fails that id alone; a reminder needs a time.
+func TestPileErrors(t *testing.T) {
+	ctx := context.Background()
+	m := workshop().serve(t)
+	out, _, err := m.Pile(ctx, Remind, false, time.Time{}, []string{"m1"})
+	if err != nil || out[0].Error != "the conversation is not in Remind me" {
+		t.Errorf("off Remind me while not on it: %v %+v", err, out)
+	}
+	if _, _, err := m.Pile(ctx, Remind, true, time.Time{}, []string{"m1"}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a reminder without a time: %v", err)
+	}
+	if _, _, err := m.Pile(ctx, Inbox, true, time.Time{}, []string{"m1"}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("the Inbox is no pile: %v", err)
+	}
+}
+
+func onBox(f *fakeStore, box string) {
+	for _, id := range []string{"r1", "m1", "i1"} {
+		f.emails[id].MailboxIDs[box] = true
+	}
+}
+
+func reminded(f *fakeStore, at time.Time) {
+	for _, id := range []string{"r1", "m1", "i1"} {
+		e := f.emails[id]
+		e.MailboxIDs = map[string]bool{"rm": true}
+		e.Keywords[remindPrefix+strconv.FormatInt(at.Add(time.Hour).Unix(), 10)] = true
+	}
+}

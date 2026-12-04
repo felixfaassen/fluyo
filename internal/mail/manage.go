@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,10 +41,11 @@ var pileMarks = map[string]string{mailboxOf[ToReply]: "$fluyo-toreply", mailboxO
 
 // Before is a message as it was before an action: Undo with it puts the message back.
 type Before struct {
-	ID         string   `json:"id" doc:"Message id"`
-	MailboxIDs []string `json:"mailboxIds" doc:"The mailboxes the message was in"`
-	Seen       bool     `json:"seen" doc:"Whether the message was read"`
-	Marks      []string `json:"marks,omitempty" doc:"The pile keywords the message had ($fluyo-toreply, $fluyo-keep): the piles Restore puts it back on"`
+	ID         string     `json:"id" doc:"Message id"`
+	MailboxIDs []string   `json:"mailboxIds" doc:"The mailboxes the message was in"`
+	Seen       bool       `json:"seen" doc:"Whether the message was read"`
+	Marks      []string   `json:"marks,omitempty" doc:"The pile keywords the message had ($fluyo-toreply, $fluyo-keep): the piles Restore puts it back on"`
+	Remind     *time.Time `json:"remind,omitempty" doc:"When the message was due back from Remind me, if it had a reminder"`
 }
 
 // Outcome is what an action did to one conversation of a selection.
@@ -91,6 +93,15 @@ func (m *Mail) Manage(ctx context.Context, a Action, ids []string, folder string
 	if a == Restore {
 		st = parseState(m.sieve.text)
 	}
+	outcomes, befores := m.each(ctx, ids, func(id string) (map[string]map[string]any, []Before, error) {
+		return m.plan(ctx, a, id, target, st)
+	})
+	return outcomes, befores, nil
+}
+
+// each plans and applies the change to the conversation of each id on its own, reported per id;
+// the Before list holds every message that changed.
+func (m *Mail) each(ctx context.Context, ids []string, plan func(id string) (map[string]map[string]any, []Before, error)) ([]Outcome, []Before) {
 	outcomes := make([]Outcome, 0, len(ids))
 	befores := []Before{}
 	stop := false
@@ -101,7 +112,7 @@ func (m *Mail) Manage(ctx context.Context, a Action, ids []string, folder string
 			outcomes = append(outcomes, o)
 			continue
 		}
-		patches, before, err := m.plan(ctx, a, id, target, st)
+		patches, before, err := plan(id)
 		if err == nil {
 			err = m.update(ctx, patches)
 			befores = append(befores, before...) // Email/set changes each message on its own: some may have moved
@@ -118,7 +129,7 @@ func (m *Mail) Manage(ctx context.Context, a Action, ids []string, folder string
 		}
 		outcomes = append(outcomes, o)
 	}
-	return outcomes, befores, nil
+	return outcomes, befores
 }
 
 // plan returns the patches action a makes to the conversation of message id, and the messages
@@ -237,6 +248,9 @@ func (m *Mail) before(e email) Before {
 			b.Marks = append(b.Marks, kw)
 		}
 	}
+	if at, ok := remindAt(e.Keywords); ok {
+		b.Remind = &at
+	}
 	return b
 }
 
@@ -244,7 +258,8 @@ func (m *Mail) before(e email) Before {
 const maxUndo = 10000
 
 // Undo puts messages back as Before says they were: in those mailboxes, read or unread, with
-// those pile marks. A message that is gone fails the undo; the batches before its batch stay applied.
+// those pile marks and that reminder. A message that is gone fails the undo; the batches before
+// its batch stay applied.
 func (m *Mail) Undo(ctx context.Context, before []Before) error {
 	if len(before) > maxUndo {
 		return fmt.Errorf("%w: at most %d messages per undo", ErrInvalid, maxUndo)
@@ -252,8 +267,24 @@ func (m *Mail) Undo(ctx context.Context, before []Before) error {
 	if err := m.ensure(ctx); err != nil {
 		return err
 	}
+	// The reminder a message has now is a keyword with its time in it: read it to take it away.
+	ids := make([]string, len(before))
+	for i, b := range before {
+		ids[i] = b.ID
+	}
+	now, err := m.emails(ctx, ids, []string{"id", "keywords"})
+	if err != nil {
+		return err
+	}
+	keywords := map[string]map[string]bool{}
+	for _, e := range now {
+		keywords[e.ID] = e.Keywords
+	}
 	patches := map[string]map[string]any{}
 	for _, b := range before {
+		if _, ok := patches[b.ID]; ok {
+			continue // the first entry is the oldest state: a later one was taken after the first change
+		}
 		if len(b.MailboxIDs) == 0 {
 			return fmt.Errorf("%w: %s has no mailboxes", ErrInvalid, b.ID)
 		}
@@ -277,9 +308,13 @@ func (m *Mail) Undo(ctx context.Context, before []Before) error {
 			}
 			p["keywords/"+kw] = true
 		}
+		dropRemind(p, keywords[b.ID])
+		if b.Remind != nil {
+			p["keywords/"+remindPrefix+strconv.FormatInt(b.Remind.Unix(), 10)] = true
+		}
 		patches[b.ID] = p
 	}
-	err := m.update(ctx, patches)
+	err = m.update(ctx, patches)
 	if errors.Is(err, ErrNotFound) {
 		// shortcut: one message gone (emptied from the trash) fails its batch; undo per message if that shows up.
 		return fmt.Errorf("%w: a message is gone, emptied from the trash", ErrNotFound)

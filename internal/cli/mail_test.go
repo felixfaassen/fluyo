@@ -229,19 +229,20 @@ func (s *stubMail) Restore(_ context.Context, st mail.Stream, ids []string) ([]s
 	return []string{"gone"}, s.record("Restore " + string(st) + " " + strings.Join(ids, ","))
 }
 
-func (s *stubMail) ToReply(_ context.Context, id string, on bool) error {
-	return s.record(fmt.Sprintf("ToReply %s %t", id, on))
+func (s *stubMail) Pile(_ context.Context, p mail.Stream, on bool, at time.Time, ids []string) ([]mail.Outcome, []mail.Before, error) {
+	call := fmt.Sprintf("%s %s %t", map[mail.Stream]string{mail.ToReply: "ToReply", mail.Keep: "Keep"}[p], strings.Join(ids, ","), on)
+	switch {
+	case p == mail.Remind && on:
+		call = "Remind " + strings.Join(ids, ",") + " " + at.UTC().Format(time.RFC3339)
+	case p == mail.Remind:
+		call = "Unremind " + strings.Join(ids, ",")
+	}
+	out := []mail.Outcome{}
+	for _, id := range ids {
+		out = append(out, mail.Outcome{ID: id})
+	}
+	return out, []mail.Before{{ID: ids[0], MailboxIDs: []string{"in"}, Seen: true}}, s.record(call)
 }
-
-func (s *stubMail) Keep(_ context.Context, id string, on bool) error {
-	return s.record(fmt.Sprintf("Keep %s %t", id, on))
-}
-
-func (s *stubMail) Remind(_ context.Context, id string, at time.Time) error {
-	return s.record(fmt.Sprintf("Remind %s %s", id, at.UTC().Format(time.RFC3339)))
-}
-
-func (s *stubMail) Unremind(_ context.Context, id string) error { return s.record("Unremind " + id) }
 
 func (s *stubMail) SchedulerKey(context.Context) (string, error) { return "", nil }
 
@@ -312,11 +313,11 @@ func TestMailVerbs(t *testing.T) {
 		{"list-folder", []string{"list", "--folder", "b1"}, "", "ListFolder b1 0 20"},
 		{"empty-trash", []string{"empty-trash", "--yes"}, "", "EmptyTrash"},
 		{"forward", []string{"forward", "eaaaaab", "--to", "ines@fluyo.test", "--body", "FYI"}, "", `Forward eaaaaab {"to":[{"name":"","email":"ines@fluyo.test"}],"text":"FYI"}`},
-		{"to-reply", []string{"to-reply", "eaaaaab"}, "", "ToReply eaaaaab true"},
+		{"to-reply", []string{"to-reply", "eaaaaab", "eaaaaac"}, "", "ToReply eaaaaab,eaaaaac true"},
 		{"to-reply-off", []string{"to-reply", "eaaaaab", "--off"}, "", "ToReply eaaaaab false"},
 		{"keep", []string{"keep", "eaaaaab"}, "", "Keep eaaaaab true"},
 		{"keep-off-json", []string{"keep", "eaaaaab", "--off", "--json"}, "", "Keep eaaaaab false"},
-		{"remind", []string{"remind", "eaaaaab", "2099-12-14T08:00:00Z"}, "", "Remind eaaaaab 2099-12-14T08:00:00Z"},
+		{"remind", []string{"remind", "eaaaaab", "eaaaaac", "2099-12-14T08:00:00Z"}, "", "Remind eaaaaab,eaaaaac 2099-12-14T08:00:00Z"},
 		{"remind-off", []string{"remind", "eaaaaab", "--off"}, "", "Unremind eaaaaab"},
 	} {
 		t.Run(tc.golden, func(t *testing.T) {
