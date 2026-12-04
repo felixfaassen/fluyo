@@ -83,6 +83,7 @@ type Model struct {
 	undo    []mail.Before     // what z puts back: the undo list of the last action
 	folders []mail.Folder     // v: where the conversations can move
 	pick    int               // v: the folder under the cursor
+	moveIDs []string          // v: the conversations it moves, fixed when v was pressed
 	status  string
 	plain   bool // no colour: labels show in brackets
 }
@@ -383,12 +384,16 @@ func (m Model) browseKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "a", "d", "U":
 		if ids := m.targets(); len(ids) > 0 {
 			a := map[string]mail.Action{"a": mail.Archive, "d": mail.Delete, "U": mail.Unread}[k]
-			// From an open message, back to the list: the next conversation takes its place.
-			m.mode, m.open, m.marked = browse, nil, nil
+			// From an open message, back to the list: the next conversation takes its place. The ticks
+			// stay for later when the action was on the open message.
+			if m.mode != reading {
+				m.marked = nil
+			}
+			m.mode, m.open = browse, nil
 			return m, m.manage(a, ids, mail.Folder{})
 		}
 	case "v":
-		if len(m.targets()) > 0 {
+		if m.moveIDs = m.targets(); len(m.moveIDs) > 0 {
 			m.status = "Loading…"
 			return m, func() tea.Msg {
 				items, _, err := m.api.Folders(m.ctx)
@@ -427,8 +432,12 @@ func (m Model) browseKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// targets is what a, d, U and v act on: the conversations ticked with s in the list, else the one under the cursor.
+// targets is what a, d, U and v act on: the open message while one is read, else the conversations
+// ticked with s in the list, else the one under the cursor.
 func (m Model) targets() []string {
+	if m.mode == reading && m.open != nil {
+		return []string{m.open.ID}
+	}
 	var ids []string
 	for _, it := range m.items() {
 		if m.marked[it.ID] {
@@ -499,11 +508,13 @@ func (m Model) moveKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.mode = browse
 	case "enter":
-		ids := m.targets()
+		ids := m.moveIDs
+		if m.open == nil {
+			m.marked = nil // the ticks were what moved
+		}
 		m.mode, m.open = browse, nil
 		if m.pick < len(m.folders) && len(ids) > 0 {
 			f := m.folders[m.pick]
-			m.marked = nil
 			return m, m.manage(mail.Move, ids, f)
 		}
 	}

@@ -320,6 +320,23 @@ func TestArchiveSelectAndUndo(t *testing.T) {
 	}
 }
 
+func TestOpenMessageWinsOverTicks(t *testing.T) {
+	f := newFake()
+	// Tick Anna, open Joost: d deletes Joost, the open one, and Anna's tick stays.
+	m := keys(t, start(t, f, 120), "s", "j", enter, "d")
+	if got := strings.Join(f.writes(), ","); got != "read j1,delete j1 " {
+		t.Errorf("calls %s", got)
+	}
+	if !m.marked["a1"] || m.mode != browse {
+		t.Errorf("ticks %v, mode %d", m.marked, m.mode)
+	}
+	// v on an open message moves that one too, whatever is ticked. The cursor is on Mila, below Joost.
+	keys(t, m, enter, "v", enter)
+	if got := strings.Join(f.writes(), ","); got != "read m1,folders,move m1 b-in" {
+		t.Errorf("v on an open message: calls %s", got)
+	}
+}
+
 func TestMoveToFolder(t *testing.T) {
 	f := newFake()
 	m := keys(t, start(t, f, 120), "v")
