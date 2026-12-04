@@ -7,6 +7,11 @@
 
   // active is a stream, archive, trash or the id of an open folder.
   let { active, onlogout }: { active: string; onlogout: () => void } = $props();
+  function nav(e: MouseEvent, href: string) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    go(href);
+  }
   const made = $derived(folders.items.filter((f) => !f.role));
 
   const count = (s: Stream) => lists[s].items.length;
@@ -56,8 +61,10 @@
   {/if}
 
   <div class="me">
-    <Avatar person={session.user} size="m" self />
-    <span class="who t-ui ellipsis">{session.user}</span>
+    <a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="account press focus" aria-label={`Settings for ${session.user}`} aria-current={active === "settings" ? "page" : undefined}>
+      <Avatar person={session.user} size="m" self />
+      <span class="who t-ui ellipsis">{session.user}</span>
+    </a>
     <button type="button" class="btn btn-ghost btn-s press focus" onclick={onlogout}>Sign out</button>
   </div>
 </nav>
@@ -77,4 +84,9 @@
   .items { display: flex; flex-direction: column; gap: var(--hairline); }
   .me { margin-top: auto; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1); }
   .who { flex: 1; min-width: 0; }
+  .account {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1);
+    border: var(--hairline) solid transparent; border-radius: var(--radius-input); text-decoration: none; color: var(--ink);
+  }
+  .account[aria-current="page"] { background: var(--surface); }
 </style>

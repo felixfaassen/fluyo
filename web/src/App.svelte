@@ -21,6 +21,8 @@
   import NewSendersPage from "./pages/NewSendersPage.svelte";
   import PilePage from "./pages/PilePage.svelte";
   import SearchPage from "./pages/SearchPage.svelte";
+  import SignatureAdminPage from "./pages/SignatureAdminPage.svelte";
+  import SignaturePage from "./pages/SignaturePage.svelte";
   import StreamPage from "./pages/StreamPage.svelte";
   import ThreadPage from "./pages/ThreadPage.svelte";
 
@@ -28,6 +30,8 @@
     if (route.path === "/login") return { page: "login" as const };
     if (route.path === "/search") return { page: "search" as const };
     if (route.path === "/drafts") return { page: "drafts" as const };
+    if (route.path === "/settings/signature") return { page: "signature" as const };
+    if (route.path === "/settings/signature/everyone") return { page: "signature-everyone" as const };
     const draft = route.path.match(/^\/compose(?:\/(.+))?$/);
     if (draft) return { page: "compose" as const, id: draft[1] ? decodeURIComponent(draft[1]) : "" };
     const m = route.path.match(/^\/(message|reply)\/(.+)$/);
@@ -44,7 +48,7 @@
     view.page === "stream" ? view.stream
     : view.page === "folder" ? view.id
     : view.page === "thread" ? (view.trash ? "trash" : view.focus ? "toreply" : "inbox")
-    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" ? view.page : "",
+    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" ? view.page : view.page.startsWith("signature") ? "settings" : "",
   );
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
@@ -281,7 +285,7 @@
         <span class="wordmark t-wordmark"><Icon name="wave" class="icon-l" />fluyo</span>
         <span class="tools">
           <a href="/search" onclick={(e) => nav(e, "/search")} class="me find press focus" aria-label="Search all mail"><Icon name="search" class="icon-m" /></a>
-          <button type="button" class="me press focus" aria-label={`Sign out ${session.user}`} onclick={logout}><Avatar person={session.user} size="m" self /></button>
+          <a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="me press focus" aria-label={`Settings for ${session.user}`}><Avatar person={session.user} size="m" self /></a>
         </span>
       </div>
       {#if selectable}<div class="selection"><SelectionBar items={selectable.items} kind={selectable.kind} /></div>{/if}
@@ -291,6 +295,10 @@
         {#key composeKey}<ComposePage id={view.id} />{/key}
       {:else if view.page === "drafts"}
         <DraftsPage />
+      {:else if view.page === "signature"}
+        <SignaturePage onlogout={logout} />
+      {:else if view.page === "signature-everyone"}
+        <SignatureAdminPage />
       {:else if view.page === "thread"}
         <ThreadPage id={view.id} focus={view.focus} trash={view.trash} onsent={announce} />
       {:else if view.page === "folder"}
