@@ -84,6 +84,7 @@ type Model struct {
 	folders []mail.Folder     // v: where the conversations can move
 	pick    int               // v: the folder under the cursor
 	moveIDs []string          // v: the conversations it moves, fixed when v was pressed
+	moveOne bool              // v: pressed on an open message, so the ticks were not what it moves
 	status  string
 	plain   bool // no colour: labels show in brackets
 }
@@ -393,7 +394,7 @@ func (m Model) browseKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.manage(a, ids, mail.Folder{})
 		}
 	case "v":
-		if m.moveIDs = m.targets(); len(m.moveIDs) > 0 {
+		if m.moveIDs, m.moveOne = m.targets(), m.mode == reading; len(m.moveIDs) > 0 {
 			m.status = "Loading…"
 			return m, func() tea.Msg {
 				items, _, err := m.api.Folders(m.ctx)
@@ -509,7 +510,7 @@ func (m Model) moveKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.mode = browse
 	case "enter":
 		ids := m.moveIDs
-		if m.open == nil {
+		if !m.moveOne {
 			m.marked = nil // the ticks were what moved
 		}
 		m.mode, m.open = browse, nil

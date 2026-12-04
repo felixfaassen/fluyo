@@ -337,6 +337,18 @@ func TestOpenMessageWinsOverTicks(t *testing.T) {
 	}
 }
 
+func TestMoveClearsTicksAfterAReply(t *testing.T) {
+	// r leaves an open message behind after esc; v on the list still moves the ticked rows and clears them.
+	f := newFake()
+	m := keys(t, start(t, f, 120), "r", esc, "s", "j", "s", "v", enter)
+	if got := strings.Join(f.writes(), ","); got != "folders,move a1,j1 b-in" {
+		t.Errorf("calls %s", got)
+	}
+	if len(m.marked) != 0 {
+		t.Errorf("ticks stay after the move: %v", m.marked)
+	}
+}
+
 func TestMoveToFolder(t *testing.T) {
 	f := newFake()
 	m := keys(t, start(t, f, 120), "v")
