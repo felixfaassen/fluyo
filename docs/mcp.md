@@ -52,6 +52,38 @@ read-only. Read a whole conversation, oldest first: every message with headers a
 | `id` | string | yes | maxLength 255 | Thread id, the threadId of any of its messages |
 | `trash` | boolean | no |  | true: the conversation's messages in the trash instead, as the trash lists them |
 
+## read_updates
+
+read-only. Read the user's Updates (newsletters and notifications) message by message, newest first, each with its whole body as text, to summarise what came in. Senders the user hid from the reading view are left out. Page with offset and limit (10 by default). Reading does not mark anything read; mark_read does.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `limit` | integer | no | default 10; minimum 1; maximum 50 | Number of messages to return |
+| `offset` | integer | no | default 0; minimum 0 | Number of messages to skip |
+
+## mark_read
+
+changes mail. Mark the given updates read, each message alone. Only when the user asked for it. Returns an undo list. Take the ids from read_updates.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, as read-updates gives them |
+
+## list_hidden
+
+read-only. List the senders the user hid from the reading view of Updates.
+
+No arguments.
+
+## hide_sender
+
+changes mail. Hide a sender, or @ and a domain, from the reading view of Updates (on true, the default) or show them again (on false). Their mail stays in Updates either way. Only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `on` | boolean | no | default true | true (the default) does what the tool's description names first, false undoes it; the description says which is which |
+| `sender` | string | yes | maxLength 320 | Sender address, or @ and a domain (@example.com) for anyone at that domain |
+
 ## seen
 
 changes mail. Mark the whole conversation of a message as seen (on true, the default) or the message alone as unseen (on false). Take the id from list_stream or search.
@@ -59,7 +91,7 @@ changes mail. Mark the whole conversation of a message as seen (on true, the def
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `id` | string | yes | maxLength 255 | Message id |
-| `on` | boolean | no | default true | true puts the message on the pile, false takes it off |
+| `on` | boolean | no | default true | true (the default) does what the tool's description names first, false undoes it; the description says which is which |
 
 ## send_message
 
@@ -167,7 +199,7 @@ changes mail. Put the conversations of the given message ids on the user's To re
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
-| `on` | boolean | no | default true | true puts the message on the pile, false takes it off |
+| `on` | boolean | no | default true | true (the default) does what the tool's description names first, false undoes it; the description says which is which |
 
 ## keep
 
@@ -176,7 +208,7 @@ changes mail. Put the conversations of the given message ids on the user's Keep 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
-| `on` | boolean | no | default true | true puts the message on the pile, false takes it off |
+| `on` | boolean | no | default true | true (the default) does what the tool's description names first, false undoes it; the description says which is which |
 
 ## remind
 
@@ -186,7 +218,7 @@ changes mail. Remind the user of conversations later: with on true (the default)
 | --- | --- | --- | --- | --- |
 | `at` | string | no |  | When the conversations come back (RFC 3339), in the future |
 | `ids` | array of string | yes | minItems 1; maxItems 100 | Message ids, one per conversation: the id list-stream gives |
-| `on` | boolean | no | default true | true puts the message on the pile, false takes it off |
+| `on` | boolean | no | default true | true (the default) does what the tool's description names first, false undoes it; the description says which is which |
 
 ## forward
 

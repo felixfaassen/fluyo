@@ -183,6 +183,12 @@
       if (!f) return;
       done();
       f();
+    } else if (here.reading) {
+      // The reading view of Updates: n, and none of the conversation keys.
+      const f = here.reading[k];
+      if (!f) return;
+      done();
+      f();
     } else if (view.page === "stream" && view.stream === "newsenders" && decisions[k]) {
       const addr = m?.from?.[0]?.email?.toLowerCase();
       if (!m || !addr) return;

@@ -61,6 +61,18 @@ export interface Summary {
   matches?: string[];
 }
 
+/** An update in the reading view: the whole message as text; pictures counts the pictures it left out. */
+export interface Reading {
+  id: string;
+  threadId: string;
+  receivedAt: string;
+  from: Address[] | null;
+  subject: string;
+  unread: boolean;
+  text: string;
+  pictures: number;
+}
+
 /** A search: the typed text, which may carry from:, has:attachment and in:, and the picked filters. */
 export interface Search {
   q: string;
@@ -256,6 +268,14 @@ export const api = {
     call<Attachment>(`${mail}/attachments?name=${encodeURIComponent(f.name)}`, {
       method: "POST", body: f, signal, headers: { "Content-Type": f.type || "application/octet-stream" },
     }),
+  /** Updates as text, newest first, without the senders hidden from the reading view. */
+  updates: async (offset: number, limit = 10) => (await call<{ items: Reading[] }>(`${mail}/updates?offset=${offset}&limit=${limit}`)).items,
+  /** Marks the updates read in one change; the undo list holds the ones that were unread. */
+  markRead: async (ids: string[]) => (await call<{ undo: Before[] }>(`${mail}/updates/read`, post({ ids }))).undo,
+  hidden: async () => (await call<{ senders: string[] | null }>(`${mail}/updates/hidden`)).senders ?? [],
+  /** Hides a sender from the reading view (hide), or shows them again. */
+  hide: (sender: string, hide = true) =>
+    call<void>(`${mail}/updates/hidden`, { method: hide ? "PUT" : "DELETE", body: JSON.stringify({ sender }) }),
   folders: async () => (await call<{ items: Folder[] }>(`${mail}/folders`)).items,
   folder: async (id: string, limit = 50) => (await call<{ items: Summary[] }>(`${mail}/folders/${encodeURIComponent(id)}?limit=${limit}`)).items,
   emptyTrash: async () => (await call<{ deleted: number }>(`${mail}/trash/empty`, post())).deleted,
