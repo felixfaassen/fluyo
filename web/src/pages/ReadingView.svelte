@@ -84,8 +84,8 @@
     // Event times, not the clock: they share the observer's timeline.
     const input = (e: Event) => {
       if (e instanceof KeyboardEvent && (!keys.includes(e.key) || ignored(e))) return;
-      // Space (or Enter) on a focused control clicks it on keyup and never scrolls: a jump, a hide or a show.
-      if (e instanceof KeyboardEvent && (e.key === " " || e.key === "Enter") && (e.target as Element).closest?.("button, a, summary, [role=button]")) return;
+      // Space on a focused button clicks it on keyup and never scrolls: a jump, a hide or a show. On a link it scrolls.
+      if ((e as KeyboardEvent).key === " " && (e.target as Element).closest?.("button, summary, [role=button]")) return;
       if (e.type === "scroll" && !scrolling(e.timeStamp)) return;
       last = e.timeStamp;
       read(e.timeStamp);
