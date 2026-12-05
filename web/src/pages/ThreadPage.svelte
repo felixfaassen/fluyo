@@ -3,6 +3,7 @@
   import Avatar from "../components/Avatar.svelte";
   import DatePicker from "../components/DatePicker.svelte";
   import Icon from "../components/Icon.svelte";
+  import MailArticle from "../components/MailArticle.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
   import StatusPill from "../components/StatusPill.svelte";
@@ -529,7 +530,9 @@
       <span class="t-small muted">{fullTime(m.receivedAt, new Date())}</span>
       {@render messageMenu(m)}
     </div>
-    <div class="t-body-l text">{m.text}</div>
+    <MailArticle id={m.id} sender={m.from?.[0]?.email.toLowerCase() ?? ""} name={senderName(m.from)}>
+      {#snippet fallback()}<div class="t-body-l text">{m.text}</div>{/snippet}
+    </MailArticle>
     {#if m.attachments?.length}
       <div class="files">{#each m.attachments as f (f.name)}<span class="file t-small"><Icon name="attach" />{f.name}</span>{/each}</div>
     {/if}

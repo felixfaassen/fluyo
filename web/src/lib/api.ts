@@ -97,6 +97,14 @@ export interface Message extends Summary {
   streams: Stream[] | null;
 }
 
+/** A message's HTML made safe for a sandboxed frame; html is empty for a message without HTML. */
+export interface Article {
+  id: string;
+  html: string;
+  images: "none" | "blocked" | "allowed";
+  hero: string;
+}
+
 /** A file on a message or a draft: blobId names its bytes in the mail server. */
 export interface Attachment {
   blobId: string;
@@ -276,6 +284,10 @@ export const api = {
   /** Hides a sender from the reading view (hide), or shows them again. */
   hide: (sender: string, hide = true) =>
     call<void>(`${mail}/updates/hidden`, { method: hide ? "PUT" : "DELETE", body: JSON.stringify({ sender }) }),
+  article: (id: string) => call<Article>(`${mail}/messages/${encodeURIComponent(id)}/article`),
+  /** Lets a sender's pictures on the web load (show), or blocks them again. */
+  showImages: (sender: string, show = true) =>
+    call<void>(`${mail}/senders/images`, { method: show ? "PUT" : "DELETE", body: JSON.stringify({ sender }) }),
   folders: async () => (await call<{ items: Folder[] }>(`${mail}/folders`)).items,
   folder: async (id: string, limit = 50) => (await call<{ items: Summary[] }>(`${mail}/folders/${encodeURIComponent(id)}?limit=${limit}`)).items,
   emptyTrash: async () => (await call<{ deleted: number }>(`${mail}/trash/empty`, post())).deleted,
