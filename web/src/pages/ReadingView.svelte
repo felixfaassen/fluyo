@@ -6,6 +6,7 @@
   import States from "../components/States.svelte";
   import { api, type ApiError, type Before, type Reading } from "../lib/api";
   import { fullTime, senderName } from "../lib/format";
+  import { ignored } from "../lib/keys";
   import { addrOf, Batch, chips, markedText, nextSender } from "../lib/reading";
   import { announce, cursor, go, handle, here, live, markSeen, route, undo } from "../lib/state.svelte";
 
@@ -54,7 +55,12 @@
   });
 
   // Read as you scroll: an update that was on screen counts as read once its bottom edge passes the
-  // top, and every update on screen counts once the end of the column shows.
+  // top, and every update on screen counts once the person scrolls to the end of the column.
+  // Both only during a scroll the person makes: wheel, touch or a scroll key starts it, and the scroll events that
+  // follow without a pause carry it on. A hide, its undo, a reload or a script moves things without one.
+  let last = -Infinity;
+  const gap = 200;
+  const scrolling = (t: number) => t - last < gap;
   const batch = new Batch();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping of the observer, never shown
   const shown = new Set<string>();
@@ -64,15 +70,32 @@
     if (items.some((r) => r.id === id && r.unread)) batch.add(id);
   };
   let column = $state<HTMLElement>();
+  const scrolls = ["wheel", "touchmove", "keydown", "scroll"];
+  // j and k scroll the column too: the app moves to the next update and scrolls it into view.
+  const keys = [" ", "ArrowDown", "ArrowUp", "PageDown", "PageUp", "End", "Home", "j", "k"];
   $effect(() => {
     void items.length;
     void end;
     if (!column) return;
+    let ends = false;
+    const read = (t: number) => {
+      if (ends && scrolling(t)) for (const id of visible) queue(id);
+    };
+    // Event times, not the clock: they share the observer's timeline.
+    const input = (e: Event) => {
+      if (e instanceof KeyboardEvent && (!keys.includes(e.key) || ignored(e))) return;
+      // Space on a focused button clicks it on keyup and never scrolls: a jump, a hide or a show. On a link it scrolls.
+      if ((e as KeyboardEvent).key === " " && (e.target as Element).closest?.("button, summary, [role=button]")) return;
+      if (e.type === "scroll" && !scrolling(e.timeStamp)) return;
+      last = e.timeStamp;
+      read(e.timeStamp);
+    };
     const o = new IntersectionObserver((entries) => {
       for (const e of entries) {
         const el = e.target as HTMLElement;
         if (el.dataset.end !== undefined) {
-          if (e.isIntersecting) for (const id of visible) queue(id);
+          ends = e.isIntersecting;
+          read(e.time);
           continue;
         }
         const id = el.dataset.row ?? "";
@@ -81,12 +104,17 @@
           visible.add(id);
         } else {
           visible.delete(id);
-          if (shown.has(id) && e.boundingClientRect.bottom <= (e.rootBounds?.top ?? 0) + 1) queue(id);
+          if (scrolling(e.time) && shown.has(id) && e.boundingClientRect.bottom <= (e.rootBounds?.top ?? 0) + 1) queue(id);
         }
       }
     });
     for (const el of column.querySelectorAll("[data-row], [data-end]")) o.observe(el);
-    return () => o.disconnect();
+    // shortcut: dragging the scrollbar sends none of these, so it marks nothing; add a scrollbar signal if people miss it.
+    for (const t of scrolls) addEventListener(t, input, { capture: true, passive: true });
+    return () => {
+      o.disconnect();
+      for (const t of scrolls) removeEventListener(t, input, { capture: true });
+    };
   });
 
   // The next page loads while the end of the column is still a screen away.
