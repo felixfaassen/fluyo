@@ -177,6 +177,7 @@
       {#if next}
         <div bind:this={end} aria-busy="true">
           {#if loading}<p class="t-small muted" aria-live="polite">{further || s.q || s.kind ? "Looking further…" : "Loading older files"}</p>{/if}
+          {#if error}<p class="t-small muted retry" role="alert">Older files did not load. <button type="button" class="btn btn-s press focus" onclick={() => next && load(next)}>Try again</button></p>{/if}
         </div>
       {/if}
       {#if s.q && !next}<p class="t-small muted">Search looks at file names, senders and what's inside PDF and Office files, in every stream, pile and the Archive.</p>{/if}
@@ -204,6 +205,7 @@
     font: inherit; font-size: var(--small-size); font-weight: var(--ui-weight); cursor: pointer;
   }
   .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .retry { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .group { display: flex; flex-direction: column; gap: var(--space-3); }
   .list { display: flex; flex-direction: column; overflow: hidden; }
   .row {

@@ -91,3 +91,19 @@ test("Files: a search without a match says so and clears", async ({ page }) => {
   await expect(page).toHaveURL(/\/files$/);
   await expect(page.getByTestId("file-row")).toHaveCount(3);
 });
+
+test("Files: an older page that fails says so, and Try again loads it", async ({ page }) => {
+  await stub(page);
+  let refused = 0; // latest() retries a 429 once by itself, so page 2 fails twice
+  await page.route("**/api/v1/mail/files?*", (r) => {
+    if (new URL(r.request().url()).searchParams.get("cursor") !== "p2") return json(r, { files: all, next: "p2" });
+    if (refused++ < 2) return r.fulfill({ status: 429, headers: { "Retry-After": "1" }, contentType: "application/problem+json", body: JSON.stringify({ detail: "slow down" }) });
+    return json(r, { files: [file(4, "zone-map-2027.jpg", "image", "Marloes Visser", "Zones")] });
+  });
+  await page.goto("/files");
+  await expect(page.getByTestId("file-row")).toHaveCount(3);
+  await expect(page.getByText("Older files did not load.")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("file-row")).toHaveCount(4);
+  await expect(page.getByText("Older files did not load.")).toBeHidden();
+});
