@@ -64,11 +64,11 @@ type Client struct {
 	Server string // base URL, e.g. https://mail.example.com
 	Token  string
 
-	apiURL    string
-	uploadURL string // with {accountId} still in it
+	apiURL      string
+	uploadURL   string // with {accountId} still in it
 	downloadURL string // with {accountId}, {blobId}, {type} and {name} still in it
-	maxUpload int64
-	accountID string
+	maxUpload   int64
+	accountID   string
 }
 
 // Address is a JMAP EmailAddress.

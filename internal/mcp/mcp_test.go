@@ -88,9 +88,11 @@ func (f *fake) Hidden(context.Context) ([]string, error)                  { retu
 func (f *fake) Article(context.Context, string, string) (mail.Article, error) {
 	return mail.Article{}, f.err
 }
-func (f *fake) Picture(context.Context, string, string) ([]byte, string, error) { return nil, "", f.err }
-func (f *fake) ShowImages(context.Context, string, bool) error                 { return f.err }
-func (f *fake) ImageSenders(context.Context) ([]string, error)                 { return nil, f.err }
+func (f *fake) Picture(context.Context, string, string) ([]byte, string, error) {
+	return nil, "", f.err
+}
+func (f *fake) ShowImages(context.Context, string, bool) error { return f.err }
+func (f *fake) ImageSenders(context.Context) ([]string, error) { return nil, f.err }
 func (f *fake) ListMessages(context.Context, mail.Stream, mail.Page) ([]mail.Summary, error) {
 	return []mail.Summary{{ID: "m1", Subject: "hi"}}, f.err
 }
