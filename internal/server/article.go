@@ -32,6 +32,7 @@ type pictureOutput struct {
 	ContentType  string `header:"Content-Type"`
 	CacheControl string `header:"Cache-Control"`
 	CSP          string `header:"Content-Security-Policy"`
+	NoSniff      string `header:"X-Content-Type-Options"` // a part that claims to be a picture may carry HTML
 	Body         []byte
 }
 
@@ -74,7 +75,7 @@ func registerArticles(api huma.API, m func(context.Context) Mailer) {
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}
-		return &pictureOutput{ContentType: typ, CacheControl: "private, max-age=86400", CSP: "default-src 'none'; sandbox", Body: b}, nil
+		return &pictureOutput{ContentType: typ, CacheControl: "private, max-age=86400", CSP: "default-src 'none'; sandbox", NoSniff: "nosniff", Body: b}, nil
 	})
 
 	huma.Register(api, huma.Operation{

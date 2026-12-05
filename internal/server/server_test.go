@@ -395,7 +395,7 @@ func TestRoutes(t *testing.T) {
 func TestPictureIsServedAsAPicture(t *testing.T) {
 	rec := serve(t, &fake{}, "GET", "/api/v1/mail/messages/u1/pictures/logo@x", "tok", "")
 	if rec.Body.String() != "png" || rec.Header().Get("Content-Type") != "image/png" ||
-		rec.Header().Get("Content-Security-Policy") != "default-src 'none'; sandbox" {
+		rec.Header().Get("Content-Security-Policy") != "default-src 'none'; sandbox" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("picture: %v %q", rec.Header(), rec.Body)
 	}
 }
