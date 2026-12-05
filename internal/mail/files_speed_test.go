@@ -65,6 +65,7 @@ func TestFilesSpeed(t *testing.T) {
 	// Message i is i minutes old; every third has a file. The rare name and the one spreadsheet are the two oldest files.
 	senders := []string{"Lotte Smeets", "Ruben de Wit", "Noor Bakker", "Marloes Visser", "Femke Hoogland", "Bram Koster", "Sanne Vos", "Mark Jansen"}
 	now := time.Now().UTC().Truncate(time.Minute)
+	oldest := (total - 1) / 3 * 3 // the oldest message with a file
 	start := time.Now()
 	for from := 0; from < total; from += 250 {
 		if mi := stalwartMi(); mi > stopAt {
@@ -85,9 +86,9 @@ func TestFilesSpeed(t *testing.T) {
 			if i%3 == 0 {
 				name, b, typ := fmt.Sprintf("report-%d.pdf", i), pdf, "application/pdf"
 				switch {
-				case i == total-3:
+				case i == oldest:
 					name, b, typ = "budget-2019.csv", csv, "text/csv"
-				case i == total-6:
+				case i == oldest-3:
 					name = "kwartaalcijfers-2019.pdf"
 				case i%10 == 3:
 					name, b, typ = fmt.Sprintf("photo-%d.png", i), png, "image/png"
