@@ -204,6 +204,19 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export type Decision = "in" | "updates" | "receipts" | "block";
 
+/** The person's signature: the template for everyone, their own fields, and what Fluyo adds under "-- " when they send. */
+export interface Signature {
+  template: string;
+  name: string;
+  role: string;
+  phone: string;
+  /** The identity's name; the signature uses it while name is empty. */
+  accountName: string;
+  email: string;
+  signature: string;
+  admin: boolean;
+}
+
 /** One entry of the person's audit log; targets hold the sender and, for decide-sender, the decision. */
 export interface AuditEntry {
   time: string;
@@ -311,6 +324,12 @@ export const api = {
   folders: async () => (await call<{ items: Folder[] }>(`${mail}/folders`)).items,
   folder: async (id: string, limit = 50) => (await call<{ items: Summary[] }>(`${mail}/folders/${encodeURIComponent(id)}?limit=${limit}`)).items,
   emptyTrash: async () => (await call<{ deleted: number }>(`${mail}/trash/empty`, post())).deleted,
+  signature: () => call<Signature>("/api/v1/settings/signature"),
+  signatureFields: (f: { name: string; role: string; phone: string }) =>
+    call<Signature>("/api/v1/settings/signature", { method: "PUT", body: JSON.stringify(f) }),
+  /** Sets the signature for everyone; anyone but an admin gets 403. */
+  signatureTemplate: (template: string) =>
+    call<Signature>("/api/v1/settings/signature/template", { method: "PUT", body: JSON.stringify({ template }) }),
   audit: async (operation: string, since: Date) =>
     (await call<{ items: AuditEntry[] }>(`/api/v1/audit?operation=${operation}&since=${encodeURIComponent(since.toISOString())}&limit=1000`)).items,
 };

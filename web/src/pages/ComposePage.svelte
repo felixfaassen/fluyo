@@ -3,6 +3,7 @@
   import AddressField from "../components/AddressField.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import Icon from "../components/Icon.svelte";
+  import SignatureLine from "../components/SignatureLine.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
   import { api, type Address, type ApiError, type Attachment, type Draft } from "../lib/api";
@@ -324,6 +325,8 @@
           {/each}
         </ul>
       {/if}
+
+      <SignatureLine />
 
       {#if shown}
         <p role="alert" class="problem t-ui" data-testid="compose-problem"><Icon name="alert" class="icon-m" /><span><strong>{shown.title}</strong> {shown.text}</span></p>

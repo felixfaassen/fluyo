@@ -88,6 +88,13 @@ sender and a long name wraps.
 
 ![Canvas row 8. The states of Files](images/design/row-08-files-states.png)
 
+Signatures as built (#18), replacing the two first-draft signature frames above: the admin edits one
+plain-text template with `{name}`, `{role}`, `{phone}` and `{email}`, with a live preview; each person
+fills in their own details; a line with an empty field drops out; New message and the reply field
+show the signature under the text, read-only, added once when sent. Desktop and phone.
+
+![Canvas row 8. Signatures](images/design/row-08-signatures.png)
+
 ### 9. Empty, loading, error, and the Inbox on a phone
 
 ![Canvas row 9. Empty, loading, error, and the Inbox on a phone](images/design/row-09-empty-loading-error-and-the-inbox-on-a-phone.png)

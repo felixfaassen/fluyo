@@ -272,6 +272,9 @@ func (s *stubMail) Upload(_ context.Context, name, typ string, r io.Reader) (mai
 }
 
 func (s *stubMail) MaxUpload(context.Context) (int64, error) { return 1 << 20, nil }
+func (s *stubMail) Me(context.Context) (jmap.Address, error) {
+	return jmap.Address{Name: "Noor Bakker", Email: "noor@example.nl"}, nil
+}
 
 // Files gives two files; a sheet takes a second call, as a scan that found nothing in its first window.
 func (s *stubMail) Files(_ context.Context, q mail.FileQuery, cursor string, limit int) (mail.Files, error) {

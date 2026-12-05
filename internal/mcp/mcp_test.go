@@ -87,6 +87,10 @@ func (f *fake) Files(context.Context, mail.FileQuery, string, int) (mail.Files, 
 func (f *fake) Download(context.Context, string, string, string) (io.ReadCloser, error) {
 	return io.NopCloser(strings.NewReader("")), f.err
 }
+
+func (f *fake) Me(context.Context) (jmap.Address, error) {
+	return jmap.Address{Name: "Noor Bakker", Email: "noor@example.nl"}, f.err
+}
 func (f *fake) ReadUpdates(context.Context, mail.Page) ([]mail.Reading, error) {
 	return []mail.Reading{{ID: "u1", Text: "Winter market"}}, f.err
 }
