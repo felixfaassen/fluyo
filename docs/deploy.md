@@ -74,6 +74,11 @@ Flags, each with an environment variable as an alternative:
 The public host is the name the browser and the CLI reach the instance on; the host name is the
 mail server's own name (SMTP greeting, message ids).
 
+**Admins.** The accounts that may set the signature for everyone are the `--admins` argument of
+the API in `deploy/fluyo/fluyo.yaml`, comma-separated. The file ships with the placeholder
+`felix@fluyo.test`; put your own accounts there before you install. See
+[Signature](cli.md#signature).
+
 What the install sets up:
 
 - **Secrets, generated once and never overwritten:** `stalwart-admin` (keys `username` and

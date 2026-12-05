@@ -1198,6 +1198,109 @@
         ],
         "type": "object"
       },
+      "Set-signature-templateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "template": {
+            "description": "The signature for everyone, plain text",
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "type": "object"
+      },
+      "SignatureFields": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Your name in the signature; empty: the name of your mail identity",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "phone": {
+            "description": "Your phone number; empty leaves its line out",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "role": {
+            "description": "Your role; empty leaves its line out",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "phone"
+        ],
+        "type": "object"
+      },
+      "SignatureOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "accountName": {
+            "description": "The name of your mail identity; the signature uses it while name is empty",
+            "type": "string"
+          },
+          "admin": {
+            "description": "You may change the template (set-signature-template)",
+            "type": "boolean"
+          },
+          "email": {
+            "description": "Your sending address, the {email} field",
+            "type": "string"
+          },
+          "name": {
+            "description": "Your name in the signature; empty: the name of your mail identity",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "phone": {
+            "description": "Your phone number; empty leaves its line out",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "role": {
+            "description": "Your role; empty leaves its line out",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Your signature as Fluyo adds it under the \"-- \" line when you send; empty when there is none",
+            "type": "string"
+          },
+          "template": {
+            "description": "The signature for everyone, plain text with {name}, {role}, {phone} and {email}; empty: no signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "template",
+          "accountName",
+          "email",
+          "signature",
+          "admin",
+          "name",
+          "role",
+          "phone"
+        ],
+        "type": "object"
+      },
       "Summary": {
         "additionalProperties": false,
         "properties": {
@@ -3693,6 +3796,120 @@
           }
         },
         "summary": "Let AI tools use your mail through MCP, or stop them",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/settings/signature": {
+      "get": {
+        "description": "Fluyo adds signature under a \"-- \" line to every message you send through it (new, reply, forward), once. Mail from another mail app does not get it: paste signature into that app.",
+        "operationId": "get-signature",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignatureOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Your signature: the template for everyone, your own fields and the result",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "put": {
+        "description": "A line of the template with a field you leave empty is left out.",
+        "operationId": "put-signature-fields",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignatureFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignatureOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Fill in your own fields of the signature",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/settings/signature/template": {
+      "put": {
+        "description": "Plain text with the fields {name}, {role}, {phone} and {email}, filled from each person's own; a line with an empty field is left out. Empty: no signature. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
+        "operationId": "set-signature-template",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Set-signature-templateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignatureOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the signature for everyone (admins only)",
         "tags": [
           "Settings"
         ]

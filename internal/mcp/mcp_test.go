@@ -79,6 +79,9 @@ func (f *fake) Upload(context.Context, string, string, io.Reader) (mail.Attachme
 	return mail.Attachment{}, f.err
 }
 func (f *fake) MaxUpload(context.Context) (int64, error) { return 1, f.err }
+func (f *fake) Me(context.Context) (jmap.Address, error) {
+	return jmap.Address{Name: "Noor Bakker", Email: "noor@example.nl"}, f.err
+}
 func (f *fake) ReadUpdates(context.Context, mail.Page) ([]mail.Reading, error) {
 	return []mail.Reading{{ID: "u1", Text: "Winter market"}}, f.err
 }

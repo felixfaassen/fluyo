@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -23,9 +22,7 @@ func registerSettings(api huma.API, c Config) {
 		Description: "Off until you switch it on. The instance's administrator can also switch MCP off for everyone.",
 	}, func(ctx context.Context, _ *struct{}) (*mcpSetting, error) {
 		out := &mcpSetting{}
-		if c.Settings != nil {
-			out.Body.Enabled = c.Settings.Get(me(ctx)).MCP
-		}
+		out.Body.Enabled = c.setting(me(ctx)).MCP
 		return out, nil
 	})
 
@@ -33,14 +30,10 @@ func registerSettings(api huma.API, c Config) {
 		OperationID: "put-settings-mcp", Method: http.MethodPut, Path: "/api/v1/settings/mcp",
 		Summary: "Let AI tools use your mail through MCP, or stop them", Tags: []string{"Settings"},
 	}, func(ctx context.Context, in *mcpSetting) (*mcpSetting, error) {
-		if c.Settings == nil {
-			return nil, huma.Error500InternalServerError("setting not saved")
-		}
-		s := c.Settings.Get(me(ctx))
+		s := c.setting(me(ctx))
 		s.MCP = in.Body.Enabled
-		if err := c.Settings.Put(me(ctx), s); err != nil {
-			slog.Error("saving a setting", "err", err)
-			return nil, huma.Error500InternalServerError("setting not saved")
+		if err := c.put(me(ctx), s); err != nil {
+			return nil, err
 		}
 		return in, nil
 	})

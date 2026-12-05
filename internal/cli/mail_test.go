@@ -272,6 +272,9 @@ func (s *stubMail) Upload(_ context.Context, name, typ string, r io.Reader) (mai
 }
 
 func (s *stubMail) MaxUpload(context.Context) (int64, error) { return 1 << 20, nil }
+func (s *stubMail) Me(context.Context) (jmap.Address, error) {
+	return jmap.Address{Name: "Noor Bakker", Email: "noor@example.nl"}, nil
+}
 
 func (s *stubMail) ReadUpdates(_ context.Context, p mail.Page) ([]mail.Reading, error) {
 	return []mail.Reading{{ID: "u1", From: []jmap.Address{{Name: "Pakhuis Agenda", Email: "news@pakhuis.test"}}, Subject: "December at the Pakhuis",

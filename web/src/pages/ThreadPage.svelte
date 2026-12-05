@@ -8,6 +8,7 @@
   import StatusPill from "../components/StatusPill.svelte";
   import MoveMenu from "../components/MoveMenu.svelte";
   import SearchChip from "../components/SearchChip.svelte";
+  import SignatureLine from "../components/SignatureLine.svelte";
   import { api, type Action, type Address, type ApiError, type Folder, type Message } from "../lib/api";
   import { parseAddresses, replyTargets, unreadFrom } from "../lib/manage";
   import { andList, folded, fullTime, listTime, senderName, shortName } from "../lib/format";
@@ -469,6 +470,7 @@
         <label for="reply-body" class="sr">Message</label>
         <!-- svelte-ignore a11y_autofocus -->
         <textarea id="reply-body" rows={mode.kind === "forward" ? 4 : 9} class="body focus" bind:value={text} autofocus={mode.kind !== "forward"}></textarea>
+        <SignatureLine />
         {#if mode.kind === "forward"}
           {@const f = mode.m}
           <div class="forwarded t-small" data-testid="forwarded">

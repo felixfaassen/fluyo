@@ -8,6 +8,8 @@ One line per document. Files marked *generated* come from the code: `make docs` 
 - [The fluyo CLI](cli.md): the commands, signing in, mail, audit and agents, MCP, discovery and doctor.
 - [CLI reference](cli-reference.md) (*generated*): the `--help` text of every command and verb.
 - [MCP tools](mcp.md) (*generated*): each tool an AI tool can call, with its arguments.
+- [Signature](cli.md#signature): the signature for everyone, your own fields in it, and how
+  Thunderbird and Outlook get it.
 - [Mail streams](cli.md#mail): Inbox, New senders, Updates, Receipts, To reply and Keep, and the
   verbs that move mail between them.
 

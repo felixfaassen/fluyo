@@ -15,10 +15,12 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL]  run the Fluyo API, MCP server and web app
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B]  run the Fluyo API, MCP server and web app
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
+  signature show|fields set     your signature, and your own fields in it; see fluyo signature --help
+  admin signature show|set      the signature for everyone (admins only); see fluyo admin --help
   tui [--api URL]               triage mail from the keyboard in a terminal UI
 ```
 
@@ -638,6 +640,8 @@ Flags:
 Usage: fluyo serve [flags]
 
 Flags:
+  -admins string
+    	comma-separated accounts that may set the signature for everyone
   -data string
     	directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)
   -listen string
