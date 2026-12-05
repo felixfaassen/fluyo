@@ -6,6 +6,7 @@
   import States from "../components/States.svelte";
   import { api, type ApiError, type Before, type Reading } from "../lib/api";
   import { fullTime, senderName } from "../lib/format";
+  import { ignored } from "../lib/keys";
   import { addrOf, Batch, chips, markedText, nextSender } from "../lib/reading";
   import { announce, cursor, go, handle, here, live, markSeen, route, undo } from "../lib/state.svelte";
 
@@ -40,7 +41,6 @@
   }
 
   async function restart() {
-    scrolled = false;
     shown.clear();
     visible.clear();
     items = [];
@@ -56,9 +56,11 @@
 
   // Read as you scroll: an update that was on screen counts as read once its bottom edge passes the
   // top, and every update on screen counts once the person scrolls to the end of the column.
-  // Both only once the person scrolled since the column last changed: a hide, its undo or a reload can move
-  // updates past the top or bring the end into view, and so can the scroll the browser makes for it.
-  let scrolled = false;
+  // Both only during a scroll the person makes: wheel, touch or a scroll key starts it, and the scroll events that
+  // follow without a pause carry it on. A hide, its undo, a reload or a script moves things without one.
+  let last = -Infinity;
+  const gap = 200;
+  const scrolling = (t: number) => t - last < gap;
   const batch = new Batch();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping of the observer, never shown
   const shown = new Set<string>();
@@ -68,27 +70,30 @@
     if (items.some((r) => r.id === id && r.unread)) batch.add(id);
   };
   let column = $state<HTMLElement>();
-  const scrolls = ["wheel", "touchmove", "keydown"];
-  const keys = [" ", "ArrowDown", "ArrowUp", "PageDown", "PageUp", "End", "Home"];
+  const scrolls = ["wheel", "touchmove", "keydown", "scroll"];
+  // j and k scroll the column too: the app moves to the next update and scrolls it into view.
+  const keys = [" ", "ArrowDown", "ArrowUp", "PageDown", "PageUp", "End", "Home", "j", "k"];
   $effect(() => {
     void items.length;
     void end;
     if (!column) return;
     let ends = false;
-    const read = () => {
-      if (scrolled && ends) for (const id of visible) queue(id);
+    const read = (t: number) => {
+      if (ends && scrolling(t)) for (const id of visible) queue(id);
     };
+    // Event times, not the clock: they share the observer's timeline.
     const input = (e: Event) => {
-      if (e instanceof KeyboardEvent && !keys.includes(e.key)) return;
-      scrolled = true;
-      read();
+      if (e instanceof KeyboardEvent && (!keys.includes(e.key) || ignored(e))) return;
+      if (e.type === "scroll" && !scrolling(e.timeStamp)) return;
+      last = e.timeStamp;
+      read(e.timeStamp);
     };
     const o = new IntersectionObserver((entries) => {
       for (const e of entries) {
         const el = e.target as HTMLElement;
         if (el.dataset.end !== undefined) {
           ends = e.isIntersecting;
-          read();
+          read(e.time);
           continue;
         }
         const id = el.dataset.row ?? "";
@@ -97,7 +102,7 @@
           visible.add(id);
         } else {
           visible.delete(id);
-          if (scrolled && shown.has(id) && e.boundingClientRect.bottom <= (e.rootBounds?.top ?? 0) + 1) queue(id);
+          if (scrolling(e.time) && shown.has(id) && e.boundingClientRect.bottom <= (e.rootBounds?.top ?? 0) + 1) queue(id);
         }
       }
     });
@@ -176,7 +181,6 @@
   async function hide(addr: string, name: string) {
     try {
       await api.hide(addr);
-      scrolled = false;
       items = items.filter((r) => addrOf(r) !== addr);
       hidden = [...hidden, addr].sort();
       announce(`${name} is hidden from the reading view. Their updates stay in the list.`, () => void show(addr, name));
