@@ -40,6 +40,7 @@
   }
 
   async function restart() {
+    scrolled = false;
     shown.clear();
     visible.clear();
     items = [];
@@ -55,6 +56,9 @@
 
   // Read as you scroll: an update that was on screen counts as read once its bottom edge passes the
   // top, and every update on screen counts once the person scrolls to the end of the column.
+  // Both only once the person scrolled since the column last changed: a hide, its undo or a reload can move
+  // updates past the top or bring the end into view, and so can the scroll the browser makes for it.
+  let scrolled = false;
   const batch = new Batch();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping of the observer, never shown
   const shown = new Set<string>();
@@ -70,9 +74,6 @@
     void items.length;
     void end;
     if (!column) return;
-    // The end marks what is on screen only once the person scrolled since the column last changed: a hide, its undo
-    // or a new page can bring the end into view, and so can the scroll the browser makes for it.
-    let scrolled = false;
     let ends = false;
     const read = () => {
       if (scrolled && ends) for (const id of visible) queue(id);
@@ -96,12 +97,12 @@
           visible.add(id);
         } else {
           visible.delete(id);
-          if (shown.has(id) && e.boundingClientRect.bottom <= (e.rootBounds?.top ?? 0) + 1) queue(id);
+          if (scrolled && shown.has(id) && e.boundingClientRect.bottom <= (e.rootBounds?.top ?? 0) + 1) queue(id);
         }
       }
     });
     for (const el of column.querySelectorAll("[data-row], [data-end]")) o.observe(el);
-    // shortcut: dragging the scrollbar sends none of these, so there only passing the top marks; add pointer input if that matters.
+    // shortcut: dragging the scrollbar sends none of these, so it marks nothing; add a scrollbar signal if people miss it.
     for (const t of scrolls) addEventListener(t, input, { capture: true, passive: true });
     return () => {
       o.disconnect();
@@ -175,6 +176,7 @@
   async function hide(addr: string, name: string) {
     try {
       await api.hide(addr);
+      scrolled = false;
       items = items.filter((r) => addrOf(r) !== addr);
       hidden = [...hidden, addr].sort();
       announce(`${name} is hidden from the reading view. Their updates stay in the list.`, () => void show(addr, name));
