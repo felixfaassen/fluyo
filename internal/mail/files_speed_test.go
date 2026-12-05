@@ -30,8 +30,8 @@ func TestFilesSpeed(t *testing.T) {
 		t.Skip("set FLUYO_SPEED=1 (or a number of messages) to seed 50,000 messages and measure Files")
 	}
 	const runs = 20
-	// Above stopAt MiB the test stops before Stalwart's memory limit (512Mi on the local instance, #74) kills it.
-	const stopAt = 450
+	// Above stopAt MiB the test stops before Stalwart's memory limit (1Gi on the local instance, #76) kills it.
+	const stopAt = 900
 	total := 50_000
 	if n, err := strconv.Atoi(os.Getenv("FLUYO_SPEED")); err == nil && n > 100 {
 		total = n // a smaller mailbox, to try the test itself
