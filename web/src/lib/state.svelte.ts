@@ -53,8 +53,8 @@ export const live = $state({ text: "" });
 /** Whether the key sheet is open. */
 export const keySheet = $state({ open: false });
 
-/** What the open conversation does on a key, set by the conversation page while it shows. */
-export const here: { thread: Record<string, () => void> | null; reply: boolean } = { thread: null, reply: false };
+/** What the open conversation, or the reading view of Updates, does on a key, set by that page while it shows. */
+export const here: { thread: Record<string, () => void> | null; reading: Record<string, () => void> | null; reply: boolean } = { thread: null, reading: null, reply: false };
 
 export const streams: { key: Stream; name: string }[] = [
   { key: "inbox", name: "Inbox" },

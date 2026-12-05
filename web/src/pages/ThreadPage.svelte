@@ -13,7 +13,7 @@
   import { parseAddresses, replyTargets, unreadFrom } from "../lib/manage";
   import { andList, folded, fullTime, listTime, senderName, shortName } from "../lib/format";
   import { moment, nextInPile } from "../lib/remind";
-  import { act, announce, go, handle, here, lists, load, markSeen, nameOf, refresh, remindFailed, session, undo } from "../lib/state.svelte";
+  import { act, announce, go, handle, here, lists, load, markSeen, nameOf, refresh, remindFailed, route, session, undo } from "../lib/state.svelte";
 
   // focus is the focused reply mode of To reply: one message at a time with the reply box open;
   // after sending, the message leaves To reply and the next one opens. trash shows the conversation's
@@ -270,7 +270,9 @@
   }
 
   // Actions on the whole conversation; afterwards the list it came from shows again.
-  const backHref = $derived(trash ? "/stream/trash" : focus ? "/stream/toreply" : "/");
+  // Opened from the reading view of Updates (?from=reading): back goes there.
+  const reading = $derived(new URLSearchParams(route.search).get("from") === "reading");
+  const backHref = $derived(trash ? "/stream/trash" : focus ? "/stream/toreply" : reading ? "/stream/updates?view=reading" : "/");
   let acting = $state(false);
   let moving = $state(false);
   async function conversationAct(a: Action, f?: Folder) {
@@ -354,7 +356,7 @@
 
 <div class="column column-thread">
   <div class="bar">
-    <a href={backHref} onclick={back} class="back focus" data-back><Icon name="back" />{trash ? "Trash" : focus ? "To reply" : "Inbox"}</a>
+    <a href={backHref} onclick={back} class="back focus" data-back><Icon name="back" />{trash ? "Trash" : focus ? "To reply" : reading ? "Updates" : "Inbox"}</a>
     {#if focus && position}<span class="t-small muted">{position}</span>{/if}
     {#if msg && trash}
       <div class="tools"><button type="button" class="btn btn-s press focus" disabled={acting} onclick={() => conversationAct("restore")}><Icon name="restore" />Restore</button></div>

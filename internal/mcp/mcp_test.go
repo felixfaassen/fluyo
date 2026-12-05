@@ -82,6 +82,12 @@ func (f *fake) MaxUpload(context.Context) (int64, error) { return 1, f.err }
 func (f *fake) Me(context.Context) (jmap.Address, error) {
 	return jmap.Address{Name: "Noor Bakker", Email: "noor@example.nl"}, f.err
 }
+func (f *fake) ReadUpdates(context.Context, mail.Page) ([]mail.Reading, error) {
+	return []mail.Reading{{ID: "u1", Text: "Winter market"}}, f.err
+}
+func (f *fake) MarkRead(context.Context, []string) ([]mail.Before, error) { return nil, f.err }
+func (f *fake) Hide(context.Context, string, bool) error                  { return f.err }
+func (f *fake) Hidden(context.Context) ([]string, error)                  { return nil, f.err }
 func (f *fake) ListMessages(context.Context, mail.Stream, mail.Page) ([]mail.Summary, error) {
 	return []mail.Summary{{ID: "m1", Subject: "hi"}}, f.err
 }

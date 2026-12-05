@@ -51,6 +51,13 @@ The canvas has fifteen numbered rows. Each row maps to the issues that build it.
 
 ![Canvas row 4. Updates, Receipts and the reading view](images/design/row-04-updates-receipts-and-the-reading-view.png)
 
+The reading view, one moment per frame: an update scrolled past is marked read, `n` jumps to the
+next sender, a sender hidden from the reading view with undo, a wide HTML update shown as its text
+and an update with no text, the end of the column, nothing to read, and the phone with the next ten
+loading. Updates show as text at reading width; their pictures and original layout follow in #71.
+
+![Canvas row 4. The reading view](images/design/row-04-the-reading-view.png)
+
 ### 5. A thread and writing
 
 ![Canvas row 5. A thread and writing](images/design/row-05-a-thread-and-writing.png)

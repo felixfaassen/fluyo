@@ -60,6 +60,10 @@ type Mailer interface {
 	Upload(ctx context.Context, name, typ string, body io.Reader) (mail.Attachment, error)
 	MaxUpload(ctx context.Context) (int64, error)
 	Me(ctx context.Context) (jmap.Address, error)
+	ReadUpdates(ctx context.Context, p mail.Page) ([]mail.Reading, error)
+	MarkRead(ctx context.Context, ids []string) ([]mail.Before, error)
+	Hide(ctx context.Context, sender string, hidden bool) error
+	Hidden(ctx context.Context) ([]string, error)
 }
 
 // Opener returns the mail of the user who owns the access token.
@@ -509,6 +513,7 @@ func register(api huma.API, c Config) {
 		return idsOut(ctx, skipped, err)
 	})
 	registerManage(api, c, m)
+	registerUpdates(api, m)
 	registerCompose(api, c, m)
 }
 

@@ -27,6 +27,7 @@ type fakeStore struct {
 	calls       []string
 	extraBoxes  []map[string]any // mailboxes created with Mailbox/set
 	sent        []map[string]any // emails created with Email/set and submitted
+	script      string           // the text of the fluyo Sieve script, once written
 }
 
 // maxObjectsInGet is the fake's cap on the ids of one get call and the updates of one set call,
@@ -90,9 +91,18 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 				res = map[string]any{"created": map[string]any{"s": map[string]any{"id": "sub"}}}
 			case "SieveScript/get":
 				res = map[string]any{"state": "s", "list": []any{}}
+				if f.script != "" {
+					res = map[string]any{"state": "s", "list": []any{map[string]any{"id": "sc", "name": scriptName, "blobId": "blob", "isActive": true}}}
+				}
 			case "Blob/get":
 				res = map[string]any{"list": []any{}}
+				if f.script != "" {
+					res = map[string]any{"list": []any{map[string]any{"id": "blob", "data:asText": f.script}}}
+				}
 			case "Blob/upload":
+				if b, ok := args["create"].(map[string]any)["b"].(map[string]any); ok && b["type"] == "application/sieve" {
+					f.script = b["data"].([]any)[0].(map[string]any)["data:asText"].(string)
+				}
 				res = map[string]any{"created": map[string]any{"b": map[string]any{"id": "blob"}}}
 			case "SieveScript/set":
 				res = map[string]any{"created": map[string]any{"s": map[string]any{"id": "sc"}}, "newState": "s2"}
@@ -244,11 +254,14 @@ func threadOf(e *email) string {
 	return e.ID
 }
 
-// match evaluates the JMAP filters Fluyo sends: inMailbox, after and AND/OR operators.
+// match evaluates the JMAP filters Fluyo sends: inMailbox, after and AND/OR/NOT operators.
 func match(f map[string]any, e *email) bool {
 	if op, ok := f["operator"].(string); ok {
 		for _, c := range f["conditions"].([]any) {
 			m := match(c.(map[string]any), e)
+			if op == "NOT" && m {
+				return false
+			}
 			if op == "OR" && m {
 				return true
 			}
@@ -256,7 +269,7 @@ func match(f map[string]any, e *email) bool {
 				return false
 			}
 		}
-		return op == "AND"
+		return op != "OR"
 	}
 	if box, ok := f["inMailbox"].(string); ok && !e.MailboxIDs[box] {
 		return false

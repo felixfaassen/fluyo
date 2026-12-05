@@ -13,6 +13,8 @@ Run every command from the repository root in zsh.
   NodePorts to `127.0.0.1` on the host.
 - `kubectl`, `curl`, `jq` and `openssl` on the `PATH`; `docker` for a dev build's API image
   (below) and for `stalwart-cli`.
+- About 1 GiB of memory free for Stalwart: it requests 384Mi, its idle use, and may grow to a 1Gi
+  limit, because it keeps about 11Mi per 1,000 messages and needs headroom for its nightly purge.
 - These NodePorts free on the cluster:
 
   | Port on 127.0.0.1 | Service |

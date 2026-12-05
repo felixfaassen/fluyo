@@ -54,9 +54,9 @@ var (
 )
 
 type user struct {
-	name, addr string
-	m          *mail.Mail
-	jc         *jmap.Client
+	name, addr, password string
+	m                    *mail.Mail
+	jc                   *jmap.Client
 }
 
 func TestMailContract(t *testing.T) {
@@ -737,7 +737,7 @@ func newScopedUser(t *testing.T, hc *http.Client, admin, name, scope string) use
 		t.Fatal(err)
 	}
 	jc := &jmap.Client{HTTP: hc, Server: base, Token: tok.AccessToken}
-	return user{name: name, addr: name + "@" + domain, m: mail.New(jc), jc: jc}
+	return user{name: name, addr: name + "@" + domain, password: password, m: mail.New(jc), jc: jc}
 }
 
 // adminAuth reads the administrator from Secret stalwart-admin as a Basic credential.
