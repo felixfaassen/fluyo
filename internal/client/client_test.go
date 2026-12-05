@@ -57,7 +57,8 @@ func TestDownloadOutlastsTimeout(t *testing.T) {
 	if err := c.Download(context.Background(), "B1", "f.pdf", "application/pdf", &b); err != nil || b.String() != "first second" {
 		t.Errorf("download %q, %v", b.String(), err)
 	}
-	if _, _, err := c.Read(context.Background(), "m1"); err == nil {
-		t.Error("a slow ordinary call did not time out")
+	var to interface{ Timeout() bool }
+	if _, _, err := c.Read(context.Background(), "m1"); !errors.As(err, &to) || !to.Timeout() {
+		t.Errorf("a slow ordinary call: %v, want a timeout", err)
 	}
 }
