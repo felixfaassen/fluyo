@@ -54,7 +54,7 @@
   });
 
   // Read as you scroll: an update that was on screen counts as read once its bottom edge passes the
-  // top, and every update on screen counts once the end of the column shows.
+  // top, and every update on screen counts once the person scrolls to the end of the column.
   const batch = new Batch();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping of the observer, never shown
   const shown = new Set<string>();
@@ -64,15 +64,30 @@
     if (items.some((r) => r.id === id && r.unread)) batch.add(id);
   };
   let column = $state<HTMLElement>();
+  const scrolls = ["wheel", "touchmove", "keydown"];
+  const keys = [" ", "ArrowDown", "ArrowUp", "PageDown", "PageUp", "End", "Home"];
   $effect(() => {
     void items.length;
     void end;
     if (!column) return;
+    // The end marks what is on screen only once the person scrolled since the column last changed: a hide, its undo
+    // or a new page can bring the end into view, and so can the scroll the browser makes for it.
+    let scrolled = false;
+    let ends = false;
+    const read = () => {
+      if (scrolled && ends) for (const id of visible) queue(id);
+    };
+    const input = (e: Event) => {
+      if (e instanceof KeyboardEvent && !keys.includes(e.key)) return;
+      scrolled = true;
+      read();
+    };
     const o = new IntersectionObserver((entries) => {
       for (const e of entries) {
         const el = e.target as HTMLElement;
         if (el.dataset.end !== undefined) {
-          if (e.isIntersecting) for (const id of visible) queue(id);
+          ends = e.isIntersecting;
+          read();
           continue;
         }
         const id = el.dataset.row ?? "";
@@ -86,7 +101,12 @@
       }
     });
     for (const el of column.querySelectorAll("[data-row], [data-end]")) o.observe(el);
-    return () => o.disconnect();
+    // shortcut: dragging the scrollbar sends none of these, so there only passing the top marks; add pointer input if that matters.
+    for (const t of scrolls) addEventListener(t, input, { capture: true, passive: true });
+    return () => {
+      o.disconnect();
+      for (const t of scrolls) removeEventListener(t, input, { capture: true });
+    };
   });
 
   // The next page loads while the end of the column is still a screen away.

@@ -213,7 +213,8 @@ loading a screen before the end. Mail is shown as text: the API turns an HTML-on
 the server (paragraphs, headings, list items and `text (url)` links kept; scripts, styles and
 pictures left out, the pictures counted), so no mail HTML reaches the browser. An update that was on
 screen counts as read once its bottom edge passes the top of the window, and all on screen count once
-the end of the column shows; every two seconds, and on leaving the view, the app sends what it
+the person scrolls (wheel, touch or a scroll key) to the end of the column, so a hide, its undo or a
+new page that brings the end into view marks nothing; every two seconds, and on leaving the view, the app sends what it
 collected as one `mark-read` call, a single `Email/set` that sets `$seen` on those messages alone,
 and its status line offers Undo (`z`) for that batch only. `n` and the Jump to chips go to the next
 sender without scrolling through the updates between, which stay unread. Hiding a sender from the
