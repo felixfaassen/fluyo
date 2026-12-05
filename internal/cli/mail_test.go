@@ -294,6 +294,23 @@ func (s *stubMail) Download(_ context.Context, blobID, name, typ string) (io.Rea
 	return io.NopCloser(strings.NewReader("%PDF-1.4 " + blobID)), s.record("Download " + blobID + " " + name + " " + typ)
 }
 
+func (s *stubMail) ReadUpdates(_ context.Context, p mail.Page) ([]mail.Reading, error) {
+	return []mail.Reading{{ID: "u1", From: []jmap.Address{{Name: "Pakhuis Agenda", Email: "news@pakhuis.test"}}, Subject: "December at the Pakhuis",
+		ReceivedAt: time.Date(2026, 12, 4, 6, 2, 0, 0, time.UTC), Unread: true, Text: "Winter market on the 19th.\n\nSoup is free."}}, s.record(fmt.Sprintf("ReadUpdates %d %d", p.Offset, p.Limit))
+}
+
+func (s *stubMail) MarkRead(_ context.Context, ids []string) ([]mail.Before, error) {
+	return []mail.Before{{ID: ids[0], MailboxIDs: []string{"up"}}}, s.record("MarkRead " + strings.Join(ids, ","))
+}
+
+func (s *stubMail) Hide(_ context.Context, sender string, hidden bool) error {
+	return s.record(fmt.Sprintf("Hide %s %t", sender, hidden))
+}
+
+func (s *stubMail) Hidden(context.Context) ([]string, error) {
+	return []string{"news@pakhuis.test"}, s.record("Hidden")
+}
+
 // loggedIn logs in against the fake and stores its URL as the API.
 func loggedIn(t *testing.T) (*fakeStalwart, *harness) {
 	f, h := setup(t)
@@ -375,6 +392,11 @@ func TestMailVerbs(t *testing.T) {
 		{"keep-off-json", []string{"keep", "eaaaaab", "--off", "--json"}, "", "Keep eaaaaab false"},
 		{"remind", []string{"remind", "eaaaaab", "eaaaaac", "2099-12-14T08:00:00Z"}, "", "Remind eaaaaab,eaaaaac 2099-12-14T08:00:00Z"},
 		{"remind-off", []string{"remind", "eaaaaab", "--off"}, "", "Unremind eaaaaab"},
+		{"updates", []string{"updates", "--limit", "5"}, "", "ReadUpdates 0 5"},
+		{"updates-read", []string{"updates", "read", "u1", "u2"}, "", "MarkRead u1,u2"},
+		{"updates-hide", []string{"updates", "hide", "news@pakhuis.test"}, "", "Hide news@pakhuis.test true"},
+		{"updates-show", []string{"updates", "show", "@pakhuis.test"}, "", "Hide @pakhuis.test false"},
+		{"updates-hidden", []string{"updates", "hidden"}, "", "Hidden"},
 	} {
 		t.Run(tc.golden, func(t *testing.T) {
 			f.op, f.header = "", nil

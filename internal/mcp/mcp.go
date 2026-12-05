@@ -54,6 +54,14 @@ var tools = []tool{
 	{name: "read_thread", ops: []string{"read-thread"}, readOnly: true, desc: "Read a whole conversation, oldest first: " +
 		"every message with headers and text body, the user's own sent replies included. Take the id from the threadId " +
 		"field of a message in list_stream, search or read_message."},
+	{name: "read_updates", ops: []string{"read-updates"}, readOnly: true, desc: "Read the user's Updates (newsletters and notifications) " +
+		"message by message, newest first, each with its whole body as text, to summarise what came in. Senders the user hid from the " +
+		"reading view are left out. Page with offset and limit (10 by default). Reading does not mark anything read; mark_read does."},
+	{name: "mark_read", ops: []string{"mark-read"}, desc: "Mark the given updates read, each message alone. Only when the user asked for it. " +
+		"Returns an undo list. Take the ids from read_updates."},
+	{name: "list_hidden", ops: []string{"list-hidden"}, readOnly: true, desc: "List the senders the user hid from the reading view of Updates."},
+	{name: "hide_sender", ops: []string{"hide-sender", "show-sender"}, desc: "Hide a sender, or @ and a domain, from the reading view of " +
+		"Updates (on true, the default) or show them again (on false). Their mail stays in Updates either way. Only when the user asked for it."},
 	{name: "seen", ops: []string{"put-seen", "delete-seen"}, desc: "Mark the whole conversation of a message as seen (on true, the default) or " +
 		"the message alone as unseen (on false). Take the id from list_stream or search."},
 	{name: "list_files", ops: []string{"list-files"}, readOnly: true, desc: "List the files people sent the user, newest first: every attachment " +
@@ -255,7 +263,7 @@ func build(api huma.API) ([]def, error) {
 			}
 			schema["required"] = both
 			schema["properties"].(map[string]any)["on"] = map[string]any{"type": "boolean", "default": true,
-				"description": "true puts the message on the pile, false takes it off"}
+				"description": "true (the default) does what the tool's description names first, false undoes it; the description says which is which"}
 		}
 		d.tool = &sdk.Tool{Name: t.name, Description: t.desc, InputSchema: schema,
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: t.readOnly}}

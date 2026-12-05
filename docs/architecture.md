@@ -207,6 +207,20 @@ of it was unread (`put-seen`). The reply field at its end answers everyone in th
 (`reply` with `all`). The CLI's
 `fluyo mail read` and the TUI leave the seen state alone; `fluyo mail seen` sets it.
 
+**Reading Updates.** The Updates page has a List and a Reading view (`/stream/updates?view=reading`):
+one column of whole messages, newest first, ten at a time from `read-updates`, with the next ten
+loading a screen before the end. Mail is shown as text: the API turns an HTML-only body into text on
+the server (paragraphs, headings, list items and `text (url)` links kept; scripts, styles and
+pictures left out, the pictures counted), so no mail HTML reaches the browser. An update that was on
+screen counts as read once its bottom edge passes the top of the window, and all on screen count once
+the end of the column shows; every two seconds, and on leaving the view, the app sends what it
+collected as one `mark-read` call, a single `Email/set` that sets `$seen` on those messages alone,
+and its status line offers Undo (`z`) for that batch only. `n` and the Jump to chips go to the next
+sender without scrolling through the updates between, which stay unread. Hiding a sender from the
+reading view (`hide-sender`) adds the address or `@domain` to `hidden` in the Sieve script's
+`fluyo-state` line, beside the decisions: `read-updates` leaves those senders out with a `NOT from`
+filter, and their mail stays in Updates. Images and the sender's own layout are not shown yet.
+
 **Writing a new message.** Write in the sidebar, the Write tab on a phone and `c` open New message
 (`/compose`). To, Cc and Bcc take chips; as the person types, `compose-info` gives the people to
 suggest, the senders and recipients of their newest 500 messages without their own addresses,

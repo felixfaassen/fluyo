@@ -600,6 +600,25 @@
         ],
         "type": "object"
       },
+      "HiddenOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "senders": {
+            "description": "Addresses, and @ and a domain for anyone at it, sorted",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "senders"
+        ],
+        "type": "object"
+      },
       "IdOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -716,6 +735,27 @@
         "required": [
           "results",
           "undo"
+        ],
+        "type": "object"
+      },
+      "Mark-readRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "Message ids, as read-updates gives them",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ids"
         ],
         "type": "object"
       },
@@ -1052,6 +1092,81 @@
         ],
         "type": "object"
       },
+      "Reading": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "Sender",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Message id",
+            "type": "string"
+          },
+          "pictures": {
+            "description": "Number of pictures the message carries; text is empty for one sent as pictures only",
+            "format": "int64",
+            "type": "integer"
+          },
+          "receivedAt": {
+            "description": "When the message arrived",
+            "format": "date-time",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject line",
+            "type": "string"
+          },
+          "text": {
+            "description": "The whole body as text; an HTML-only message is turned into text, paragraphs, headings and links kept, pictures left out",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "Id of the conversation the message belongs to",
+            "type": "string"
+          },
+          "unread": {
+            "description": "True until the message is read",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "threadId",
+          "receivedAt",
+          "from",
+          "subject",
+          "unread",
+          "text",
+          "pictures"
+        ],
+        "type": "object"
+      },
+      "ReadingOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Restore-streamRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1164,6 +1279,22 @@
         },
         "required": [
           "ids"
+        ],
+        "type": "object"
+      },
+      "SenderBody": {
+        "additionalProperties": false,
+        "properties": {
+          "sender": {
+            "description": "Sender address, or @ and a domain (@example.com) for anyone at that domain",
+            "maxLength": 320,
+            "pattern": "^(@[A-Za-z0-9.-]+|[^@ ]+@[^@ ]+)$",
+            "patternDescription": "a mail address or @domain",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sender"
         ],
         "type": "object"
       },
@@ -3549,6 +3680,206 @@
         "summary": "Undo an action",
         "tags": [
           "Manage"
+        ]
+      }
+    },
+    "/api/v1/mail/updates": {
+      "get": {
+        "description": "The Updates stream message by message, newest first, each with its whole body as text: an HTML-only newsletter is turned into text, paragraphs, headings and links kept, pictures left out (pictures counts them). Senders hidden from the reading view are left out; their mail stays in Updates and in list-stream. Page with offset and limit: a page can hold fewer than limit while more follow, so only an empty page means the end, and a message can come again on the next page; skip ids you already have.",
+        "operationId": "read-updates",
+        "parameters": [
+          {
+            "description": "Number of messages to skip",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "Number of messages to skip",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of messages to return",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 10,
+              "description": "Number of messages to return",
+              "format": "int64",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read Updates as text",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/updates/hidden": {
+      "delete": {
+        "description": "Only the reading view changes: the sender's mail stays in Updates, in list-stream and in search, and new mail from them still arrives there.",
+        "operationId": "show-sender",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SenderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Show a hidden sender in the reading view again",
+        "tags": [
+          "Triage"
+        ]
+      },
+      "get": {
+        "operationId": "list-hidden",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiddenOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the senders hidden from the reading view",
+        "tags": [
+          "Triage"
+        ]
+      },
+      "put": {
+        "description": "Only the reading view changes: the sender's mail stays in Updates, in list-stream and in search, and new mail from them still arrives there.",
+        "operationId": "hide-sender",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SenderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Hide a sender from the reading view of Updates",
+        "tags": [
+          "Triage"
+        ]
+      }
+    },
+    "/api/v1/mail/updates/read": {
+      "post": {
+        "description": "Marks each message read, the message alone and not its conversation, in one change. undo lists the messages that were unread; send it to undo to make them unread again.",
+        "operationId": "mark-read",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mark-readRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark updates read",
+        "tags": [
+          "Mail"
         ]
       }
     },

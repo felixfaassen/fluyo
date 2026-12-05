@@ -203,6 +203,37 @@ func (c *Client) Drafts(ctx context.Context, p mail.Page) ([]mail.DraftSummary, 
 	return out.Items, raw, err
 }
 
+// ReadUpdates returns a page of Updates, each message with its body as text.
+func (c *Client) ReadUpdates(ctx context.Context, p mail.Page) ([]mail.Reading, []byte, error) {
+	var out struct{ Items []mail.Reading }
+	raw, err := c.do(ctx, "read-updates", "", http.MethodGet, "/mail/updates"+page(p, nil), nil, &out)
+	return out.Items, raw, err
+}
+
+// MarkRead marks each message read and returns the undo list.
+func (c *Client) MarkRead(ctx context.Context, ids []string) ([]mail.Before, []byte, error) {
+	var out struct{ Undo []mail.Before }
+	raw, err := c.do(ctx, "mark-read", "", http.MethodPost, "/mail/updates/read", map[string][]string{"ids": ids}, &out)
+	return out.Undo, raw, err
+}
+
+// Hidden lists the senders hidden from the reading view.
+func (c *Client) Hidden(ctx context.Context) ([]string, []byte, error) {
+	var out struct{ Senders []string }
+	raw, err := c.do(ctx, "list-hidden", "", http.MethodGet, "/mail/updates/hidden", nil, &out)
+	return out.Senders, raw, err
+}
+
+// Hide hides a sender from the reading view, or shows them again.
+func (c *Client) Hide(ctx context.Context, sender string, hidden bool) error {
+	op, method := "hide-sender", http.MethodPut
+	if !hidden {
+		op, method = "show-sender", http.MethodDelete
+	}
+	_, err := c.do(ctx, op, "", method, "/mail/updates/hidden", map[string]string{"sender": sender}, nil)
+	return err
+}
+
 // ReadDraft returns draft id whole.
 func (c *Client) ReadDraft(ctx context.Context, id string) (mail.SavedDraft, []byte, error) {
 	var out mail.SavedDraft

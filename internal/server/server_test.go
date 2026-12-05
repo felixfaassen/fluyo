@@ -238,6 +238,26 @@ func (f *fake) Download(_ context.Context, blobID, name, typ string) (io.ReadClo
 	return io.NopCloser(strings.NewReader("%PDF-1.4")), f.err
 }
 
+func (f *fake) ReadUpdates(_ context.Context, p mail.Page) ([]mail.Reading, error) {
+	f.calls = append(f.calls, fmt.Sprintf("ReadUpdates %d %d", p.Offset, p.Limit))
+	return []mail.Reading{{ID: "u1", Text: "Winter market"}}, f.err
+}
+
+func (f *fake) MarkRead(_ context.Context, ids []string) ([]mail.Before, error) {
+	f.calls = append(f.calls, "MarkRead "+strings.Join(ids, ","))
+	return []mail.Before{{ID: ids[0], MailboxIDs: []string{"up"}}}, f.err
+}
+
+func (f *fake) Hide(_ context.Context, sender string, hidden bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("Hide %s %t", sender, hidden))
+	return f.err
+}
+
+func (f *fake) Hidden(context.Context) ([]string, error) {
+	f.calls = append(f.calls, "Hidden")
+	return []string{"news@pakhuis.example"}, f.err
+}
+
 // config is an API over f with a fresh audit log; token "agent" is issued to client agent-client,
 // token "alice" belongs to alice@x.test, every other token to bob@x.test.
 func config(t *testing.T, f *fake) Config {
@@ -340,6 +360,12 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/api/v1/mail/drafts/d1", "", 200, "ReadDraft d1"},
 		{"DELETE", "/api/v1/mail/drafts/d1", "", 204, "DeleteDraft d1"},
 		{"GET", "/api/v1/mail/compose", "", 200, ""},
+		{"GET", "/api/v1/mail/updates", "", 200, "ReadUpdates 0 10"},
+		{"GET", "/api/v1/mail/updates?offset=10&limit=5", "", 200, "ReadUpdates 10 5"},
+		{"POST", "/api/v1/mail/updates/read", `{"ids":["u1","u2"]}`, 200, "MarkRead u1,u2"},
+		{"GET", "/api/v1/mail/updates/hidden", "", 200, "Hidden"},
+		{"PUT", "/api/v1/mail/updates/hidden", `{"sender":"news@pakhuis.example"}`, 204, "Hide news@pakhuis.example true"},
+		{"DELETE", "/api/v1/mail/updates/hidden", `{"sender":"@pakhuis.example"}`, 204, "Hide @pakhuis.example false"},
 	} {
 		t.Run(c.method+" "+c.path, func(t *testing.T) {
 			f := &fake{}
@@ -380,6 +406,13 @@ func TestPagination(t *testing.T) {
 		f := &fake{}
 		if rec := serve(t, f, "POST", "/api/v1/mail/senders/decide", "tok", `{"sender":"`+bad+`","decision":"in"}`); rec.Code != 422 || len(f.calls) != 0 {
 			t.Errorf("sender %q: status %d calls %v, want 422 and no call", bad, rec.Code, f.calls)
+		}
+	}
+	for _, c := range [][3]string{{"GET", "/api/v1/mail/updates?limit=51", ""}, {"POST", "/api/v1/mail/updates/read", `{"ids":[]}`},
+		{"PUT", "/api/v1/mail/updates/hidden", `{"sender":"Bob <b@x.test>"}`}} {
+		f := &fake{}
+		if rec := serve(t, f, c[0], c[1], "tok", c[2]); rec.Code != 422 || len(f.calls) != 0 {
+			t.Errorf("%s %s: status %d calls %v, want 422 and no call", c[0], c[1], rec.Code, f.calls)
 		}
 	}
 	if rec := serve(t, &fake{}, "GET", "/api/v1/mail/streams/junk", "tok", ""); rec.Code != 422 {

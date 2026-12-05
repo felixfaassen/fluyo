@@ -41,6 +41,8 @@ type senders struct {
 	Block    []string `json:"block"`
 	Updates  []string `json:"updates"`
 	Receipts []string `json:"receipts"`
+	// Hidden lists the senders hidden from the reading view of Updates; it files nothing.
+	Hidden []string `json:"hidden,omitempty"`
 }
 
 // list returns the list a decision writes to.

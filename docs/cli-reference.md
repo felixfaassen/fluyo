@@ -53,6 +53,7 @@ Verbs:
   files        the files people sent you, newest first, with sender, date and message; --query finds a part of a name, a sender, or words inside the files
   download     download a file by the blobId `fluyo mail files` or `fluyo mail read` shows; to stdout without -o
   draft        your drafts, saved in Fluyo or any other mail app: list them, show one whole, or discard one for good
+  updates      Updates newest first, each message in full as text; read marks updates read (undo with fluyo mail undo); hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them
   reply        reply to the sender; the body comes from stdin without a flag
   decide       decide on a sender waiting in New senders, or on anyone at a domain
   stream       change the stream a sender's mail goes to
@@ -278,6 +279,27 @@ Flags:
     	number of messages, 1 to 100 (default 20)
   -offset int
     	number of messages to skip
+```
+
+## fluyo mail updates
+
+```
+Usage: fluyo mail updates [--limit N] [--offset N] | read <id>... | hide <sender|@domain> | show <sender|@domain> | hidden
+
+Updates newest first, each message in full as text; read marks updates read (undo with fluyo mail undo); hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them.
+
+Example:
+  fluyo mail updates --limit 5
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -limit int
+    	number of updates, 1 to 50 (default 10)
+  -offset int
+    	number of updates to skip
 ```
 
 ## fluyo mail reply

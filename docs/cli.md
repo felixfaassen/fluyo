@@ -59,13 +59,16 @@ to the mail server directly.
 | `undecide <sender\|@domain>` | `undecide-sender`: the sender's next mail waits in New senders again, and so does their mail in the Inbox, Updates and Receipts. From the trash only mail the block decision moved there comes back; a message you deleted stays deleted. Undoing a domain leaves addresses with their own decision alone; undoing an address whose domain has a decision files its mail by the domain's |
 | `clear updates\|receipts` | `clear-stream`: every message of the stream moves to the Archive folder (created when the account has none), where search still finds it; prints their ids |
 | `restore updates\|receipts <id>...` | `restore-stream`: undoes a clear for the given ids. An id that is not in the Archive folder stays where it is and is named as skipped |
+| `updates [--limit N] [--offset N]` | `read-updates`: the Updates stream message by message, newest first, each in full as text with its sender, date, read state and id. An HTML-only newsletter is turned into text, paragraphs, headings and links kept; pictures are left out and counted. Senders hidden from the reading view are left out. `--limit` is 1 to 50 (default 10). A page can hold fewer than `--limit` while older updates follow: only an empty page means the end |
+| `updates read <id>...` | `mark-read`: marks those messages read in one change, as the web's reading view does while scrolling; `undo` makes them unread again |
+| `updates hide <sender\|@domain>`, `updates show <sender\|@domain>`, `updates hidden` | `hide-sender`, `show-sender`, `list-hidden`: hides a sender from the reading view of Updates or shows them again, and lists the hidden ones. Their mail stays in Updates, in `list` and in search. The list lives with the sender decisions in the Sieve script's `fluyo-state` line |
 | `archive <id>...` | `archive`: every message of the conversation of each id moves to the Archive folder (created when missing), out of every stream and pile. Your own replies stay in Sent |
 | `delete <id>...`, `delete --message <id>` | `delete`: the conversations move to the trash. With `--message`, `delete-message` moves that one message alone, your own reply too |
 | `spam <id>...` | `spam`: the conversations move to the Junk folder (created when missing); the decision on the sender stays as it is |
 | `unread <id>...`, `unread --from <id>` | `mark-unread`: every received message of the conversations becomes unread. With `--from`, `unread-from` marks that message and every later one; your own replies stay read |
 | `move <id>... --folder <name\|id>` | `move`: the conversations move to the folder, out of every stream and pile; the name is looked up with `list-folders` |
 | `restore <id>...` | `restore`: each id names a message in the Archive, the trash or Junk; its conversation there goes back to the sender's stream (Updates or Receipts when the sender has that decision, else the Inbox) and back onto To reply and Keep if it was on them |
-| `undo` | `undo`: puts back what the last `archive`, `delete`, `spam`, `unread`, `move`, `restore`, `to-reply`, `keep` or `remind` of this CLI changed. Each of those keeps its undo list in `undo.json` beside the config file |
+| `undo` | `undo`: puts back what the last `archive`, `delete`, `spam`, `unread`, `move`, `restore`, `to-reply`, `keep`, `remind` or `updates read` of this CLI changed. Each of those keeps its undo list in `undo.json` beside the config file |
 | `folders` | `list-folders`: the Inbox, the Archive, the trash, Junk and every folder made in any mail client, with their ids |
 | `empty-trash --yes` | `empty-trash`: deletes every message in the trash for good; without `--yes` it stops and asks for it |
 | `forward <id> --to <addr>... [--cc …] [--bcc …] [--subject <s>] [--body <text> \| --body-file <path>]` | `forward`: your text, then the original quoted under its From, Date, Subject and To, with its attachments attached; the subject defaults to `Fwd:` and the original's |
@@ -272,7 +275,8 @@ or a person acted for.
 `fluyo serve` serves the Mail and Triage operations of the API as MCP tools at `/mcp`
 (Streamable HTTP, stateless, built with the official Go SDK). Each tool is named after its
 operation: `list_stream`, `search`, `read_message`, `send_message`, `reply`, `decide_sender`,
-`move_sender`, `undecide_sender`, `clear_stream`, `restore_stream`, and `to_reply`, `keep` and `remind` on a list of `ids` with an `on` flag (default true; false takes the
+`move_sender`, `undecide_sender`, `clear_stream`, `restore_stream`, `read_updates`, `mark_read`,
+`list_hidden`, `hide_sender`, and `to_reply`, `keep` and `remind` on a list of `ids` with an `on` flag (default true; false takes the
 conversations off the pile, or cancels the reminders), each returning the undo list. Their input schemas come from the OpenAPI document, so they take the API's names,
 enums and limits. [MCP tools](mcp.md) lists each tool with its arguments.
 
@@ -300,7 +304,7 @@ fluyo mcp install            # shows the change per file, asks, keeps a .bak of 
 fluyo mcp login --tool claude-code
 fluyo mcp enable
 fluyo agent grant claude-code --client <id printed by mcp login> \
-  --allow list-stream,search,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore
+  --allow list-stream,search,list-files,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,read-updates,list-hidden,mark-read
 ```
 
 `fluyo mcp install` writes a `fluyo` entry for the proxy into each tool's own config file (the
