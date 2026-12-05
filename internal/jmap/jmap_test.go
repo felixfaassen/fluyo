@@ -80,3 +80,38 @@ func TestDownloadURL(t *testing.T) {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 }
+
+// slow serves the body in two halves 300 ms apart, longer than the 100 ms client timeout the tests use.
+func slow(w http.ResponseWriter) {
+	_, _ = w.Write([]byte("first "))
+	w.(http.Flusher).Flush()
+	time.Sleep(300 * time.Millisecond)
+	_, _ = w.Write([]byte("second"))
+}
+
+// TestDownloadOutlastsTimeout: a download slower than the client's timeout still arrives whole.
+func TestDownloadOutlastsTimeout(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/.well-known/jmap" {
+			_, _ = w.Write([]byte(`{"apiUrl":"` + srv.URL + `/api","downloadUrl":"` + srv.URL + `/download/{accountId}/{blobId}/{name}?accept={type}",` +
+				`"primaryAccounts":{"urn:ietf:params:jmap:mail":"a"}}`))
+			return
+		}
+		slow(w)
+	}))
+	defer srv.Close()
+	hc := srv.Client()
+	hc.Timeout = 100 * time.Millisecond
+	r, err := (&Client{HTTP: hc, Server: srv.URL, Token: "tok"}).Download(context.Background(), "B1", "f.pdf", "application/pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	if b, err := io.ReadAll(r); err != nil || string(b) != "first second" {
+		t.Errorf("read %q, %v", b, err)
+	}
+	if hc.Timeout != 100*time.Millisecond {
+		t.Errorf("the shared client's timeout changed to %s", hc.Timeout)
+	}
+}

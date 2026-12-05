@@ -387,7 +387,11 @@ func (c *Client) do(ctx context.Context, op, id, method, path string, in, out an
 	if c.Instruction != "" {
 		req.Header.Set("Fluyo-Instruction", oneLine(c.Instruction))
 	}
-	resp, err := c.HTTP.Do(req)
+	hc := *c.HTTP
+	if _, ok := out.(io.Writer); ok {
+		hc.Timeout = 0 // a file on a slow link outlasts the client's timeout; ctx ends the download
+	}
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("cannot reach the Fluyo API at %s (is `fluyo serve` running?): %w", c.API, err)
 	}

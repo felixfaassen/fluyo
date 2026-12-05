@@ -173,7 +173,9 @@ func (c *Client) Download(ctx context.Context, blobID, name, typ string) (io.Rea
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
-	resp, err := c.HTTP.Do(req)
+	hc := *c.HTTP
+	hc.Timeout = 0 // a large file on a slow link outlasts the client's timeout; ctx ends the download
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, err
 	}
