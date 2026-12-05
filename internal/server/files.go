@@ -26,7 +26,7 @@ func registerFiles(api huma.API, m func(context.Context) Mailer) {
 			"q finds files by a part of their name, by their sender, and by words inside the files of a message (PDF and Office " +
 			"files); such a hit lists every file of that message, marked inside. The last word also matches the start of a word, " +
 			"as in search. kind keeps one kind of file.\n\n" +
-			"A page reads at most 500 messages with an attachment when it filters (q or kind), so it can hold fewer files than " +
+			"A page reads at most 200 messages with an attachment when it filters (q or kind), so it can hold fewer files than " +
 			"limit, even none, and still have a next: call again with cursor set to next until next is absent.",
 	}, func(ctx context.Context, in *struct {
 		Q      string `query:"q" maxLength:"1000" doc:"Words in a file's name, its sender, or inside the files of its message"`

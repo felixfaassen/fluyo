@@ -61,7 +61,8 @@ type Files struct {
 // shortcut: Stalwart can filter neither by attachment name nor by media type, so Fluyo reads the messages with an
 // attachment itself, fileScan per call, and a rare name or kind takes several calls (the cursor); drop the scan
 // once Stalwart filters attachments.
-const fileScan = 500
+// 200 keeps each call small for the mail server: Stalwart runs close to its memory limit on large mailboxes (#74).
+const fileScan = 200
 
 // Files returns a page of the files people sent, newest first: every attachment of the mail in
 // every place but the trash, Junk and Drafts, inline images of a layout or signature left out.
