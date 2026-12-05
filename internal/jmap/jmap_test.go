@@ -70,3 +70,32 @@ func TestUpload(t *testing.T) {
 		t.Errorf("413: %v, want ErrTooLarge", err)
 	}
 }
+
+// TestDownload: the blob comes from the session's downloadUrl for the account, with the token; a 401 is ErrUnauthorized.
+func TestDownload(t *testing.T) {
+	var got string
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/.well-known/jmap" {
+			_, _ = w.Write([]byte(`{"apiUrl":"` + srv.URL + `/api","downloadUrl":"` + srv.URL + `/download/{accountId}/{blobId}/{name}?accept={type}",` +
+				`"primaryAccounts":{"urn:ietf:params:jmap:mail":"a b"}}`))
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		got = r.URL.EscapedPath() + "?" + r.URL.RawQuery
+		_, _ = w.Write([]byte("png"))
+	}))
+	defer srv.Close()
+	c := &Client{HTTP: srv.Client(), Server: srv.URL, Token: "tok"}
+	b, err := c.Download(context.Background(), "G1", "image/png")
+	if err != nil || string(b) != "png" || got != "/download/a%20b/G1/part?accept=image%2Fpng" {
+		t.Fatalf("Download = %q %v, request %s", b, err, got)
+	}
+	c.Token = "old"
+	if _, err := c.Download(context.Background(), "G1", "image/png"); !errors.Is(err, ErrUnauthorized) {
+		t.Errorf("401: %v", err)
+	}
+}

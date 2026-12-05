@@ -234,6 +234,23 @@ func (c *Client) Hide(ctx context.Context, sender string, hidden bool) error {
 	return err
 }
 
+// ImageSenders lists the senders whose pictures on the web load.
+func (c *Client) ImageSenders(ctx context.Context) ([]string, []byte, error) {
+	var out struct{ Senders []string }
+	raw, err := c.do(ctx, "list-image-senders", "", http.MethodGet, "/mail/senders/images", nil, &out)
+	return out.Senders, raw, err
+}
+
+// ShowImages lets a sender's pictures on the web load, or blocks them again.
+func (c *Client) ShowImages(ctx context.Context, sender string, show bool) error {
+	op, method := "show-images", http.MethodPut
+	if !show {
+		op, method = "block-images", http.MethodDelete
+	}
+	_, err := c.do(ctx, op, "", method, "/mail/senders/images", map[string]string{"sender": sender}, nil)
+	return err
+}
+
 // ReadDraft returns draft id whole.
 func (c *Client) ReadDraft(ctx context.Context, id string) (mail.SavedDraft, []byte, error) {
 	var out mail.SavedDraft

@@ -85,6 +85,12 @@ func (f *fake) ReadUpdates(context.Context, mail.Page) ([]mail.Reading, error) {
 func (f *fake) MarkRead(context.Context, []string) ([]mail.Before, error) { return nil, f.err }
 func (f *fake) Hide(context.Context, string, bool) error                  { return f.err }
 func (f *fake) Hidden(context.Context) ([]string, error)                  { return nil, f.err }
+func (f *fake) Article(context.Context, string, string) (mail.Article, error) {
+	return mail.Article{}, f.err
+}
+func (f *fake) Picture(context.Context, string, string) ([]byte, string, error) { return nil, "", f.err }
+func (f *fake) ShowImages(context.Context, string, bool) error                 { return f.err }
+func (f *fake) ImageSenders(context.Context) ([]string, error)                 { return nil, f.err }
 func (f *fake) ListMessages(context.Context, mail.Stream, mail.Page) ([]mail.Summary, error) {
 	return []mail.Summary{{ID: "m1", Subject: "hi"}}, f.err
 }
@@ -193,6 +199,10 @@ func TestToolsCoverAPI(t *testing.T) {
 	n := 0
 	for _, methods := range doc.Paths {
 		for _, o := range methods {
+			// Which senders' pictures load is a choice for the web app; agents read text.
+			if slices.Contains([]string{"show-images", "block-images", "list-image-senders"}, o.OperationID) {
+				continue
+			}
 			if slices.Contains(o.Tags, "Mail") || slices.Contains(o.Tags, "Triage") || slices.Contains(o.Tags, "Manage") {
 				n++
 				if !slices.Contains(covered, o.OperationID) {

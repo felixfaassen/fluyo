@@ -290,6 +290,22 @@ func (s *stubMail) Hidden(context.Context) ([]string, error) {
 	return []string{"news@pakhuis.test"}, s.record("Hidden")
 }
 
+func (s *stubMail) Article(context.Context, string, string) (mail.Article, error) {
+	return mail.Article{}, s.record("Article")
+}
+
+func (s *stubMail) Picture(context.Context, string, string) ([]byte, string, error) {
+	return nil, "", s.record("Picture")
+}
+
+func (s *stubMail) ShowImages(_ context.Context, sender string, show bool) error {
+	return s.record(fmt.Sprintf("ShowImages %s %t", sender, show))
+}
+
+func (s *stubMail) ImageSenders(context.Context) ([]string, error) {
+	return []string{"lab@stadslab.test"}, s.record("ImageSenders")
+}
+
 // loggedIn logs in against the fake and stores its URL as the API.
 func loggedIn(t *testing.T) (*fakeStalwart, *harness) {
 	f, h := setup(t)
@@ -373,6 +389,9 @@ func TestMailVerbs(t *testing.T) {
 		{"updates-hide", []string{"updates", "hide", "news@pakhuis.test"}, "", "Hide news@pakhuis.test true"},
 		{"updates-show", []string{"updates", "show", "@pakhuis.test"}, "", "Hide @pakhuis.test false"},
 		{"updates-hidden", []string{"updates", "hidden"}, "", "Hidden"},
+		{"updates-images", []string{"updates", "images"}, "", "ImageSenders"},
+		{"updates-images-show", []string{"updates", "images", "lab@stadslab.test"}, "", "ShowImages lab@stadslab.test true"},
+		{"updates-images-block", []string{"updates", "block-images", "lab@stadslab.test"}, "", "ShowImages lab@stadslab.test false"},
 	} {
 		t.Run(tc.golden, func(t *testing.T) {
 			f.op, f.header = "", nil

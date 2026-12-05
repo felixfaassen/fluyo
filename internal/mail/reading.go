@@ -66,7 +66,7 @@ func (m *Mail) ReadUpdates(ctx context.Context, p Page) ([]Reading, error) {
 	out := make([]Reading, 0, len(g.List))
 	for _, e := range g.List {
 		// The full-text index lags delivery, so the newest mail of a hidden sender can slip past the filter.
-		if slices.ContainsFunc(e.From, func(a jmap.Address) bool { return isHidden(a.Email, hidden) }) {
+		if slices.ContainsFunc(e.From, func(a jmap.Address) bool { return inList(a.Email, hidden) }) {
 			continue
 		}
 		r := Reading{ID: e.ID, ThreadID: e.ThreadID, ReceivedAt: e.ReceivedAt, From: list(e.From),
@@ -115,6 +115,11 @@ func (m *Mail) MarkRead(ctx context.Context, ids []string) ([]Before, error) {
 // Hide hides a sender, or anyone at a domain ("@example.com"), from the reading view of
 // Updates, or shows them again. Their mail stays in Updates and in its list.
 func (m *Mail) Hide(ctx context.Context, from string, hidden bool) error {
+	return m.listSender(ctx, from, func(s *senders) *[]string { return &s.Hidden }, hidden)
+}
+
+// listSender puts a sender into the list of the Sieve state that pick gives, or takes them out.
+func (m *Mail) listSender(ctx context.Context, from string, pick func(*senders) *[]string, on bool) error {
 	who, err := sender(from)
 	if err != nil {
 		return err
@@ -125,10 +130,11 @@ func (m *Mail) Hide(ctx context.Context, from string, hidden bool) error {
 			return err
 		}
 		st := parseState(m.sieve.text)
-		st.Hidden = slices.DeleteFunc(st.Hidden, func(a string) bool { return a == who })
-		if hidden {
-			st.Hidden = append(st.Hidden, who)
-			slices.Sort(st.Hidden)
+		l := pick(&st)
+		*l = slices.DeleteFunc(*l, func(a string) bool { return a == who })
+		if on {
+			*l = append(*l, who)
+			slices.Sort(*l)
 		}
 		err = m.writeScript(ctx, render(st, m.boxes, m.names))
 		if err == nil || attempt == 2 || !stateMismatch(err) {
@@ -145,10 +151,10 @@ func (m *Mail) Hidden(ctx context.Context) ([]string, error) {
 	return list(parseState(m.sieve.text).Hidden), nil
 }
 
-// isHidden reports whether addr is a hidden address or at a hidden domain.
-func isHidden(addr string, hidden []string) bool {
+// inList reports whether addr is in a sender list, as an address or at a domain.
+func inList(addr string, l []string) bool {
 	addr = strings.ToLower(addr)
-	for _, h := range hidden {
+	for _, h := range l {
 		if h == addr || h[0] == '@' && strings.HasSuffix(addr, h) {
 			return true
 		}

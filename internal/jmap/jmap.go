@@ -66,6 +66,7 @@ type Client struct {
 
 	apiURL    string
 	uploadURL string // with {accountId} still in it
+	downloadURL string // with {accountId}, {blobId}, {type} and {name} still in it
 	maxUpload int64
 	accountID string
 }
@@ -94,6 +95,7 @@ func (c *Client) Session(ctx context.Context) error {
 	var s struct {
 		APIURL          string            `json:"apiUrl"`
 		UploadURL       string            `json:"uploadUrl"`
+		DownloadURL     string            `json:"downloadUrl"`
 		PrimaryAccounts map[string]string `json:"primaryAccounts"`
 		Capabilities    struct {
 			Core struct {
@@ -105,7 +107,7 @@ func (c *Client) Session(ctx context.Context) error {
 		return err
 	}
 	c.apiURL, c.accountID = s.APIURL, s.PrimaryAccounts["urn:ietf:params:jmap:mail"]
-	c.uploadURL, c.maxUpload = s.UploadURL, s.Capabilities.Core.MaxSizeUpload
+	c.uploadURL, c.maxUpload, c.downloadURL = s.UploadURL, s.Capabilities.Core.MaxSizeUpload, s.DownloadURL
 	if c.apiURL == "" || c.accountID == "" {
 		return fmt.Errorf("%w: session has no mail account", ErrServer)
 	}
@@ -149,6 +151,41 @@ func (c *Client) Upload(ctx context.Context, contentType string, body io.Reader)
 		return "", 0, fmt.Errorf("%w: upload returned no blob id", ErrServer)
 	}
 	return out.BlobID, out.Size, nil
+}
+
+// maxDownload bounds a download held in memory: Fluyo downloads the pictures inside a message.
+const maxDownload = 16 << 20
+
+// Download returns the content of a blob of the primary mail account, at most maxDownload bytes.
+func (c *Client) Download(ctx context.Context, blobID, contentType string) ([]byte, error) {
+	if c.apiURL == "" {
+		if err := c.Session(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if c.downloadURL == "" {
+		return nil, fmt.Errorf("%w: session has no download URL", ErrServer)
+	}
+	u := strings.NewReplacer("{accountId}", url.PathEscape(c.accountID), "{blobId}", url.PathEscape(blobID),
+		"{type}", url.QueryEscape(contentType), "{name}", "part").Replace(c.downloadURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if err := status(resp); err != nil {
+		return nil, err
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxDownload+1))
+	if err == nil && len(b) > maxDownload {
+		return nil, ErrTooLarge
+	}
+	return b, err
 }
 
 // Inbox returns the newest limit messages in the mailbox with role inbox.
@@ -241,6 +278,17 @@ func (c *Client) do(req *http.Request, out any) error {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if err := status(resp); err != nil {
+		return err
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out); err != nil {
+		return fmt.Errorf("%w: invalid JSON", ErrServer)
+	}
+	return nil
+}
+
+// status turns an HTTP status other than 2xx into an error.
+func status(resp *http.Response) error {
 	if resp.StatusCode == http.StatusUnauthorized {
 		return ErrUnauthorized
 	}
@@ -253,9 +301,6 @@ func (c *Client) do(req *http.Request, out any) error {
 	}
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%w: HTTP %d", ErrServer, resp.StatusCode)
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out); err != nil {
-		return fmt.Errorf("%w: invalid JSON", ErrServer)
 	}
 	return nil
 }
