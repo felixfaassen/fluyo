@@ -67,7 +67,7 @@ func TestSanitizeBlocksCSSPictures(t *testing.T) {
 func TestSanitizeKeepsTheLayout(t *testing.T) {
 	got, images, _ := body(t, `<html><head><title>T</title><style>.c{color:#123}</style></head>`+
 		`<body bgcolor="#eee" background="cid:logo@x" style="color:#222" id="top"><table width="600"><tr><td class="c" style="padding:8px">Hi <a href="https://x.test/a">read</a></td></tr></table></body></html>`, false)
-	for _, want := range []string{`<style>.c{color:#123}</style>`, `<div id="top" style="background-color:#eee;background-image:url(&#34;`+base+`logo@x&#34;);color:#222">`, `<table width="600">`,
+	for _, want := range []string{`<style>.c{color:#123}</style>`, `<div id="top" style="background-color:#eee;background-image:url(&#34;` + base + `logo@x&#34;);color:#222">`, `<table width="600">`,
 		`style="padding:8px"`, `href="https://x.test/a" target="_blank" rel="noopener noreferrer"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q lacks %q", got, want)
