@@ -26,10 +26,10 @@
   main .magazine .lead { grid-template-columns: 1fr; gap: var(--space-4); }
   main .magazine .lead .title { font-size: var(--display-s-size); line-height: var(--display-s-line); }
   main .magazine .grid, main .skeleton .grid, main .story-page .grid { grid-template-columns: 1fr; gap: var(--space-5); }
-  main .magazine .story { display: grid; grid-template-columns: 1fr var(--space-16); column-gap: var(--space-4); }
+  main .magazine .story:has(img) { display: grid; grid-template-columns: 1fr var(--space-16); column-gap: var(--space-4); }
   main .magazine .story > :not(img) { grid-column: 1; }
   main .magazine .story img { grid-column: 2; grid-row: 1 / span 3; aspect-ratio: 1; margin: 0; }
-  main .magazine .story.card { padding: 0; background: none; }
+  main .magazine .story.card { padding: 0; border: 0; background: none; }
   main .skeleton .block.big { width: 100%; }
   main .story-page { gap: var(--space-6); }
   main .story-page .actions { flex-direction: column; align-items: stretch; text-align: center; }

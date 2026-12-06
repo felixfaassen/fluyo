@@ -146,4 +146,12 @@
   .tools { grid-area: tools; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); min-width: 0; }
   .rule { align-self: stretch; border-left: var(--hairline) solid var(--divider); }
   .clear { grid-area: clear; }
+  .toggle { display: inline-flex; gap: calc(var(--space-1) / 2); padding: calc(var(--space-1) - var(--hairline)); border: var(--hairline) solid var(--border-control); border-radius: var(--radius-pill); background: var(--surface); }
+  .toggle a {
+    display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-s); padding: 0 var(--space-4);
+    border-radius: var(--radius-pill); color: var(--ink-2); text-decoration: none; font-size: var(--small-size); font-weight: var(--ui-weight);
+  }
+  .toggle a.on { background: var(--ink); color: var(--ground); font-weight: var(--body-strong-weight); }
+  .group { display: flex; flex-direction: column; gap: var(--space-3); }
+  .rows { display: flex; flex-direction: column; gap: var(--space-1); }
 </style>
