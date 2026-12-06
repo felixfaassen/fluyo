@@ -295,6 +295,26 @@ counting the bytes of one without. Stalwart also caps the uploads of one account
 time; a 429 from it reaches the app with Retry-After, as search does. The API holds a file in
 memory while it passes it on.
 
+**The HTML signature** (#80). Next to the plain-text template, the admin sets one HTML signature
+for everyone (`set-signature-html`, admins only, audited): blocks (house colour, lines with fields,
+links) that Fluyo turns into table markup with inline styles, or HTML code with fields and `{logo}`
+(`internal/mail/htmlsig.go`). Code goes through the same link check as the article sanitiser and a
+stricter allowlist: scripts, forms, style sheets, outside fonts and every picture but `{logo}` go,
+and the answer's `removed` says what went, so the editor can say it. An empty field takes its `·`
+or `,` with it in blocks, and a line whose fields are all empty is left out; in code a line (up to a
+`<br>`) with an empty field is left out, as in the plain text. `preview-signature-html` renders it
+for any person who filled in their fields, without saving it.
+
+The logo (`set-signature-logo`, a raw body) is PNG, JPEG or GIF, at most 200 KB, its type read from
+its content; SVG is refused because Outlook and Gmail do not show it. It lives in the settings file
+next to the template and is served without signing in at `/signature/logo?v=<hash>`, for pasted
+copies. When the organisation has an HTML signature, `send-message`, `reply` and `forward` send
+`multipart/alternative`: the text part with the plain signature, and a `multipart/related` HTML part
+(the text, escaped, then `-- ` and the HTML signature) with the logo inside the message as `cid:`,
+uploaded as a JMAP blob once per send. Attachments wrap it in `multipart/mixed`. Drafts stay plain,
+and compose stays plain text; the web app shows the rendered signature read-only under it. A message
+whose only inline part is the logo may carry Stalwart's `hasAttachment` flag.
+
 **The keyboard** works from page load with the same keys as the TUI (canvas row 14; `?` or "All
 keys" on a list page shows them). One handler in `App.svelte` takes every key, except while
 typing in a field, while a dialog is open, or with Ctrl, Cmd or Alt held. Each list marks its rows
