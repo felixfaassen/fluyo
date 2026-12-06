@@ -1,4 +1,4 @@
-.PHONY: check vet lint test terms web web-check web-e2e build api docs image
+.PHONY: check vet lint test terms web web-check web-e2e build api docs image seed
 
 VERSION ?= dev
 OUT ?= fluyo
@@ -46,6 +46,12 @@ api:
 docs: api
 	go test ./internal/mcp -run TestDocUpToDate -update
 	go test ./internal/cli -run TestCLIReferenceUpToDate -update
+
+# Recreates account demo on the local instance and fills every stream with mail from testdata/seed
+# (docs/deploy.md). It refuses a context that is not a local one unless FLUYO_SEED_FORCE=1.
+SEED_CONTEXT ?= rancher-desktop
+seed:
+	FLUYO_SEED=1 FLUYO_CONTEXT=$(SEED_CONTEXT) go test -tags contract ./contract -run '^TestSeed$$' -count=1 -v -timeout 15m
 
 # The release build: static and stripped, with the version stamped in. GOOS and GOARCH pick the target.
 build: web

@@ -181,6 +181,36 @@ all checks passed
 
 A failing check prints `FAIL` with the last lines of its output, and the script exits 1.
 
+## Demo data
+
+```sh
+make seed                              # SEED_CONTEXT=rancher-desktop by default
+```
+
+`make seed` fills the account `demo@fluyo.test` with mail for every screen, to test a change by
+hand. Sign in as `demo` with the password `fluyo-demo-dev-only`; the command prints it at the end.
+That password is for a local dev instance only. Each run removes the account and creates it again,
+so two runs give the same state. It runs against a local context only (rancher-desktop,
+docker-desktop, orbstack, minikube, colima, `kind-*`, `k3d-*`); `FLUYO_SEED_FORCE=1` allows any
+other, and demo then gets a random password, printed at the end.
+
+| Where | What |
+| --- | --- |
+| Inbox | a conversation of seven messages with your three replies in Sent, one with three people, one unread message, a reminder that came back |
+| New senders | three senders waiting |
+| Updates | seven newsletters: pictures in the message (cid), a 900 px wide table, a tracking pixel, plain text, pictures from the web, a background set on `<body bgcolor>` |
+| Receipts | two receipts, each with a PDF |
+| To reply, Keep | one conversation each |
+| Remind me | one conversation, due next week |
+| Trash, Drafts | one message each |
+| Files | PDF, docx, xlsx, png and zip; the xlsx is only in one of your replies |
+
+The mail and the files are in `testdata/seed/`. The seed imports the messages over JMAP into New
+senders with their own `Message-ID`, `References` and received time, as delivery would. Then it
+sorts them as `demo` through the API with the web app's session. Import takes the place of SMTP
+delivery: Stalwart lets one sender domain send one recipient 25 messages an hour, fewer than one
+run needs. A run takes two to three minutes: it waits for the reminder that comes back.
+
 ## Administer with stalwart-cli
 
 `stalwart-cli` talks to the same JMAP API as the scripts, authenticated as `admin`:
