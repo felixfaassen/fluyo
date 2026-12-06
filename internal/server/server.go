@@ -262,6 +262,9 @@ func register(api huma.API, c Config) {
 			items, err := x.ListMessages(ctx, mail.Stream(in.Stream), in.page())
 			return list(ctx, items, err)
 		}
+		if in.Stream == "updates" {
+			updatesKey(ctx, c, x)
+		}
 		follow(ctx, c, x)
 		items, err := x.List(ctx, mail.Stream(in.Stream), in.page())
 		return list(ctx, items, err)
@@ -420,7 +423,7 @@ func register(api huma.API, c Config) {
 			"A new message in the conversation ends the reminder early. A second call changes the time. " +
 			"The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key " +
 			"for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own " +
-			"audit entry, create-scheduler-key. Before that key exists a token request answers 409; a web session from before " +
+			"audit entry, create-scheduler-key. A first visit to Updates in the web app creates the same key, to split new newsletters. Before that key exists a token request answers 409; a web session from before " +
 			"Remind me answers 403 and signs in again." + pileCommon,
 	}, func(ctx context.Context, in *struct {
 		Body struct {
@@ -521,7 +524,7 @@ func register(api huma.API, c Config) {
 		return idsOut(ctx, skipped, err)
 	})
 	registerManage(api, c, m)
-	registerUpdates(api, m)
+	registerUpdates(api, c, m)
 	registerArticles(api, m)
 	registerCompose(api, c, m)
 	registerFiles(api, m)

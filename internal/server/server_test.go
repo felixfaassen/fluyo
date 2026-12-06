@@ -29,6 +29,7 @@ type fake struct {
 	signed   []string // the signature of each message sent, replied or forwarded
 	token    string
 	err      error
+	keyErr   error // what SchedulerKey alone reports
 	calls    []string
 	followed []mail.Followed // what Follow reports
 	name     string          // the identity's name Me reports; empty: Noor Bakker
@@ -198,6 +199,9 @@ func (f *fake) Pile(_ context.Context, p mail.Stream, on bool, at time.Time, ids
 
 func (f *fake) SchedulerKey(context.Context) (string, error) {
 	f.calls = append(f.calls, "SchedulerKey")
+	if f.keyErr != nil {
+		return "", f.keyErr
+	}
 	return "key-secret", f.err
 }
 

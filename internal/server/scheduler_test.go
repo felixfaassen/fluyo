@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,5 +195,78 @@ func TestFollowOnList(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Operation != "follow-to-reply" || entries[0].Actor != "bob@x.test" ||
 		strings.Join(entries[0].Targets, ",") != "m9" {
 		t.Fatalf("scheduler entries: %+v %v", entries, err)
+	}
+}
+
+// webSchedule is an API with a scheduler and bob signed in to the web app.
+func webSchedule(t *testing.T) (*fake, Config, *browser) {
+	f := &fake{}
+	c := config(t, f)
+	dir := t.TempDir()
+	var err error
+	if c.Scheduler, err = OpenScheduler(filepath.Join(dir, "scheduler.json"), func(string) Returner { return &fakeAccount{} }, c.Log, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	s := newStalwart(t)
+	c.Web = &Web{HTTP: s.Client(), Server: s.URL, PublicURL: "https://fluyo.test", ClientFile: filepath.Join(dir, "web-client.json"), Who: c.Who, Now: time.Now}
+	mux, _ := New(c)
+	b := &browser{h: mux, cookies: map[string]*http.Cookie{}}
+	signIn(t, b, "good")
+	return f, c, b
+}
+
+func keyEntries(t *testing.T, c Config) []int {
+	t.Helper()
+	entries, err := c.Log.Entries(func(e audit.Entry) bool { return e.Operation == "create-scheduler-key" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []int
+	for _, e := range entries {
+		out = append(out, e.Status)
+	}
+	return out
+}
+
+// A visit to Updates in the web app creates the scheduler key once, so new newsletters are split
+// as they arrive; a token visit and the other streams create none.
+func TestUpdatesVisitCreatesSchedulerKey(t *testing.T) {
+	f, c, b := webSchedule(t)
+	web := map[string]string{HeaderClient: "web"}
+	for _, u := range []string{"/api/v1/mail/streams/updates?limit=5", "/api/v1/mail/streams/inbox"} {
+		if rec := call(c, "GET", u, "tok", "", map[string]string{HeaderClient: "mcp"}); rec.Code != 200 {
+			t.Fatalf("token %s: %d %s", u, rec.Code, rec.Body)
+		}
+	}
+	if rec := b.do("GET", "/api/v1/mail/streams/inbox", web); rec.Code != 200 || c.Scheduler.Has("bob@x.test") {
+		t.Fatalf("the Inbox creates no key: %d %v", rec.Code, f.calls)
+	}
+	for _, u := range []string{"/api/v1/mail/updates/stories", "/api/v1/mail/streams/updates", "/api/v1/mail/updates/stories?offset=30"} {
+		if rec := b.do("GET", u, web); rec.Code != 200 {
+			t.Fatalf("web %s: %d %s", u, rec.Code, rec.Body)
+		}
+	}
+	if !c.Scheduler.Has("bob@x.test") || strings.Count(strings.Join(f.calls, " "), "SchedulerKey") != 1 {
+		t.Fatalf("one key for bob: %v %q", c.Scheduler.Has("bob@x.test"), f.calls)
+	}
+	if got := keyEntries(t, c); !slices.Equal(got, []int{201}) {
+		t.Errorf("audit: %v, want one create-scheduler-key 201", got)
+	}
+}
+
+// A key Stalwart refuses (a session from before the security scope) leaves Updates working: the
+// failure is audited, and newsletters are split when they are read.
+func TestUpdatesVisitWithoutKeyStillLoads(t *testing.T) {
+	f, c, b := webSchedule(t)
+	f.keyErr = mail.ErrForbidden
+	rec := b.do("GET", "/api/v1/mail/updates/stories", map[string]string{HeaderClient: "web"})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "The school street stays") {
+		t.Fatalf("stories: %d %s", rec.Code, rec.Body)
+	}
+	if c.Scheduler.Has("bob@x.test") {
+		t.Error("a refused key is kept")
+	}
+	if got := keyEntries(t, c); !slices.Equal(got, []int{403}) {
+		t.Errorf("audit: %v, want one create-scheduler-key 403", got)
 	}
 }

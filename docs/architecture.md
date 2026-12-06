@@ -164,8 +164,11 @@ mail scope only, so a reminder from them before the key exists answers 409 and p
 web app. Stalwart limits the
 key to reading and moving mail and to the Sieve script (`permissions: Replace`); it cannot send,
 read identities or change settings. The keys live in `scheduler.json` (mode 0600, written
-atomically) on the `fluyo-data` volume, so they survive a restart. A stolen copy of that volume
-gives read and move access to the mail of every account that ever set a reminder, until the
+atomically) on the `fluyo-data` volume, so they survive a restart. A first visit to Updates in the
+web app creates the same key, so the scheduler splits new newsletters as they arrive (see Reading
+Updates); a CLI or agent token never creates one. A stolen copy of that volume therefore gives read
+and move access to the mail of every account that ever set a reminder or opened Updates in the web
+app, until the
 person or the admin revokes the key in Stalwart; a key Stalwart refuses is dropped. Fluyo holds
 no admin credential for this. Rejected alternatives: Stalwart's admin, which controls every
 account and setting; the person's refresh token, which rotates, expires after 30 idle days and
@@ -222,8 +225,11 @@ does not split is one story marked `whole`, which the web app shows in its sende
 
 The split is stored, one JSON file per message under `stories/<account>/` on the data volume
 (`<account>` is a hash of the JMAP account id), written atomically. The scheduler's tick splits the
-Updates mail of the last day that has no stored split yet, for each account with a scheduler key;
-a newsletter without one is split when it is first read, and stored then. `SplitVersion` names the
+Updates mail of the last day that has no stored split yet, for each account with a scheduler key.
+The first visit to Updates in the web app (`list-stories`, or `list-stream` of `updates`) creates
+that key when the account has none, best effort: a key Stalwart refuses is audited as
+`create-scheduler-key` with its status, and the page loads anyway. Without a key, or for
+a newsletter that arrived before it, the split runs when the newsletter is first read, and is stored then. `SplitVersion` names the
 rules: a stored split of another version is split again on read. A story's picture is resolved at
 read time: one of the message itself always has a URL (`read-picture`), one on the web only for a
 sender in `list-image-senders`, so allowing or blocking a sender's pictures needs no new split.

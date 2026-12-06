@@ -38,7 +38,7 @@ type senderBody struct {
 	Sender string `json:"sender" maxLength:"320" pattern:"^(@[A-Za-z0-9.-]+|[^@ ]+@[^@ ]+)$" patternDescription:"a mail address or @domain" doc:"Sender address, or @ and a domain (@example.com) for anyone at that domain"`
 }
 
-func registerUpdates(api huma.API, m func(context.Context) Mailer) {
+func registerUpdates(api huma.API, c Config, m func(context.Context) Mailer) {
 	huma.Register(api, huma.Operation{
 		OperationID: "read-updates", Method: http.MethodGet, Path: prefix + "/updates",
 		Summary: "Read Updates as text", Tags: []string{"Mail"},
@@ -67,12 +67,16 @@ func registerUpdates(api huma.API, m func(context.Context) Mailer) {
 			"newest newsletter first and its stories in their order, without their text (read-stories gives it). The header and " +
 			"the footer are left out. A newsletter that does not split is one story with whole set: show it with read-article; " +
 			"a plain-text message is one story with plain set. A picture of the message itself always has a URL; one on the web " +
-			"only for a sender in list-image-senders. Senders hidden from the reading view are left out. Offset and limit count stories.",
+			"only for a sender in list-image-senders. Senders hidden from the reading view are left out. Offset and limit count stories. " +
+			"The first visit from the web app creates the account's scheduler key, as the first reminder does (create-scheduler-key), " +
+			"so new newsletters are split as they arrive; list-stream of updates does the same.",
 	}, func(ctx context.Context, in *struct {
 		Offset int `query:"offset" minimum:"0" default:"0" doc:"Number of stories to skip"`
 		Limit  int `query:"limit" minimum:"1" maximum:"100" default:"30" doc:"Number of stories to return"`
 	}) (*storiesOutput, error) {
-		items, err := m(ctx).UpdateStories(ctx, mail.Page{Offset: in.Offset, Limit: in.Limit}, pictures(ctx))
+		x := m(ctx)
+		updatesKey(ctx, c, x)
+		items, err := x.UpdateStories(ctx, mail.Page{Offset: in.Offset, Limit: in.Limit}, pictures(ctx))
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}

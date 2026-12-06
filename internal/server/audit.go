@@ -289,6 +289,19 @@ func schedulerKey(ctx context.Context, c Config, x Mailer) error {
 	return err
 }
 
+// updatesKey creates the account's scheduler key on a visit to Updates in the web app, so the
+// scheduler splits new newsletters into their stories as they arrive. Best effort: without the key
+// a newsletter is split when it is first read, so a failure is logged (and audited by
+// schedulerKey) and the page loads anyway.
+func updatesKey(ctx context.Context, c Config, x Mailer) {
+	if c.Scheduler == nil || ctx.Value(cookieKey{}) == nil || c.Scheduler.Has(ctx.Value(identityKey{}).(Identity).User) {
+		return
+	}
+	if err := schedulerKey(ctx, c, x); err != nil {
+		slog.Info("scheduler key on a visit to Updates: new newsletters are split when read", "err", err)
+	}
+}
+
 // follow applies mail.Follow on list-stream for an account the scheduler does not tick, so a new
 // message ends a reminder and joins To reply and Keep there too, each change a scheduler entry.
 // shortcut: without a scheduler key this runs only when a list is read, so the change waits for
