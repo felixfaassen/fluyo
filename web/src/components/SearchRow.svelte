@@ -26,7 +26,7 @@
 
 {#snippet hl(text: string)}{#each marks(text, words) as p, i (i)}{#if p.hit}<mark>{p.t}</mark>{:else}{p.t}{/if}{/each}{/snippet}
 
-<a {href} onclick={open} class="row row-hover focus" class:sel={cursor.id === m.id} data-row={m.id} data-label={`${who}, ${m.subject || "(no subject)"}`} data-testid="search-row">
+<a {href} onclick={open} class="row row-hover focus" class:row-sel={cursor.id === m.id} data-row={m.id} data-label={`${who}, ${m.subject || "(no subject)"}`} data-testid="search-row">
   <Avatar person={who} />
   <span class="text">
     <span class="line">
@@ -73,5 +73,4 @@
   mark { padding: 0; border-radius: var(--hairline); background: var(--accent-tint); color: inherit; }
   .time { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
   .clip { display: inline-flex; }
-  @media (hover: hover) { .row.sel { background: var(--surface-focus); border-color: var(--accent); } }
 </style>

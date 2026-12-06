@@ -101,3 +101,13 @@ button { font: inherit; }
 }
 .menu-item svg { color: var(--ink-2); }
 .menu-item[disabled] { color: var(--muted); cursor: default; }
+/* The selected row the keys act on, in every list; only where a pointer hovers, as a phone has no keys. */
+/* An inset frame, so nothing shifts and a card's overflow never cuts it; the first and last row of a card take its corners. */
+/* The frame is the focus mark there: a focused row, or the main link straight inside it, drops its own ring. */
+@media (hover: hover) {
+  .row-sel, .row-sel:hover, .row-sel.focus:focus-visible { background: var(--surface-focus); box-shadow: inset 0 0 0 calc(var(--hairline) * 2) var(--accent); }
+  .row-sel.focus:focus-visible { border-color: transparent !important; }
+  .row-sel > a.focus:focus-visible { border-color: transparent !important; box-shadow: none; }
+  .card > .row-sel:first-child { border-top-left-radius: calc(var(--radius-card) - var(--hairline)); border-top-right-radius: calc(var(--radius-card) - var(--hairline)); }
+  .card > .row-sel:last-child { border-bottom-left-radius: calc(var(--radius-card) - var(--hairline)); border-bottom-right-radius: calc(var(--radius-card) - var(--hairline)); }
+}

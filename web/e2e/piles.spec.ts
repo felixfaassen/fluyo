@@ -199,7 +199,7 @@ test("in Keep one ticked conversation is taken off from the bar", async ({ page 
 test("s, j, s and t put both ticked conversations on To reply", async ({ page }) => {
   const calls = await stub(page);
   await page.goto("/");
-  await expect(page.locator("[data-row].sel")).toHaveAttribute("data-row", "m1");
+  await expect(page.locator("[data-row].row-sel")).toHaveAttribute("data-row", "m1");
   await page.keyboard.press("s");
   await page.keyboard.press("j");
   await page.keyboard.press("s");
