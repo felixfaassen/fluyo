@@ -77,7 +77,7 @@ var actionDoc = []struct {
 		"(Updates or Receipts when the sender has that decision, else the Inbox), and back onto To reply and Keep if they were on them."},
 }
 
-func registerManage(api huma.API, m func(context.Context) Mailer) {
+func registerManage(api huma.API, c Config, m func(context.Context) Mailer) {
 	const common = " Your own replies stay in Sent. Each conversation succeeds or fails on its own; results say which. " +
 		"undo lists every message that changed as it was: send it to undo to put them back."
 	manage := func(ctx context.Context, a mail.Action, ids []string, folder string) (*manageOutput, error) {
@@ -149,7 +149,12 @@ func registerManage(api huma.API, m func(context.Context) Mailer) {
 		MessageID
 		Body mail.Draft
 	}) (*idOutput, error) {
-		id, err := m(ctx).Forward(ctx, in.ID, in.Body)
+		x := m(ctx)
+		d, err := signed(ctx, c, x, in.Body)
+		if err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		id, err := x.Forward(ctx, in.ID, d)
 		return sent(ctx, id, err)
 	})
 

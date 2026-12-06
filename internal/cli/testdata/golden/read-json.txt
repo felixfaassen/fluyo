@@ -11,6 +11,7 @@
   "subject": "spike message 1",
   "preview": "Hello Bob",
   "unread": false,
+  "hasAttachment": false,
   "to": [
     {
       "name": "Bob",

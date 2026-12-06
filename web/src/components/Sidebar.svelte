@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Stream } from "../lib/api";
-  import { drafts, folders, go, lists, session } from "../lib/state.svelte";
+  import { drafts, folders, go, lists, nav, session } from "../lib/state.svelte";
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
   import NavItem from "./NavItem.svelte";
@@ -40,6 +40,7 @@
   <div class="group">
     <span class="section-title label">Find</span>
     <div class="items">
+      <NavItem href="/files" icon="attach" label="Files" current={active === "files"} />
       <NavItem href="/stream/archive" icon="archive" label="Archive" current={active === "archive"} />
       <NavItem href="/stream/trash" icon="trash" label="Trash" current={active === "trash"} />
       <NavItem href="/drafts" icon="drafts" label="Drafts" current={active === "drafts"} count={drafts.items.length} />
@@ -56,8 +57,10 @@
   {/if}
 
   <div class="me">
-    <Avatar person={session.user} size="m" self />
-    <span class="who t-ui ellipsis">{session.user}</span>
+    <a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="account press focus" aria-label={`Settings for ${session.user}`} aria-current={active === "settings" ? "page" : undefined}>
+      <Avatar person={session.user} size="m" self />
+      <span class="who t-ui ellipsis">{session.user}</span>
+    </a>
     <button type="button" class="btn btn-ghost btn-s press focus" onclick={onlogout}>Sign out</button>
   </div>
 </nav>
@@ -77,4 +80,9 @@
   .items { display: flex; flex-direction: column; gap: var(--hairline); }
   .me { margin-top: auto; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1); }
   .who { flex: 1; min-width: 0; }
+  .account {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1);
+    border: var(--hairline) solid transparent; border-radius: var(--radius-input); text-decoration: none; color: var(--ink);
+  }
+  .account[aria-current="page"] { background: var(--surface); }
 </style>

@@ -53,6 +53,9 @@ spec:
             - --public-url=http://127.0.0.1:31880
             # MCP for AI tools at /mcp; set off to switch it off for every user of this instance.
             - --mcp=on
+            # Stalwart account names (the login name, felix, not felix@fluyo.test) that may set the
+            # signature for everyone, comma-separated; a placeholder, set your own.
+            - --admins=felix
           ports:
             - {name: http, containerPort: 8080}
           readinessProbe:

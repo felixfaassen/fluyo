@@ -241,3 +241,31 @@ func TestEveryone(t *testing.T) {
 		t.Fatalf("Reply-To wins over From: %v", to)
 	}
 }
+
+// A row shows a file when its message has one; a conversation row when any message in it has one,
+// the user's own replies included.
+func TestHasAttachment(t *testing.T) {
+	if !slices.Contains(summaryProps, "hasAttachment") || !slices.Contains(threadProps, "hasAttachment") {
+		t.Fatal("the lists do not ask JMAP for hasAttachment")
+	}
+	ctx := context.Background()
+	f := workshop()
+	f.emails["s1"].HasAttachment = true // the user's own reply in Ruben's conversation
+	m := f.serve(t)
+	got, err := m.List(ctx, Inbox, Page{Limit: 10})
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%v %+v", err, got)
+	}
+	if !got[0].HasAttachment || got[1].HasAttachment {
+		t.Errorf("by conversation: workshop %v (want true), Ines %v (want false)", got[0].HasAttachment, got[1].HasAttachment)
+	}
+	byMsg, err := m.ListMessages(ctx, Inbox, Page{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range byMsg {
+		if s.HasAttachment {
+			t.Errorf("by message: %s has a file, only the reply in Sent does", s.ID)
+		}
+	}
+}

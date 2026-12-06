@@ -15,10 +15,12 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL]  run the Fluyo API, MCP server and web app
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B]  run the Fluyo API, MCP server and web app
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
+  signature show|fields set     your signature, and your own fields in it; see fluyo signature --help
+  admin signature show|set      the signature for everyone (admins only); see fluyo admin --help
   tui [--api URL]               triage mail from the keyboard in a terminal UI
 ```
 
@@ -50,6 +52,8 @@ Verbs:
   seen         mark the conversation of a message as seen, or the message as unseen with --off
   search       find conversations by words in the subject, text, attachment names and senders, in every stream, pile, the Archive and the trash; the text may carry from:, has:attachment and in:, and its last word also matches the start of a word
   send         send a new message; the body comes from stdin without --body or --body-file
+  files        the files people sent you, newest first, with sender, date and message; --query finds a part of a name, a sender, or words inside the files
+  download     download a file by the blobId `fluyo mail files` or `fluyo mail read` shows; to stdout without -o
   draft        your drafts, saved in Fluyo or any other mail app: list them, show one whole, or discard one for good
   updates      Updates newest first, each message in full as text; read marks updates read (undo with fluyo mail undo); hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them; images lets a sender's pictures on the web load in the web app (or lists those senders), block-images blocks them again
   reply        reply to the sender; the body comes from stdin without a flag
@@ -208,6 +212,54 @@ Flags:
     	subject
   -to addr
     	recipient, addr or "Name <addr>"; repeat or separate with commas
+```
+
+## fluyo mail files
+
+```
+Usage: fluyo mail files [--query <text>] [--type pdf|image|sheet|doc|other] [--limit N] [--cursor C]
+
+the files people sent you, newest first, with sender, date and message; --query finds a part of a name, a sender, or words inside the files.
+
+Example:
+  fluyo mail files --type pdf --query invoice
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -cursor string
+    	continue where a listing said More: ended
+  -json
+    	print the API's JSON
+  -limit int
+    	number of files, 1 to 100 (default 20)
+  -query string
+    	words in a file's name, its sender, or inside its message's files
+  -type string
+    	only pdf, image, sheet (spreadsheets), doc (documents) or other
+```
+
+## fluyo mail download
+
+```
+Usage: fluyo mail download <blobId> [-o path] [--name N] [--type T]
+
+download a file by the blobId `fluyo mail files` or `fluyo mail read` shows; to stdout without -o.
+
+Example:
+  fluyo mail download Bxyz -o invoice.pdf
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -name string
+    	the file's name, for the mail server
+  -o path
+    	write the file to path
+  -type string
+    	the file's media type, for the mail server
 ```
 
 ## fluyo mail draft
@@ -638,6 +690,8 @@ Flags:
 Usage: fluyo serve [flags]
 
 Flags:
+  -admins string
+    	comma-separated Stalwart account names (the login name) that may set the signature for everyone
   -data string
     	directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)
   -listen string

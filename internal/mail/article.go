@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"io"
 	"net/url"
 	"regexp"
 	"slices"
@@ -65,6 +66,9 @@ func (m *Mail) Article(ctx context.Context, id, cidBase string) (Article, error)
 // pictureTypes are the pictures served from a message; an SVG is left out, it can carry a script.
 var pictureTypes = set("image/png", "image/gif", "image/jpeg", "image/webp")
 
+// maxPicture bounds a picture held in memory; a larger one is not served.
+const maxPicture = 16 << 20
+
 // Picture returns the picture with content id cid of message id, and its media type. Only a
 // picture of that message is served.
 func (m *Mail) Picture(ctx context.Context, id, cid string) ([]byte, string, error) {
@@ -77,7 +81,15 @@ func (m *Mail) Picture(ctx context.Context, id, cid string) ([]byte, string, err
 	}
 	for _, p := range slices.Concat(e.HTMLBody, e.Attachments) {
 		if p.CID == cid && pictureTypes[p.Type] {
-			b, err := m.c.Download(ctx, p.BlobID, p.Type)
+			r, err := m.c.Download(ctx, p.BlobID, "part", p.Type)
+			if err != nil {
+				return nil, "", err
+			}
+			defer func() { _ = r.Close() }()
+			b, err := io.ReadAll(io.LimitReader(r, maxPicture+1))
+			if err == nil && len(b) > maxPicture {
+				return nil, "", ErrNotFound
+			}
 			return b, p.Type, err
 		}
 	}

@@ -64,6 +64,12 @@ var tools = []tool{
 		"Updates (on true, the default) or show them again (on false). Their mail stays in Updates either way. Only when the user asked for it."},
 	{name: "seen", ops: []string{"put-seen", "delete-seen"}, desc: "Mark the whole conversation of a message as seen (on true, the default) or " +
 		"the message alone as unseen (on false). Take the id from list_stream or search."},
+	{name: "list_files", ops: []string{"list-files"}, readOnly: true, desc: "List the files people sent the user, newest first: every attachment " +
+		"with its name, kind, size, sender, date, messageId and threadId, from every place but the trash, Junk and Drafts. q finds a part of a " +
+		"file's name, a sender, or words inside the files of a message (PDF and Office files; such a hit lists every file of that message, " +
+		"marked inside). kind keeps one kind: image, pdf, sheet, doc or other. A page with q or kind reads a bounded part of the mail, so it " +
+		"may hold few files or none and still have next: call again with cursor set to next until next is absent. " +
+		"Read the message a file came with by its messageId with read_message, its conversation by threadId with read_thread."},
 	{name: "send_message", ops: []string{"send-message"}, desc: "Send a new mail from the user's own address. " +
 		"Only send what the user asked for; to answer a message use reply instead. Bcc goes in the envelope only. " +
 		"attachments resends files of a message by the blobIds read_message lists; with draft set, that draft leaves Drafts once sent."},

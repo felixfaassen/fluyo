@@ -85,6 +85,22 @@ var mailVerbs = []mailVerb{
 			})
 			c.bodyFlags()
 		}, run: (*app).mailSend},
+	{name: "files", args: "[--query <text>] [--type pdf|image|sheet|doc|other] [--limit N] [--cursor C]",
+		summary: "the files people sent you, newest first, with sender, date and message; --query finds a part of a name, a sender, or words inside the files",
+		example: "fluyo mail files --type pdf --query invoice", ops: []string{"list-files"},
+		flags: func(c *mailCmd) {
+			c.query = c.String("query", "", "words in a file's name, its sender, or inside its message's files")
+			c.kind = c.String("type", "", "only pdf, image, sheet (spreadsheets), doc (documents) or other")
+			c.cursor = c.String("cursor", "", "continue where a listing said More: ended")
+			c.limit = c.Int("limit", 20, "number of files, 1 to 100")
+		}, run: (*app).mailFiles},
+	{name: "download", args: "<blobId> [-o path] [--name N] [--type T]", summary: "download a file by the blobId `fluyo mail files` or `fluyo mail read` shows; to stdout without -o", nargs: 1,
+		example: "fluyo mail download Bxyz -o invoice.pdf", ops: []string{"download-file"},
+		flags: func(c *mailCmd) {
+			c.output = c.String("o", "", "write the file to `path`")
+			c.query = c.String("name", "", "the file's name, for the mail server")
+			c.kind = c.String("type", "", "the file's media type, for the mail server")
+		}, run: (*app).mailDownload},
 	{name: "draft", args: "list | show <id> | delete <id>", summary: "your drafts, saved in Fluyo or any other mail app: list them, show one whole, or discard one for good",
 		nargs: -1, example: "fluyo mail draft show eaaaaab", ops: []string{"list-drafts", "read-draft", "delete-draft"},
 		flags: (*mailCmd).pageFlags, run: (*app).mailDraft},
@@ -183,6 +199,8 @@ type mailCmd struct {
 	sender, in     *string // search filters
 	attached       *bool
 	attach         []string // files for send
+	kind, query    *string  // files filters
+	cursor, output *string
 }
 
 func (c *mailCmd) pageFlags() {
@@ -336,6 +354,83 @@ func (a *app) mailSearch(ctx context.Context, c *mailCmd) error {
 	q := mail.Query{Text: c.args[0], From: *c.sender, HasAttachment: *c.attached, In: *c.in}
 	items, raw, err := cl.Search(ctx, q, a.page(c))
 	return a.printList(c, items, raw, err)
+}
+
+// mailFiles lists files; it calls again while a filtered page comes back short, so --limit holds.
+func (a *app) mailFiles(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	q, cursor := mail.FileQuery{Text: *c.query, Kind: mail.Kind(*c.kind)}, *c.cursor
+	var all mail.Files
+	for {
+		page, raw, err := cl.Files(ctx, q, cursor, *c.limit-len(all.Files))
+		if err != nil {
+			return a.printJSON(raw, err)
+		}
+		all.Files, all.Next, cursor = append(all.Files, page.Files...), page.Next, page.Next
+		if cursor == "" || len(all.Files) >= *c.limit {
+			break
+		}
+	}
+	if *c.json { // the pages as one
+		raw, _ := json.Marshal(all)
+		return a.printJSON(raw, nil)
+	}
+	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
+	for _, f := range all.Files {
+		mark := ""
+		if f.Inside {
+			mark = "  (words found inside this mail's files)"
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s%s\n", f.BlobID, f.ReceivedAt.Local().Format("2006-01-02"), f.Kind, size(f.Size), names(f.From), f.Name, mark)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	if len(all.Files) == 0 && all.Next == "" {
+		_, _ = fmt.Fprintln(a.errOut, "No files.")
+	}
+	if all.Next != "" {
+		_, _ = fmt.Fprintf(a.errOut, "More: fluyo mail files --cursor %s\n", all.Next)
+	}
+	return nil
+}
+
+// size is a byte count for people: 840 KB, 2.4 MB.
+func size(n int64) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1f MB", float64(n)/1_000_000)
+	case n >= 1_000:
+		return fmt.Sprintf("%d KB", n/1_000)
+	}
+	return fmt.Sprintf("%d B", n)
+}
+
+func (a *app) mailDownload(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	if *c.output == "" || *c.output == "-" {
+		return cl.Download(ctx, c.args[0], *c.query, *c.kind, a.out)
+	}
+	f, err := os.Create(*c.output)
+	if err != nil {
+		return err
+	}
+	if err := cl.Download(ctx, c.args[0], *c.query, *c.kind, f); err != nil {
+		_ = f.Close()
+		_ = os.Remove(*c.output) // no half file left behind
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(a.errOut, "Saved %s\n", *c.output)
+	return nil
 }
 
 func (a *app) printList(c *mailCmd, items []mail.Summary, raw []byte, err error) error {

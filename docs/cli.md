@@ -18,7 +18,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
 | `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
-| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants, settings and scheduler keys in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
+| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off] [--admins A,B]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants, settings and scheduler keys in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. `--admins` lists the Stalwart account names (the login name, such as `felix`) that may set the signature for everyone. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
 | `fluyo audit [--since T] [--until T] [--agent A] [--operation OP] [--limit N] [--json] [--api URL]` | Your audit log, newest first: time, actor, agent, the person it acted for, client, operation, status, targets, instruction. `T` is RFC 3339. `--json` prints the API's entries. See [Audit and agents](#audit-and-agents) |
 | `fluyo agent grant <name> --allow <op,...> --client <id> [--api URL]` | Lets agent `<name>` call the listed operation ids for you, with tokens issued to OIDC client `<id>`. Replaces an earlier grant of that name |
 | `fluyo agent list [--json] [--api URL]` | Your agents and what each may do |
@@ -28,6 +28,9 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo mcp login --tool T` | Signs AI tool `T` in with the device flow, under a client registration of its own |
 | `fluyo mcp enable \| disable \| status [--api URL]` | Lets AI tools use your mail through MCP, stops them, or shows which it is |
 | `fluyo mcp proxy --tool T` | The stdio bridge an AI tool starts; not for people |
+| `fluyo signature show [--api URL]` | Prints your signature as Fluyo adds it, ready to paste into another mail client; see [Signature](#signature) |
+| `fluyo signature fields set [--name N] [--role R] [--phone P] [--api URL]` | Sets your own fields in the signature; a flag left out keeps its value, an empty one clears it |
+| `fluyo admin signature show \| set [--file F] [--api URL]` | Prints or sets the signature for everyone, read from `F` or stdin; admins only |
 | `fluyo tui [--api URL]` | Triages mail from the keyboard in a terminal UI; see [Terminal UI](#terminal-ui) |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error.
@@ -49,6 +52,8 @@ to the mail server directly.
 | `thread <thread-id>` | `read-thread`: every message of the conversation, oldest first, your own sent replies included; the thread id is a message's `threadId` |
 | `seen <id> [--off]` | `put-seen` marks the whole conversation of the message seen, `delete-seen` with `--off` the message alone unseen |
 | `search <text> [--from S] [--has-attachment] [--in PLACE] [--limit N] [--offset N]` | `search`: conversations whose subject, text, attachment names or senders hold every word, in every stream, pile, the Archive, the trash, Sent and the folders; Junk only with `--in spam`. The text may carry the filters as `from:ruben`, `has:attachment` and `in:archive` (quote a value with spaces, `from:"ruben de wit"`); any other `word:` is searched as a word. The last word also matches the start of a word (`pak` finds Pakhuis); a space after it or quotes around it search it whole. Each line ends with where the conversation is and its piles, `[archive, toreply]` |
+| `files [--query Q] [--type T] [--cursor N] [--limit N]` | `list-files`: every attachment of your mail, newest first, one line each with its blobId, date, type, size, sender and name; the trash, Junk and Drafts left out, and pictures of an HTML layout or a signature too. `--query` finds a file by part of its name, by its sender, or by words inside the files of a message (PDF and Office files); such a hit lists all of that message's files, marked `(words found inside this mail's files)`. `--type` is `image`, `pdf`, `sheet`, `doc` or `other`. A filtered call reads at most 200 messages with an attachment; the CLI keeps reading until it has `--limit` files or the list ends, then prints `More: fluyo mail files --cursor N` when there is more |
+| `download <blobId> [-o path] [--name N] [--type T]` | `download-file`: the file's bytes, to stdout or to `-o`; a file `-o` started is removed when the download fails. Pass the name `files` printed; `files --json` also gives the type. The audit log records the blobId, never the name |
 | `send --to <addr>... [--cc <addr>...] [--bcc <addr>...] --subject <s> [--attach <file>...] [--body <text> \| --body-file <path>]` | `send-message`. Repeat `--to`, `--cc` and `--bcc` or separate addresses with commas; `"Name <addr>"` works. Without `--body` or `--body-file` the body comes from stdin. Bcc recipients get the message through the mail envelope only: no copy carries a Bcc header, so no recipient sees them, and the Sent copy does not list them either. Each `--attach` uploads a file first (`upload-attachment`, its type from its extension), up to the mail server's upload limit (50 MB on a default Stalwart) |
 | `draft list`, `draft show <id>`, `draft delete <id>` | `list-drafts`, `read-draft`, `delete-draft`: the drafts saved in the web app or any other mail app. `delete` discards one for good. Writing a draft is the web app's |
 | `reply <id> [--bcc <addr>...] [--body <text> \| --body-file <path>]` | `reply`, to the original's Reply-To or From |
@@ -218,6 +223,33 @@ fluyo serve --server https://localhost:31443
 `fluyo serve` asks Stalwart who each token belongs to (its token introspection, answered with the
 token itself as credential) and keeps the answer until the token expires.
 
+## Signature
+
+An admin sets one plain-text signature for the organisation, with fields in braces: `{name}`,
+`{role}`, `{phone}` and `{email}`. Each person fills in their own name, role and phone; name and
+email start from the account. A line with an empty field is left out whole.
+
+Fluyo adds the signature once, when the message is sent, under the usual `-- ` line: new messages,
+replies and forwards, from the web app, the CLI and MCP agents alike. Drafts are saved without it,
+and a text that already ends with the signature does not get it twice. With no signature set,
+nothing is added.
+
+```sh
+fluyo signature fields set --role "Adviseur mobiliteit" --phone "+31 30 123 45 67"
+fluyo signature show
+printf '{name}\n{role} · Bakker Advies\n{phone}\n' | fluyo admin signature set
+```
+
+The web app has the same: your details at Settings (the account in the sidebar), and for admins
+"Change the signature for everyone". Setting the template is admin-only (403 for anyone else) and
+lands in the audit log as `set-signature-template`. The admins are the accounts in `fluyo serve
+--admins`; see [Deploy](deploy.md#install).
+
+**Thunderbird, Outlook and other mail clients** submit over SMTP straight to Stalwart, so Fluyo
+does not see that mail and adds nothing. Print your signature with `fluyo signature show` and
+paste it into the client's own signature setting (Thunderbird: Account Settings, Signature text;
+Outlook: Settings, Mail, Signatures). Run it again after the admin or you change it.
+
 ## Audit and agents
 
 Every operation through the API writes one entry to an append-only log, after the handler, with
@@ -303,7 +335,7 @@ fluyo mcp install            # shows the change per file, asks, keeps a .bak of 
 fluyo mcp login --tool claude-code
 fluyo mcp enable
 fluyo agent grant claude-code --client <id printed by mcp login> \
-  --allow list-stream,search,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,read-updates,list-hidden,mark-read
+  --allow list-stream,search,list-files,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,read-updates,list-hidden,mark-read
 ```
 
 `fluyo mcp install` writes a `fluyo` entry for the proxy into each tool's own config file (the

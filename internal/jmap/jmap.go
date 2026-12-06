@@ -28,6 +28,9 @@ type RateLimited struct{ After time.Duration }
 func (e *RateLimited) Error() string { return "jmap: rate limited" }
 func (e *RateLimited) Unwrap() error { return ErrServer }
 
+// ErrNotFound means the server has no blob by that id for this account (HTTP 404).
+var ErrNotFound = errors.New("jmap: not found")
+
 // ErrTooLarge means the server refused an upload as larger than its limit (HTTP 413).
 var ErrTooLarge = errors.New("jmap: upload too large")
 
@@ -66,7 +69,7 @@ type Client struct {
 
 	apiURL      string
 	uploadURL   string // with {accountId} still in it
-	downloadURL string // with {accountId}, {blobId}, {type} and {name} still in it
+	downloadURL string // with {accountId}, {blobId}, {name} and {type} still in it
 	maxUpload   int64
 	accountID   string
 }
@@ -107,7 +110,8 @@ func (c *Client) Session(ctx context.Context) error {
 		return err
 	}
 	c.apiURL, c.accountID = s.APIURL, s.PrimaryAccounts["urn:ietf:params:jmap:mail"]
-	c.uploadURL, c.maxUpload, c.downloadURL = s.UploadURL, s.Capabilities.Core.MaxSizeUpload, s.DownloadURL
+	c.uploadURL, c.maxUpload = s.UploadURL, s.Capabilities.Core.MaxSizeUpload
+	c.downloadURL = s.DownloadURL
 	if c.apiURL == "" || c.accountID == "" {
 		return fmt.Errorf("%w: session has no mail account", ErrServer)
 	}
@@ -153,11 +157,9 @@ func (c *Client) Upload(ctx context.Context, contentType string, body io.Reader)
 	return out.BlobID, out.Size, nil
 }
 
-// maxDownload bounds a download held in memory: Fluyo downloads the pictures inside a message.
-const maxDownload = 16 << 20
-
-// Download returns the content of a blob of the primary mail account, at most maxDownload bytes.
-func (c *Client) Download(ctx context.Context, blobID, contentType string) ([]byte, error) {
+// Download streams the blob blobID of the primary mail account; the caller closes it. name and
+// typ fill the download URL's template, as the server may use them for its own headers.
+func (c *Client) Download(ctx context.Context, blobID, name, typ string) (io.ReadCloser, error) {
 	if c.apiURL == "" {
 		if err := c.Session(ctx); err != nil {
 			return nil, err
@@ -166,26 +168,39 @@ func (c *Client) Download(ctx context.Context, blobID, contentType string) ([]by
 	if c.downloadURL == "" {
 		return nil, fmt.Errorf("%w: session has no download URL", ErrServer)
 	}
-	u := strings.NewReplacer("{accountId}", url.PathEscape(c.accountID), "{blobId}", url.PathEscape(blobID),
-		"{type}", url.QueryEscape(contentType), "{name}", "part").Replace(c.downloadURL)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL(c.downloadURL, c.accountID, blobID, name, typ), nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
-	resp, err := c.HTTP.Do(req)
+	hc := *c.HTTP
+	hc.Timeout = 0 // a large file on a slow link outlasts the client's timeout; ctx ends the download
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if err := status(resp); err != nil {
-		return nil, err
+	if resp.StatusCode == http.StatusOK {
+		return resp.Body, nil
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxDownload+1))
-	if err == nil && len(b) > maxDownload {
-		return nil, ErrTooLarge
+	_ = resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusUnauthorized:
+		return nil, ErrUnauthorized
+	case http.StatusNotFound:
+		return nil, ErrNotFound
+	case http.StatusTooManyRequests:
+		secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return nil, &RateLimited{After: time.Duration(max(secs, 0)) * time.Second}
 	}
-	return b, err
+	return nil, fmt.Errorf("%w: HTTP %d", ErrServer, resp.StatusCode)
+}
+
+// downloadURL expands the session's download template (RFC 8620, section 2): each variable escaped.
+func downloadURL(tmpl, account, blobID, name, typ string) string {
+	return strings.NewReplacer(
+		"{accountId}", url.PathEscape(account), "{blobId}", url.PathEscape(blobID),
+		"{name}", url.PathEscape(name), "{type}", url.QueryEscape(typ),
+	).Replace(tmpl)
 }
 
 // Inbox returns the newest limit messages in the mailbox with role inbox.
@@ -278,17 +293,6 @@ func (c *Client) do(req *http.Request, out any) error {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if err := status(resp); err != nil {
-		return err
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out); err != nil {
-		return fmt.Errorf("%w: invalid JSON", ErrServer)
-	}
-	return nil
-}
-
-// status turns an HTTP status other than 2xx into an error.
-func status(resp *http.Response) error {
 	if resp.StatusCode == http.StatusUnauthorized {
 		return ErrUnauthorized
 	}
@@ -301,6 +305,9 @@ func status(resp *http.Response) error {
 	}
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%w: HTTP %d", ErrServer, resp.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out); err != nil {
+		return fmt.Errorf("%w: invalid JSON", ErrServer)
 	}
 	return nil
 }

@@ -11,7 +11,7 @@ const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 // One conversation of five messages lists as one row; a second conversation stands on its own.
 const inbox = [
   { id: "m5", threadId: "t1", receivedAt: today, from: [ruben], subject: "Workshop on the 14th: room and timing", preview: "We have the upper room at the Pakhuis from 13:00.", unread: true, count: 5, participants: [ruben, marloes] },
-  { id: "x1", threadId: "t2", receivedAt: day(2), from: [marloes], subject: "Mobility study", preview: "The draft is attached.", unread: false, count: 1, participants: [marloes] },
+  { id: "x1", threadId: "t2", receivedAt: day(2), from: [marloes], subject: "Mobility study", preview: "The draft is attached.", unread: false, hasAttachment: true, count: 1, participants: [marloes] },
 ];
 
 test("the Inbox lists conversations, one opens folded with the reply at the end, and a reply goes to everyone", async ({ page }) => {
@@ -51,6 +51,9 @@ test("the Inbox lists conversations, one opens folded with the reply at the end,
   await expect(rows.first()).toContainText("Ruben de Wit, Marloes Visser");
   await expect(rows.first()).toContainText("5 messages");
   await expect(rows.first()).toContainText("Ruben: We have the upper room");
+  // A paperclip marks the conversation with a file, and only that one.
+  await expect(rows.first().getByTestId("has-file")).toHaveCount(0);
+  await expect(rows.nth(1).getByTestId("has-file")).toBeVisible();
 
   await rows.first().click();
   await expect(page).toHaveURL(/\/message\/m5$/);

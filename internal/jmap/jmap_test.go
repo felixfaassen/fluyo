@@ -71,31 +71,47 @@ func TestUpload(t *testing.T) {
 	}
 }
 
-// TestDownload: the blob comes from the session's downloadUrl for the account, with the token; a 401 is ErrUnauthorized.
-func TestDownload(t *testing.T) {
-	var got string
+// TestDownloadURL: every variable of the template is filled in and escaped, so a name cannot add a path or a query.
+func TestDownloadURL(t *testing.T) {
+	got := downloadURL("https://mail.test/jmap/download/{accountId}/{blobId}/{name}?accept={type}",
+		"a b", "B1", `rapport "q4"/../x?y=1.pdf`, "application/pdf; charset=x")
+	want := "https://mail.test/jmap/download/a%20b/B1/rapport%20%22q4%22%2F..%2Fx%3Fy=1.pdf?accept=application%2Fpdf%3B+charset%3Dx"
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
+
+// slow serves the body in two halves 300 ms apart, longer than the 100 ms client timeout the tests use.
+func slow(w http.ResponseWriter) {
+	_, _ = w.Write([]byte("first "))
+	w.(http.Flusher).Flush()
+	time.Sleep(300 * time.Millisecond)
+	_, _ = w.Write([]byte("second"))
+}
+
+// TestDownloadOutlastsTimeout: a download slower than the client's timeout still arrives whole.
+func TestDownloadOutlastsTimeout(t *testing.T) {
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/jmap" {
 			_, _ = w.Write([]byte(`{"apiUrl":"` + srv.URL + `/api","downloadUrl":"` + srv.URL + `/download/{accountId}/{blobId}/{name}?accept={type}",` +
-				`"primaryAccounts":{"urn:ietf:params:jmap:mail":"a b"}}`))
+				`"primaryAccounts":{"urn:ietf:params:jmap:mail":"a"}}`))
 			return
 		}
-		if r.Header.Get("Authorization") != "Bearer tok" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		got = r.URL.EscapedPath() + "?" + r.URL.RawQuery
-		_, _ = w.Write([]byte("png"))
+		slow(w)
 	}))
 	defer srv.Close()
-	c := &Client{HTTP: srv.Client(), Server: srv.URL, Token: "tok"}
-	b, err := c.Download(context.Background(), "G1", "image/png")
-	if err != nil || string(b) != "png" || got != "/download/a%20b/G1/part?accept=image%2Fpng" {
-		t.Fatalf("Download = %q %v, request %s", b, err, got)
+	hc := srv.Client()
+	hc.Timeout = 100 * time.Millisecond
+	r, err := (&Client{HTTP: hc, Server: srv.URL, Token: "tok"}).Download(context.Background(), "B1", "f.pdf", "application/pdf")
+	if err != nil {
+		t.Fatal(err)
 	}
-	c.Token = "old"
-	if _, err := c.Download(context.Background(), "G1", "image/png"); !errors.Is(err, ErrUnauthorized) {
-		t.Errorf("401: %v", err)
+	defer func() { _ = r.Close() }()
+	if b, err := io.ReadAll(r); err != nil || string(b) != "first second" {
+		t.Errorf("read %q, %v", b, err)
+	}
+	if hc.Timeout != 100*time.Millisecond {
+		t.Errorf("the shared client's timeout changed to %s", hc.Timeout)
 	}
 }

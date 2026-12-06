@@ -360,6 +360,71 @@ func (c *Client) SetMCP(ctx context.Context, on bool) error {
 	return err
 }
 
+// Files returns a page of the files people sent; cursor is empty or the Next of the page before.
+func (c *Client) Files(ctx context.Context, q mail.FileQuery, cursor string, limit int) (mail.Files, []byte, error) {
+	v := url.Values{}
+	for k, s := range map[string]string{"q": q.Text, "kind": string(q.Kind), "cursor": cursor} {
+		if s != "" {
+			v.Set(k, s)
+		}
+	}
+	if limit > 0 {
+		v.Set("limit", strconv.Itoa(limit))
+	}
+	var out mail.Files
+	raw, err := c.do(ctx, "list-files", "", http.MethodGet, "/mail/files?"+v.Encode(), nil, &out)
+	return out, raw, err
+}
+
+// Download writes the file blobID to w; name and typ are the file's, as Files lists them.
+func (c *Client) Download(ctx context.Context, blobID, name, typ string, w io.Writer) error {
+	v := url.Values{}
+	if name != "" {
+		v.Set("name", name)
+	}
+	if typ != "" {
+		v.Set("type", typ)
+	}
+	_, err := c.do(ctx, "download-file", "", http.MethodGet, "/mail/files/"+url.PathEscape(blobID)+"?"+v.Encode(), nil, w)
+	return err
+}
+
+// Signature is the caller's signature: the template for everyone, their own fields and the result.
+type Signature struct {
+	Template string `json:"template"`
+	Name     string `json:"name"`
+	Role     string `json:"role"`
+	Phone    string `json:"phone"`
+	// AccountName is the identity's name, which the signature uses while Name is empty.
+	AccountName string `json:"accountName"`
+	Email       string `json:"email"`
+	Signature   string `json:"signature"`
+	Admin       bool   `json:"admin"`
+}
+
+// Signature returns the caller's signature.
+func (c *Client) Signature(ctx context.Context) (Signature, []byte, error) {
+	var out Signature
+	raw, err := c.do(ctx, "get-signature", "", http.MethodGet, "/settings/signature", nil, &out)
+	return out, raw, err
+}
+
+// SetSignatureFields stores the caller's own fields of the signature.
+func (c *Client) SetSignatureFields(ctx context.Context, name, role, phone string) (Signature, []byte, error) {
+	var out Signature
+	raw, err := c.do(ctx, "put-signature-fields", "", http.MethodPut, "/settings/signature",
+		map[string]string{"name": name, "role": role, "phone": phone}, &out)
+	return out, raw, err
+}
+
+// SetSignatureTemplate sets the signature for everyone; only an admin may.
+func (c *Client) SetSignatureTemplate(ctx context.Context, template string) (Signature, []byte, error) {
+	var out Signature
+	raw, err := c.do(ctx, "set-signature-template", "", http.MethodPut, "/settings/signature/template",
+		map[string]string{"template": template}, &out)
+	return out, raw, err
+}
+
 func page(p mail.Page, q url.Values) string {
 	if q == nil {
 		q = url.Values{}
@@ -406,11 +471,19 @@ func (c *Client) do(ctx context.Context, op, id, method, path string, in, out an
 	if c.Instruction != "" {
 		req.Header.Set("Fluyo-Instruction", oneLine(c.Instruction))
 	}
-	resp, err := c.HTTP.Do(req)
+	hc := *c.HTTP
+	if _, ok := out.(io.Writer); ok {
+		hc.Timeout = 0 // a file on a slow link outlasts the client's timeout; ctx ends the download
+	}
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("cannot reach the Fluyo API at %s (is `fluyo serve` running?): %w", c.API, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if w, ok := out.(io.Writer); ok && resp.StatusCode < 300 { // a file: streamed, never held
+		_, err := io.Copy(w, resp.Body)
+		return nil, err
+	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
 		return nil, err
@@ -435,6 +508,8 @@ func (c *Client) apiError(status int, rid string, raw []byte, op, id string) err
 	switch {
 	case status == http.StatusUnauthorized:
 		return ErrUnauthorized
+	case status == http.StatusForbidden && c.Agent == "" && p.Detail != "":
+		return &Error{status, rid, p.Detail} // a person refused, not an agent: say why
 	case status == http.StatusForbidden:
 		agent := c.Agent
 		if agent == "" {

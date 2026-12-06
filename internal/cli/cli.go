@@ -45,10 +45,12 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL]  run the Fluyo API, MCP server and web app
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B]  run the Fluyo API, MCP server and web app
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
+  signature show|fields set     your signature, and your own fields in it; see fluyo signature --help
+  admin signature show|set      the signature for everyone (admins only); see fluyo admin --help
   tui [--api URL]               triage mail from the keyboard in a terminal UI
 `
 
@@ -130,6 +132,10 @@ func (a *app) run(ctx context.Context, args []string) int {
 		err = a.agent(ctx, args[1:])
 	case "mcp":
 		err = a.mcp(ctx, args[1:])
+	case "signature":
+		err = a.signature(ctx, args[1:])
+	case "admin":
+		err = a.admin(ctx, args[1:])
 	case "tui":
 		err = a.tui(ctx, args[1:])
 	case "help", "-h", "--help":
@@ -278,6 +284,7 @@ func (a *app) serve(args []string) error {
 	server := fs.String("server", "", "Stalwart `url` (default: the server of the last fluyo login)")
 	data := fs.String("data", "", "directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)")
 	mcpMode := fs.String("mcp", "on", "serve MCP at /mcp: on or off")
+	admins := fs.String("admins", "", "comma-separated Stalwart account names (the login name) that may set the signature for everyone")
 	public := fs.String("public-url", "", "origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
@@ -306,6 +313,11 @@ func (a *app) serve(args []string) error {
 		*public = publicURL(*listen)
 	}
 	c.Web.PublicURL = strings.TrimRight(*public, "/")
+	for _, s := range strings.Split(*admins, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			c.Admins = append(c.Admins, s)
+		}
+	}
 	mux, api := apiserver.New(c)
 	mux.Handle("/", web.Handler())
 	if *mcpMode == "on" {

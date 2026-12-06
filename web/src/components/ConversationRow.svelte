@@ -68,7 +68,7 @@
       <span class="t-body-strong">{m.subject || "(no subject)"}</span>
       <span class="muted ellipsis">{line}</span>
     </span>
-    <span class="t-small muted time">{listTime(m.receivedAt, new Date())}</span>
+    <span class="t-small muted time">{#if m.hasAttachment}<span class="clip" data-testid="has-file"><Icon name="attach" /><span class="sr">Has a file, </span></span>{/if}{listTime(m.receivedAt, new Date())}</span>
   </a>
   {@render restore()}
   </div>
@@ -81,7 +81,7 @@
       <span class="line">{@render head(false)}</span>
       <span class="ellipsis">{m.subject || "(no subject)"} <span class="muted">· {line}</span></span>
     </span>
-    <span class="t-small muted time">{listTime(m.receivedAt, new Date())}</span>
+    <span class="t-small muted time">{#if m.hasAttachment}<span class="clip" data-testid="has-file"><Icon name="attach" /><span class="sr">Has a file, </span></span>{/if}{listTime(m.receivedAt, new Date())}</span>
   </a>
   {@render restore()}
   </div>
@@ -121,7 +121,8 @@
     flex: none; min-width: var(--badge); padding: 0 var(--space-2); border-radius: var(--radius-pill);
     background: var(--divider); color: var(--ink-2); line-height: var(--badge); text-align: center;
   }
-  .time { white-space: nowrap; }
+  .time { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+  .clip { display: inline-flex; }
   /* The selected row the keys act on; only where a pointer hovers, as a phone has no keys. */
   /* The row's frame is the focus mark there: the link inside drops its own ring. */
   @media (hover: hover) {

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
@@ -36,5 +37,28 @@ func TestErrorRequestID(t *testing.T) {
 	status = http.StatusUnauthorized
 	if _, _, err := c.List(context.Background(), mail.Inbox, mail.Page{}); !errors.Is(err, ErrUnauthorized) {
 		t.Errorf("401: %v", err)
+	}
+}
+
+// TestDownloadOutlastsTimeout: a file slower than the client's timeout still arrives whole, while
+// other calls keep the timeout.
+func TestDownloadOutlastsTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("first "))
+		w.(http.Flusher).Flush()
+		time.Sleep(300 * time.Millisecond)
+		_, _ = w.Write([]byte("second"))
+	}))
+	defer srv.Close()
+	hc := srv.Client()
+	hc.Timeout = 100 * time.Millisecond
+	c := New(hc, srv.URL, "tok", "cli")
+	var b strings.Builder
+	if err := c.Download(context.Background(), "B1", "f.pdf", "application/pdf", &b); err != nil || b.String() != "first second" {
+		t.Errorf("download %q, %v", b.String(), err)
+	}
+	var to interface{ Timeout() bool }
+	if _, _, err := c.Read(context.Background(), "m1"); !errors.As(err, &to) || !to.Timeout() {
+		t.Errorf("a slow ordinary call: %v, want a timeout", err)
 	}
 }
