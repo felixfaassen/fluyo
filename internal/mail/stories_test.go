@@ -51,6 +51,40 @@ func TestUpdateStoriesPagesAndStores(t *testing.T) {
 	}
 }
 
+func TestUpdateStoriesFetchesMissesOnceAndLeavesOutHiddenSenders(t *testing.T) {
+	ctx := context.Background()
+	f := updates()
+	m := f.serve(t).WithStories(&StoryStore{Dir: t.TempDir()})
+	if err := m.ensure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.calls = nil
+	if all, err := m.UpdateStories(ctx, Page{Limit: 10}, ""); err != nil || len(all) != 3 {
+		t.Fatalf("stories: %v %v", err, storyIDs(all))
+	}
+	gets := 0
+	for _, c := range f.calls {
+		if c == "Email/get" {
+			gets++
+		}
+	}
+	// The page, the heads, one for the bodies of all three misses, and the empty page that ends it.
+	if gets != 4 {
+		t.Errorf("Email/get calls: %d, want 4 (%v)", gets, f.calls)
+	}
+
+	m = f.serve(t).WithStories(&StoryStore{Dir: t.TempDir()})
+	if err := m.Hide(ctx, "lab@stadslab.example", true); err != nil {
+		t.Fatal(err)
+	}
+	// u2 is new and the index has not seen its sender yet, so the query lets it through.
+	f.unindexed = "u2"
+	got, err := m.UpdateStories(ctx, Page{Limit: 10}, "")
+	if err != nil || !slices.Equal(storyIDs(got), []string{"u3.0"}) {
+		t.Errorf("a hidden sender's mail that slipped past the filter: %v %v", err, storyIDs(got))
+	}
+}
+
 func TestSplitNewStoresRecentUpdates(t *testing.T) {
 	ctx := context.Background()
 	f := updates()

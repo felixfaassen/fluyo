@@ -135,6 +135,35 @@ func (m *Mail) split(ctx context.Context, e storyEmail) (Split, error) {
 	return sp, nil
 }
 
+// splits returns the split of each message in heads by id: the stored ones, and the misses fetched
+// in one call, split and stored.
+func (m *Mail) splits(ctx context.Context, heads []storyEmail) (map[string]Split, error) {
+	out := map[string]Split{}
+	var misses []string
+	for _, e := range heads {
+		if sp, ok := m.stories.Get(m.acct, e.ID); ok {
+			out[e.ID] = sp
+		} else {
+			misses = append(misses, e.ID)
+		}
+	}
+	if len(misses) == 0 {
+		return out, nil
+	}
+	full, err := m.storyEmails(ctx, misses, true)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range full {
+		sp := splitEmail(e)
+		if err := m.stories.Put(m.acct, e.ID, sp); err != nil {
+			slog.Warn("stories: storing a split", "err", err) // the next read splits it again
+		}
+		out[e.ID] = sp
+	}
+	return out, nil
+}
+
 func splitEmail(e storyEmail) Split {
 	var src []string
 	for _, p := range e.HTMLBody {
@@ -250,7 +279,8 @@ func (m *Mail) UpdateStories(ctx context.Context, p Page, pictures string) ([]St
 	skip := p.Offset
 	out := []Story{}
 	for pos := 0; pos < maxScan && len(out) < p.Limit; pos += storyBatch {
-		msgs, n, err := m.updates(ctx, Page{Offset: pos, Limit: storyBatch}, []string{"id"}, false)
+		// from, so updates can leave out a hidden sender's mail that slipped past the query filter.
+		msgs, n, err := m.updates(ctx, Page{Offset: pos, Limit: storyBatch}, []string{"id", "from"}, false)
 		if err != nil {
 			return nil, err
 		}
@@ -262,13 +292,17 @@ func (m *Mail) UpdateStories(ctx context.Context, p Page, pictures string) ([]St
 			return nil, err
 		}
 		slices.SortStableFunc(heads, func(a, b storyEmail) int { return b.ReceivedAt.Compare(a.ReceivedAt) })
+		splits, err := m.splits(ctx, heads)
+		if err != nil {
+			return nil, err
+		}
 		for _, e := range heads {
 			if len(out) == p.Limit {
 				break
 			}
-			sp, err := m.split(ctx, e)
-			if err != nil {
-				return nil, err
+			sp, ok := splits[e.ID]
+			if !ok {
+				continue // gone between the query and the get
 			}
 			if skip >= len(sp.Stories) {
 				skip -= len(sp.Stories)
