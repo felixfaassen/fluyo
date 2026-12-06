@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import type { HTMLSignature } from "../src/lib/api";
 import { renderSignature } from "../src/lib/signature";
 
 const json = (route: Route, body: unknown, status = 200) =>
@@ -7,10 +8,14 @@ const json = (route: Route, body: unknown, status = 200) =>
 // A stubbed server for the signature: it renders with the app's own rule (a line with an empty field
 // drops out), keeps the name as typed and refuses the template from anyone but the admin.
 async function stub(page: Page, admin: boolean) {
-  const st = { template: "", name: "", role: "", phone: "" };
+  const st = { template: "", name: "", role: "", phone: "", html: { mode: "" } as HTMLSignature };
   const sent: { text: string }[] = [];
   const render = () => renderSignature(st.template, { name: st.name || "Noor Bakker", role: st.role, phone: st.phone, email: "noor@x.test" });
-  const body = () => ({ ...st, accountName: "Noor Bakker", email: "noor@x.test", signature: render(), admin });
+  // The HTML signature, drawn roughly as the server does: the bold line in <b>, then the links.
+  const fill = (t: string) => t.replace(/\{(\w+)\}/g, (_, f) => ({ name: st.name || "Noor Bakker", role: st.role, phone: st.phone, email: "noor@x.test" })[f as "name"] ?? "");
+  const renderHTML = (h: HTMLSignature) => h.mode !== "blocks" ? "" :
+    [...(h.lines ?? []).map((l) => (l.bold ? `<b>${fill(l.text)}</b>` : fill(l.text))), ...(h.links ?? []).map((k) => `<a href="${k.url}">${k.text}</a>`)].join("<br>");
+  const body = () => ({ ...st, accountName: "Noor Bakker", email: "noor@x.test", signature: render(), signatureHtml: renderHTML(st.html), admin, people: ["daan@x.test"] });
   await page.route("**/auth/me", (r) => json(r, { user: "noor@x.test" }));
   await page.route("**/api/v1/mail/streams/*", (r) => json(r, { items: [] }));
   await page.route("**/api/v1/mail/folders", (r) => json(r, { items: [] }));
@@ -24,7 +29,9 @@ async function stub(page: Page, admin: boolean) {
     const req = r.request();
     if (req.method() === "GET") return json(r, body());
     const b = req.postDataJSON();
-    if (req.url().endsWith("/template")) {
+    if (req.url().endsWith("/html/preview")) return json(r, { signatureHtml: renderHTML(b.html), removed: [] });
+    if (req.url().endsWith("/html")) st.html = b;
+    else if (req.url().endsWith("/template")) {
       if (!admin) return json(r, { detail: "only a Fluyo admin may change the signature for everyone" }, 403);
       st.template = b.template.trim();
     } else Object.assign(st, b);
@@ -37,6 +44,7 @@ test("the admin sets the template, a person fills in their role, New message sho
   const s = await stub(page, true);
   await page.goto("/settings/signature/everyone");
   await expect(page.getByRole("heading", { name: "Signature", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Plain text" }).click();
   const tpl = page.getByTestId("signature-template");
   await tpl.fill("{name}\n{role} · Bakker Advies\n");
   await tpl.press("End");
@@ -63,6 +71,47 @@ test("the admin sets the template, a person fills in their role, New message sho
   // The server adds the signature once; the page sends the text alone.
   await expect.poll(() => s.sent.length).toBe(1);
   expect(s.sent[0].text).toBe("Hi Femke");
+});
+
+test("the admin builds the HTML signature from blocks, New message shows it read-only, a person copies it", async ({ page, context }) => {
+  const s = await stub(page, true);
+  s.st.template = "{name}\n{role} · Bakker Advies";
+  await page.goto("/settings/signature/everyone");
+  await expect(page.getByRole("heading", { name: "No HTML signature yet" })).toBeVisible();
+  await page.getByRole("button", { name: "Start from the plain-text signature" }).click();
+  await expect(page.getByRole("textbox", { name: "Line 1" })).toHaveValue("{name}");
+  const preview = page.getByTestId("signature-html-preview");
+  await expect(preview.locator("b")).toHaveText("Noor Bakker");
+  await page.getByRole("textbox", { name: "Line 2" }).fill("Bakker Advies, Utrecht");
+  await expect(preview).toContainText("Bakker Advies, Utrecht");
+  await page.getByRole("button", { name: "Add a link" }).click();
+  await page.getByRole("textbox", { name: "Link text" }).fill("bakker-advies.nl");
+  await page.getByRole("textbox", { name: "Address for bakker-advies.nl" }).fill("https://bakker-advies.nl");
+  await expect(preview.getByRole("link", { name: "bakker-advies.nl" })).toBeVisible();
+  await page.getByRole("button", { name: "Save for everyone" }).click();
+  await expect.poll(() => s.st.html.links?.[0]?.url).toBe("https://bakker-advies.nl");
+
+  await page.goto("/compose");
+  const line = page.getByTestId("signature-line");
+  await expect(line.getByRole("link", { name: "bakker-advies.nl" })).toBeVisible();
+  await expect(line).toContainText("with a plain-text copy for text-only mail apps");
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/settings/signature");
+  await page.getByRole("button", { name: "Copy the HTML code" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("<b>Noor Bakker</b>");
+  await page.getByRole("button", { name: "Copy for another mail app" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Copied, with your details filled in" })).toBeVisible();
+});
+
+test("a logo that is too large is not added, with the reason", async ({ page }) => {
+  const s = await stub(page, true);
+  s.st.html = { mode: "blocks", lines: [{ text: "{name}", bold: true }] };
+  await page.route("**/api/v1/settings/signature/logo", (r) =>
+    json(r, { detail: "It is 1400 KB, and a logo can be 200 KB at most." }, 413));
+  await page.goto("/settings/signature/everyone");
+  await page.getByTestId("logo-file").setInputFiles("e2e/fixtures/picture.png");
+  await expect(page.getByRole("alert")).toContainText("picture.png is not added. It is 1400 KB");
 });
 
 test("a person who is not an admin cannot change the signature for everyone", async ({ page }) => {

@@ -237,6 +237,24 @@ export interface Signature {
   email: string;
   signature: string;
   admin: boolean;
+  /** The HTML signature for everyone (#80); mode empty: none. */
+  html: HTMLSignature;
+  /** The person's HTML signature as it is sent, sanitised by the server, the logo by its Fluyo URL. */
+  signatureHtml: string;
+  logo?: { url: string; type: string; size: number };
+  /** set-signature-html only: what the server took out of the HTML code. */
+  removed?: string[];
+  /** Admins only: the accounts to preview the signature as. */
+  people?: string[];
+}
+
+/** The HTML signature: built from blocks, or HTML code with fields and {logo}. */
+export interface HTMLSignature {
+  mode: "blocks" | "code" | "";
+  colour?: string;
+  lines?: { text: string; bold?: boolean }[];
+  links?: { text: string; url: string }[];
+  code?: string;
 }
 
 /** One entry of the person's audit log; targets hold the sender and, for decide-sender, the decision. */
@@ -358,6 +376,15 @@ export const api = {
   /** Sets the signature for everyone; anyone but an admin gets 403. */
   signatureTemplate: (template: string) =>
     call<Signature>("/api/v1/settings/signature/template", { method: "PUT", body: JSON.stringify({ template }) }),
+  /** Sets the HTML signature for everyone (admins only); removed says what the server took out. */
+  signatureHtml: (html: HTMLSignature) => call<Signature>("/api/v1/settings/signature/html", { method: "PUT", body: JSON.stringify(html) }),
+  /** Renders html for person (empty: you) without saving it. */
+  previewSignatureHtml: (html: HTMLSignature, person = "", signal?: AbortSignal) =>
+    call<{ signatureHtml: string; removed: string[] }>("/api/v1/settings/signature/html/preview", ({ ...post({ html, person }), signal })),
+  /** Uploads the logo; over 200 KB answers 413, SVG or another type 415. */
+  signatureLogo: (f: Blob) =>
+    call<Signature>("/api/v1/settings/signature/logo", { method: "PUT", body: f, headers: { "Content-Type": "application/octet-stream" } }),
+  deleteSignatureLogo: () => call<Signature>("/api/v1/settings/signature/logo", { method: "DELETE" }),
   audit: async (operation: string, since: Date) =>
     (await call<{ items: AuditEntry[] }>(`/api/v1/audit?operation=${operation}&since=${encodeURIComponent(since.toISOString())}&limit=1000`)).items,
 };

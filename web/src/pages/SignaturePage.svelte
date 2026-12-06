@@ -23,6 +23,23 @@
   // The preview fills in as you type, as the server will: a line with an empty field drops out.
   const preview = $derived(s ? renderSignature(s.template, { name: name || s.accountName, role, phone, email: s.email }) : "");
 
+  // Copies for Outlook, Apple Mail and Thunderbird (canvas row 17): the rendered signature, or its code.
+  let copied = $state<"" | "rich" | "code">("");
+  async function copy(how: "rich" | "code") {
+    const html = s?.signatureHtml ?? "";
+    try {
+      if (how === "code") await navigator.clipboard.writeText(html);
+      else await navigator.clipboard.write([new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([s?.signature ?? ""], { type: "text/plain" }),
+      })]);
+      copied = how;
+      announce(how === "code" ? "The HTML code is copied." : "Your signature is copied.");
+    } catch {
+      announce("Your browser did not allow copying. Try again, or use fluyo signature show --html.");
+    }
+  }
+
   async function save(e: SubmitEvent) {
     e.preventDefault();
     saving = true;
@@ -51,7 +68,11 @@
   {:else}
     <section aria-labelledby="sig-h" class="card box">
       <h2 id="sig-h" class="t-ui strong">How it looks under your mail</h2>
-      {#if preview}
+      {#if s.signatureHtml}
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -- the server sanitised the signature (#80): safe tags, checked links, no scripts -->
+        <div class="html" data-testid="signature-html">{@html s.signatureHtml}</div>
+        <p class="muted t-small">Text-only mail apps get the same lines without the logo and colour.</p>
+      {:else if preview}
         <p class="preview t-small" data-testid="signature-preview">{preview}</p>
       {:else}
         <p class="muted t-small">{s.template ? "Every line of the signature has a field you left empty, so nothing is added." : "No signature is set for everyone yet, so nothing is added to your mail."}</p>
@@ -74,7 +95,29 @@
       </div>
     </form>
 
-    <p class="muted t-small">Writing from Thunderbird or Outlook? Paste the same signature there; <span class="mono">fluyo signature show</span> prints it.
+    {#if s.signatureHtml}
+      <section aria-labelledby="copy-h" class="card box">
+        <div><h2 id="copy-h" class="t-ui strong">Writing from another mail app too?</h2>
+          <p class="muted">Mail from Thunderbird or Outlook does not pass through Fluyo's web app, so those apps need the signature themselves. Copy it once and paste it into their signature setting.</p></div>
+        <div class="actions">
+          <button type="button" class="btn btn-primary btn-l press focus" onclick={() => copy("rich")}><Icon name={copied === "rich" ? "check" : "copy"} />{copied === "rich" ? "Copied" : "Copy for another mail app"}</button>
+          <button type="button" class="btn btn-l press focus" onclick={() => copy("code")}>{copied === "code" ? "Code copied" : "Copy the HTML code"}</button>
+        </div>
+        {#if copied}
+          <div class="copied t-small" role="status">
+            <span class="strong">Copied, with your details filled in. Paste it into:</span>
+            <ul>
+              <li><b>Outlook:</b> Settings › Mail › Compose and reply › Signature. Paste into the box and save.</li>
+              <li><b>Apple Mail:</b> Settings › Signatures. Paste, then untick “Always match my default message font”.</li>
+            </ul>
+            <span>Thunderbird wants the code: use <b>Copy the HTML code</b>, then paste it under Account Settings › Signature text with “Use HTML” ticked.</span>
+          </div>
+        {/if}
+        <p class="muted t-small">In a copy the logo is a picture on {location.host}, so some recipients see it only after “load images”. When the signature for everyone changes, copy it again. On the command line, <span class="mono">fluyo signature show --html</span> prints the code.</p>
+      </section>
+    {/if}
+
+    <p class="muted t-small">{#if !s.signatureHtml}Writing from Thunderbird or Outlook? Paste the same signature there; <span class="mono">fluyo signature show</span> prints it.{/if}
       {#if s.admin}<a href="/settings/signature/everyone" onclick={(e) => nav(e, "/settings/signature/everyone")} class="focus">Change the signature for everyone</a>{/if}</p>
   {/if}
   <!-- The avatar opens this page on phone, so Sign out shows here whatever the page's state. -->
@@ -96,6 +139,9 @@
   .fixed { border-color: transparent; background: var(--ground); color: var(--ink-2); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
   .error { margin: 0; color: var(--status-error-fg); }
+  .html { padding: var(--space-4) var(--space-5); border-radius: var(--radius-input); border: var(--hairline) solid var(--border); background: var(--surface); overflow-x: auto; }
+  .copied { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-input); background: var(--accent-tint); color: var(--accent-ink); }
+  .copied ul { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
   a { color: var(--accent); }
   p { margin: 0; }
 </style>

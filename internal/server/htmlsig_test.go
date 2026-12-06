@@ -113,7 +113,9 @@ func TestHTMLSignature(t *testing.T) {
 	if f.html[len(f.html)-1] != "" || f.logos[len(f.logos)-1] {
 		t.Errorf("still HTML: %q", f.html[len(f.html)-1])
 	}
-	all, _ := c.Log.Entries(func(e audit.Entry) bool { return e.Operation == "set-signature-html" || e.Operation == "set-signature-logo" })
+	all, _ := c.Log.Entries(func(e audit.Entry) bool {
+		return e.Operation == "set-signature-html" || e.Operation == "set-signature-logo"
+	})
 	if len(all) != 9 {
 		t.Errorf("audited %d changes", len(all))
 	}

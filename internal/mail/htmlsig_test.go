@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-var noor = map[string]string{"name": "Noor Bakker", "role": "Adviseur", "phone": "+31 30 123 45 67", "email": "noor@bakker-advies.nl"}
+var noor = map[string]string{"name": "Noor Bakker", "role": "Consultant", "phone": "+31 30 123 45 67", "email": "noor@bakker-advies.nl"}
 
 func blocks() HTMLSignature {
 	return HTMLSignature{Mode: "blocks", Colour: "#1f5f5b",
@@ -43,7 +43,7 @@ func TestBlockLine(t *testing.T) {
 func TestRenderBlocks(t *testing.T) {
 	got := RenderHTMLSignature(blocks(), noor, "cid:"+LogoCID)
 	for _, want := range []string{`<img src="cid:logo@fluyo"`, `<b style="color:#1f5f5b;font-size:15px">Noor Bakker</b>`,
-		"Adviseur · Bakker Advies", `<a href="https://bakker-advies.nl" style="color:#1f5f5b">bakker-advies.nl</a>`, "<table"} {
+		"Consultant · Bakker Advies", `<a href="https://bakker-advies.nl" style="color:#1f5f5b">bakker-advies.nl</a>`, "<table"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}
@@ -68,7 +68,7 @@ func TestRenderCodeKeepsTheLineRule(t *testing.T) {
 	if !strings.Contains(got, "<b>Daan &amp; co</b>") || !strings.Contains(got, `href="mailto:d@x.nl"`) {
 		t.Errorf("fields not filled: %s", got)
 	}
-	if got := renderCode(clean, noor, "https://f/logo"); !strings.Contains(got, `src="https://f/logo"`) || !strings.Contains(got, "Adviseur · Bakker Advies") {
+	if got := renderCode(clean, noor, "https://f/logo"); !strings.Contains(got, `src="https://f/logo"`) || !strings.Contains(got, "Consultant · Bakker Advies") {
 		t.Errorf("all filled: %s", got)
 	}
 }

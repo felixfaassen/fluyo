@@ -1,18 +1,23 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { api } from "../lib/api";
+  import { api, type Signature } from "../lib/api";
   import { nav } from "../lib/state.svelte";
 
-  // The signature under New message and the reply field (canvas row 8): read-only, as the server adds
-  // it once when the message is sent. Nothing shows while it loads, when it fails, or when there is none.
-  let text = $state("");
-  $effect(() => untrack(() => void api.signature().then((s) => (text = s.signature), () => {})));
+  // The signature under New message and the reply field (canvas rows 8 and 17): read-only, as the server
+  // adds it once when the message is sent. Nothing shows while it loads, when it fails, or when there is none.
+  let s = $state<Signature | null>(null);
+  $effect(() => untrack(() => void api.signature().then((v) => (s = v), () => {})));
 </script>
 
-{#if text}
+{#if s?.signatureHtml || s?.signature}
   <div class="sig t-small" data-testid="signature-line">
-    <span class="text">{text}</span>
-    <span class="muted">Added when you send · <a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="focus">Your details</a></span>
+    {#if s.signatureHtml}
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- the server sanitised the signature (#80): safe tags, checked links, no scripts -->
+      <div class="html">{@html s.signatureHtml}</div>
+    {:else}
+      <span class="text">{s.signature}</span>
+    {/if}
+    <span class="muted">{s.signatureHtml ? "Added when you send, with a plain-text copy for text-only mail apps" : "Added when you send"} · <a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="focus">Your details</a></span>
   </div>
 {/if}
 
@@ -22,5 +27,6 @@
     padding: var(--space-3) var(--space-2) 0; border-top: var(--hairline) dashed var(--border-dashed);
   }
   .text { white-space: pre-line; color: var(--ink-2); }
+  .html { pointer-events: none; overflow-x: auto; }
   a { color: var(--accent); }
 </style>
