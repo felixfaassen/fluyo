@@ -41,6 +41,8 @@ func TestSanitizeDropsWhatRuns(t *testing.T) {
 		{"own api, background", `<td background="/api/v1/x">x</td>`, "/api/"},
 		{"own api, css", `<p style="background:url(/api/v1/mail/messages/m2)">x</p>`, "/api/"},
 		{"srcset", `<img src="cid:logo@x" srcset="https://track.test/a.png 2x">`, "track.test"},
+		{"css with </style", `<p style="color:red</style><b>evil">x</p>`, "evil"},
+		{"css with an unclosed url", `<p style="background:url(https://track.test/p.gif">x</p>`, "track.test"},
 	} {
 		for _, allowed := range []bool{false, true} {
 			if got, _, _ := body(t, c.in, allowed); strings.Contains(got, c.gone) {
@@ -64,8 +66,8 @@ func TestSanitizeBlocksCSSPictures(t *testing.T) {
 
 func TestSanitizeKeepsTheLayout(t *testing.T) {
 	got, images, _ := body(t, `<html><head><title>T</title><style>.c{color:#123}</style></head>`+
-		`<body bgcolor="#eee"><table width="600"><tr><td class="c" style="padding:8px">Hi <a href="https://x.test/a">read</a></td></tr></table></body></html>`, false)
-	for _, want := range []string{`<style>.c{color:#123}</style>`, `<div bgcolor="#eee">`, `<table width="600">`,
+		`<body bgcolor="#eee" background="cid:logo@x" style="color:#222" id="top"><table width="600"><tr><td class="c" style="padding:8px">Hi <a href="https://x.test/a">read</a></td></tr></table></body></html>`, false)
+	for _, want := range []string{`<style>.c{color:#123}</style>`, `<div id="top" style="background-color:#eee;background-image:url(&#34;`+base+`logo@x&#34;);color:#222">`, `<table width="600">`,
 		`style="padding:8px"`, `href="https://x.test/a" target="_blank" rel="noopener noreferrer"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q lacks %q", got, want)
@@ -97,6 +99,10 @@ func TestSanitizeRemoteImages(t *testing.T) {
 
 func TestSanitizeCSP(t *testing.T) {
 	doc, _, _ := sanitize(`<p>x</p>`, base, nil, false)
+	// flow-root keeps a first child's margin inside the body, so the frame the page sizes to body.scrollHeight holds it.
+	if !strings.Contains(doc, "body{overflow-wrap:break-word;display:flow-root}") {
+		t.Errorf("no flow-root body: %q", doc)
+	}
 	if !strings.Contains(doc, `default-src &#39;none&#39;; script-src &#39;none&#39;`) || !strings.Contains(doc, "img-src data: "+base+`"`) {
 		t.Errorf("blocked CSP: %q", doc)
 	}

@@ -163,7 +163,7 @@ var droppedTags = set("script", "noscript", "iframe", "frame", "frameset", "obje
 	"input", "button", "select", "textarea", "option", "optgroup", "datalist", "output", "dialog", "portal")
 
 var keptAttrs = set("align", "alt", "bgcolor", "border", "cellpadding", "cellspacing", "class", "color", "colspan",
-	"dir", "face", "height", "lang", "rowspan", "size", "span", "start", "title", "valign", "width")
+	"dir", "face", "height", "id", "lang", "rowspan", "size", "span", "start", "title", "valign", "width")
 
 func set(s ...string) map[string]bool {
 	m := make(map[string]bool, len(s))
@@ -181,8 +181,9 @@ var (
 	dataImage = regexp.MustCompile(`(?i)^data:image/(png|gif|jpeg|webp);base64,`)
 )
 
-// The frame's own styles: pictures fit the reading width.
-const baseCSS = `html,body{margin:0}body{overflow-wrap:break-word}img{max-width:100%;height:auto}`
+// The frame's own styles: pictures fit the reading width, and flow-root keeps a first margin inside the body, so the
+// height the page measures holds it.
+const baseCSS = `html,body{margin:0}body{overflow-wrap:break-word;display:flow-root}img{max-width:100%;height:auto}`
 
 // heroScan is how many pictures from the top a hero is looked for in.
 const heroScan = 3
@@ -240,7 +241,9 @@ func (s *sanitizer) clean(n *html.Node) {
 			s.img(n, c)
 		case c.Data == "body":
 			c.Data, c.DataAtom = "div", atom.Div
-			fallthrough
+			s.attrs(c)
+			bodyStyle(c)
+			s.clean(c)
 		case keptTags[c.Data]:
 			s.attrs(c)
 			s.clean(c)
@@ -321,10 +324,42 @@ func (s *sanitizer) attrs(c *html.Node) {
 	}
 }
 
+// colorName is a bgcolor value safe to put in a style: a name or a hex colour.
+var colorName = regexp.MustCompile(`^#?[0-9A-Za-z]+$`)
+
+// bodyStyle turns the bgcolor and background of a body that became a div, where they do nothing,
+// into its style. attrs has checked them already: background is a picture URL that may load.
+func bodyStyle(c *html.Node) {
+	var css string
+	if v := strings.TrimSpace(attr(c, "bgcolor")); colorName.MatchString(v) {
+		css += "background-color:" + v + ";"
+	}
+	if v := attr(c, "background"); v != "" {
+		css += `background-image:url("` + strings.ReplaceAll(v, `"`, "%22") + `");`
+	}
+	kept := c.Attr[:0]
+	for _, a := range c.Attr {
+		switch a.Key {
+		case "bgcolor", "background":
+		case "style":
+			css += a.Val // the body's own style comes last and wins, as it does over bgcolor on a body
+		default:
+			kept = append(kept, a)
+		}
+	}
+	c.Attr = kept
+	if css != "" {
+		c.Attr = append(c.Attr, html.Attribute{Key: "style", Val: css})
+	}
+}
+
 // css checks every URL in a style sheet or style attribute; false means drop it whole.
 func (s *sanitizer) css(src string) (string, bool) {
 	src = cssImport.ReplaceAllString(src, "")
-	if cssUnsafe.MatchString(src) {
+	low := strings.ToLower(src)
+	// A </style would end the sheet early; an unclosed url( hides a URL from cssURL.
+	if cssUnsafe.MatchString(src) || strings.Contains(low, "</style") ||
+		strings.Count(low, "url(") != len(cssURL.FindAllStringIndex(src, -1)) {
 		return "", false
 	}
 	return cssURL.ReplaceAllStringFunc(src, func(m string) string {
