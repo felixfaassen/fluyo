@@ -275,6 +275,7 @@ func schedulerKey(ctx context.Context, c Config, x Mailer) error {
 	e.Time, e.Operation, e.Targets, e.Status = time.Now().UTC(), "create-scheduler-key", nil, http.StatusCreated
 	switch {
 	case errors.Is(err, mail.ErrForbidden):
+		c.Scheduler.refuse(ctx.Value(identityKey{}).(Identity).User)
 		e.Status, err = http.StatusForbidden, huma.Error403Forbidden("Sign in again to let Fluyo bring messages back.")
 	case err != nil:
 		e.Status = http.StatusBadGateway
@@ -292,9 +293,13 @@ func schedulerKey(ctx context.Context, c Config, x Mailer) error {
 // updatesKey creates the account's scheduler key on a visit to Updates in the web app, so the
 // scheduler splits new newsletters into their stories as they arrive. Best effort: without the key
 // a newsletter is split when it is first read, so a failure is logged (and audited by
-// schedulerKey) and the page loads anyway.
+// schedulerKey) and the page loads anyway. After a refusal the visits stop asking, so Updates
+// adds no audit entry per page.
 func updatesKey(ctx context.Context, c Config, x Mailer) {
-	if c.Scheduler == nil || ctx.Value(cookieKey{}) == nil || c.Scheduler.Has(ctx.Value(identityKey{}).(Identity).User) {
+	if c.Scheduler == nil || ctx.Value(cookieKey{}) == nil {
+		return
+	}
+	if user := ctx.Value(identityKey{}).(Identity).User; c.Scheduler.Has(user) || c.Scheduler.Refused(user) {
 		return
 	}
 	if err := schedulerKey(ctx, c, x); err != nil {

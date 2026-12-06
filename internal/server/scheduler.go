@@ -38,7 +38,27 @@ type Scheduler struct {
 
 	mu       sync.Mutex
 	keys     map[string]string // account → key; never logged
+	refused  map[string]bool   // accounts whose key Stalwart refused (403), in memory only
 	creating sync.Mutex        // one key creation at a time, so two first reminders make one key
+}
+
+// refuse remembers that Stalwart refused account's key, so a visit to Updates stops asking.
+// shortcut: held until a restart, also after the person signs in again; clear it on sign-in
+// if people wait a restart for the split on arrival.
+func (s *Scheduler) refuse(account string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.refused == nil {
+		s.refused = map[string]bool{}
+	}
+	s.refused[account] = true
+}
+
+// Refused reports whether Stalwart refused account's key since the process started.
+func (s *Scheduler) Refused(account string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.refused[account]
 }
 
 // OpenScheduler reads the keys file; a missing file holds no keys.

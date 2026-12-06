@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -255,18 +257,55 @@ func TestUpdatesVisitCreatesSchedulerKey(t *testing.T) {
 }
 
 // A key Stalwart refuses (a session from before the security scope) leaves Updates working: the
-// failure is audited, and newsletters are split when they are read.
+// failure is audited once, the next visits stop asking, and newsletters are split when they are read.
 func TestUpdatesVisitWithoutKeyStillLoads(t *testing.T) {
 	f, c, b := webSchedule(t)
 	f.keyErr = mail.ErrForbidden
-	rec := b.do("GET", "/api/v1/mail/updates/stories", map[string]string{HeaderClient: "web"})
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "The school street stays") {
-		t.Fatalf("stories: %d %s", rec.Code, rec.Body)
+	for range 3 {
+		rec := b.do("GET", "/api/v1/mail/updates/stories", map[string]string{HeaderClient: "web"})
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "The school street stays") {
+			t.Fatalf("stories: %d %s", rec.Code, rec.Body)
+		}
 	}
 	if c.Scheduler.Has("bob@x.test") {
 		t.Error("a refused key is kept")
 	}
+	if n := strings.Count(strings.Join(f.calls, " "), "SchedulerKey"); n != 1 {
+		t.Errorf("asked Stalwart %d times, want once", n)
+	}
 	if got := keyEntries(t, c); !slices.Equal(got, []int{403}) {
 		t.Errorf("audit: %v, want one create-scheduler-key 403", got)
+	}
+}
+
+// slowKey is a Mailer whose key takes a while to make, so two first visits overlap.
+type slowKey struct {
+	*fake
+	made atomic.Int32
+}
+
+func (s *slowKey) SchedulerKey(context.Context) (string, error) {
+	s.made.Add(1)
+	time.Sleep(50 * time.Millisecond)
+	return "key", nil
+}
+
+// Two first visits at once make one key and one audit entry.
+func TestConcurrentFirstVisitsMakeOneKey(t *testing.T) {
+	_, c, _ := webSchedule(t)
+	x := &slowKey{fake: &fake{}}
+	ctx := context.WithValue(context.Background(), cookieKey{}, true)
+	ctx = context.WithValue(ctx, identityKey{}, Identity{User: "bob@x.test"})
+	ctx = context.WithValue(ctx, entryKey{}, audit.Entry{})
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() { updatesKey(ctx, c, x) })
+	}
+	wg.Wait()
+	if n := x.made.Load(); n != 1 || !c.Scheduler.Has("bob@x.test") {
+		t.Errorf("keys made: %d, has: %v; want one", n, c.Scheduler.Has("bob@x.test"))
+	}
+	if got := keyEntries(t, c); !slices.Equal(got, []int{201}) {
+		t.Errorf("audit: %v, want one create-scheduler-key 201", got)
 	}
 }
