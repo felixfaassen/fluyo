@@ -29,6 +29,7 @@ type fake struct {
 	signed   []string // the signature of each message sent, replied or forwarded
 	token    string
 	err      error
+	keyErr   error // what SchedulerKey alone reports
 	calls    []string
 	followed []mail.Followed // what Follow reports
 	name     string          // the identity's name Me reports; empty: Noor Bakker
@@ -198,6 +199,9 @@ func (f *fake) Pile(_ context.Context, p mail.Stream, on bool, at time.Time, ids
 
 func (f *fake) SchedulerKey(context.Context) (string, error) {
 	f.calls = append(f.calls, "SchedulerKey")
+	if f.keyErr != nil {
+		return "", f.keyErr
+	}
 	return "key-secret", f.err
 }
 
@@ -272,6 +276,16 @@ func (f *fake) Hidden(context.Context) ([]string, error) {
 func (f *fake) Article(_ context.Context, id, cidBase string) (mail.Article, error) {
 	f.calls = append(f.calls, "Article "+id+" "+cidBase)
 	return mail.Article{ID: id, HTML: "<p>x</p>", Images: mail.ImagesBlocked}, f.err
+}
+
+func (f *fake) UpdateStories(_ context.Context, p mail.Page, pictures string) ([]mail.Story, error) {
+	f.calls = append(f.calls, fmt.Sprintf("UpdateStories %d %d %s", p.Offset, p.Limit, pictures))
+	return []mail.Story{{ID: "u1.0", MessageID: "u1", Title: "The school street stays"}}, f.err
+}
+
+func (f *fake) Stories(_ context.Context, id, pictures string) ([]mail.Story, error) {
+	f.calls = append(f.calls, "Stories "+id+" "+pictures)
+	return []mail.Story{{ID: id + ".0", MessageID: id, Title: "The school street stays", Text: "<p>x</p>"}}, f.err
 }
 
 func (f *fake) Picture(_ context.Context, id, cid string) ([]byte, string, error) {
@@ -399,6 +413,9 @@ func TestRoutes(t *testing.T) {
 		{"DELETE", "/api/v1/mail/updates/hidden", `{"sender":"@pakhuis.example"}`, 204, "Hide @pakhuis.example false"},
 		{"GET", "/api/v1/mail/messages/u1/article", "", 200, "Article u1 http://example.com/api/v1/mail/messages/u1/pictures/"},
 		{"GET", "/api/v1/mail/messages/u1/pictures/logo@x", "", 200, "Picture u1 logo@x"},
+		{"GET", "/api/v1/mail/updates/stories", "", 200, "UpdateStories 0 30 http://example.com/api/v1/mail/messages/"},
+		{"GET", "/api/v1/mail/updates/stories?offset=30&limit=12", "", 200, "UpdateStories 30 12 http://example.com/api/v1/mail/messages/"},
+		{"GET", "/api/v1/mail/messages/u1/stories", "", 200, "Stories u1 http://example.com/api/v1/mail/messages/"},
 		{"GET", "/api/v1/mail/senders/images", "", 200, "ImageSenders"},
 		{"PUT", "/api/v1/mail/senders/images", `{"sender":"lab@stadslab.example"}`, 204, "ShowImages lab@stadslab.example true"},
 		{"DELETE", "/api/v1/mail/senders/images", `{"sender":"lab@stadslab.example"}`, 204, "ShowImages lab@stadslab.example false"},

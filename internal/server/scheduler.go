@@ -20,7 +20,11 @@ import (
 type Returner interface {
 	ReturnDue(ctx context.Context, now time.Time) ([]mail.Returned, error)
 	Follow(ctx context.Context, now time.Time) ([]mail.Followed, error)
+	SplitNew(ctx context.Context, since time.Time) (int, error)
 }
+
+// splitWindow is how far back each tick looks for newsletters to split; what is stored is skipped.
+const splitWindow = 24 * time.Hour
 
 // Scheduler brings Remind me messages back to the Inbox when they are due, also while the person
 // is not signed in. It acts with a Stalwart API key per account, which the person's first
@@ -34,7 +38,27 @@ type Scheduler struct {
 
 	mu       sync.Mutex
 	keys     map[string]string // account → key; never logged
+	refused  map[string]bool   // accounts whose key Stalwart refused (403), in memory only
 	creating sync.Mutex        // one key creation at a time, so two first reminders make one key
+}
+
+// refuse remembers that Stalwart refused account's key, so a visit to Updates stops asking.
+// shortcut: held until a restart, also after the person signs in again; clear it on sign-in
+// if people wait a restart for the split on arrival.
+func (s *Scheduler) refuse(account string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.refused == nil {
+		s.refused = map[string]bool{}
+	}
+	s.refused[account] = true
+}
+
+// Refused reports whether Stalwart refused account's key since the process started.
+func (s *Scheduler) Refused(account string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.refused[account]
 }
 
 // OpenScheduler reads the keys file; a missing file holds no keys.
@@ -143,7 +167,8 @@ func followed(ctx context.Context, log *audit.Log, now func() time.Time, account
 
 // Tick returns the due reminders of every account with a key, one account after another, and
 // writes an audit entry per returned message. Then it applies Follow: a new message ends a
-// conversation's reminder and joins To reply and Keep, each change its own audit entry. A key
+// conversation's reminder and joins To reply and Keep, each change its own audit entry, and new
+// newsletters in Updates are split into their stories and stored. A key
 // Stalwart refuses is dropped.
 func (s *Scheduler) Tick(ctx context.Context) {
 	s.mu.Lock()
@@ -161,6 +186,8 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		// A reminder that fails to return waits for the next tick; it does not hold up Follow.
 		if !errors.Is(err, jmap.ErrUnauthorized) {
 			err = errors.Join(err, followed(ctx, s.Log, s.Now, account, x))
+			_, serr := x.SplitNew(ctx, s.Now().Add(-splitWindow)) // the magazine then opens without splitting
+			err = errors.Join(err, serr)
 		}
 		switch {
 		case errors.Is(err, jmap.ErrUnauthorized):

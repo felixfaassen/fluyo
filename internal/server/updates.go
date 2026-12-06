@@ -15,6 +15,18 @@ type readingOutput struct {
 	}
 }
 
+type storiesOutput struct {
+	Body struct {
+		Items []mail.Story `json:"items" doc:"Newest newsletter first, each newsletter's stories in their order"`
+	}
+}
+
+// pictures is the base a story's own picture URL is built on: origin, prefix, /messages/.
+func pictures(ctx context.Context) string {
+	origin, _ := ctx.Value(originKey{}).(string)
+	return origin + prefix + "/messages/"
+}
+
 type hiddenOutput struct {
 	Body struct {
 		Senders []string `json:"senders" doc:"Addresses, and @ and a domain for anyone at it, sorted"`
@@ -26,7 +38,7 @@ type senderBody struct {
 	Sender string `json:"sender" maxLength:"320" pattern:"^(@[A-Za-z0-9.-]+|[^@ ]+@[^@ ]+)$" patternDescription:"a mail address or @domain" doc:"Sender address, or @ and a domain (@example.com) for anyone at that domain"`
 }
 
-func registerUpdates(api huma.API, m func(context.Context) Mailer) {
+func registerUpdates(api huma.API, c Config, m func(context.Context) Mailer) {
 	huma.Register(api, huma.Operation{
 		OperationID: "read-updates", Method: http.MethodGet, Path: prefix + "/updates",
 		Summary: "Read Updates as text", Tags: []string{"Mail"},
@@ -44,6 +56,48 @@ func registerUpdates(api huma.API, m func(context.Context) Mailer) {
 			return nil, apiErr(ctx, err)
 		}
 		out := &readingOutput{}
+		out.Body.Items = items
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-stories", Method: http.MethodGet, Path: prefix + "/updates/stories",
+		Summary: "List the stories in Updates", Tags: []string{"Mail"}, Middlewares: huma.Middlewares{withOrigin},
+		Description: "The Updates stream as a magazine: each newsletter split into its stories by its headings or its cards, " +
+			"newest newsletter first and its stories in their order, without their text (read-stories gives it). The header and " +
+			"the footer are left out. A newsletter that does not split is one story with whole set: show it with read-article; " +
+			"a plain-text message is one story with plain set. A picture of the message itself always has a URL; one on the web " +
+			"only for a sender in list-image-senders. Senders hidden from the reading view are left out. Offset and limit count stories. " +
+			"The first visit from the web app creates the account's scheduler key, as the first reminder does (create-scheduler-key), " +
+			"so new newsletters are split as they arrive; list-stream of updates does the same.",
+	}, func(ctx context.Context, in *struct {
+		Offset int `query:"offset" minimum:"0" default:"0" doc:"Number of stories to skip"`
+		Limit  int `query:"limit" minimum:"1" maximum:"100" default:"30" doc:"Number of stories to return"`
+	}) (*storiesOutput, error) {
+		x := m(ctx)
+		updatesKey(ctx, c, x)
+		items, err := x.UpdateStories(ctx, mail.Page{Offset: in.Offset, Limit: in.Limit}, pictures(ctx))
+		if err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		out := &storiesOutput{}
+		out.Body.Items = items
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "read-stories", Method: http.MethodGet, Path: prefix + "/messages/{id}/stories",
+		Summary: "Read the stories of one newsletter", Tags: []string{"Mail"}, Middlewares: huma.Middlewares{withOrigin},
+		Description: "Every story of the message as list-stories gives it, each with its text: safe HTML with paragraphs, " +
+			"headings, lists, tables, bold, italics and links (http, https and mailto), no pictures and no styles.",
+	}, func(ctx context.Context, in *struct {
+		ID string `path:"id" doc:"Message id"`
+	}) (*storiesOutput, error) {
+		items, err := m(ctx).Stories(ctx, in.ID, pictures(ctx))
+		if err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		out := &storiesOutput{}
 		out.Body.Items = items
 		return out, nil
 	})

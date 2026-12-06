@@ -49,11 +49,13 @@ export const cursor = $state({ path: "", id: "", index: 0 });
 
 /** What the live region tells a screen reader about the selection; the status line speaks for itself. */
 export const live = $state({ text: "" });
+/** Bumped when the stories of Updates changed elsewhere, such as an undone hide on an opened story. */
+export const stories = $state({ version: 0 });
 
 /** Whether the key sheet is open. */
 export const keySheet = $state({ open: false });
 
-/** What the open conversation, or the reading view of Updates, does on a key, set by that page while it shows. */
+/** What the open conversation, or an opened story of Updates, does on a key, set by that page while it shows. */
 export const here: { thread: Record<string, () => void> | null; reading: Record<string, () => void> | null; reply: boolean } = { thread: null, reading: null, reply: false };
 
 export const streams: { key: Stream; name: string }[] = [

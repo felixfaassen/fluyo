@@ -379,7 +379,7 @@ func (m *Mail) SchedulerKey(ctx context.Context) (string, error) {
 		perms[p] = true
 	}
 	res, err := m.c.Call(ctx, jmap.Invocation{"x:ApiKey/set", map[string]any{"create": map[string]any{"k": map[string]any{
-		"description": "Fluyo scheduler: brings Remind me messages back",
+		"description": "Fluyo scheduler: brings Remind me messages back and splits new newsletters",
 		"permissions": map[string]any{"@type": "Replace", "permissions": perms},
 	}}}, "0"})
 	if err != nil && strings.HasSuffix(err.Error(), ": forbidden") {

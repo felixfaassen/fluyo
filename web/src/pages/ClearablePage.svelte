@@ -7,7 +7,7 @@
   import States from "../components/States.svelte";
   import { api } from "../lib/api";
   import { announce, go, handle, lists, load, nameOf, route } from "../lib/state.svelte";
-  import ReadingView from "./ReadingView.svelte";
+  import MagazineView from "./MagazineView.svelte";
   import { byMonth, clearedText, counts } from "../lib/triage";
 
   // Updates and Receipts, row 4 of the canvas: the stream with its counts and Clear all, which Undo reverses.
@@ -15,7 +15,7 @@
   const list = $derived(lists[stream]);
   const name = $derived(nameOf(stream));
   const now = new Date();
-  // Updates also reads as one column of whole messages: /stream/updates?view=reading.
+  // Updates also reads as a magazine of stories: /stream/updates?view=reading.
   const reading = $derived(stream === "updates" && new URLSearchParams(route.search).get("view") === "reading");
   // A new reading column after Clear all and its undo.
   let column = $state(0);
@@ -36,6 +36,12 @@
     },
   };
   const unread = $derived(list.items.filter((m) => m.unread));
+  // The calm header (row 16): one subtitle, then one toolbar.
+  const subtitle = $derived(
+    reading ? (unread.length ? `What your newsletters wrote, story by story. ${unread.length} unread.` : "Nothing unread. Stories from your newsletters show here.")
+    : stream === "updates" && list.items.length ? `Newest first. ${unread.length ? `${unread.length} unread of ${list.items.length}.` : `${list.items.length} in all, all read.`}`
+    : `${copy[stream].intro}${list.items.length ? " " + counts(list.items) : ""}`,
+  );
   const read = $derived(list.items.filter((m) => !m.unread));
   const sections = $derived(
     stream === "updates"
@@ -84,29 +90,28 @@
 </script>
 
 <div class="column">
-  <header class="head">
+  <header class="head calm">
     <div class="title">
       <h1 class="t-display-xl page-title">{name}</h1>
-      {#if reading}
-        <p class="muted">Newest first, each one in full. Scrolling past an update marks it read.</p>
-      {:else}
-        <p class="muted">{copy[stream].intro}{#if list.items.length}<span class="ink-2">{" " + counts(list.items)}</span>{/if}</p>
+      <p class="muted">{subtitle}</p>
+    </div>
+    <div class="tools">
+      {#if stream === "updates"}
+        <div role="group" aria-label="View" class="toggle">
+          <a href="/stream/updates" onclick={(e) => view(e, "/stream/updates")} aria-current={reading ? undefined : "page"} class="press focus" class:on={!reading} data-back={reading ? "" : undefined}><Icon name="list" />List</a>
+          <a href="/stream/updates?view=reading" onclick={(e) => view(e, "/stream/updates?view=reading")} aria-current={reading ? "page" : undefined} class="press focus" class:on={reading}><Icon name="book" />Reading view</a>
+        </div>
       {/if}
       <AllKeys />
+      {#if list.items.length}<span class="rule desktop-only" aria-hidden="true"></span>{/if}
     </div>
-    {#if stream === "updates"}
-      <div role="group" aria-label="View" class="toggle">
-        <a href="/stream/updates" onclick={(e) => view(e, "/stream/updates")} aria-current={reading ? undefined : "page"} class="press focus" class:on={!reading} data-back={reading ? "" : undefined}><Icon name="list" />List</a>
-        <a href="/stream/updates?view=reading" onclick={(e) => view(e, "/stream/updates?view=reading")} aria-current={reading ? "page" : undefined} class="press focus" class:on={reading}><Icon name="book" />Reading view</a>
-      </div>
-    {/if}
     {#if list.items.length}
-      <button type="button" class="btn btn-l press focus" disabled={clearing} onclick={clear}><Icon name="check" />{clearing ? "Clearing" : "Clear all"}</button>
+      <button type="button" class="btn btn-l press focus clear" disabled={clearing} onclick={clear}><Icon name="check" />{clearing ? "Clearing" : "Clear all"}</button>
     {/if}
   </header>
 
   {#if reading}
-    {#key column}<ReadingView onclear={clear} {clearing} />{/key}
+    {#key column}<MagazineView />{/key}
   {:else if list.error}
     <States title={`${name} did not load`} text="Fluyo could not reach the mail server. Your mail is safe. Try again in a moment." error={list.error} onretry={() => load(stream)} action="Back to Inbox" href="/" />
   {:else if list.loading && !list.items.length}
@@ -132,9 +137,15 @@
 </div>
 
 <style>
-  .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4) var(--space-6); }
-  .title { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 var(--header-text-basis); min-width: 0; }
-  .ink-2 { color: var(--ink-2); }
+  .head {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title title" "tools clear";
+    align-items: center; gap: var(--space-4) var(--space-4); padding-bottom: var(--space-5); border-bottom: var(--hairline) solid var(--divider);
+  }
+  .title { grid-area: title; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+  .title p { margin: 0; }
+  .tools { grid-area: tools; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); min-width: 0; }
+  .rule { align-self: stretch; border-left: var(--hairline) solid var(--divider); }
+  .clear { grid-area: clear; }
   .toggle { display: inline-flex; gap: calc(var(--space-1) / 2); padding: calc(var(--space-1) - var(--hairline)); border: var(--hairline) solid var(--border-control); border-radius: var(--radius-pill); background: var(--surface); }
   .toggle a {
     display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-s); padding: 0 var(--space-4);

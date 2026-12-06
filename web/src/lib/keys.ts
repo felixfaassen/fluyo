@@ -55,9 +55,9 @@ export const sheet: { title: string; keys: { k: string[]; text: string; fresh?: 
   {
     title: "In the Updates reading view",
     keys: [
-      { k: ["j", "k"], text: "Next or previous update" },
-      { k: ["n"], text: "Next sender", fresh: true },
-      { k: ["↵"], text: "Open it as a conversation" },
+      { k: ["j", "k"], text: "Next or previous story" },
+      { k: ["↵"], text: "Open the story" },
+      { k: ["u"], text: "Back to the stories, from an open story", fresh: true },
       { k: ["esc"], text: "Back to the list" },
     ],
   },

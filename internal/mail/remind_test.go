@@ -28,6 +28,7 @@ type fakeStore struct {
 	extraBoxes  []map[string]any // mailboxes created with Mailbox/set
 	sent        []map[string]any // emails created with Email/set and submitted
 	script      string           // the text of the fluyo Sieve script, once written
+	unindexed   string           // a message id the from filter misses, as an index that lags delivery
 }
 
 // maxObjectsInGet is the fake's cap on the ids of one get call and the updates of one set call,
@@ -109,7 +110,7 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 			case "Email/query":
 				var l []*email
 				for _, e := range f.emails {
-					if match(args["filter"].(map[string]any), e) {
+					if e.ID == f.unindexed && e.MailboxIDs["up"] || match(args["filter"].(map[string]any), e) {
 						l = append(l, e)
 					}
 				}
@@ -140,7 +141,7 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 				list := []any{}
 				for _, k := range idsOf(args, results) {
 					if e := f.emails[k]; e != nil {
-						list = append(list, e)
+						list = append(list, onlyProps(e, args["properties"]))
 					}
 				}
 				res = map[string]any{"list": list}
@@ -252,6 +253,24 @@ func threadOf(e *email) string {
 		return e.ThreadID
 	}
 	return e.ID
+}
+
+// onlyProps gives e with only the asked properties and its id, as JMAP does; all of it without a list.
+func onlyProps(e *email, props any) any {
+	l, ok := props.([]any)
+	if !ok {
+		return e
+	}
+	var all map[string]any
+	b, _ := json.Marshal(e)
+	_ = json.Unmarshal(b, &all)
+	out := map[string]any{"id": e.ID}
+	for _, p := range l {
+		if v, ok := all[p.(string)]; ok {
+			out[p.(string)] = v
+		}
+	}
+	return out
 }
 
 // match evaluates the JMAP filters Fluyo sends: inMailbox, after and AND/OR/NOT operators.

@@ -1458,6 +1458,116 @@
         ],
         "type": "object"
       },
+      "StoriesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Newest newsletter first, each newsletter's stories in their order",
+            "items": {
+              "$ref": "#/components/schemas/Story"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "Story": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Story id: the message id, a dot and the story's place in it, from 0",
+            "type": "string"
+          },
+          "images": {
+            "description": "The message's pictures on the web, as read-article gives them",
+            "enum": [
+              "none",
+              "blocked",
+              "allowed"
+            ],
+            "type": "string"
+          },
+          "lead": {
+            "description": "The first paragraph, as plain text; may be empty",
+            "type": "string"
+          },
+          "link": {
+            "description": "The first web link in the story, empty when it has none",
+            "type": "string"
+          },
+          "messageId": {
+            "description": "Id of the message the story is in",
+            "type": "string"
+          },
+          "picture": {
+            "description": "URL of the story's picture; null when it has none or its picture is on the web and the sender's pictures are blocked",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plain": {
+            "description": "A plain-text message",
+            "type": "boolean"
+          },
+          "receivedAt": {
+            "description": "When the message arrived",
+            "format": "date-time",
+            "type": "string"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/Address",
+            "description": "Sender of the message"
+          },
+          "site": {
+            "description": "The host of link, for Read on \u003csite\u003e",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject of the message",
+            "type": "string"
+          },
+          "text": {
+            "description": "The whole story as safe HTML (p, h3, ul, ol, li, table, strong, em, br and links): only when one message's stories are read",
+            "type": "string"
+          },
+          "title": {
+            "description": "The story's heading as the sender wrote it; a story without one takes its first sentence, a message that did not split its subject",
+            "type": "string"
+          },
+          "unread": {
+            "description": "True until the message is read",
+            "type": "boolean"
+          },
+          "whole": {
+            "description": "The message did not split: show it in its own layout with read-article",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "messageId",
+          "sender",
+          "receivedAt",
+          "unread",
+          "subject",
+          "title",
+          "lead",
+          "picture",
+          "link",
+          "site",
+          "images",
+          "whole",
+          "plain"
+        ],
+        "type": "object"
+      },
       "Summary": {
         "additionalProperties": false,
         "properties": {
@@ -2254,7 +2364,7 @@
         ]
       },
       "put": {
-        "description": "Each conversation leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. At the time it comes back to the top of the Inbox, unread: its newest message with a new id, the others in place. A new message in the conversation ends the reminder early. A second call changes the time. The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own audit entry, create-scheduler-key. Before that key exists a token request answers 409; a web session from before Remind me answers 403 and signs in again. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
+        "description": "Each conversation leaves the Inbox (or New senders, Updates, Receipts) for Remind me; To reply and Keep stay. At the time it comes back to the top of the Inbox, unread: its newest message with a new id, the others in place. A new message in the conversation ends the reminder early. A second call changes the time. The first reminder of an account comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for it, limited to reading and moving mail, so the scheduler can return the message while you are away; that is its own audit entry, create-scheduler-key. A first visit to Updates in the web app creates the same key, to split new newsletters. Before that key exists a token request answers 409; a web session from before Remind me answers 403 and signs in again. Each conversation succeeds or fails on its own; results say which. undo lists every message that changed as it was: send it to undo to put them back.",
         "operationId": "put-remind",
         "requestBody": {
           "content": {
@@ -3373,6 +3483,50 @@
         ]
       }
     },
+    "/api/v1/mail/messages/{id}/stories": {
+      "get": {
+        "description": "Every story of the message as list-stories gives it, each with its text: safe HTML with paragraphs, headings, lists, tables, bold, italics and links (http, https and mailto), no pictures and no styles.",
+        "operationId": "read-stories",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoriesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read the stories of one newsletter",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
     "/api/v1/mail/messages/{id}/unread-from": {
       "post": {
         "description": "This message and every later message of its conversation become unread; your own replies stay read. undo puts them back.",
@@ -4259,6 +4413,67 @@
           }
         },
         "summary": "Mark updates read",
+        "tags": [
+          "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/updates/stories": {
+      "get": {
+        "description": "The Updates stream as a magazine: each newsletter split into its stories by its headings or its cards, newest newsletter first and its stories in their order, without their text (read-stories gives it). The header and the footer are left out. A newsletter that does not split is one story with whole set: show it with read-article; a plain-text message is one story with plain set. A picture of the message itself always has a URL; one on the web only for a sender in list-image-senders. Senders hidden from the reading view are left out. Offset and limit count stories. The first visit from the web app creates the account's scheduler key, as the first reminder does (create-scheduler-key), so new newsletters are split as they arrive; list-stream of updates does the same.",
+        "operationId": "list-stories",
+        "parameters": [
+          {
+            "description": "Number of stories to skip",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "Number of stories to skip",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of stories to return",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 30,
+              "description": "Number of stories to return",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoriesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the stories in Updates",
         "tags": [
           "Mail"
         ]

@@ -129,6 +129,8 @@ type Mail struct {
 	boxes map[string]string // mailbox key → id
 	names map[string]string // mailbox id → name, the fallback Sieve files into when an id is gone
 	sieve sieveScript
+	// stories keeps the splits of newsletters; nil splits every time and keeps none.
+	stories *StoryStore
 }
 
 // New wraps a JMAP client bound to one user's access token.

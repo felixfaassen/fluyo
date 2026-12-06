@@ -41,8 +41,9 @@ func (a *app) serveConfig(server, data string) (apiserver.Config, error) {
 		return apiserver.Config{}, err
 	}
 	who := apiserver.Introspect(a.http, server, a.now)
+	stories := &mail.StoryStore{Dir: filepath.Join(data, "stories")} // each newsletter's stories, split once
 	sched, err := apiserver.OpenScheduler(filepath.Join(data, "scheduler.json"), func(key string) apiserver.Returner {
-		return mail.New(&jmap.Client{HTTP: a.http, Server: server, Token: key})
+		return mail.New(&jmap.Client{HTTP: a.http, Server: server, Token: key}).WithStories(stories)
 	}, log, a.now)
 	if err != nil {
 		return apiserver.Config{}, err
@@ -54,7 +55,7 @@ func (a *app) serveConfig(server, data string) (apiserver.Config, error) {
 			HTTP: a.http, Server: server, ClientFile: filepath.Join(data, "web-client.json"), Who: who, Now: a.now,
 		},
 		Open: func(tok string) apiserver.Mailer {
-			return mail.New(&jmap.Client{HTTP: a.http, Server: server, Token: tok})
+			return mail.New(&jmap.Client{HTTP: a.http, Server: server, Token: tok}).WithStories(stories)
 		},
 		Who: who, Log: log, Grants: grants,
 	}, nil

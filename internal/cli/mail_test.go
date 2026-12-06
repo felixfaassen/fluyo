@@ -326,6 +326,18 @@ func (s *stubMail) ShowImages(_ context.Context, sender string, show bool) error
 	return s.record(fmt.Sprintf("ShowImages %s %t", sender, show))
 }
 
+func (s *stubMail) UpdateStories(_ context.Context, p mail.Page, _ string) ([]mail.Story, error) {
+	return []mail.Story{{ID: "u1.0", MessageID: "u1", Title: "The school street stays", Lead: "Twelve weeks of trial",
+			Sender: jmap.Address{Name: "Stadslab", Email: "lab@stadslab.test"}, Site: "stadslab.test", Unread: true}},
+		s.record(fmt.Sprintf("UpdateStories %d %d", p.Offset, p.Limit))
+}
+
+func (s *stubMail) Stories(_ context.Context, id, _ string) ([]mail.Story, error) {
+	return []mail.Story{{ID: id + ".0", MessageID: id, Title: "Four more streets try it in spring", Link: "https://stadslab.test/trial", Site: "stadslab.test",
+			Sender: jmap.Address{Name: "Stadslab", Email: "lab@stadslab.test"}, Text: "<p>Want a trial in your street?</p><ul><li>Tell us before 31 January.</li></ul>"}},
+		s.record("Stories " + id)
+}
+
 func (s *stubMail) ImageSenders(context.Context) ([]string, error) {
 	return []string{"lab@stadslab.test"}, s.record("ImageSenders")
 }
@@ -416,6 +428,8 @@ func TestMailVerbs(t *testing.T) {
 		{"updates-hide", []string{"updates", "hide", "news@pakhuis.test"}, "", "Hide news@pakhuis.test true"},
 		{"updates-show", []string{"updates", "show", "@pakhuis.test"}, "", "Hide @pakhuis.test false"},
 		{"updates-hidden", []string{"updates", "hidden"}, "", "Hidden"},
+		{"updates-stories", []string{"updates", "stories", "--limit", "3"}, "", "UpdateStories 0 3"},
+		{"updates-stories-one", []string{"updates", "stories", "u1"}, "", "Stories u1"},
 		{"updates-images", []string{"updates", "images"}, "", "ImageSenders"},
 		{"updates-images-show", []string{"updates", "images", "lab@stadslab.test"}, "", "ShowImages lab@stadslab.test true"},
 		{"updates-images-block", []string{"updates", "block-images", "lab@stadslab.test"}, "", "ShowImages lab@stadslab.test false"},

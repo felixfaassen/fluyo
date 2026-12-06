@@ -164,8 +164,11 @@ mail scope only, so a reminder from them before the key exists answers 409 and p
 web app. Stalwart limits the
 key to reading and moving mail and to the Sieve script (`permissions: Replace`); it cannot send,
 read identities or change settings. The keys live in `scheduler.json` (mode 0600, written
-atomically) on the `fluyo-data` volume, so they survive a restart. A stolen copy of that volume
-gives read and move access to the mail of every account that ever set a reminder, until the
+atomically) on the `fluyo-data` volume, so they survive a restart. A first visit to Updates in the
+web app creates the same key, so the scheduler splits new newsletters as they arrive (see Reading
+Updates); a CLI or agent token never creates one. A stolen copy of that volume therefore gives read
+and move access to the mail of every account that ever set a reminder or opened Updates in the web
+app, until the
 person or the admin revokes the key in Stalwart; a key Stalwart refuses is dropped. Fluyo holds
 no admin credential for this. Rejected alternatives: Stalwart's admin, which controls every
 account and setting; the person's refresh token, which rotates, expires after 30 idle days and
@@ -208,22 +211,47 @@ of it was unread (`put-seen`). The reply field at its end answers everyone in th
 `fluyo mail read` and the TUI leave the seen state alone; `fluyo mail seen` sets it.
 
 **Reading Updates.** The Updates page has a List and a Reading view (`/stream/updates?view=reading`):
-one column of whole messages, newest first, ten at a time from `read-updates`, with the next ten
-loading a screen before the end. Mail is shown as text: the API turns an HTML-only body into text on
-the server (paragraphs, headings, list items and `text (url)` links kept; scripts, styles and
-pictures left out, the pictures counted), so no mail HTML reaches the browser. An update that was on
-screen counts as read once its bottom edge passes the top of the window, and all on screen count once
-the end of the column shows; both only during a scroll the person makes (wheel, touch, a scroll key or
-j/k), so a hide, its undo, a reload or the scrollbar that moves updates marks nothing; every two
-seconds, and on leaving the view, the app sends what it
-collected as one `mark-read` call, a single `Email/set` that sets `$seen` on those messages alone,
-and its status line offers Undo (`z`) for that batch only. `n` and the Jump to chips go to the next
-sender without scrolling through the updates between, which stay unread. Hiding a sender from the
-reading view (`hide-sender`) adds the address or `@domain` to `hidden` in the Sieve script's
-`fluyo-state` line, beside the decisions: `read-updates` leaves those senders out with a `NOT from`
-filter, and their mail stays in Updates.
+a magazine of the stories in the newsletters of the last seven days, from `list-stories`, thirty
+stories a page. The split runs in `internal/mail/split.go`, on the server: a newsletter's HTML is
+cut into stories at the heading level it uses most, or at repeated cards that each hold one
+picture, a bold title and a link (a row of products, a grid of articles), with layout tables
+walked through and data tables kept. A text block before the first heading becomes a story titled
+by its first sentence. The masthead, logos (at most 320 × 120), tracking pixels and the footer
+(unsubscribe, privacy, address lines) are left out. Each story keeps a title, a lead (its first
+paragraph as text), its first picture, its first web link and its text as safe HTML: paragraphs,
+headings, lists, tables, bold, italics and links (`http`, `https`, `mailto`), nothing else, so the
+browser shows it in the page without a frame. Plain-text mail is one story; a newsletter that
+does not split is one story marked `whole`, which the web app shows in its sender's own layout.
 
-**Updates as articles.** The reading view and the conversation page show a message with HTML in its
+The split is stored, one JSON file per message under `stories/<account>/` on the data volume
+(`<account>` is a hash of the JMAP account id), written atomically. The scheduler's tick splits the
+Updates mail of the last day that has no stored split yet, for each account with a scheduler key.
+The first visit to Updates in the web app (`list-stories`, or `list-stream` of `updates`) creates
+that key when the account has none, best effort: a key Stalwart refuses is audited as
+`create-scheduler-key` with its status, and the page loads anyway. After a refusal (403) the
+visits stop asking until Fluyo restarts, so Updates adds about one audit entry per restart for a
+refused key; a reminder still asks.
+Two first visits at once make one key. Without a key, or for
+a newsletter that arrived before it, the split runs when the newsletter is first read, and is stored then. `SplitVersion` names the
+rules: a stored split of another version is split again on read. A story's picture is resolved at
+read time: one of the message itself always has a URL (`read-picture`), one on the web only for a
+sender in `list-image-senders`, so allowing or blocking a sender's pictures needs no new split.
+Stored splits of deleted messages stay until the folder is pruned; nothing prunes it yet.
+
+A newsletter counts as read once each of its stories was seen: scrolled past (its bottom edge
+passes the top of the window, or it is on screen when the end of the magazine shows) during a
+scroll the person makes (wheel, touch, a scroll key or j/k), or opened. A hide, its undo, a reload
+or the scrollbar marks nothing. Every two seconds, and on leaving the view, the app sends the
+finished newsletters as one `mark-read` call, a single `Email/set` that sets `$seen` on those
+messages alone, and its status line offers Undo (`z`) for that batch only. An opened story
+(`/updates/story/<id>`, from `read-stories`) has its own keys: `j` and `k` walk the magazine's
+stories, `u` goes back. Hiding a sender (`hide-sender`) adds the address or `@domain` to `hidden`
+in the Sieve script's `fluyo-state` line, beside the decisions: `list-stories` and `read-updates`
+leave those senders out with a `NOT from` filter, and their mail stays in Updates. Agents read the
+same stories with the `list_stories` and `read_stories` MCP tools, or whole messages as text with
+`read_updates`.
+
+**Updates as articles.** A newsletter that did not split and the conversation page show a message with HTML in its
 sender's own layout (`MailArticle.svelte`); plain-text mail stays text, and agents keep reading
 text from `read-updates`. `read-article` returns the HTML sanitised on the server: the
 `golang.org/x/net/html` parser with an allowlist of elements and attributes on top

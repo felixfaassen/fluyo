@@ -63,6 +63,8 @@ to the mail server directly.
 | `clear updates\|receipts` | `clear-stream`: every message of the stream moves to the Archive folder (created when the account has none), where search still finds it; prints their ids |
 | `restore updates\|receipts <id>...` | `restore-stream`: undoes a clear for the given ids. An id that is not in the Archive folder stays where it is and is named as skipped |
 | `updates [--limit N] [--offset N]` | `read-updates`: the Updates stream message by message, newest first, each in full as text with its sender, date, read state and id. An HTML-only newsletter is turned into text, paragraphs, headings and links kept; pictures are left out and counted. Senders hidden from the reading view are left out. `--limit` is 1 to 50 (default 10). A page can hold fewer than `--limit` while older updates follow: only an empty page means the end |
+| `updates stories [--limit N] [--offset N]` | `list-stories`: the stories in Updates, newest newsletter first, as the web's magazine shows them: each with its sender, date, read state, title, lead and `Read on <site>` link. `--limit` and `--offset` count stories |
+| `updates stories <message-id>` | `read-stories`: every story of one newsletter, each with its text |
 | `updates read <id>...` | `mark-read`: marks those messages read in one change, as the web's reading view does while scrolling; `undo` makes them unread again |
 | `updates hide <sender\|@domain>`, `updates show <sender\|@domain>`, `updates hidden` | `hide-sender`, `show-sender`, `list-hidden`: hides a sender from the reading view of Updates or shows them again, and lists the hidden ones. Their mail stays in Updates, in `list` and in search. The list lives with the sender decisions in the Sieve script's `fluyo-state` line |
 | `updates images [sender\|@domain]`, `updates block-images <sender\|@domain>` | `show-images`, `block-images`, `list-image-senders`: lets a sender's pictures on the web load in the web app, blocks them again, or lists those senders. Loading them tells the sender you opened the message. The list lives in the `fluyo-state` line too |
@@ -306,7 +308,7 @@ or a person acted for.
 `fluyo serve` serves the Mail and Triage operations of the API as MCP tools at `/mcp`
 (Streamable HTTP, stateless, built with the official Go SDK). Each tool is named after its
 operation: `list_stream`, `search`, `read_message`, `send_message`, `reply`, `decide_sender`,
-`move_sender`, `undecide_sender`, `clear_stream`, `restore_stream`, `read_updates`, `mark_read`,
+`move_sender`, `undecide_sender`, `clear_stream`, `restore_stream`, `read_updates`, `list_stories`, `read_stories`, `mark_read`,
 `list_hidden`, `hide_sender`, and `to_reply`, `keep` and `remind` on a list of `ids` with an `on` flag (default true; false takes the
 conversations off the pile, or cancels the reminders), each returning the undo list. Their input schemas come from the OpenAPI document, so they take the API's names,
 enums and limits. [MCP tools](mcp.md) lists each tool with its arguments.
@@ -335,7 +337,7 @@ fluyo mcp install            # shows the change per file, asks, keeps a .bak of 
 fluyo mcp login --tool claude-code
 fluyo mcp enable
 fluyo agent grant claude-code --client <id printed by mcp login> \
-  --allow list-stream,search,list-files,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,read-updates,list-hidden,mark-read
+  --allow list-stream,search,list-files,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,read-updates,list-stories,read-stories,list-hidden,mark-read
 ```
 
 `fluyo mcp install` writes a `fluyo` entry for the proxy into each tool's own config file (the

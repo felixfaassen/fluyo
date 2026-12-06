@@ -61,6 +61,23 @@ read-only. Read the user's Updates (newsletters and notifications) message by me
 | `limit` | integer | no | default 10; minimum 1; maximum 50 | Number of messages to return |
 | `offset` | integer | no | default 0; minimum 0 | Number of messages to skip |
 
+## list_stories
+
+read-only. List the stories in the user's Updates, newest newsletter first: each newsletter split into its stories by its headings, with a title, a lead (the first paragraph), the sender, a link and its site. Use it to see what the newsletters are about; read_stories gives a newsletter's stories whole, by its messageId. Senders the user hid from the reading view are left out. Page with offset and limit, counted in stories.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `limit` | integer | no | default 30; minimum 1; maximum 100 | Number of stories to return |
+| `offset` | integer | no | default 0; minimum 0 | Number of stories to skip |
+
+## read_stories
+
+read-only. Read every story of one newsletter with its text as HTML. Take the id from the messageId of a story in list_stories. Reading does not mark anything read; mark_read does.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes |  | Message id |
+
 ## mark_read
 
 changes mail. Mark the given updates read, each message alone. Only when the user asked for it. Returns an undo list. Take the ids from read_updates.
