@@ -818,6 +818,10 @@
               "null"
             ]
           },
+          "hasAttachment": {
+            "description": "True when the message has an attachment; in a list by conversation, when any message of the conversation has one",
+            "type": "boolean"
+          },
           "id": {
             "description": "Message id",
             "type": "string"
@@ -963,7 +967,8 @@
           "from",
           "subject",
           "preview",
-          "unread"
+          "unread",
+          "hasAttachment"
         ],
         "type": "object"
       },
@@ -1427,6 +1432,10 @@
               "null"
             ]
           },
+          "hasAttachment": {
+            "description": "True when the message has an attachment; in a list by conversation, when any message of the conversation has one",
+            "type": "boolean"
+          },
           "id": {
             "description": "Message id",
             "type": "string"
@@ -1499,7 +1508,8 @@
           "from",
           "subject",
           "preview",
-          "unread"
+          "unread",
+          "hasAttachment"
         ],
         "type": "object"
       },

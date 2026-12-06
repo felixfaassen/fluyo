@@ -65,15 +65,16 @@ type Page struct {
 
 // Summary is one message in a list.
 type Summary struct {
-	ID         string         `json:"id" doc:"Message id"`
-	ThreadID   string         `json:"threadId" doc:"Id of the conversation the message belongs to"`
-	ReceivedAt time.Time      `json:"receivedAt" doc:"When the message arrived"`
-	From       []jmap.Address `json:"from" doc:"Sender"`
-	Subject    string         `json:"subject" doc:"Subject line"`
-	Preview    string         `json:"preview" doc:"Start of the text body, at most 256 characters"`
-	Unread     bool           `json:"unread" doc:"True until the message is read; in a list by conversation, while any message of the conversation is unread"`
-	RemindAt   *time.Time     `json:"remindAt,omitempty" doc:"When a message in Remind me comes back to the Inbox"`
-	Back       bool           `json:"back,omitempty" doc:"True for a message Remind me brought back to the Inbox, until it is marked seen"`
+	ID            string         `json:"id" doc:"Message id"`
+	ThreadID      string         `json:"threadId" doc:"Id of the conversation the message belongs to"`
+	ReceivedAt    time.Time      `json:"receivedAt" doc:"When the message arrived"`
+	From          []jmap.Address `json:"from" doc:"Sender"`
+	Subject       string         `json:"subject" doc:"Subject line"`
+	Preview       string         `json:"preview" doc:"Start of the text body, at most 256 characters"`
+	Unread        bool           `json:"unread" doc:"True until the message is read; in a list by conversation, while any message of the conversation is unread"`
+	HasAttachment bool           `json:"hasAttachment" doc:"True when the message has an attachment; in a list by conversation, when any message of the conversation has one"`
+	RemindAt      *time.Time     `json:"remindAt,omitempty" doc:"When a message in Remind me comes back to the Inbox"`
+	Back          bool           `json:"back,omitempty" doc:"True for a message Remind me brought back to the Inbox, until it is marked seen"`
 	// Count and Participants are set in a list by conversation only.
 	Count        int            `json:"count,omitempty" doc:"List by conversation: the number of messages in the conversation, the user's own replies included"`
 	Participants []jmap.Address `json:"participants,omitempty" doc:"List by conversation: the senders in the conversation, oldest first, the user's own replies left out"`
@@ -133,26 +134,27 @@ type Mail struct {
 // New wraps a JMAP client bound to one user's access token.
 func New(c *jmap.Client) *Mail { return &Mail{c: c} }
 
-var summaryProps = []string{"id", "threadId", "receivedAt", "from", "subject", "preview", "keywords"}
+var summaryProps = []string{"id", "threadId", "receivedAt", "from", "subject", "preview", "keywords", "hasAttachment"}
 
 type email struct {
-	ID         string          `json:"id"`
-	BlobID     string          `json:"blobId"`
-	ThreadID   string          `json:"threadId"`
-	ReceivedAt time.Time       `json:"receivedAt"`
-	From       []jmap.Address  `json:"from"`
-	To         []jmap.Address  `json:"to"`
-	Cc         []jmap.Address  `json:"cc"`
-	Bcc        []jmap.Address  `json:"bcc"`
-	ReplyTo    []jmap.Address  `json:"replyTo"`
-	Subject    string          `json:"subject"`
-	Preview    string          `json:"preview"`
-	Keywords   map[string]bool `json:"keywords"`
-	MailboxIDs map[string]bool `json:"mailboxIds"`
-	MessageID  []string        `json:"messageId"`
-	InReplyTo  []string        `json:"inReplyTo"`
-	References []string        `json:"references"`
-	TextBody   []struct {
+	ID            string          `json:"id"`
+	BlobID        string          `json:"blobId"`
+	ThreadID      string          `json:"threadId"`
+	ReceivedAt    time.Time       `json:"receivedAt"`
+	From          []jmap.Address  `json:"from"`
+	To            []jmap.Address  `json:"to"`
+	Cc            []jmap.Address  `json:"cc"`
+	Bcc           []jmap.Address  `json:"bcc"`
+	ReplyTo       []jmap.Address  `json:"replyTo"`
+	Subject       string          `json:"subject"`
+	Preview       string          `json:"preview"`
+	Keywords      map[string]bool `json:"keywords"`
+	HasAttachment bool            `json:"hasAttachment"`
+	MailboxIDs    map[string]bool `json:"mailboxIds"`
+	MessageID     []string        `json:"messageId"`
+	InReplyTo     []string        `json:"inReplyTo"`
+	References    []string        `json:"references"`
+	TextBody      []struct {
 		PartID string `json:"partId"`
 		Type   string `json:"type"`
 	} `json:"textBody"`
@@ -172,7 +174,7 @@ func list[T any](l []T) []T {
 
 func (e email) summary() Summary {
 	s := Summary{ID: e.ID, ThreadID: e.ThreadID, ReceivedAt: e.ReceivedAt, From: list(e.From),
-		Subject: e.Subject, Preview: e.Preview, Unread: !e.Keywords["$seen"], Back: e.Keywords[back] && !e.Keywords["$seen"]}
+		Subject: e.Subject, Preview: e.Preview, Unread: !e.Keywords["$seen"], HasAttachment: e.HasAttachment, Back: e.Keywords[back] && !e.Keywords["$seen"]}
 	if at, ok := remindAt(e.Keywords); ok {
 		s.RemindAt = &at
 	}
@@ -273,10 +275,11 @@ func valid(p Page) error {
 }
 
 // threadProps are what conversation and the triage of a conversation read of each message.
-var threadProps = []string{"id", "blobId", "threadId", "receivedAt", "from", "keywords", "mailboxIds"}
+var threadProps = []string{"id", "blobId", "threadId", "receivedAt", "from", "keywords", "mailboxIds", "hasAttachment"}
 
 // conversation fills in what s, the newest message of a conversation in a list, says about the
-// whole conversation in msgs: the count, the participants and whether any of it is unread. In
+// whole conversation in msgs: the count, the participants, whether any of it is unread and whether
+// any of it, the user's own replies included, has an attachment. In
 // the trash (trashed) the conversation is its messages there.
 func (m *Mail) conversation(s Summary, msgs []email, trashed bool) Summary {
 	slices.SortStableFunc(msgs, func(a, b email) int { return a.ReceivedAt.Compare(b.ReceivedAt) })
@@ -286,6 +289,7 @@ func (m *Mail) conversation(s Summary, msgs []email, trashed bool) Summary {
 			continue
 		}
 		s.Count++
+		s.HasAttachment = s.HasAttachment || e.HasAttachment
 		if m.sentOnly(e) {
 			continue
 		}

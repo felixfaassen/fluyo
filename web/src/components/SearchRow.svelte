@@ -43,7 +43,7 @@
       </span>
     {/if}
   </span>
-  <span class="t-small muted time">{listTime(m.receivedAt, new Date())}</span>
+  <span class="t-small muted time">{#if m.hasAttachment}<span class="clip" data-testid="has-file"><Icon name="attach" /><span class="sr">Has a file, </span></span>{/if}{listTime(m.receivedAt, new Date())}</span>
 </a>
 
 <style>
@@ -71,6 +71,7 @@
     border-radius: var(--radius-pill); background: var(--surface-chip); color: var(--ink-2);
   }
   mark { padding: 0; border-radius: var(--hairline); background: var(--accent-tint); color: inherit; }
-  .time { white-space: nowrap; }
+  .time { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+  .clip { display: inline-flex; }
   @media (hover: hover) { .row.sel { background: var(--surface-focus); border-color: var(--accent); } }
 </style>

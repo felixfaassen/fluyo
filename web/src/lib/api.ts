@@ -44,6 +44,8 @@ export interface Summary {
   subject: string;
   preview: string;
   unread: boolean;
+  /** The message has a file; in a list by conversation, any message of it has one. */
+  hasAttachment?: boolean;
   /** When a message in Remind me comes back. */
   remindAt?: string;
   /** Remind me brought it back; true until it is opened. */
