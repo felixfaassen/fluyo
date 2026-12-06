@@ -10,7 +10,7 @@ const sender = "news@stadslab.test";
 const update = { id: "u1", threadId: "u1", receivedAt: now, from: [{ name: "Stadslab Utrecht", email: sender }], subject: "Five street experiments", unread: false, text: "Five street experiments", pictures: 2 };
 
 // The frame's own style, as baseCSS in internal/mail/article.go sends it.
-const baseCSS = "html,body{margin:0}body{overflow-wrap:break-word;display:flow-root}img{max-width:100%;height:auto}";
+const baseCSS = "html,body{margin:0!important}body{overflow-wrap:break-word;display:flow-root}img{max-width:100%;height:auto}";
 
 // The document the server sends, with a script and an onerror left in as if the sanitiser had
 // missed them: the frame's sandbox and CSP must stop both.
@@ -19,6 +19,8 @@ function doc(origin: string, allowed: boolean) {
   const csp = `default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: ${cid}${allowed ? " https:" : ""}`;
   const street = allowed ? `src="https://pics.example.test/street.png"` : "data-blocked";
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><style>${baseCSS}</style></head><body>` +
+    // A sender's own margin on body: baseCSS overrides it, so the measured height holds everything.
+    `<style>body{margin:16px}</style>` +
     `<h1>Stadslab</h1><img id="logo" src="${cid}logo%40stadslab" width="120" height="40" alt="Stadslab logo">` +
     `<img id="street" ${street} alt="The school street" onerror="parent.ran = 'onerror'">` +
     `<script>parent.ran = 'script'</script><p>Five experiments, <a href="https://stadslab.test/2027">read more</a>.</p></body></html>`;

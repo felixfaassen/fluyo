@@ -99,7 +99,7 @@ func (m *Mail) Picture(ctx context.Context, id, cid string) ([]byte, string, err
 // ShowImages lets a sender's pictures on the web load in their articles, or blocks them again.
 // The choice is kept in the Sieve script beside the other sender lists; it files nothing.
 func (m *Mail) ShowImages(ctx context.Context, from string, show bool) error {
-	return m.listSender(ctx, from, func(s *senders) *[]string { return &s.Images }, show)
+	return m.listSender(ctx, from, func(s *senders) *[]string { return &s.Images }, show, true)
 }
 
 // ImageSenders returns the senders whose pictures load, addresses and "@" domains, sorted.
@@ -183,7 +183,7 @@ var (
 
 // The frame's own styles: pictures fit the reading width, and flow-root keeps a first margin inside the body, so the
 // height the page measures holds it.
-const baseCSS = `html,body{margin:0}body{overflow-wrap:break-word;display:flow-root}img{max-width:100%;height:auto}`
+const baseCSS = `html,body{margin:0!important}body{overflow-wrap:break-word;display:flow-root}img{max-width:100%;height:auto}`
 
 // heroScan is how many pictures from the top a hero is looked for in.
 const heroScan = 3
@@ -241,8 +241,9 @@ func (s *sanitizer) clean(n *html.Node) {
 			s.img(n, c)
 		case c.Data == "body":
 			c.Data, c.DataAtom = "div", atom.Div
+			text := attr(c, "text") // attrs drops it: text means something on a body only
 			s.attrs(c)
-			bodyStyle(c)
+			bodyStyle(c, text)
 			s.clean(c)
 		case keptTags[c.Data]:
 			s.attrs(c)
@@ -324,15 +325,33 @@ func (s *sanitizer) attrs(c *html.Node) {
 	}
 }
 
-// colorName is a bgcolor value safe to put in a style: a name or a hex colour.
-var colorName = regexp.MustCompile(`^#?[0-9A-Za-z]+$`)
+// colorName is a bgcolor or text value safe to put in a style: a name or a hex colour.
+var (
+	colorName = regexp.MustCompile(`^#?[0-9A-Za-z]+$`)
+	bareHex   = regexp.MustCompile(`^(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$`)
+)
 
-// bodyStyle turns the bgcolor and background of a body that became a div, where they do nothing,
-// into its style. attrs has checked them already: background is a picture URL that may load.
-func bodyStyle(c *html.Node) {
+// color returns a bgcolor or text value as CSS, with the # a browser adds to bare hex, or "".
+func color(v string) string {
+	v = strings.TrimSpace(v)
+	if bareHex.MatchString(v) {
+		return "#" + v
+	}
+	if colorName.MatchString(v) {
+		return v
+	}
+	return ""
+}
+
+// bodyStyle turns the bgcolor, text and background of a body that became a div, where they do
+// nothing, into its style. attrs has checked background already: a picture URL that may load.
+func bodyStyle(c *html.Node, text string) {
 	var css string
-	if v := strings.TrimSpace(attr(c, "bgcolor")); colorName.MatchString(v) {
+	if v := color(attr(c, "bgcolor")); v != "" {
 		css += "background-color:" + v + ";"
+	}
+	if v := color(text); v != "" {
+		css += "color:" + v + ";"
 	}
 	if v := attr(c, "background"); v != "" {
 		css += `background-image:url("` + strings.ReplaceAll(v, `"`, "%22") + `");`
@@ -357,8 +376,9 @@ func bodyStyle(c *html.Node) {
 func (s *sanitizer) css(src string) (string, bool) {
 	src = cssImport.ReplaceAllString(src, "")
 	low := strings.ToLower(src)
-	// A </style would end the sheet early; an unclosed url( hides a URL from cssURL.
-	if cssUnsafe.MatchString(src) || strings.Contains(low, "</style") ||
+	// A </style would end the sheet early; an unclosed url( hides a URL from cssURL; an @import left
+	// after the cut was put together by it ("@im@import ;port").
+	if cssUnsafe.MatchString(src) || strings.Contains(low, "</style") || strings.Contains(low, "@import") ||
 		strings.Count(low, "url(") != len(cssURL.FindAllStringIndex(src, -1)) {
 		return "", false
 	}

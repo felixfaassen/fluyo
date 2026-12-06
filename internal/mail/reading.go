@@ -115,11 +115,13 @@ func (m *Mail) MarkRead(ctx context.Context, ids []string) ([]Before, error) {
 // Hide hides a sender, or anyone at a domain ("@example.com"), from the reading view of
 // Updates, or shows them again. Their mail stays in Updates and in its list.
 func (m *Mail) Hide(ctx context.Context, from string, hidden bool) error {
-	return m.listSender(ctx, from, func(s *senders) *[]string { return &s.Hidden }, hidden)
+	return m.listSender(ctx, from, func(s *senders) *[]string { return &s.Hidden }, hidden, false)
 }
 
 // listSender puts a sender into the list of the Sieve state that pick gives, or takes them out.
-func (m *Mail) listSender(ctx context.Context, from string, pick func(*senders) *[]string, on bool) error {
+// With cover, taking an address out also takes out the "@" domain entry that covers it, so the
+// address is out of the list after all.
+func (m *Mail) listSender(ctx context.Context, from string, pick func(*senders) *[]string, on, cover bool) error {
 	who, err := sender(from)
 	if err != nil {
 		return err
@@ -131,7 +133,9 @@ func (m *Mail) listSender(ctx context.Context, from string, pick func(*senders) 
 		}
 		st := parseState(m.sieve.text)
 		l := pick(&st)
-		*l = slices.DeleteFunc(*l, func(a string) bool { return a == who })
+		*l = slices.DeleteFunc(*l, func(a string) bool {
+			return a == who || cover && !on && who[0] != '@' && a[0] == '@' && strings.HasSuffix(who, a)
+		})
 		if on {
 			*l = append(*l, who)
 			slices.Sort(*l)
