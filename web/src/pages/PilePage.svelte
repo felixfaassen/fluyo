@@ -143,7 +143,7 @@
                 <span class="ellipsis">{m.subject || "(no subject)"} <span class="muted">· {m.preview}</span></span>
                 {#if m.remindAt}<span class="t-small muted">Comes back {moment(new Date(m.remindAt), now)}</span>{/if}
               </span>
-              <span class="t-small muted time">{listTime(m.receivedAt, now)}</span>
+              <span class="t-small muted time">{#if m.hasAttachment}<span class="clip" data-testid="has-file"><Icon name="attach" /><span class="sr">Has a file, </span></span>{/if}{listTime(m.receivedAt, now)}</span>
             </a>
             <div class="actions">
               {#if pile === "toreply"}
@@ -202,7 +202,8 @@
   }
   .link:hover { color: var(--ink); }
   .text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-  .time { white-space: nowrap; }
+  .time { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+  .clip { display: inline-flex; }
   .actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .anchor { position: relative; }
   .pop { position: absolute; right: 0; top: calc(100% + var(--space-2)); z-index: 4; }

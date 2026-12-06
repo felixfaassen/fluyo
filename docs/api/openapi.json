@@ -412,6 +412,106 @@
         },
         "type": "object"
       },
+      "File": {
+        "additionalProperties": false,
+        "properties": {
+          "blobId": {
+            "description": "Id of the file's content; download-file takes it",
+            "type": "string"
+          },
+          "from": {
+            "description": "Sender of the message",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "inside": {
+            "description": "Search: true when the words were found inside the message's files, not in this file's name or sender; every file of that message is listed",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "image, pdf, sheet (spreadsheets), doc (Office, OpenDocument and text documents) or other",
+            "enum": [
+              "image",
+              "pdf",
+              "sheet",
+              "doc",
+              "other"
+            ],
+            "type": "string"
+          },
+          "messageId": {
+            "description": "Id of the message the file came with",
+            "type": "string"
+          },
+          "name": {
+            "description": "File name",
+            "type": "string"
+          },
+          "receivedAt": {
+            "description": "When the message arrived",
+            "format": "date-time",
+            "type": "string"
+          },
+          "size": {
+            "description": "Size in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "subject": {
+            "description": "Subject of the message",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "Id of that message's conversation",
+            "type": "string"
+          },
+          "type": {
+            "description": "Media type, e.g. application/pdf",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blobId",
+          "name",
+          "type",
+          "kind",
+          "size",
+          "messageId",
+          "threadId",
+          "from",
+          "subject",
+          "receivedAt"
+        ],
+        "type": "object"
+      },
+      "Files": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "description": "Newest first; fewer than limit, even none, while next is set",
+            "items": {
+              "$ref": "#/components/schemas/File"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next": {
+            "description": "Cursor of the next page; absent at the end of the list",
+            "type": "string"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "type": "object"
+      },
       "Folder": {
         "additionalProperties": false,
         "properties": {
@@ -718,6 +818,10 @@
               "null"
             ]
           },
+          "hasAttachment": {
+            "description": "True when the message has an attachment; in a list by conversation, when any message of the conversation has one",
+            "type": "boolean"
+          },
           "id": {
             "description": "Message id",
             "type": "string"
@@ -863,7 +967,8 @@
           "from",
           "subject",
           "preview",
-          "unread"
+          "unread",
+          "hasAttachment"
         ],
         "type": "object"
       },
@@ -1327,6 +1432,10 @@
               "null"
             ]
           },
+          "hasAttachment": {
+            "description": "True when the message has an attachment; in a list by conversation, when any message of the conversation has one",
+            "type": "boolean"
+          },
           "id": {
             "description": "Message id",
             "type": "string"
@@ -1399,7 +1508,8 @@
           "from",
           "subject",
           "preview",
-          "unread"
+          "unread",
+          "hasAttachment"
         ],
         "type": "object"
       },
@@ -2518,6 +2628,162 @@
         "summary": "Open a draft",
         "tags": [
           "Drafts"
+        ]
+      }
+    },
+    "/api/v1/mail/files": {
+      "get": {
+        "description": "Every attachment of your mail, newest first, each with its message, conversation, sender and date: every place but the trash, Junk and Drafts. Pictures of an HTML layout or a signature (inline, with a Content-ID) are left out.\n\nq finds files by a part of their name, by their sender, and by words inside the files of a message (PDF and Office files); such a hit lists every file of that message, marked inside. The last word also matches the start of a word, as in search. kind keeps one kind of file.\n\nA page reads at most 200 messages with an attachment when it filters (q or kind), so it can hold fewer files than limit, even none, and still have a next: call again with cursor set to next until next is absent.",
+        "operationId": "list-files",
+        "parameters": [
+          {
+            "description": "Words in a file's name, its sender, or inside the files of its message",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words in a file's name, its sender, or inside the files of its message",
+              "maxLength": 1000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "image, pdf, sheet (spreadsheets), doc (Office, OpenDocument and text documents) or other",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "image, pdf, sheet (spreadsheets), doc (Office, OpenDocument and text documents) or other",
+              "enum": [
+                "image",
+                "pdf",
+                "sheet",
+                "doc",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where the page starts: the next of the page before; empty for the first page",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Where the page starts: the next of the page before; empty for the first page",
+              "maxLength": 20,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Most files to return",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Most files to return",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Files"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the files people sent",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
+    "/api/v1/mail/files/{blobId}": {
+      "get": {
+        "description": "The content of an attachment of your mail, by the blobId list-files or read-message gives, sent as a download with its name. Pass the file's name and type as list-files gives them.",
+        "operationId": "download-file",
+        "parameters": [
+          {
+            "description": "The file's blobId",
+            "in": "path",
+            "name": "blobId",
+            "required": true,
+            "schema": {
+              "description": "The file's blobId",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's name, for the download; file when empty",
+            "explode": false,
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "description": "The file's name, for the download; file when empty",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's media type; application/octet-stream when empty",
+            "explode": false,
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "description": "The file's media type; application/octet-stream when empty",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download a file",
+        "tags": [
+          "Files"
         ]
       }
     },

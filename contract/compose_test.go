@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -111,7 +112,7 @@ func TestComposeContract(t *testing.T) {
 // upload posts a file to attach as the raw request body.
 func upload(t *testing.T, tok, name, typ string, body []byte) mail.Attachment {
 	t.Helper()
-	req, _ := http.NewRequest("POST", apiBase+"/api/v1/mail/attachments?name="+name, bytes.NewReader(body))
+	req, _ := http.NewRequest("POST", apiBase+"/api/v1/mail/attachments?name="+url.QueryEscape(name), bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("Content-Type", typ)
 	req.Header.Set("Fluyo-Client", "cli")

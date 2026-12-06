@@ -239,6 +239,16 @@ func (f *fake) Me(context.Context) (jmap.Address, error) {
 	return jmap.Address{Name: "Noor Bakker", Email: "noor@example.nl"}, nil
 }
 
+func (f *fake) Files(_ context.Context, q mail.FileQuery, cursor string, limit int) (mail.Files, error) {
+	f.calls = append(f.calls, fmt.Sprintf("Files %q %s %q %d", q.Text, q.Kind, cursor, limit))
+	return mail.Files{Files: []mail.File{{BlobID: "b1", Name: "plan.pdf", Kind: mail.PDF, MessageID: "m1", ThreadID: "t1"}}, Next: "50"}, f.err
+}
+
+func (f *fake) Download(_ context.Context, blobID, name, typ string) (io.ReadCloser, error) {
+	f.calls = append(f.calls, "Download "+blobID+" "+name+" "+typ)
+	return io.NopCloser(strings.NewReader("%PDF-1.4")), f.err
+}
+
 func (f *fake) ReadUpdates(_ context.Context, p mail.Page) ([]mail.Reading, error) {
 	f.calls = append(f.calls, fmt.Sprintf("ReadUpdates %d %d", p.Offset, p.Limit))
 	return []mail.Reading{{ID: "u1", Text: "Winter market"}}, f.err

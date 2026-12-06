@@ -16,6 +16,7 @@
   import ComposePage from "./pages/ComposePage.svelte";
   import DecidePage from "./pages/DecidePage.svelte";
   import DraftsPage from "./pages/DraftsPage.svelte";
+  import FilesPage from "./pages/FilesPage.svelte";
   import FolderPage from "./pages/FolderPage.svelte";
   import Login from "./pages/Login.svelte";
   import NewSendersPage from "./pages/NewSendersPage.svelte";
@@ -30,6 +31,7 @@
     if (route.path === "/login") return { page: "login" as const };
     if (route.path === "/search") return { page: "search" as const };
     if (route.path === "/drafts") return { page: "drafts" as const };
+    if (route.path === "/files") return { page: "files" as const };
     if (route.path === "/settings/signature") return { page: "signature" as const };
     if (route.path === "/settings/signature/everyone") return { page: "signature-everyone" as const };
     const draft = route.path.match(/^\/compose(?:\/(.+))?$/);
@@ -48,7 +50,7 @@
     view.page === "stream" ? view.stream
     : view.page === "folder" ? view.id
     : view.page === "thread" ? (view.trash ? "trash" : view.focus ? "toreply" : "inbox")
-    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" ? view.page : view.page.startsWith("signature") ? "settings" : "",
+    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" ? view.page : view.page.startsWith("signature") ? "settings" : "",
   );
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
@@ -64,7 +66,7 @@
   const pageName = $derived(
     view.page === "stream" ? nameOf(view.stream)
     : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
-    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : "Conversation",
+    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : view.page === "files" ? "Files" : "Conversation",
   );
 
   // Each arrival at /compose is a new message: Write on an open draft starts a page of its own,
@@ -301,6 +303,8 @@
         {#key composeKey}<ComposePage id={view.id} />{/key}
       {:else if view.page === "drafts"}
         <DraftsPage />
+      {:else if view.page === "files"}
+        <FilesPage />
       {:else if view.page === "signature"}
         <SignaturePage onlogout={logout} />
       {:else if view.page === "signature-everyone"}

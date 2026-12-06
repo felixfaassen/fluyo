@@ -79,6 +79,15 @@ func (f *fake) Upload(context.Context, string, string, io.Reader) (mail.Attachme
 	return mail.Attachment{}, f.err
 }
 func (f *fake) MaxUpload(context.Context) (int64, error) { return 1, f.err }
+
+func (f *fake) Files(context.Context, mail.FileQuery, string, int) (mail.Files, error) {
+	return mail.Files{Files: []mail.File{{BlobID: "b1", Name: "plan.pdf", Kind: mail.PDF}}}, f.err
+}
+
+func (f *fake) Download(context.Context, string, string, string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader("")), f.err
+}
+
 func (f *fake) Me(context.Context) (jmap.Address, error) {
 	return jmap.Address{Name: "Noor Bakker", Email: "noor@example.nl"}, f.err
 }
@@ -217,6 +226,7 @@ var calls = []struct {
 	{"list_stream", map[string]any{"stream": "newsenders", "limit": 5}, "list-stream"},
 	{"search", map[string]any{"q": "invoice"}, "search"},
 	{"read_message", map[string]any{"id": "m1"}, "read-message"},
+	{"list_files", map[string]any{"q": "plan", "kind": "pdf"}, "list-files"},
 	{"send_message", map[string]any{"to": []any{map[string]any{"email": "a@x.test"}}, "subject": "hi", "text": "x"}, "send-message"},
 	{"reply", map[string]any{"id": "m1", "text": "ok"}, "reply"},
 	{"decide_sender", map[string]any{"sender": "a@x.test", "decision": "updates"}, "decide-sender"},

@@ -13,6 +13,7 @@
       "subject": "unread one",
       "preview": "Are you there?",
       "unread": true,
+      "hasAttachment": false,
       "count": 3,
       "participants": [
         {
@@ -37,7 +38,8 @@
       ],
       "subject": "spike message 1",
       "preview": "Hello Bob",
-      "unread": false
+      "unread": false,
+      "hasAttachment": false
     }
   ]
 }

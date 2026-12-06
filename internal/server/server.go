@@ -59,6 +59,8 @@ type Mailer interface {
 	People(ctx context.Context) ([]jmap.Address, error)
 	Upload(ctx context.Context, name, typ string, body io.Reader) (mail.Attachment, error)
 	MaxUpload(ctx context.Context) (int64, error)
+	Files(ctx context.Context, q mail.FileQuery, cursor string, limit int) (mail.Files, error)
+	Download(ctx context.Context, blobID, name, typ string) (io.ReadCloser, error)
 	Me(ctx context.Context) (jmap.Address, error)
 	ReadUpdates(ctx context.Context, p mail.Page) ([]mail.Reading, error)
 	MarkRead(ctx context.Context, ids []string) ([]mail.Before, error)
@@ -515,6 +517,7 @@ func register(api huma.API, c Config) {
 	registerManage(api, c, m)
 	registerUpdates(api, m)
 	registerCompose(api, c, m)
+	registerFiles(api, m)
 }
 
 type requestIDKey struct{}
