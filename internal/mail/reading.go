@@ -33,6 +33,28 @@ func (m *Mail) ReadUpdates(ctx context.Context, p Page) ([]Reading, error) {
 	if err := m.ensure(ctx); err != nil {
 		return nil, err
 	}
+	msgs, _, err := m.updates(ctx, p, slices.Concat(summaryProps, []string{"textBody", "bodyValues", "attachments"}), true)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Reading, 0, len(msgs))
+	for _, e := range msgs {
+		r := Reading{ID: e.ID, ThreadID: e.ThreadID, ReceivedAt: e.ReceivedAt, From: list(e.From),
+			Subject: e.Subject, Unread: !e.Keywords["$seen"], Text: bodyText(e)}
+		for _, a := range e.Attachments {
+			if strings.HasPrefix(a.Type, "image/") {
+				r.Pictures++
+			}
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// updates returns a page of the Updates stream, newest first, with the given properties and, with
+// text, the text bodies. Senders hidden from the reading view are left out. n is the number of
+// messages the page held before that, so 0 means the end.
+func (m *Mail) updates(ctx context.Context, p Page, props []string, text bool) (msgs []email, n int, err error) {
 	hidden := parseState(m.sieve.text).Hidden
 	filter := map[string]any{"inMailbox": m.boxes[mailboxOf[Updates]]}
 	if len(hidden) > 0 {
@@ -50,35 +72,23 @@ func (m *Mail) ReadUpdates(ctx context.Context, p Page) ([]Reading, error) {
 			"sort": []any{map[string]any{"property": "receivedAt", "isAscending": false}},
 		}, "0"},
 		jmap.Invocation{"Email/get", map[string]any{
-			"accountId": m.acct, "fetchTextBodyValues": true,
-			"properties": slices.Concat(summaryProps, []string{"textBody", "bodyValues", "attachments"}),
-			"#ids":       map[string]any{"resultOf": "0", "name": "Email/query", "path": "/ids"},
+			"accountId": m.acct, "fetchTextBodyValues": text, "properties": props,
+			"#ids": map[string]any{"resultOf": "0", "name": "Email/query", "path": "/ids"},
 		}, "1"})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var g struct {
 		List []email `json:"list"`
 	}
 	if err := decode(res[1], &g); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	out := make([]Reading, 0, len(g.List))
-	for _, e := range g.List {
-		// The full-text index lags delivery, so the newest mail of a hidden sender can slip past the filter.
-		if slices.ContainsFunc(e.From, func(a jmap.Address) bool { return inList(a.Email, hidden) }) {
-			continue
-		}
-		r := Reading{ID: e.ID, ThreadID: e.ThreadID, ReceivedAt: e.ReceivedAt, From: list(e.From),
-			Subject: e.Subject, Unread: !e.Keywords["$seen"], Text: bodyText(e)}
-		for _, a := range e.Attachments {
-			if strings.HasPrefix(a.Type, "image/") {
-				r.Pictures++
-			}
-		}
-		out = append(out, r)
-	}
-	return out, nil
+	// The full-text index lags delivery, so the newest mail of a hidden sender can slip past the filter.
+	msgs = slices.DeleteFunc(g.List, func(e email) bool {
+		return slices.ContainsFunc(e.From, func(a jmap.Address) bool { return inList(a.Email, hidden) })
+	})
+	return msgs, len(g.List), nil
 }
 
 // maxMarkRead bounds the messages one MarkRead takes: a reading view sends a few at a time.
