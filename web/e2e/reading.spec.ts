@@ -102,6 +102,12 @@ test("the magazine leads with a picture, groups the days, hints at blocked pictu
   await expect(stories.first()).toContainText("A car-free school street in Lombok");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Today", "Yesterday", "Earlier this week"]);
   await expect(page.getByRole("region", { name: "Today" }).getByTestId("pictures-blocked")).toContainText("Pictures from Pakhuis Agenda are not loaded");
+  // A story is a link that shows it: the pointer, and a title that turns accent on hover.
+  await expect(stories.first()).toHaveCSS("cursor", "pointer");
+  const title = stories.first().locator(".title");
+  const still = await title.evaluate((e) => getComputedStyle(e).color);
+  await stories.first().hover();
+  await expect(title).not.toHaveCSS("color", still);
 
   // A scroll the person did not make marks nothing.
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));

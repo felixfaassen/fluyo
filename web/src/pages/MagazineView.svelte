@@ -284,6 +284,15 @@
   .story { display: flex; flex-direction: column; gap: var(--space-2); border-radius: var(--radius-card); }
   .story img { aspect-ratio: 3 / 2; margin-bottom: var(--space-2); }
   .story.card { padding: var(--space-5) var(--space-6); background: var(--surface); }
+  /* Every story is a link: on hover the title turns accent, a picture dims and a text card darkens. */
+  .lead, .story { cursor: pointer; }
+  .lead img, .story img, .title { transition: opacity var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+  @media (hover: hover) {
+    .lead:hover .title, .story:hover .title { color: var(--accent-hover); }
+    .lead:hover img, .story:hover img { opacity: .85; }
+    .story.card:hover { background: var(--surface-chip); }
+  }
+  @media (prefers-reduced-motion: reduce) { .lead img, .story img, .title { transition: none; } }
   .clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .clip.long { -webkit-line-clamp: 4; line-clamp: 4; }
   .meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

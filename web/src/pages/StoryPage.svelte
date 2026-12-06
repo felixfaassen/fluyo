@@ -146,7 +146,7 @@
           {#each others as s (s.id)}
             <a href={storyHref(s.id)} onclick={(e) => link(e, storyHref(s.id))} class="other focus" class:card={!s.picture}>
               {#if s.picture}<img src={s.picture} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
-              <span class="t-display-s">{s.title}</span>
+              <span class="t-display-s title">{s.title}</span>
               {#if s.lead}<span class="t-body ink-2 clip">{s.lead}</span>{/if}
               <span class="t-small meta">{#if s.unread}<span class="dot" aria-label="unread"></span>{/if}<span class="ink-2">{name}</span>·<span class="muted">{dayName(s.receivedAt, now)}</span></span>
             </a>
@@ -187,6 +187,15 @@
   .other { display: flex; flex-direction: column; gap: var(--space-2); color: inherit; text-decoration: none; border-radius: var(--radius-card); }
   .other img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-card); margin-bottom: var(--space-2); }
   .other.card { padding: var(--space-5) var(--space-6); background: var(--surface); }
+  /* Hover as on the magazine cards: the title turns accent and the picture dims. */
+  .other { cursor: pointer; }
+  .other img, .other .title { transition: opacity var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+  @media (hover: hover) {
+    .other:hover .title { color: var(--accent-hover); }
+    .other:hover img { opacity: .85; }
+    .other.card:hover { background: var(--surface-chip); }
+  }
+  @media (prefers-reduced-motion: reduce) { .other img, .other .title { transition: none; } }
   .ink-2 { color: var(--ink-2); }
   .clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .meta { display: inline-flex; align-items: center; gap: var(--space-2); }
