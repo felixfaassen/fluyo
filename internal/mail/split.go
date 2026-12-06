@@ -308,10 +308,13 @@ func (s *splitter) flush() {
 	s.blocks = append(s.blocks, block{kind: "text", plain: plain, html: h, links: links})
 }
 
+// pixel reports a tracking pixel: a picture at most 2 px wide or high.
+func pixel(w, h int) bool { return w > 0 && w <= 2 || h > 0 && h <= 2 }
+
 func (s *splitter) picture(c *xhtml.Node) {
 	w, h := num(attr(c, "width")), num(attr(c, "height"))
-	if w > 0 && w <= 2 || h > 0 && h <= 2 {
-		return // a tracking pixel
+	if pixel(w, h) {
+		return
 	}
 	src := s.source(attr(c, "src"))
 	if src == "" {
@@ -662,7 +665,7 @@ func (s *splitter) card(n *xhtml.Node) (SplitStory, bool) {
 			switch {
 			case c.Data == "img":
 				w, h := num(attr(c, "width")), num(attr(c, "height"))
-				if src := s.source(attr(c, "src")); src != "" && !(w > 0 && w <= 2 || h > 0 && h <= 2) {
+				if src := s.source(attr(c, "src")); src != "" && !pixel(w, h) {
 					pics = append(pics, block{kind: "pic", src: src, w: w, h: h})
 				}
 			case (c.Data == "b" || c.Data == "strong") && title == "":
