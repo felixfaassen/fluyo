@@ -77,3 +77,16 @@ test("a result opened right after typing stays open", async ({ page }) => {
   await page.waitForTimeout(400); // past the typing delay
   await expect(page).toHaveURL(/\/message\/m1$/);
 });
+
+test("the selected last result is framed by an inset shadow, which the card's overflow cannot cut", async ({ page }) => {
+  await stub(page);
+  await page.goto("/search?q=pakhuis");
+  const rows = page.getByTestId("search-row");
+  await expect(rows).toHaveCount(3);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // the keys act when no field has focus
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  const last = rows.last();
+  await expect(last).toHaveClass(/row-sel/);
+  expect(await last.evaluate((el) => getComputedStyle(el).boxShadow)).toContain("inset");
+});
