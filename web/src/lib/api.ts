@@ -93,7 +93,7 @@ export interface Message extends Summary {
   cc: Address[] | null;
   replyTo: Address[] | null;
   text: string;
-  attachments: { name: string; type: string; size: number }[] | null;
+  attachments: Attachment[] | null;
   streams: Stream[] | null;
 }
 
@@ -312,7 +312,7 @@ export const api = {
     return call<FilesPage>(`${mail}/files?${p}`, { signal });
   },
   /** Where a file downloads: the session cookie signs a plain link in. */
-  fileHref: (f: MailFile) => `${mail}/files/${encodeURIComponent(f.blobId)}?${new URLSearchParams({ name: f.name, type: f.type })}`,
+  fileHref: (f: Pick<MailFile, "blobId" | "name" | "type">) => `${mail}/files/${encodeURIComponent(f.blobId)}?${new URLSearchParams({ name: f.name, type: f.type })}`,
   /** Updates as text, newest first, without the senders hidden from the reading view. */
   updates: async (offset: number, limit = 10) => (await call<{ items: Reading[] }>(`${mail}/updates?offset=${offset}&limit=${limit}`)).items,
   /** Marks the updates read in one change; the undo list holds the ones that were unread. */

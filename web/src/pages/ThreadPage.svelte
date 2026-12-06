@@ -481,7 +481,7 @@
             {#if f.to?.length}<span><span class="muted">To:</span> {f.to.map((a) => a.name || a.email).join(", ")}</span>{/if}
             <span class="fwd-text">{f.text}</span>
             {#if f.attachments?.length}
-              <span class="files">{#each f.attachments as a (a.name)}<span class="file"><Icon name="attach" />{a.name}</span>{/each}</span>
+              <span class="files">{#each f.attachments as a, i (i)}<a href={api.fileHref(a)} download={a.name} class="file press focus" aria-label={`Download ${a.name}`}><Icon name="attach" />{a.name}</a>{/each}</span>
             {/if}
           </div>
         {/if}
@@ -532,8 +532,9 @@
       {@render messageMenu(m)}
     </div>
     <div class="t-body-l text">{m.text}</div>
+    <!-- keyed by place: a blobId names the content, so the same file attached twice repeats it -->
     {#if m.attachments?.length}
-      <div class="files">{#each m.attachments as f (f.name)}<span class="file t-small"><Icon name="attach" />{f.name}</span>{/each}</div>
+      <div class="files">{#each m.attachments as f, i (i)}<a href={api.fileHref(f)} download={f.name} class="file t-small press focus" aria-label={`Download ${f.name}`}><Icon name="attach" />{f.name}</a>{/each}</div>
     {/if}
   </article>
 {/snippet}
@@ -573,7 +574,8 @@
   .who { display: flex; flex-direction: column; min-width: 0; }
   .text { max-width: var(--measure-body); white-space: pre-wrap; overflow-wrap: anywhere; }
   .files { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .file { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-s); padding: 0 var(--space-3); border-radius: var(--radius-pill); background: var(--surface-chip); color: var(--ink-2); }
+  .file { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-s); padding: 0 var(--space-3); border-radius: var(--radius-pill); background: var(--surface-chip); color: var(--ink-2); border: var(--hairline) solid transparent; text-decoration: none; }
+  @media (hover: hover) { .file:hover { border-color: var(--border-control); color: var(--ink); } }
   .prompt {
     display: flex; align-items: center; gap: var(--space-3); min-height: calc(var(--control-l) + var(--space-5)); padding: 0 var(--space-4);
     border-radius: var(--radius-card); border: var(--hairline) dashed var(--border-dashed); background: var(--surface);

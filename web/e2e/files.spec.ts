@@ -32,7 +32,7 @@ async function stub(page: Page) {
   });
   await page.route("**/api/v1/mail/files/b2?*", (r) =>
     r.fulfill({ status: 200, contentType: "application/pdf", headers: { "Content-Disposition": 'attachment; filename="freight-report-v3.pdf"' }, body: "%PDF-1.4" }));
-  const full = { id: "m2", threadId: "t2", receivedAt: now, from: all[1].from, subject: all[1].subject, preview: "", to: [], cc: [], replyTo: [], text: "v3 attached.", attachments: [], streams: ["inbox"] };
+  const full = { id: "m2", threadId: "t2", receivedAt: now, from: all[1].from, subject: all[1].subject, preview: "", to: [], cc: [], replyTo: [], text: "v3 attached.", attachments: [{ blobId: "b2", name: "freight-report-v3.pdf", type: "application/pdf", size: 8 }], streams: ["inbox"] };
   await page.route("**/api/v1/mail/threads/*", (r) => json(r, { items: [full], to: [], cc: [] }));
   await page.route("**/api/v1/mail/messages/**", (r) => (r.request().method() === "GET" ? json(r, full) : r.fulfill({ status: 204 })));
 }
@@ -68,6 +68,13 @@ test("Files: filter to PDFs, search a name with /, ↵ opens the conversation, a
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/message\/m2$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Draft report v3, comments by Friday?");
+
+  // The file in the message is the same download as on Files.
+  const inMail = page.getByRole("link", { name: "Download freight-report-v3.pdf" });
+  await expect(inMail).toHaveAttribute("href", "/api/v1/mail/files/b2?name=freight-report-v3.pdf&type=application%2Fpdf");
+  const again = page.waitForEvent("download");
+  await inMail.click();
+  expect((await again).suggestedFilename()).toBe("freight-report-v3.pdf");
 });
 
 test("Files: a rare type looks further through older mail until it finds one; j walks the files", async ({ page }) => {
