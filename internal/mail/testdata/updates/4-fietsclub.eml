@@ -1,0 +1,42 @@
+From: Fietsclub De Ronde <nieuws@fietsclub-ronde.test>
+To: {{.To}}
+Subject: Winter rides, the new route map and the club evening
+Date: {{.Date}}
+Message-ID: <{{.ID}}@seed.fluyo.test>
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary=b1
+
+--b1
+Content-Type: text/html; charset=utf-8
+
+<html><body style="margin:0;background:#ffffff"><div style="max-width:620px;margin:0 auto;padding:24px">
+<h1 style="font:700 26px Helvetica,Arial,sans-serif;color:#1f3b57;margin:0 0 6px">Fietsclub De Ronde</h1><p style="font:14px Helvetica,Arial,sans-serif;color:#6b7280;margin:0 0 18px">Club news, December</p>
+<h2 style="margin:18px 0 8px;font:600 21px/1.3 Helvetica,Arial,sans-serif;color:#22301f">Winter rides start on Sunday</h2><p style="margin:0 0 14px;font:16px/1.6 Georgia,serif;color:#2b2b2b">Every Sunday at 9:30 from the church square: a calm 40 km loop along the river, coffee halfway.</p>
+<img src="cid:street@fietsclub-ronde.test" width="600" height="240" alt="The start at the church square" style="width:100%;height:auto">
+<h2 style="margin:18px 0 8px;font:600 21px/1.3 Helvetica,Arial,sans-serif;color:#22301f">A new route map</h2><p style="margin:0 0 14px;font:16px/1.6 Georgia,serif;color:#2b2b2b">Six routes from 25 to 90 km, each with a cafe and a repair point marked.</p>
+<img src="cid:locks@fietsclub-ronde.test" width="600" height="223" alt="The route along the locks" style="width:100%;height:auto">
+<h2 style="margin:18px 0 8px;font:600 21px/1.3 Helvetica,Arial,sans-serif;color:#22301f">Club evening</h2><p style="margin:0 0 14px;font:16px/1.6 Georgia,serif;color:#2b2b2b">Thursday 18 December, 20:00 in the clubhouse: the year in pictures and plans for the spring tour.</p>
+<img src="cid:market@fietsclub-ronde.test" width="600" height="300" alt="Stalls at last year's club evening" style="width:100%;height:auto">
+<img src="https://track.fietsclub-ronde.test/open.gif?u=1" width="1" height="1" alt=""></div></body></html>
+--b1
+Content-Type: image/png
+Content-ID: <street@fietsclub-ronde.test>
+Content-Disposition: inline
+Content-Transfer-Encoding: base64
+
+{{pic "street.png"}}
+--b1
+Content-Type: image/png
+Content-ID: <locks@fietsclub-ronde.test>
+Content-Disposition: inline
+Content-Transfer-Encoding: base64
+
+{{pic "locks.png"}}
+--b1
+Content-Type: image/png
+Content-ID: <market@fietsclub-ronde.test>
+Content-Disposition: inline
+Content-Transfer-Encoding: base64
+
+{{pic "market.png"}}
+--b1--

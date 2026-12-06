@@ -1,0 +1,29 @@
+From: Vakblad Binnenvaart <redactie@binnenvaart.test>
+To: {{.To}}
+Subject: Week 49: low water, new locks and the ports report
+Date: {{.Date}}
+Message-ID: <{{.ID}}@seed.fluyo.test>
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary=b1
+
+--b1
+Content-Type: text/html; charset=utf-8
+
+<html><body style="margin:0"><table width="900" cellpadding="0" cellspacing="0" style="font:15px/1.5 Helvetica,Arial,sans-serif;color:#2a2f3a"><tr><td style="padding:22px 28px;border-bottom:3px solid #3b4563"><b style="font-size:22px">Vakblad Binnenvaart</b> &nbsp; Week 49</td></tr>
+<tr><td style="padding:18px 28px"><p>Low water on the Waal held barges at half load for most of the week. The forecast for next week is better.</p><h3>Ports report</h3>
+<table width="100%" style="border-collapse:collapse;font-variant-numeric:tabular-nums">
+<tr><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6"><b>Port</b></td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6"><b>Containers (TEU)</b></td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6"><b>Change</b></td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6"><b>Dry bulk (t)</b></td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6"><b>Change</b></td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6"><b>Liquid bulk (t)</b></td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6"><b>Change</b></td></tr>
+<tr><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">Rotterdam</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">1,204,000</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">+3%</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">6,810,000</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">&minus;1%</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">9,140,000</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">0%</td></tr>
+<tr><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">Moerdijk</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">41,300</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">+6%</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">512,000</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">+2%</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">1,020,000</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">&minus;4%</td></tr>
+<tr><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">Nijmegen</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">18,900</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">&minus;2%</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">230,000</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">+1%</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">64,000</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">+3%</td></tr>
+<tr><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">Utrecht</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">9,400</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">+8%</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">118,000</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">&minus;3%</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">22,000</td><td style="padding:9px 12px;border-bottom:1px solid #dcdfe6">0%</td></tr>
+</table>
+<h3>The new locks at Terneuzen</h3><img src="cid:locks@binnenvaart.test" width="860" height="320" alt="The new lock at Terneuzen"><p>Ships up to 366 metres can now pass.</p></td></tr></table></body></html>
+--b1
+Content-Type: image/png
+Content-ID: <locks@binnenvaart.test>
+Content-Disposition: inline
+Content-Transfer-Encoding: base64
+
+{{pic "locks.png"}}
+--b1--

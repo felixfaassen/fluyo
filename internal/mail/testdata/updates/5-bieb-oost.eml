@@ -1,0 +1,21 @@
+From: Bibliotheek Oost <info@bieb-oost.test>
+To: {{.To}}
+Subject: Opening hours over the holidays
+Date: {{.Date}}
+Message-ID: <{{.ID}}@seed.fluyo.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Dear reader,
+
+Over the holidays the library keeps shorter hours:
+
+  24 December     10:00 - 16:00
+  25-26 December  closed
+  31 December     10:00 - 15:00
+  1 January       closed
+
+Books borrowed from 15 December are due on 12 January, with no fine for late returns in that week.
+
+Happy reading,
+Bibliotheek Oost
