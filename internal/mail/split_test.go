@@ -8,11 +8,11 @@ import (
 	"testing"
 )
 
-// fixture reads one of the seed newsletters (copied from testdata/seed/updates of the demo seed):
+// fixture reads one of the seed newsletters in testdata/seed/updates, as make seed delivers them:
 // its subject, its HTML or plain body and the content ids of its pictures.
 func fixture(t *testing.T, name string) (subject, body string, plain bool, cids map[string]bool) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "updates", name))
+	b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "seed", "updates", name))
 	if err != nil {
 		t.Fatal(err)
 	}
