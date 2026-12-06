@@ -70,6 +70,8 @@ type Mailer interface {
 	Picture(ctx context.Context, id, cid string) ([]byte, string, error)
 	ShowImages(ctx context.Context, sender string, show bool) error
 	ImageSenders(ctx context.Context) ([]string, error)
+	UpdateStories(ctx context.Context, p mail.Page, pictures string) ([]mail.Story, error)
+	Stories(ctx context.Context, id, pictures string) ([]mail.Story, error)
 }
 
 // Opener returns the mail of the user who owns the access token.

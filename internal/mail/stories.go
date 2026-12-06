@@ -37,6 +37,9 @@ type Story struct {
 	Text       string       `json:"text,omitempty" doc:"The whole story as safe HTML (p, h3, ul, ol, li, table, strong, em, br and links): only when one message's stories are read"`
 }
 
+// PlainText is the story's text as text, for a terminal.
+func (s Story) PlainText() string { return htmlText(s.Text) }
+
 // StoryStore keeps each message's split on disk, one file per message under a folder per account,
 // so the magazine reads stories without parsing every newsletter again.
 type StoryStore struct {

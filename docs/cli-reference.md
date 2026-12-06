@@ -55,7 +55,7 @@ Verbs:
   files        the files people sent you, newest first, with sender, date and message; --query finds a part of a name, a sender, or words inside the files
   download     download a file by the blobId `fluyo mail files` or `fluyo mail read` shows; to stdout without -o
   draft        your drafts, saved in Fluyo or any other mail app: list them, show one whole, or discard one for good
-  updates      Updates newest first, each message in full as text; read marks updates read (undo with fluyo mail undo); hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them; images lets a sender's pictures on the web load in the web app (or lists those senders), block-images blocks them again
+  updates      Updates newest first, each message in full as text; stories lists each newsletter's stories with their title, lead and link, or reads one newsletter's stories whole; read marks updates read (undo with fluyo mail undo); hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them; images lets a sender's pictures on the web load in the web app (or lists those senders), block-images blocks them again
   reply        reply to the sender; the body comes from stdin without a flag
   decide       decide on a sender waiting in New senders, or on anyone at a domain
   stream       change the stream a sender's mail goes to
@@ -286,9 +286,9 @@ Flags:
 ## fluyo mail updates
 
 ```
-Usage: fluyo mail updates [--limit N] [--offset N] | read <id>... | hide <sender|@domain> | show <sender|@domain> | hidden | images [sender|@domain] | block-images <sender|@domain>
+Usage: fluyo mail updates [--limit N] [--offset N] | stories [--limit N] [--offset N] | stories <message-id> | read <id>... | hide <sender|@domain> | show <sender|@domain> | hidden | images [sender|@domain] | block-images <sender|@domain>
 
-Updates newest first, each message in full as text; read marks updates read (undo with fluyo mail undo); hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them; images lets a sender's pictures on the web load in the web app (or lists those senders), block-images blocks them again.
+Updates newest first, each message in full as text; stories lists each newsletter's stories with their title, lead and link, or reads one newsletter's stories whole; read marks updates read (undo with fluyo mail undo); hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them; images lets a sender's pictures on the web load in the web app (or lists those senders), block-images blocks them again.
 
 Example:
   fluyo mail updates --limit 5
@@ -299,9 +299,9 @@ Flags:
   -json
     	print the API's JSON
   -limit int
-    	number of updates, 1 to 50 (default 10)
+    	number of updates or stories, 1 to 50 (default 10)
   -offset int
-    	number of updates to skip
+    	number of updates or stories to skip
 ```
 
 ## fluyo mail reply

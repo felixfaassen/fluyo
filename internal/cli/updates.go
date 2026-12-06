@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
@@ -15,10 +16,10 @@ func (a *app) mailUpdates(ctx context.Context, c *mailCmd) error {
 	if len(c.args) > 0 {
 		sub = c.args[0]
 	}
-	ok := map[string]bool{"": len(c.args) == 0, "hidden": len(c.args) == 1, "read": len(c.args) > 1,
+	ok := map[string]bool{"": len(c.args) == 0, "hidden": len(c.args) == 1, "stories": len(c.args) <= 2, "read": len(c.args) > 1,
 		"hide": len(c.args) == 2, "show": len(c.args) == 2, "images": len(c.args) <= 2, "block-images": len(c.args) == 2}[sub]
 	if !ok {
-		_, _ = fmt.Fprintln(a.errOut, "fluyo mail updates: no argument, hidden, read <id>..., hide <sender>, show <sender>, images [sender] or block-images <sender>")
+		_, _ = fmt.Fprintln(a.errOut, "fluyo mail updates: no argument, stories [message-id], hidden, read <id>..., hide <sender>, show <sender>, images [sender] or block-images <sender>")
 		return errUsage
 	}
 	cl, err := a.client(ctx, c)
@@ -54,6 +55,34 @@ func (a *app) mailUpdates(ctx context.Context, c *mailCmd) error {
 		return err
 	case "block-images":
 		return a.printDone(c, "Pictures from "+c.args[1]+" are blocked again.", cl.ShowImages(ctx, c.args[1], false))
+	case "stories":
+		var items []mail.Story
+		var raw []byte
+		if len(c.args) == 2 {
+			items, raw, err = cl.Stories(ctx, c.args[1])
+		} else {
+			items, raw, err = cl.UpdateStories(ctx, mail.Page{Offset: *c.offset, Limit: *c.limit})
+		}
+		if err != nil || *c.json {
+			return a.printJSON(raw, err)
+		}
+		for _, s := range items {
+			state := "read"
+			if s.Unread {
+				state = "unread"
+			}
+			_, _ = fmt.Fprintf(a.out, "%s · %s · %s\n%s\n", addrList([]jmap.Address{s.Sender}), s.ReceivedAt.Local().Format("2006-01-02 15:04"), state, s.Title)
+			if text := strings.TrimSpace(s.PlainText()); text != "" {
+				_, _ = fmt.Fprintln(a.out, "\n"+text+"\n")
+			} else if s.Lead != "" {
+				_, _ = fmt.Fprintln(a.out, s.Lead)
+			}
+			if s.Link != "" {
+				_, _ = fmt.Fprintf(a.out, "Read on %s: %s\n", s.Site, s.Link)
+			}
+			_, _ = fmt.Fprintf(a.out, "Story %s of message %s\n\n", s.ID, s.MessageID)
+		}
+		return nil
 	case "hidden":
 		senders, raw, err := cl.Hidden(ctx)
 		if err != nil || *c.json {

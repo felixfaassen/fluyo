@@ -57,6 +57,12 @@ var tools = []tool{
 	{name: "read_updates", ops: []string{"read-updates"}, readOnly: true, desc: "Read the user's Updates (newsletters and notifications) " +
 		"message by message, newest first, each with its whole body as text, to summarise what came in. Senders the user hid from the " +
 		"reading view are left out. Page with offset and limit (10 by default). Reading does not mark anything read; mark_read does."},
+	{name: "list_stories", ops: []string{"list-stories"}, readOnly: true, desc: "List the stories in the user's Updates, newest " +
+		"newsletter first: each newsletter split into its stories by its headings, with a title, a lead (the first paragraph), " +
+		"the sender, a link and its site. Use it to see what the newsletters are about; read_stories gives a newsletter's stories " +
+		"whole, by its messageId. Senders the user hid from the reading view are left out. Page with offset and limit, counted in stories."},
+	{name: "read_stories", ops: []string{"read-stories"}, readOnly: true, desc: "Read every story of one newsletter with its text " +
+		"as HTML. Take the id from the messageId of a story in list_stories. Reading does not mark anything read; mark_read does."},
 	{name: "mark_read", ops: []string{"mark-read"}, desc: "Mark the given updates read, each message alone. Only when the user asked for it. " +
 		"Returns an undo list. Take the ids from read_updates."},
 	{name: "list_hidden", ops: []string{"list-hidden"}, readOnly: true, desc: "List the senders the user hid from the reading view of Updates."},

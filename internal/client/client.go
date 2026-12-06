@@ -210,6 +210,20 @@ func (c *Client) ReadUpdates(ctx context.Context, p mail.Page) ([]mail.Reading, 
 	return out.Items, raw, err
 }
 
+// UpdateStories returns a page of the stories in Updates, without their text.
+func (c *Client) UpdateStories(ctx context.Context, p mail.Page) ([]mail.Story, []byte, error) {
+	var out struct{ Items []mail.Story }
+	raw, err := c.do(ctx, "list-stories", "", http.MethodGet, "/mail/updates/stories"+page(p, nil), nil, &out)
+	return out.Items, raw, err
+}
+
+// Stories returns every story of message id, with its text.
+func (c *Client) Stories(ctx context.Context, id string) ([]mail.Story, []byte, error) {
+	var out struct{ Items []mail.Story }
+	raw, err := c.do(ctx, "read-stories", id, http.MethodGet, "/mail/messages/"+url.PathEscape(id)+"/stories", nil, &out)
+	return out.Items, raw, err
+}
+
 // MarkRead marks each message read and returns the undo list.
 func (c *Client) MarkRead(ctx context.Context, ids []string) ([]mail.Before, []byte, error) {
 	var out struct{ Undo []mail.Before }

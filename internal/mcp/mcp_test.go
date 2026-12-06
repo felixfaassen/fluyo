@@ -105,6 +105,10 @@ func (f *fake) Picture(context.Context, string, string) ([]byte, string, error) 
 }
 func (f *fake) ShowImages(context.Context, string, bool) error { return f.err }
 func (f *fake) ImageSenders(context.Context) ([]string, error) { return nil, f.err }
+func (f *fake) UpdateStories(context.Context, mail.Page, string) ([]mail.Story, error) {
+	return []mail.Story{{ID: "u1.0", MessageID: "u1", Title: "The school street stays"}}, f.err
+}
+func (f *fake) Stories(context.Context, string, string) ([]mail.Story, error) { return nil, f.err }
 func (f *fake) ListMessages(context.Context, mail.Stream, mail.Page) ([]mail.Summary, error) {
 	return []mail.Summary{{ID: "m1", Subject: "hi"}}, f.err
 }

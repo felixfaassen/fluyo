@@ -22,12 +22,18 @@ type fakeAccount struct {
 	refused  bool
 	fail     error           // what ReturnDue reports after returning the due ones
 	followed []mail.Followed // what the next Follow reports
+	splits   int             // SplitNew calls
 }
 
 func (a *fakeAccount) Follow(context.Context, time.Time) ([]mail.Followed, error) {
 	out := a.followed
 	a.followed = nil
 	return out, nil
+}
+
+func (a *fakeAccount) SplitNew(context.Context, time.Time) (int, error) {
+	a.splits++
+	return 0, nil
 }
 
 func (a *fakeAccount) ReturnDue(_ context.Context, now time.Time) ([]mail.Returned, error) {
@@ -121,6 +127,9 @@ func TestSchedulerKeyAndReturn(t *testing.T) {
 	accounts["key-secret"].followed = []mail.Followed{{Rule: "follow-to-reply", IDs: []string{"r1"}}}
 	s2.Tick(context.Background())
 	accounts["key-secret"].fail = nil
+	if got := accounts["key-secret"].splits; got != 3 {
+		t.Errorf("every tick splits new newsletters, also when a reminder fails: %d splits in 3 ticks", got)
+	}
 
 	entries, err := c.Log.Entries(func(audit.Entry) bool { return true })
 	if err != nil {
