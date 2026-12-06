@@ -1529,6 +1529,10 @@
             "description": "The host of link, for Read on \u003csite\u003e",
             "type": "string"
           },
+          "subject": {
+            "description": "Subject of the message",
+            "type": "string"
+          },
           "text": {
             "description": "The whole story as safe HTML (p, h3, ul, ol, li, table, strong, em, br and links): only when one message's stories are read",
             "type": "string"
@@ -1552,6 +1556,7 @@
           "sender",
           "receivedAt",
           "unread",
+          "subject",
           "title",
           "lead",
           "picture",

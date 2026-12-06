@@ -488,7 +488,7 @@ type inline struct {
 	b      strings.Builder
 	plain  strings.Builder
 	links  []string
-	tags  []string // the tags written and not yet closed
+	tags   []string // the tags written and not yet closed
 	spaced bool     // the run ends in a space
 }
 

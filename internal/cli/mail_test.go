@@ -328,13 +328,13 @@ func (s *stubMail) ShowImages(_ context.Context, sender string, show bool) error
 
 func (s *stubMail) UpdateStories(_ context.Context, p mail.Page, _ string) ([]mail.Story, error) {
 	return []mail.Story{{ID: "u1.0", MessageID: "u1", Title: "The school street stays", Lead: "Twelve weeks of trial",
-		Sender: jmap.Address{Name: "Stadslab", Email: "lab@stadslab.test"}, Site: "stadslab.test", Unread: true}},
+			Sender: jmap.Address{Name: "Stadslab", Email: "lab@stadslab.test"}, Site: "stadslab.test", Unread: true}},
 		s.record(fmt.Sprintf("UpdateStories %d %d", p.Offset, p.Limit))
 }
 
 func (s *stubMail) Stories(_ context.Context, id, _ string) ([]mail.Story, error) {
 	return []mail.Story{{ID: id + ".0", MessageID: id, Title: "Four more streets try it in spring", Link: "https://stadslab.test/trial", Site: "stadslab.test",
-		Sender: jmap.Address{Name: "Stadslab", Email: "lab@stadslab.test"}, Text: "<p>Want a trial in your street?</p><ul><li>Tell us before 31 January.</li></ul>"}},
+			Sender: jmap.Address{Name: "Stadslab", Email: "lab@stadslab.test"}, Text: "<p>Want a trial in your street?</p><ul><li>Tell us before 31 January.</li></ul>"}},
 		s.record("Stories " + id)
 }
 

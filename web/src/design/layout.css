@@ -19,4 +19,20 @@
   .bar[data-testid="selection-bar"] .clear { position: absolute; top: var(--space-2); right: var(--space-2); min-height: var(--control-l); }
   .bar[data-testid="selection-bar"] .break { display: block; flex-basis: 100%; height: 0; }
   .bar[data-testid="selection-bar"] .sep { display: none; }
+  /* The calm header of Updates and Receipts: Clear all beside the title, the toolbar below. */
+  main .head.calm { grid-template-areas: "title clear" "tools tools"; }
+  /* Updates as a magazine (row 16): one column, each story a row with its picture small at the right. */
+  main .magazine { gap: var(--space-6); }
+  main .magazine .lead { grid-template-columns: 1fr; gap: var(--space-4); }
+  main .magazine .lead .title { font-size: var(--display-s-size); line-height: var(--display-s-line); }
+  main .magazine .grid, main .skeleton .grid, main .story-page .grid { grid-template-columns: 1fr; gap: var(--space-5); }
+  main .magazine .story { display: grid; grid-template-columns: 1fr var(--space-16); column-gap: var(--space-4); }
+  main .magazine .story > :not(img) { grid-column: 1; }
+  main .magazine .story img { grid-column: 2; grid-row: 1 / span 3; aspect-ratio: 1; margin: 0; }
+  main .magazine .story.card { padding: 0; background: none; }
+  main .skeleton .block.big { width: 100%; }
+  main .story-page { gap: var(--space-6); }
+  main .story-page .actions { flex-direction: column; align-items: stretch; text-align: center; }
+  main .story-page .actions .btn-primary { justify-content: center; }
+  main .story-page .hide { margin: 0 auto; }
 }

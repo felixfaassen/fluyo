@@ -63,16 +63,28 @@ export interface Summary {
   matches?: string[];
 }
 
-/** An update in the reading view: the whole message as text; pictures counts the pictures it left out. */
-export interface Reading {
+/** A story of a newsletter in Updates, as list-stories and read-stories give it. */
+export interface Story {
+  /** The message id, a dot and the story's place in it. */
   id: string;
-  threadId: string;
+  messageId: string;
+  sender: Address;
   receivedAt: string;
-  from: Address[] | null;
-  subject: string;
   unread: boolean;
-  text: string;
-  pictures: number;
+  subject: string;
+  title: string;
+  /** The first paragraph, as text. */
+  lead: string;
+  /** A URL that may load now, or null. */
+  picture: string | null;
+  link: string;
+  site: string;
+  images: "none" | "blocked" | "allowed";
+  /** The newsletter did not split: show it in its own layout. */
+  whole: boolean;
+  plain: boolean;
+  /** Safe HTML, from read-stories only. */
+  text?: string;
 }
 
 /** A search: the typed text, which may carry from:, has:attachment and in:, and the picked filters. */
@@ -323,8 +335,10 @@ export const api = {
   },
   /** Where a file downloads: the session cookie signs a plain link in. */
   fileHref: (f: Pick<MailFile, "blobId" | "name" | "type">) => `${mail}/files/${encodeURIComponent(f.blobId)}?${new URLSearchParams({ name: f.name, type: f.type })}`,
-  /** Updates as text, newest first, without the senders hidden from the reading view. */
-  updates: async (offset: number, limit = 10) => (await call<{ items: Reading[] }>(`${mail}/updates?offset=${offset}&limit=${limit}`)).items,
+  /** The stories in Updates, newest newsletter first; offset and limit count stories. */
+  stories: async (offset: number, limit = 30) => (await call<{ items: Story[] }>(`${mail}/updates/stories?offset=${offset}&limit=${limit}`)).items,
+  /** Every story of one newsletter, with its text. */
+  messageStories: async (id: string) => (await call<{ items: Story[] }>(`${mail}/messages/${encodeURIComponent(id)}/stories`)).items,
   /** Marks the updates read in one change; the undo list holds the ones that were unread. */
   markRead: async (ids: string[]) => (await call<{ undo: Before[] }>(`${mail}/updates/read`, post({ ids }))).undo,
   hidden: async () => (await call<{ senders: string[] | null }>(`${mail}/updates/hidden`)).senders ?? [],

@@ -26,6 +26,7 @@ type Story struct {
 	Sender     jmap.Address `json:"sender" doc:"Sender of the message"`
 	ReceivedAt time.Time    `json:"receivedAt" doc:"When the message arrived"`
 	Unread     bool         `json:"unread" doc:"True until the message is read"`
+	Subject    string       `json:"subject" doc:"Subject of the message"`
 	Title      string       `json:"title" doc:"The story's heading as the sender wrote it; a story without one takes its first sentence, a message that did not split its subject"`
 	Lead       string       `json:"lead" doc:"The first paragraph, as plain text; may be empty"`
 	Picture    *string      `json:"picture" doc:"URL of the story's picture; null when it has none or its picture is on the web and the sender's pictures are blocked"`
@@ -321,7 +322,7 @@ func (m *Mail) Stories(ctx context.Context, id, pictures string) ([]Story, error
 func story(e storyEmail, sp Split, i int, pictures string, allow []string) Story {
 	s := sp.Stories[i]
 	st := Story{
-		ID: e.ID + "." + strconv.Itoa(i), MessageID: e.ID, ReceivedAt: e.ReceivedAt, Unread: !e.Keywords["$seen"],
+		ID: e.ID + "." + strconv.Itoa(i), MessageID: e.ID, ReceivedAt: e.ReceivedAt, Unread: !e.Keywords["$seen"], Subject: e.Subject,
 		Title: s.Title, Lead: s.Lead, Link: s.Link, Whole: s.Whole, Plain: s.Plain, Text: s.Text, Images: ImagesNone,
 	}
 	if len(e.From) > 0 {

@@ -30,7 +30,10 @@ async function stub(page: Page, origin: string) {
   const s = { allowed: false, calls: [] as string[], remote: 0 };
   await page.route("**/auth/me", (r) => json(r, { user: "felix" }));
   await page.route("**/api/v1/mail/streams/*", (r) => json(r, { items: [] }));
-  await page.route("**/api/v1/mail/updates?*", (r) => json(r, { items: new URL(r.request().url()).searchParams.get("offset") === "0" ? [update] : [] }));
+  // A newsletter that did not split: its one story shows the mail in its own layout.
+  const story = { id: "u1.0", messageId: "u1", sender: update.from[0], receivedAt: now, unread: false, subject: update.subject, title: update.subject,
+    lead: "", picture: null, link: "", site: "", images: "blocked", whole: true, plain: false, text: "" };
+  await page.route("**/api/v1/mail/messages/u1/stories", (r) => json(r, { items: [story] }));
   await page.route("**/api/v1/mail/updates/hidden", (r) => json(r, { senders: [] }));
   await page.route("**/api/v1/mail/messages/u1/article", (r) =>
     json(r, { id: "u1", html: doc(origin, s.allowed), images: s.allowed ? "allowed" : "blocked", hero: "" }),
@@ -56,9 +59,10 @@ async function stub(page: Page, origin: string) {
 const loaded = (page: Page, id: string) =>
   page.frameLocator('[data-testid="article-frame"]').locator(`#${id}`).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
 
-test("an update shows in its own layout: nothing runs, web pictures wait for Show images, z blocks them again, and the conversation page shows the same", async ({ page, baseURL }) => {
+test("a newsletter that did not split shows in its own layout: nothing runs, web pictures wait for Show images, z blocks them again, and the conversation page shows the same", async ({ page, baseURL }) => {
   const s = await stub(page, new URL(baseURL ?? "").origin);
-  await page.goto("/stream/updates?view=reading");
+  await page.goto("/updates/story/u1.0");
+  await expect(page.getByText("Fluyo found no separate stories in this newsletter, so it shows as Stadslab Utrecht sent it.")).toBeVisible();
 
   const frame = page.frameLocator('[data-testid="article-frame"]');
   await expect(frame.getByRole("heading", { name: "Stadslab" })).toBeVisible();

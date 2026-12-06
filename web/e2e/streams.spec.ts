@@ -56,7 +56,7 @@ test("a new sender is decided into Updates, then Updates is cleared and the clea
 
   await page.getByRole("navigation", { name: "Mail" }).getByRole("link", { name: /Updates/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Updates");
-  await expect(page.getByText("2 unread, 2 in all.")).toBeVisible();
+  await expect(page.getByText("Newest first. 2 unread of 2.")).toBeVisible();
   await expect(page.getByRole("link", { name: /Three cities that took cars off the canal/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Clear all" }).click();

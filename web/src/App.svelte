@@ -24,6 +24,7 @@
   import SearchPage from "./pages/SearchPage.svelte";
   import SignatureAdminPage from "./pages/SignatureAdminPage.svelte";
   import SignaturePage from "./pages/SignaturePage.svelte";
+  import StoryPage from "./pages/StoryPage.svelte";
   import StreamPage from "./pages/StreamPage.svelte";
   import ThreadPage from "./pages/ThreadPage.svelte";
 
@@ -38,6 +39,8 @@
     if (draft) return { page: "compose" as const, id: draft[1] ? decodeURIComponent(draft[1]) : "" };
     const m = route.path.match(/^\/(message|reply)\/(.+)$/);
     if (m) return { page: "thread" as const, id: decodeURIComponent(m[2]), focus: m[1] === "reply", trash: new URLSearchParams(route.search).get("trash") === "true" };
+    const story = route.path.match(/^\/updates\/story\/(.+)$/);
+    if (story) return { page: "story" as const, id: decodeURIComponent(story[1]) };
     const folder = route.path.match(/^\/folder\/(.+)$/);
     if (folder) return { page: "folder" as const, id: decodeURIComponent(folder[1]) };
     const sender = route.path.match(/^\/sender\/(.+)$/);
@@ -50,6 +53,7 @@
     view.page === "stream" ? view.stream
     : view.page === "folder" ? view.id
     : view.page === "thread" ? (view.trash ? "trash" : view.focus ? "toreply" : "inbox")
+    : view.page === "story" ? "updates"
     : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" ? view.page : view.page.startsWith("signature") ? "settings" : "",
   );
   // The list a selection bar acts on, and which actions it offers there.
@@ -66,6 +70,7 @@
   const pageName = $derived(
     view.page === "stream" ? nameOf(view.stream)
     : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
+    : view.page === "story" ? "Updates"
     : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : view.page === "files" ? "Files" : "Conversation",
   );
 
@@ -138,7 +143,11 @@
     const m = row ? item(row.dataset.row ?? "") : undefined;
     const done = () => e.preventDefault();
 
-    if (k === "j" || k === "k") {
+    if (here.reading?.[k]) {
+      // The magazine and an opened story: their own keys come before the list keys.
+      done();
+      here.reading[k]();
+    } else if (k === "j" || k === "k") {
       if (!rs.length) return;
       done();
       const n = Math.min(Math.max((i < 0 ? 0 : i) + (k === "j" ? 1 : -1), 0), rs.length - 1);
@@ -190,11 +199,8 @@
       done();
       f();
     } else if (here.reading) {
-      // The reading view of Updates: n, and none of the conversation keys.
-      const f = here.reading[k];
-      if (!f) return;
-      done();
-      f();
+      // The magazine and an opened story: none of the conversation keys.
+      return;
     } else if (view.page === "stream" && view.stream === "newsenders" && decisions[k]) {
       const addr = m?.from?.[0]?.email?.toLowerCase();
       if (!m || !addr) return;
@@ -311,6 +317,8 @@
         <SignatureAdminPage />
       {:else if view.page === "thread"}
         <ThreadPage id={view.id} focus={view.focus} trash={view.trash} onsent={announce} />
+      {:else if view.page === "story"}
+        <StoryPage id={view.id} />
       {:else if view.page === "folder"}
         <FolderPage kind="folder" id={view.id} />
       {:else if view.stream === "archive" || view.stream === "trash"}
