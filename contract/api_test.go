@@ -214,6 +214,14 @@ func registerAs(hc *http.Client, endpoint, name string) (string, error) {
 func createAccount(t *testing.T, hc *http.Client, admin, name string) string {
 	t.Helper()
 	password := randHex(16)
+	id := newAccount(t, hc, admin, name, password)
+	t.Cleanup(func() { destroyAccount(t, hc, admin, name, id) })
+	return password
+}
+
+// newAccount creates a user account with password and returns its id; it stays until destroyed.
+func newAccount(t *testing.T, hc *http.Client, admin, name, password string) string {
+	t.Helper()
 	var dom struct {
 		List []struct{ ID, Name string } `json:"list"`
 	}
@@ -239,16 +247,18 @@ func createAccount(t *testing.T, hc *http.Client, admin, name string) string {
 	if id == "" {
 		t.Fatalf("account %s not created", name)
 	}
-	t.Cleanup(func() {
-		var out struct {
-			Destroyed []string `json:"destroyed"`
-		}
-		adminCall(t, hc, admin, fmt.Sprintf(`["x:Account/set",{"destroy":[%q]},"0"]`, id), &out)
-		if len(out.Destroyed) != 1 {
-			t.Errorf("account %s not removed", name)
-		}
-	})
-	return password
+	return id
+}
+
+func destroyAccount(t *testing.T, hc *http.Client, admin, name, id string) {
+	t.Helper()
+	var out struct {
+		Destroyed []string `json:"destroyed"`
+	}
+	adminCall(t, hc, admin, fmt.Sprintf(`["x:Account/set",{"destroy":[%q]},"0"]`, id), &out)
+	if len(out.Destroyed) != 1 {
+		t.Errorf("account %s not removed", name)
+	}
 }
 
 // adminAuth reads the administrator from Secret stalwart-admin as a Basic credential.
