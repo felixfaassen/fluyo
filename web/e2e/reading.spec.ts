@@ -105,6 +105,20 @@ test("the reading view marks what was scrolled past in one batch that z undoes, 
   await page.waitForTimeout(2500);
   expect(s.calls.filter((c) => c.startsWith("read"))).toEqual(["read u1,u2"]);
 
+  // Space on a Jump to chip clicks it: the update the jump moves past the top stays unread.
+  await updates.nth(0).focus();
+  await page.getByRole("navigation", { name: "Jump to a sender" }).getByRole("button", { name: /Pakhuis Agenda/ }).focus();
+  await page.keyboard.press(" ");
+  await expect(updates.nth(2)).toBeFocused();
+  await page.waitForTimeout(2500);
+  expect(s.calls.filter((c) => c.startsWith("read"))).toEqual(["read u1,u2"]);
+
+  // j scrolls to the next update, so the one it leaves above the top was read.
+  await updates.nth(0).focus();
+  await page.keyboard.press("j");
+  await expect(updates.nth(1)).toBeFocused();
+  await expect.poll(() => s.calls.filter((c) => c.startsWith("read"))).toEqual(["read u1,u2", "read u1"]);
+
   // n jumps to the next sender: from Stadslab Utrecht's first update past its second, to Pakhuis Agenda.
   await updates.nth(0).focus();
   await page.keyboard.press("n");
