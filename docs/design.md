@@ -13,7 +13,7 @@ canvas rows, rendered headless; export them again when a row changes.
 
 ## Screens and issues
 
-The canvas has fifteen numbered rows. Each row maps to the issues that build it.
+The canvas has sixteen numbered rows. Each row maps to the issues that build it.
 
 | Row on the canvas | Issues |
 | --- | --- |
@@ -32,6 +32,7 @@ The canvas has fifteen numbered rows. Each row maps to the issues that build it.
 | 13. Search | #56; the results while typing are #66 |
 | 14. The keyboard | #51: the selected row, the key sheet behind `?`, where the selection goes after an action |
 | 15. New components and layout tokens | #50 for the token frame; each component goes with the issue of the screen that uses it |
+| 16. Updates as a magazine | #83: every story of a newsletter is an article, the calm header of Updates and Receipts |
 
 ## The rows
 
@@ -65,6 +66,9 @@ shows its description while blocked, and "See the original layout" opens it at t
 sent. Plain-text mail stays text.
 
 ![Canvas row 4. Updates as articles](images/design/row-04-updates-as-articles.png)
+
+Row 16 turns the reading view into a magazine of stories; the column of whole updates above is
+where it started.
 
 ### 5. A thread and writing
 
@@ -138,6 +142,47 @@ Clear stays at the right of the first line; `v` opens More on Move to….
 ### 15. New components and layout tokens
 
 ![Canvas row 15. New components and layout tokens](images/design/row-15-new-components-and-layout-tokens.png)
+
+### 16. Updates as a magazine
+
+The reading view of Updates as a magazine (#83): each newsletter split into its stories, the newest
+story with a picture as the lead, then Today, Yesterday and Earlier this week in three columns. A
+story with a picture shows it above its title; one without is a text card. An unread newsletter's
+stories carry a dot. The magazine holds the last seven days; older stories stay in the list.
+
+![Canvas row 16. Updates as a magazine](images/design/row-16-updates-as-a-magazine.png)
+
+An opened story (`/updates/story/<id>`): its title, the sender and the newsletter it came from, its
+picture and text, then Read on the sender's site, See the original mail and Hide the sender here,
+and More from this newsletter. `j` and `k` go to the next and previous story, `u` back to the
+magazine.
+
+![Canvas row 16. An opened story](images/design/row-16-updates-as-a-magazine-an-opened-story.png)
+
+On a phone the magazine is one column, each story a row with its picture small at the right.
+
+![Canvas row 16. On a phone](images/design/row-16-updates-as-a-magazine-on-a-phone.png)
+
+The calm header of Updates and Receipts: the title with one subtitle, then one toolbar with the
+view toggle on the left and Search, All keys and Clear all on the right.
+
+![Canvas row 16. The header](images/design/row-16-updates-as-a-magazine-the-header.png)
+
+A sender whose pictures are blocked: their stories show as text cards, with one hint to load them.
+
+![Canvas row 16. Pictures blocked](images/design/row-16-updates-as-a-magazine-pictures-blocked.png)
+
+Plain-text mail is one story in its own words; a newsletter without separate stories shows as its
+sender sent it.
+
+![Canvas row 16. Plain text and not split](images/design/row-16-updates-as-a-magazine-plain-text-and-not-split.png)
+
+![Canvas row 16. Empty and loading](images/design/row-16-updates-as-a-magazine-empty-and-loading.png)
+
+How Fluyo finds the stories: by the newsletter's headings, by repeated cards with a picture, a title
+and a link, and by repeated table sections; the header and the footer stay out.
+
+![Canvas row 16. How stories are found](images/design/row-16-updates-as-a-magazine-how-stories-are-found.png)
 
 ## Tokens: one source
 
