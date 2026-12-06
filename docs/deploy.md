@@ -192,7 +192,7 @@ hand. Sign in as `demo` with the password `fluyo-demo-dev-only`; the command pri
 That password is for a local dev instance only. Each run removes the account and creates it again,
 so two runs give the same state. It runs against a local context only (rancher-desktop,
 docker-desktop, orbstack, minikube, colima, `kind-*`, `k3d-*`); `FLUYO_SEED_FORCE=1` allows any
-other.
+other, and demo then gets a random password, printed at the end.
 
 | Where | What |
 | --- | --- |

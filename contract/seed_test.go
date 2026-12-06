@@ -3,12 +3,10 @@
 package contract
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/mail"
 	"os"
@@ -23,11 +21,11 @@ import (
 	"github.com/felixfaassen/fluyo/internal/jmap"
 )
 
-// The demo account `make seed` fills. The password is for a local dev instance only.
+// The demo account `make seed` fills. The fixed password is for a local dev instance only.
 const (
-	demoUser     = "demo"
-	demoPassword = "fluyo-demo-dev-only"
-	seedDir      = "../testdata/seed"
+	demoUser      = "demo"
+	localPassword = "fluyo-demo-dev-only"
+	seedDir       = "../testdata/seed"
 )
 
 // localContexts are the kubectl contexts of a dev machine; any other needs FLUYO_SEED_FORCE=1.
@@ -43,11 +41,13 @@ func TestSeed(t *testing.T) {
 	if os.Getenv("FLUYO_SEED") != "1" {
 		t.Skip("run with make seed")
 	}
-	if !slices.Contains(localContexts, kubeContext) && !strings.HasPrefix(kubeContext, "kind-") && !strings.HasPrefix(kubeContext, "k3d-") &&
-		os.Getenv("FLUYO_SEED_FORCE") != "1" {
-		t.Fatalf("context %q is not a local one; set FLUYO_SEED_FORCE=1 to seed it anyway", kubeContext)
+	password := localPassword
+	if !slices.Contains(localContexts, kubeContext) && !strings.HasPrefix(kubeContext, "kind-") && !strings.HasPrefix(kubeContext, "k3d-") {
+		if os.Getenv("FLUYO_SEED_FORCE") != "1" {
+			t.Fatalf("context %q is not a local one; set FLUYO_SEED_FORCE=1 to seed it anyway", kubeContext)
+		}
+		password = randHex(16) // an instance others may reach gets no well-known password
 	}
-	start := time.Now()
 	hc := httpClient(t, instanceTLS(t))
 	admin := adminAuth(t)
 
@@ -62,11 +62,14 @@ func TestSeed(t *testing.T) {
 			destroyAccount(t, hc, admin, a.Name, a.ID)
 		}
 	}
-	newAccount(t, hc, admin, demoUser, demoPassword)
+	newAccount(t, hc, admin, demoUser, password)
 	demoAddr := demoUser + "@" + domain
-	d := &demoClient{t: t, session: webLogin(t, hc, demoUser, demoPassword)}
-	d.call("GET", "/api/v1/mail/streams/newsenders", nil, 200, nil) // Fluyo makes its folders on the first call
-	tok, _ := login(t, hc, demoUser, demoPassword, "")
+	// The web app's calls: the session cookie, with Fluyo-Client: web; call falls back to the
+	// cookie when its bearer token is empty.
+	session := webLogin(t, hc, demoUser, password)
+	web := map[string]string{"Fluyo-Client": "web", "Cookie": session.Name + "=" + session.Value}
+	call(t, "", web, "GET", "/api/v1/mail/streams/newsenders", nil, 200, nil) // Fluyo makes its folders on the first call
+	tok, _ := login(t, hc, demoUser, password, "")
 	im := newImporter(t, hc, tok)
 	t.Log("OK demo recreated and signed in to the web app")
 
@@ -157,12 +160,12 @@ func TestSeed(t *testing.T) {
 		decide[s] = "updates"
 	}
 	for sender, decision := range decide {
-		d.call("POST", "/api/v1/mail/senders/decide", map[string]string{"sender": sender, "decision": decision}, 204, nil)
+		call(t, "", web, "POST", "/api/v1/mail/senders/decide", map[string]string{"sender": sender, "decision": decision}, 204, nil)
 	}
-	inbox := d.waitStream("inbox", func(ms []item) bool { return len(ms) == 13 })
-	d.waitStream("newsenders", func(ms []item) bool { return len(ms) == 3 })
-	d.waitStream("updates", func(ms []item) bool { return len(ms) == 7 })
-	d.waitStream("receipts", func(ms []item) bool { return len(ms) == 2 })
+	inbox := waitStreamFor(t, web, "inbox", time.Minute, func(ms []item) bool { return len(ms) == 13 })
+	waitStreamFor(t, web, "newsenders", time.Minute, func(ms []item) bool { return len(ms) == 3 })
+	waitStreamFor(t, web, "updates", time.Minute, func(ms []item) bool { return len(ms) == 7 })
+	waitStreamFor(t, web, "receipts", time.Minute, func(ms []item) bool { return len(ms) == 2 })
 	t.Log("OK every sender screened")
 
 	// What the person did: read all but one, sorted a few, deleted one, started a draft.
@@ -177,25 +180,32 @@ func TestSeed(t *testing.T) {
 	}
 	for _, m := range inbox {
 		if m.Subject != "Question about the quote" {
-			d.call("PUT", "/api/v1/mail/messages/"+m.ID+"/seen", nil, 204, nil)
+			call(t, "", web, "PUT", "/api/v1/mail/messages/"+m.ID+"/seen", nil, 204, nil)
 		}
 	}
-	d.call("PUT", "/api/v1/mail/conversations/to-reply", map[string]any{"ids": []string{byS("Can you check the lease before Friday?")}}, 200, nil)
-	d.call("PUT", "/api/v1/mail/conversations/keep", map[string]any{"ids": []string{byS("Wifi and door code for the new office")}}, 200, nil)
-	d.call("POST", "/api/v1/mail/conversations/delete", map[string]any{"ids": []string{byS("Lunch on Thursday?")}}, 200, nil)
-	d.call("POST", "/api/v1/mail/drafts", map[string]any{"to": []any{map[string]string{"name": "Sanne de Vries", "email": "sanne@bouwbureau-devries.test"}},
+	call(t, "", web, "PUT", "/api/v1/mail/conversations/to-reply", map[string]any{"ids": []string{byS("Can you check the lease before Friday?")}}, 200, nil)
+	call(t, "", web, "PUT", "/api/v1/mail/conversations/keep", map[string]any{"ids": []string{byS("Wifi and door code for the new office")}}, 200, nil)
+	call(t, "", web, "POST", "/api/v1/mail/conversations/delete", map[string]any{"ids": []string{byS("Lunch on Thursday?")}}, 200, nil)
+	call(t, "", web, "POST", "/api/v1/mail/drafts", map[string]any{"to": []any{map[string]string{"name": "Sanne de Vries", "email": "sanne@bouwbureau-devries.test"}},
 		"subject": "Notes for Monday", "text": "Hi Sanne,\n\nA few things for Monday on site:\n- the kitchen wall"}, 201, nil)
 
 	// Remind me: the first reminder from the web app creates the scheduler's key. A key left from
 	// the demo account of an earlier run is refused at the scheduler's next tick and dropped; until
 	// a fresh key exists, setting the reminder again asks for one.
+	newestKey := func() (e audit.Entry) {
+		var out struct{ Items []audit.Entry }
+		call(t, "", web, "GET", "/api/v1/audit?limit=1&operation=create-scheduler-key", nil, 200, &out)
+		if len(out.Items) == 1 {
+			e = out.Items[0]
+		}
+		return e
+	}
+	before := newestKey().Time // the server's clock, as in every entry; zero without one
 	nextWeek := time.Now().AddDate(0, 0, 7).Truncate(time.Hour)
 	venue := map[string]any{"ids": []string{byS("Venue for the January kickoff")}, "at": nextWeek}
 	for deadline := time.Now().Add(3 * time.Minute); ; {
-		d.call("PUT", "/api/v1/mail/conversations/remind", venue, 200, nil)
-		var out struct{ Items []audit.Entry }
-		d.call("GET", "/api/v1/audit?limit=1&operation=create-scheduler-key", nil, 200, &out)
-		if len(out.Items) == 1 && out.Items[0].Time.After(start) && out.Items[0].Status == 201 {
+		call(t, "", web, "PUT", "/api/v1/mail/conversations/remind", venue, 200, nil)
+		if e := newestKey(); e.Time.After(before) && e.Status == 201 {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -203,8 +213,8 @@ func TestSeed(t *testing.T) {
 		}
 		time.Sleep(15 * time.Second)
 	}
-	d.call("PUT", "/api/v1/mail/conversations/remind", map[string]any{"ids": []string{byS("Call me back about the invoice")}, "at": time.Now().Add(time.Minute)}, 200, nil)
-	d.waitStreamFor("inbox", 4*time.Minute, func(ms []item) bool {
+	call(t, "", web, "PUT", "/api/v1/mail/conversations/remind", map[string]any{"ids": []string{byS("Call me back about the invoice")}, "at": time.Now().Add(time.Minute)}, 200, nil)
+	waitStreamFor(t, web, "inbox", 4*time.Minute, func(ms []item) bool {
 		return slices.ContainsFunc(ms, func(m item) bool { return m.Back && m.Subject == "Call me back about the invoice" })
 	})
 	t.Log("OK one reminder came back to the Inbox, one waits for next week")
@@ -212,7 +222,7 @@ func TestSeed(t *testing.T) {
 	// The summary: what demo sees, against what the seed made.
 	count := func(path string, key string) int {
 		var out map[string]json.RawMessage
-		d.call("GET", path, nil, 200, &out)
+		call(t, "", web, "GET", path, nil, 200, &out)
 		var list []json.RawMessage
 		_ = json.Unmarshal(out[key], &list)
 		return len(list)
@@ -243,7 +253,7 @@ func TestSeed(t *testing.T) {
 		fmt.Printf("%-12s %5d %5d%s\n", r.name, n, r.want, mark)
 	}
 	var conv struct{ Items []item }
-	d.call("GET", "/api/v1/mail/streams/inbox?limit=100", nil, 200, &conv)
+	call(t, "", web, "GET", "/api/v1/mail/streams/inbox?limit=100", nil, 200, &conv)
 	for _, m := range conv.Items {
 		if strings.HasSuffix(m.Subject, subject) && m.Count != 7 {
 			t.Errorf("the conversation with Sanne holds %d messages, want 7", m.Count)
@@ -255,7 +265,7 @@ func TestSeed(t *testing.T) {
 	if bad {
 		t.Fatal("a count differs from what the seed made")
 	}
-	fmt.Printf("\nSign in as %s (%s), password %s: for a local dev instance only.\n\n", demoUser, demoAddr, demoPassword)
+	fmt.Printf("\nSign in as %s (%s), password %s.\n\n", demoUser, demoAddr, password)
 }
 
 type item struct {
@@ -271,60 +281,17 @@ func reSubject(s string, i int) string {
 	return s
 }
 
-// demoClient calls the API as the web app does: with the session cookie and Fluyo-Client: web.
-type demoClient struct {
-	t       *testing.T
-	session *http.Cookie
-}
-
-func (d *demoClient) do(method, path, ctype string, body io.Reader, status int, out any) {
-	d.t.Helper()
-	req, _ := http.NewRequest(method, apiBase+path, body)
-	req.AddCookie(d.session)
-	req.Header.Set("Fluyo-Client", "web")
-	req.Header.Set("Content-Type", ctype)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		d.t.Fatal(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	b, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != status {
-		d.t.Fatalf("%s %s: HTTP %d, want %d: %s", method, path, resp.StatusCode, status, b)
-	}
-	if out != nil {
-		if err := json.Unmarshal(b, out); err != nil {
-			d.t.Fatal(err)
-		}
-	}
-}
-
-func (d *demoClient) call(method, path string, in any, status int, out any) {
-	d.t.Helper()
-	var body io.Reader
-	if in != nil {
-		b, _ := json.Marshal(in)
-		body = bytes.NewReader(b)
-	}
-	d.do(method, path, "application/json", body, status, out)
-}
-
-// waitStream lists stream by message until ok holds, for up to a minute, and returns the list.
-func (d *demoClient) waitStream(stream string, ok func([]item) bool) []item {
-	d.t.Helper()
-	return d.waitStreamFor(stream, time.Minute, ok)
-}
-
-func (d *demoClient) waitStreamFor(stream string, wait time.Duration, ok func([]item) bool) []item {
-	d.t.Helper()
+// waitStreamFor lists stream by message until ok holds, for up to wait, and returns the list.
+func waitStreamFor(t *testing.T, hdr map[string]string, stream string, wait time.Duration, ok func([]item) bool) []item {
+	t.Helper()
 	for deadline := time.Now().Add(wait); ; {
 		var out struct{ Items []item }
-		d.call("GET", "/api/v1/mail/streams/"+stream+"?by=message&limit=100", nil, 200, &out)
+		call(t, "", hdr, "GET", "/api/v1/mail/streams/"+stream+"?by=message&limit=100", nil, 200, &out)
 		if ok(out.Items) {
 			return out.Items
 		}
 		if time.Now().After(deadline) {
-			d.t.Fatalf("%s did not reach the expected state in %s: %d messages", stream, wait, len(out.Items))
+			t.Fatalf("%s did not reach the expected state in %s: %d messages", stream, wait, len(out.Items))
 		}
 		time.Sleep(2 * time.Second)
 	}
