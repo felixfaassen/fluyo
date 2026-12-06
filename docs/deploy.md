@@ -75,8 +75,10 @@ The public host is the name the browser and the CLI reach the instance on; the h
 mail server's own name (SMTP greeting, message ids).
 
 **Admins.** The accounts that may set the signature for everyone are the `--admins` argument of
-the API in `deploy/fluyo/fluyo.yaml`, comma-separated. The file ships with the placeholder
-`felix@fluyo.test`; put your own accounts there before you install. See
+the API in `deploy/fluyo/fluyo.yaml`, comma-separated. Each is a Stalwart account name, the name
+you sign in with (`felix`), compared without regard to case; an email address such as
+`felix@fluyo.test` does not match. The file ships with the placeholder `felix`; put your own
+accounts there before you install. See
 [Signature](cli.md#signature).
 
 What the install sets up:

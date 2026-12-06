@@ -284,7 +284,7 @@ func (a *app) serve(args []string) error {
 	server := fs.String("server", "", "Stalwart `url` (default: the server of the last fluyo login)")
 	data := fs.String("data", "", "directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)")
 	mcpMode := fs.String("mcp", "on", "serve MCP at /mcp: on or off")
-	admins := fs.String("admins", "", "comma-separated accounts that may set the signature for everyone")
+	admins := fs.String("admins", "", "comma-separated Stalwart account names (the login name) that may set the signature for everyone")
 	public := fs.String("public-url", "", "origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
