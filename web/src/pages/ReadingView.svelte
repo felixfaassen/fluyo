@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import Avatar from "../components/Avatar.svelte";
   import Icon from "../components/Icon.svelte";
+  import MailArticle from "../components/MailArticle.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
   import { api, type ApiError, type Before, type Reading } from "../lib/api";
@@ -10,8 +11,8 @@
   import { addrOf, Batch, chips, markedText, nextSender } from "../lib/reading";
   import { announce, cursor, go, handle, here, live, markSeen, route, undo } from "../lib/state.svelte";
 
-  // The reading view of Updates, row 4 of the canvas: every update in full, newest first, ten at a
-  // time. Scrolling past an update marks it read; the marks go to the server every two seconds as one batch.
+  // The reading view of Updates, row 4 of the canvas: every update in full, in its sender's own
+  // layout when it has HTML, newest first, ten at a time. Scrolling past an update marks it read; the marks go to the server every two seconds as one batch.
   let { onclear, clearing }: { onclear: () => void; clearing: boolean } = $props();
 
   const page = 10;
@@ -233,27 +234,33 @@
     {@const name = senderName(r.from)}
     {@const next = nextSender(items, i)}
     <article class="update card focus" tabindex="-1" data-row={r.id} data-label={`${name}: ${r.subject}`} aria-labelledby={`h-${r.id}`} data-testid="update">
-      <header class="top">
-        <div class="who">
-          <Avatar person={name} size="m" />
-          <span class="t-body-strong">{name}</span>
-          <span class="t-small muted">{fullTime(r.receivedAt, now)}</span>
-          <span class="t-small state" class:read={!r.unread && !marked[r.id]}>
-            {#if marked[r.id]}<Icon name="check" />Marked read{:else if r.unread}<span class="dot" aria-hidden="true"></span>Unread{:else}Read{/if}
-          </span>
-        </div>
-        <h2 id={`h-${r.id}`} class="t-display-m subject">{r.subject || "(no subject)"}</h2>
-      </header>
-      {#if r.text.trim()}
-        <div class="text t-body-l">{r.text.trim()}</div>
-      {:else if r.pictures}
-        <div class="none">
-          <span class="t-body-strong">No text in this update</span>
-          <span class="t-small muted">{name} sent it as pictures only, and Fluyo shows mail as text. Its {r.pictures === 1 ? "picture is" : `${r.pictures} pictures are`} attached; open it to see them.</span>
-        </div>
-      {:else}
-        <p class="muted">This update has no text.</p>
-      {/if}
+      <MailArticle id={r.id} sender={addrOf(r)} {name}>
+        {#snippet top()}
+          <header class="top">
+            <div class="who">
+              <Avatar person={name} size="m" />
+              <span class="t-body-strong">{name}</span>
+              <span class="t-small muted">{fullTime(r.receivedAt, now)}</span>
+              <span class="t-small state" class:read={!r.unread && !marked[r.id]}>
+                {#if marked[r.id]}<Icon name="check" />Marked read{:else if r.unread}<span class="dot" aria-hidden="true"></span>Unread{:else}Read{/if}
+              </span>
+            </div>
+            <h2 id={`h-${r.id}`} class="t-display-m subject">{r.subject || "(no subject)"}</h2>
+          </header>
+        {/snippet}
+        {#snippet fallback()}
+          {#if r.text.trim()}
+            <div class="text t-body-l">{r.text.trim()}</div>
+          {:else if r.pictures}
+            <div class="none">
+              <span class="t-body-strong">No text in this update</span>
+              <span class="t-small muted">{name} sent it as pictures only. Its {r.pictures === 1 ? "picture is" : `${r.pictures} pictures are`} attached; open it to see them.</span>
+            </div>
+          {:else}
+            <p class="muted">This update has no text.</p>
+          {/if}
+        {/snippet}
+      </MailArticle>
       <footer class="foot">
         <a href={`/message/${encodeURIComponent(r.id)}?from=reading`} onclick={(e) => open(e, r)} class="btn btn-s btn-ghost press focus open">Open</a>
         {#if next >= 0}

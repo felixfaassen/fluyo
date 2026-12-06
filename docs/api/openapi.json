@@ -18,6 +18,39 @@
         ],
         "type": "object"
       },
+      "Article": {
+        "additionalProperties": false,
+        "properties": {
+          "hero": {
+            "description": "URL of the picture to show above the article, taken out of the layout; empty when there is none or the pictures are blocked",
+            "type": "string"
+          },
+          "html": {
+            "description": "A whole HTML document for an iframe's srcdoc, with no scripts, forms or event handlers and a Content-Security-Policy that lets pictures load only from the message itself and, when images is allowed, the web; empty when the message has no HTML",
+            "type": "string"
+          },
+          "id": {
+            "description": "Message id",
+            "type": "string"
+          },
+          "images": {
+            "description": "none: no pictures from the web; blocked: there are some and they do not load; allowed: they load, the user allowed this sender",
+            "enum": [
+              "none",
+              "blocked",
+              "allowed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "html",
+          "images",
+          "hero"
+        ],
+        "type": "object"
+      },
       "Attachment": {
         "additionalProperties": false,
         "properties": {
@@ -648,6 +681,25 @@
         },
         "required": [
           "ids"
+        ],
+        "type": "object"
+      },
+      "ImageSendersOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "senders": {
+            "description": "Addresses, and @ and a domain for anyone at it, sorted",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "senders"
         ],
         "type": "object"
       },
@@ -3020,6 +3072,50 @@
         ]
       }
     },
+    "/api/v1/mail/messages/{id}/article": {
+      "get": {
+        "description": "The message's HTML made safe for a sandboxed iframe (srcdoc, sandbox=\"allow-same-origin\" and nothing more): scripts, event handlers, forms, base and meta refresh are removed, links keep http, https and mailto only, and URLs to Fluyo itself are dropped. Pictures on the web load only for a sender in list-image-senders; tracking pixels are removed. The message's own pictures (cid:) are served by read-picture. html is empty for a message without HTML.",
+        "operationId": "read-article",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Article"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read a message in its own layout",
+        "tags": [
+          "Display"
+        ]
+      }
+    },
     "/api/v1/mail/messages/{id}/forward": {
       "post": {
         "description": "Sends the message on to To, Cc and Bcc: your text, then the original quoted under its From, Date, Subject and To, with its attachments attached. Subject defaults to Fwd: and the original subject.",
@@ -3072,6 +3168,81 @@
         "summary": "Forward a message",
         "tags": [
           "Mail"
+        ]
+      }
+    },
+    "/api/v1/mail/messages/{id}/pictures/{cid}": {
+      "get": {
+        "description": "A PNG, GIF, JPEG or WebP picture the message carries, by its Content-ID, as read-article links to it.",
+        "operationId": "read-picture",
+        "parameters": [
+          {
+            "description": "Message id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Message id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Content-ID of the picture, without angle brackets",
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "description": "Content-ID of the picture, without angle brackets",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/gif": {},
+              "image/jpeg": {},
+              "image/png": {},
+              "image/webp": {}
+            },
+            "description": "The picture",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get a picture inside a message",
+        "tags": [
+          "Display"
         ]
       }
     },
@@ -3396,6 +3567,103 @@
           }
         },
         "summary": "Decide on a sender waiting in New senders",
+        "tags": [
+          "Triage"
+        ]
+      }
+    },
+    "/api/v1/mail/senders/images": {
+      "delete": {
+        "description": "Pictures on the web load in read-article for the senders in this list; loading them tells the sender the message was opened. Pictures of the message itself always show.",
+        "operationId": "block-images",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SenderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Block a sender's pictures from the web again",
+        "tags": [
+          "Triage"
+        ]
+      },
+      "get": {
+        "operationId": "list-image-senders",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageSendersOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the senders whose pictures load",
+        "tags": [
+          "Triage"
+        ]
+      },
+      "put": {
+        "description": "Pictures on the web load in read-article for the senders in this list; loading them tells the sender the message was opened. Pictures of the message itself always show.",
+        "operationId": "show-images",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SenderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Load a sender's pictures from the web",
         "tags": [
           "Triage"
         ]

@@ -104,10 +104,11 @@ var mailVerbs = []mailVerb{
 	{name: "draft", args: "list | show <id> | delete <id>", summary: "your drafts, saved in Fluyo or any other mail app: list them, show one whole, or discard one for good",
 		nargs: -1, example: "fluyo mail draft show eaaaaab", ops: []string{"list-drafts", "read-draft", "delete-draft"},
 		flags: (*mailCmd).pageFlags, run: (*app).mailDraft},
-	{name: "updates", args: "[--limit N] [--offset N] | read <id>... | hide <sender|@domain> | show <sender|@domain> | hidden",
+	{name: "updates", args: "[--limit N] [--offset N] | read <id>... | hide <sender|@domain> | show <sender|@domain> | hidden | images [sender|@domain] | block-images <sender|@domain>",
 		summary: "Updates newest first, each message in full as text; read marks updates read (undo with fluyo mail undo); " +
-			"hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them",
-		nargs: anyArgs, example: "fluyo mail updates --limit 5", ops: []string{"read-updates", "mark-read", "hide-sender", "show-sender", "list-hidden"},
+			"hide and show take a sender out of the reading view or put them back, their mail stays in Updates; hidden lists them; " +
+			"images lets a sender's pictures on the web load in the web app (or lists those senders), block-images blocks them again",
+		nargs: anyArgs, example: "fluyo mail updates --limit 5", ops: []string{"read-updates", "mark-read", "hide-sender", "show-sender", "list-hidden", "show-images", "block-images", "list-image-senders"},
 		flags: func(c *mailCmd) {
 			// read-updates takes at most 50: whole messages are larger than list lines.
 			c.limit = c.Int("limit", 10, "number of updates, 1 to 50")

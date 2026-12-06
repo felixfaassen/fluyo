@@ -8,16 +8,17 @@ import (
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
-// mailUpdates reads Updates as text, marks updates read, and hides or shows senders in the reading view.
+// mailUpdates reads Updates as text, marks updates read, hides or shows senders in the reading
+// view, and lets a sender's pictures load or blocks them.
 func (a *app) mailUpdates(ctx context.Context, c *mailCmd) error {
 	sub := ""
 	if len(c.args) > 0 {
 		sub = c.args[0]
 	}
 	ok := map[string]bool{"": len(c.args) == 0, "hidden": len(c.args) == 1, "read": len(c.args) > 1,
-		"hide": len(c.args) == 2, "show": len(c.args) == 2}[sub]
+		"hide": len(c.args) == 2, "show": len(c.args) == 2, "images": len(c.args) <= 2, "block-images": len(c.args) == 2}[sub]
 	if !ok {
-		_, _ = fmt.Fprintln(a.errOut, "fluyo mail updates: no argument, hidden, read <id>..., hide <sender> or show <sender>")
+		_, _ = fmt.Fprintln(a.errOut, "fluyo mail updates: no argument, hidden, read <id>..., hide <sender>, show <sender>, images [sender] or block-images <sender>")
 		return errUsage
 	}
 	cl, err := a.client(ctx, c)
@@ -40,6 +41,19 @@ func (a *app) mailUpdates(ctx context.Context, c *mailCmd) error {
 			cl.Hide(ctx, c.args[1], true))
 	case "show":
 		return a.printDone(c, "Shown in the reading view again: "+c.args[1], cl.Hide(ctx, c.args[1], false))
+	case "images":
+		if len(c.args) == 2 {
+			return a.printDone(c, "Pictures from "+c.args[1]+" load from now on. Block them again with: fluyo mail updates block-images "+c.args[1],
+				cl.ShowImages(ctx, c.args[1], true))
+		}
+		senders, raw, err := cl.ImageSenders(ctx)
+		if err != nil || *c.json {
+			return a.printJSON(raw, err)
+		}
+		_, err = fmt.Fprint(a.out, strings.Join(append(senders, ""), "\n"))
+		return err
+	case "block-images":
+		return a.printDone(c, "Pictures from "+c.args[1]+" are blocked again.", cl.ShowImages(ctx, c.args[1], false))
 	case "hidden":
 		senders, raw, err := cl.Hidden(ctx)
 		if err != nil || *c.json {

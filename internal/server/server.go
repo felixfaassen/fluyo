@@ -66,6 +66,10 @@ type Mailer interface {
 	MarkRead(ctx context.Context, ids []string) ([]mail.Before, error)
 	Hide(ctx context.Context, sender string, hidden bool) error
 	Hidden(ctx context.Context) ([]string, error)
+	Article(ctx context.Context, id, cidBase string) (mail.Article, error)
+	Picture(ctx context.Context, id, cid string) ([]byte, string, error)
+	ShowImages(ctx context.Context, sender string, show bool) error
+	ImageSenders(ctx context.Context) ([]string, error)
 }
 
 // Opener returns the mail of the user who owns the access token.
@@ -516,6 +520,7 @@ func register(api huma.API, c Config) {
 	})
 	registerManage(api, c, m)
 	registerUpdates(api, m)
+	registerArticles(api, m)
 	registerCompose(api, c, m)
 	registerFiles(api, m)
 }

@@ -43,6 +43,8 @@ type senders struct {
 	Receipts []string `json:"receipts"`
 	// Hidden lists the senders hidden from the reading view of Updates; it files nothing.
 	Hidden []string `json:"hidden,omitempty"`
+	// Images lists the senders whose pictures on the web load in their articles; it files nothing.
+	Images []string `json:"images,omitempty"`
 }
 
 // list returns the list a decision writes to.

@@ -54,9 +54,17 @@ The canvas has fifteen numbered rows. Each row maps to the issues that build it.
 The reading view, one moment per frame: an update scrolled past is marked read, `n` jumps to the
 next sender, a sender hidden from the reading view with undo, a wide HTML update shown as its text
 and an update with no text, the end of the column, nothing to read, and the phone with the next ten
-loading. Updates show as text at reading width; their pictures and original layout follow in #71.
+loading.
 
 ![Canvas row 4. The reading view](images/design/row-04-the-reading-view.png)
+
+Updates as articles (#71): each update with HTML shows in its sender's own layout at reading width,
+with a hero picture when images load. Remote images stay blocked until "Show images from this
+sender", which can be undone. A wide newsletter shrinks to fit, a newsletter that is one picture
+shows its description while blocked, and "See the original layout" opens it at the width it was
+sent. Plain-text mail stays text.
+
+![Canvas row 4. Updates as articles](images/design/row-04-updates-as-articles.png)
 
 ### 5. A thread and writing
 

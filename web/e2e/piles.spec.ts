@@ -26,6 +26,8 @@ async function stub(page: Page, opts: { forbidden?: boolean } = {}) {
   await page.route("**/api/v1/mail/messages/**", (r) => {
     const [, id, action] = new URL(r.request().url()).pathname.match(/messages\/([^/]+)\/?(.*)$/)!;
     if (!action) return json(r, full(find(id)));
+    // A plain-text message has no article: it shows its text.
+    if (action === "article") return json(r, { id, html: "", images: "none", hero: "" });
     calls.push(`${r.request().method()} ${action} ${id}`);
     if (action === "reply") return json(r, { id: "sent1" }, 201);
     return r.fulfill({ status: 204 });

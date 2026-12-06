@@ -269,6 +269,26 @@ func (f *fake) Hidden(context.Context) ([]string, error) {
 	return []string{"news@pakhuis.example"}, f.err
 }
 
+func (f *fake) Article(_ context.Context, id, cidBase string) (mail.Article, error) {
+	f.calls = append(f.calls, "Article "+id+" "+cidBase)
+	return mail.Article{ID: id, HTML: "<p>x</p>", Images: mail.ImagesBlocked}, f.err
+}
+
+func (f *fake) Picture(_ context.Context, id, cid string) ([]byte, string, error) {
+	f.calls = append(f.calls, "Picture "+id+" "+cid)
+	return []byte("png"), "image/png", f.err
+}
+
+func (f *fake) ShowImages(_ context.Context, sender string, show bool) error {
+	f.calls = append(f.calls, fmt.Sprintf("ShowImages %s %v", sender, show))
+	return f.err
+}
+
+func (f *fake) ImageSenders(context.Context) ([]string, error) {
+	f.calls = append(f.calls, "ImageSenders")
+	return []string{"lab@stadslab.example"}, f.err
+}
+
 // config is an API over f with a fresh audit log; token "agent" is issued to client agent-client,
 // token "alice" belongs to alice@x.test, every other token to bob@x.test.
 func config(t *testing.T, f *fake) Config {
@@ -377,6 +397,11 @@ func TestRoutes(t *testing.T) {
 		{"GET", "/api/v1/mail/updates/hidden", "", 200, "Hidden"},
 		{"PUT", "/api/v1/mail/updates/hidden", `{"sender":"news@pakhuis.example"}`, 204, "Hide news@pakhuis.example true"},
 		{"DELETE", "/api/v1/mail/updates/hidden", `{"sender":"@pakhuis.example"}`, 204, "Hide @pakhuis.example false"},
+		{"GET", "/api/v1/mail/messages/u1/article", "", 200, "Article u1 http://example.com/api/v1/mail/messages/u1/pictures/"},
+		{"GET", "/api/v1/mail/messages/u1/pictures/logo@x", "", 200, "Picture u1 logo@x"},
+		{"GET", "/api/v1/mail/senders/images", "", 200, "ImageSenders"},
+		{"PUT", "/api/v1/mail/senders/images", `{"sender":"lab@stadslab.example"}`, 204, "ShowImages lab@stadslab.example true"},
+		{"DELETE", "/api/v1/mail/senders/images", `{"sender":"lab@stadslab.example"}`, 204, "ShowImages lab@stadslab.example false"},
 	} {
 		t.Run(c.method+" "+c.path, func(t *testing.T) {
 			f := &fake{}
@@ -385,6 +410,14 @@ func TestRoutes(t *testing.T) {
 				t.Fatalf("status %d calls %q token %q, want %d %q; body %s", rec.Code, f.calls, f.token, c.status, c.call, rec.Body)
 			}
 		})
+	}
+}
+
+func TestPictureIsServedAsAPicture(t *testing.T) {
+	rec := serve(t, &fake{}, "GET", "/api/v1/mail/messages/u1/pictures/logo@x", "tok", "")
+	if rec.Body.String() != "png" || rec.Header().Get("Content-Type") != "image/png" ||
+		rec.Header().Get("Content-Security-Policy") != "default-src 'none'; sandbox" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("picture: %v %q", rec.Header(), rec.Body)
 	}
 }
 

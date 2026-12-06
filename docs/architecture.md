@@ -221,7 +221,30 @@ and its status line offers Undo (`z`) for that batch only. `n` and the Jump to c
 sender without scrolling through the updates between, which stay unread. Hiding a sender from the
 reading view (`hide-sender`) adds the address or `@domain` to `hidden` in the Sieve script's
 `fluyo-state` line, beside the decisions: `read-updates` leaves those senders out with a `NOT from`
-filter, and their mail stays in Updates. Images and the sender's own layout are not shown yet.
+filter, and their mail stays in Updates.
+
+**Updates as articles.** The reading view and the conversation page show a message with HTML in its
+sender's own layout (`MailArticle.svelte`); plain-text mail stays text, and agents keep reading
+text from `read-updates`. `read-article` returns the HTML sanitised on the server: the
+`golang.org/x/net/html` parser with an allowlist of elements and attributes on top
+(`internal/mail/article.go`). Scripts, event handlers, forms, `base`, `meta` and `srcset` go;
+links keep `http`, `https` and `mailto` only; CSS with an escape, `image-set` or `expression` is
+dropped and `@import` removed. Every URL to Fluyo itself (relative, protocol-relative or to its own
+host) is dropped, because the frame is same-origin and carries the session cookie. The page shows
+the result in an `<iframe sandbox="allow-same-origin" srcdoc>`: no scripts, forms or popups, and a
+Content-Security-Policy meta tag (`default-src 'none'; script-src 'none'`) as a second lock.
+Same-origin lets the page size the frame to its content, scale a layout wider than the reading
+width, and open links itself with `window.open(url, "_blank", "noopener,noreferrer")`.
+
+The message's own pictures (`cid:`) are served by `read-picture` under a fixed path, from that
+message only (PNG, GIF, JPEG or WebP, never SVG), through JMAP Download. Pictures on the web are
+blocked: the sanitiser drops their URLs and the CSP allows `img-src` from the message alone. "Show
+images from this sender" (`show-images`) adds the address to `images` in the `fluyo-state` line;
+then they load directly from the sender with `referrerpolicy="no-referrer"`, tracking pixels (1 or
+2 px) removed, and the CSP adds `https:`. That is why the web app's own CSP allows `img-src
+https:`: a srcdoc frame inherits it. `z` or `block-images` blocks them again. The hero above an
+article is the first picture of the first three that is at least 400 px wide, with an aspect ratio
+between 1:1 and 3:1; there is none while pictures are blocked.
 
 **Writing a new message.** Write in the sidebar, the Write tab on a phone and `c` open New message
 (`/compose`). To, Cc and Bcc take chips; as the person types, `compose-info` gives the people to
