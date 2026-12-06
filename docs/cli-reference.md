@@ -641,7 +641,7 @@ Usage: fluyo serve [flags]
 
 Flags:
   -admins string
-    	comma-separated accounts that may set the signature for everyone
+    	comma-separated Stalwart account names (the login name) that may set the signature for everyone
   -data string
     	directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)
   -listen string

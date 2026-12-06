@@ -9,6 +9,17 @@ import (
 	"github.com/felixfaassen/fluyo/internal/audit"
 )
 
+// Stalwart's introspection names a person by their login name (felix), so --admins takes that name;
+// an email address does not match it.
+func TestIsAdminByLoginName(t *testing.T) {
+	c := Config{Admins: []string{"felix", "Noor"}}
+	for user, want := range map[string]bool{"felix": true, "Felix": true, "noor": true, "felix@fluyo.test": false, "bob": false, "": false} {
+		if got := c.isAdmin(user); got != want {
+			t.Errorf("isAdmin(%q) = %v, want %v", user, got, want)
+		}
+	}
+}
+
 func TestSignature(t *testing.T) {
 	f := &fake{}
 	c := config(t, f)
