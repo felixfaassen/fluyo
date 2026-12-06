@@ -59,7 +59,7 @@
 {/snippet}
 
 {#if m.unread}
-  <div class="wrap new" class:first class:checked class:sel data-row={m.id} data-label={`${who}, ${m.subject || "(no subject)"}`}>
+  <div class="wrap new" class:first class:checked class:row-sel={sel} data-row={m.id} data-label={`${who}, ${m.subject || "(no subject)"}`}>
   {@render pick()}
   <a {href} onclick={open} class="row focus" data-testid="message-row">
     {@render faces()}
@@ -73,7 +73,7 @@
   {@render restore()}
   </div>
 {:else}
-  <div class="wrap seen row-hover" class:checked class:sel data-row={m.id} data-label={`${who}, ${m.subject || "(no subject)"}`}>
+  <div class="wrap seen row-hover" class:checked class:row-sel={sel} data-row={m.id} data-label={`${who}, ${m.subject || "(no subject)"}`}>
   {@render pick()}
   <a {href} onclick={open} class="row focus" data-testid="message-row">
     {@render faces()}
@@ -123,10 +123,4 @@
   }
   .time { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
   .clip { display: inline-flex; }
-  /* The selected row the keys act on; only where a pointer hovers, as a phone has no keys. */
-  /* The row's frame is the focus mark there: the link inside drops its own ring. */
-  @media (hover: hover) {
-    .wrap.sel { background: var(--surface-focus); border-color: var(--accent); box-shadow: inset 0 0 0 var(--hairline) var(--accent); }
-    .wrap.sel .row.focus:focus-visible { border-color: transparent !important; box-shadow: none; }
-  }
 </style>

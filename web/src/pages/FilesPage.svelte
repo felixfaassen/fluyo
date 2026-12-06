@@ -155,7 +155,7 @@
       <div class="card list">
         {#each items as f, i (rowId(f, i))}
           {@const who = senderName(f.from)}
-          <div class="row" class:sel={cursor.id === rowId(f, i)} data-row={rowId(f, i)} data-label={`${f.name}, from ${who}`} data-testid="file-row">
+          <div class="row" class:row-sel={cursor.id === rowId(f, i)} data-row={rowId(f, i)} data-label={`${f.name}, from ${who}`} data-testid="file-row">
             <span class="tile t-caption {f.kind}" aria-hidden="true">{tile(f.kind)}</span>
             <span class="text">
               <a href={open(f)} onclick={(e) => follow(e, open(f))} class="name focus">{@render hl(f.name)}</a>
@@ -236,5 +236,6 @@
     border: var(--hairline) solid var(--border-control); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink);
   }
   mark { padding: 0; border-radius: var(--hairline); background: var(--accent-tint); color: var(--accent-ink); }
-  @media (hover: hover) { .row.sel { background: var(--surface-focus); border-color: var(--accent); } }
+  /* The keys focus the file name; the selected row's frame (row-sel in app.css) is its focus mark. */
+  @media (hover: hover) { .row.row-sel .name.focus:focus-visible { border-color: transparent !important; box-shadow: none; } }
 </style>

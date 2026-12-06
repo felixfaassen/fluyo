@@ -132,7 +132,7 @@
       <div class="card">
         {#each items as m, i (m.id)}
           {@const href = `/message/${encodeURIComponent(m.id)}`}
-          <div class="item" class:first={i === 0} class:sel={cursor.id === m.id} class:checked={selection.ids.includes(m.id)} data-row={m.id} data-label={`${senderName(m.from)}, ${m.subject || "(no subject)"}`} data-testid="pile-item">
+          <div class="item" class:first={i === 0} class:row-sel={cursor.id === m.id} class:checked={selection.ids.includes(m.id)} data-row={m.id} data-label={`${senderName(m.from)}, ${m.subject || "(no subject)"}`} data-testid="pile-item">
             <label class="pick" class:on={selection.ids.length > 0}>
               <input type="checkbox" class="focus" checked={selection.ids.includes(m.id)} onchange={(e) => tick(m.id, e.currentTarget.checked)} data-testid="select-row" /><span class="sr">Select the conversation with {senderName(m.from)}</span>
             </label>
@@ -191,10 +191,6 @@
   .pick input { width: var(--icon-s); height: var(--icon-s); margin: 0; accent-color: var(--accent); cursor: pointer; }
   .item:hover .pick, .pick:focus-within, .pick.on, .checked .pick { opacity: 1; }
   @media (hover: none) { .pick { opacity: 1; } }
-  @media (hover: hover) {
-    .item.sel { background: var(--surface-focus); box-shadow: inset 0 0 0 calc(var(--hairline) * 2) var(--accent); }
-    .item.sel .link.focus:focus-visible { border-color: transparent !important; box-shadow: none; }
-  }
   .sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-6); }
   .link {
     flex: 1 1 calc(var(--pile-min) - var(--control-l)); min-width: 0; display: grid; grid-template-columns: var(--avatar-l) minmax(0, 1fr) auto; gap: var(--space-4); align-items: start;

@@ -71,12 +71,25 @@ test("a new sender is decided with j and y from page load, without a click", asy
   await expect(page.getByTestId("sender")).toHaveCount(1);
 });
 
+test("on New senders the name link in the selected card keeps its own focus ring", async ({ page }) => {
+  await stub(page);
+  await page.goto("/stream/newsenders");
+  await expect(page.getByTestId("sender")).toHaveCount(2);
+  await page.keyboard.press("j");
+  const card = page.getByTestId("sender").nth(1);
+  await expect(card).toHaveClass(/row-sel/);
+  await page.keyboard.press("Tab");
+  const name = card.getByRole("link", { name: "Stadslab Utrecht" });
+  await expect(name).toBeFocused();
+  expect(await name.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
+});
+
 test("j, a and z archive the selected conversation, select the next and bring it back", async ({ page }) => {
   const calls = await stub(page);
   await page.goto("/");
   await expect(rows(page)).toHaveCount(4);
   // Selected on load, focus left where it was: Tab order is the page's own.
-  await expect(page.locator("[data-row].sel")).toHaveAttribute("data-row", "m1");
+  await expect(page.locator("[data-row].row-sel")).toHaveAttribute("data-row", "m1");
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 
   await page.keyboard.press("j");
@@ -90,7 +103,7 @@ test("j, a and z archive the selected conversation, select the next and bring it
   await page.keyboard.press("a");
   await expect(page.getByRole("status")).toContainText("1 conversation archived. Search still finds it. Undo with z.");
   await expect(rows(page)).toHaveCount(3);
-  await expect(page.locator("[data-row].sel")).toHaveAttribute("data-row", "m3");
+  await expect(page.locator("[data-row].row-sel")).toHaveAttribute("data-row", "m3");
   await expect(rows(page).nth(1)).toBeFocused();
   await expect(said(page)).toHaveText("Jasper Okafor, Lunch next week?, 2 of 3");
 

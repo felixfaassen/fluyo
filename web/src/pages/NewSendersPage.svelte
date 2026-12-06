@@ -64,7 +64,7 @@
         {@const name = senderName(w.first.from)}
         <!-- The card takes focus so the keys decide on the sender it shows. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <article class="sender card focus" class:sel={cursor.id === w.first.id} tabindex="0" aria-label={`${name}, ${w.addr}`} aria-busy={deciding[w.addr] || undefined} data-row={w.first.id} data-label={`${name}, ${w.first.subject || "(no subject)"}`} data-testid="sender">
+        <article class="sender card focus" class:row-sel={cursor.id === w.first.id} tabindex="0" aria-label={`${name}, ${w.addr}`} aria-busy={deciding[w.addr] || undefined} data-row={w.first.id} data-label={`${name}, ${w.first.subject || "(no subject)"}`} data-testid="sender">
           <Avatar person={name} size="xl" />
           <div class="body">
             <div class="text">
@@ -110,7 +110,6 @@
   .head { display: flex; flex-direction: column; gap: var(--space-2); }
   .intro { max-width: var(--measure-text); }
   .sub { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-6); }
-  @media (hover: hover) { .sender.sel { border-color: var(--accent); } }
   .group { display: flex; flex-direction: column; gap: var(--space-3); }
   .sender { display: grid; grid-template-columns: var(--avatar-xl) minmax(0, 1fr); gap: var(--space-4); padding: var(--space-6); }
   .body { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
