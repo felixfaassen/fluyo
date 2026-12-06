@@ -255,7 +255,6 @@ func threadOf(e *email) string {
 	return e.ID
 }
 
-// match evaluates the JMAP filters Fluyo sends: inMailbox, after and AND/OR/NOT operators.
 // onlyProps gives e with only the asked properties and its id, as JMAP does; all of it without a list.
 func onlyProps(e *email, props any) any {
 	l, ok := props.([]any)
@@ -274,6 +273,7 @@ func onlyProps(e *email, props any) any {
 	return out
 }
 
+// match evaluates the JMAP filters Fluyo sends: inMailbox, after and AND/OR/NOT operators.
 func match(f map[string]any, e *email) bool {
 	if op, ok := f["operator"].(string); ok {
 		for _, c := range f["conditions"].([]any) {

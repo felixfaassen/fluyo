@@ -229,7 +229,8 @@ Updates mail of the last day that has no stored split yet, for each account with
 The first visit to Updates in the web app (`list-stories`, or `list-stream` of `updates`) creates
 that key when the account has none, best effort: a key Stalwart refuses is audited as
 `create-scheduler-key` with its status, and the page loads anyway. After a refusal (403) the
-visits stop asking until Fluyo restarts, so Updates adds one audit entry; a reminder still asks.
+visits stop asking until Fluyo restarts, so Updates adds about one audit entry per restart for a
+refused key; a reminder still asks.
 Two first visits at once make one key. Without a key, or for
 a newsletter that arrived before it, the split runs when the newsletter is first read, and is stored then. `SplitVersion` names the
 rules: a stored split of another version is split again on read. A story's picture is resolved at
