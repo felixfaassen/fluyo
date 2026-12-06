@@ -71,6 +71,19 @@ test("a new sender is decided with j and y from page load, without a click", asy
   await expect(page.getByTestId("sender")).toHaveCount(1);
 });
 
+test("on New senders the name link in the selected card keeps its own focus ring", async ({ page }) => {
+  await stub(page);
+  await page.goto("/stream/newsenders");
+  await expect(page.getByTestId("sender")).toHaveCount(2);
+  await page.keyboard.press("j");
+  const card = page.getByTestId("sender").nth(1);
+  await expect(card).toHaveClass(/row-sel/);
+  await page.keyboard.press("Tab");
+  const name = card.getByRole("link", { name: "Stadslab Utrecht" });
+  await expect(name).toBeFocused();
+  expect(await name.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
+});
+
 test("j, a and z archive the selected conversation, select the next and bring it back", async ({ page }) => {
   const calls = await stub(page);
   await page.goto("/");

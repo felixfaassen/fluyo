@@ -236,4 +236,6 @@
     border: var(--hairline) solid var(--border-control); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink);
   }
   mark { padding: 0; border-radius: var(--hairline); background: var(--accent-tint); color: var(--accent-ink); }
+  /* The keys focus the file name; the selected row's frame (row-sel in app.css) is its focus mark. */
+  @media (hover: hover) { .row.row-sel .name.focus:focus-visible { border-color: transparent !important; box-shadow: none; } }
 </style>
