@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -29,6 +30,7 @@ type fakeStore struct {
 	sent        []map[string]any // emails created with Email/set and submitted
 	script      string           // the text of the fluyo Sieve script, once written
 	unindexed   string           // a message id the from filter misses, as an index that lags delivery
+	uploads     []string         // the content types of uploaded blobs
 }
 
 // maxObjectsInGet is the fake's cap on the ids of one get call and the updates of one set call,
@@ -47,8 +49,14 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			_ = json.NewEncoder(w).Encode(map[string]any{"apiUrl": srv.URL + "/api",
+			_ = json.NewEncoder(w).Encode(map[string]any{"apiUrl": srv.URL + "/api", "uploadUrl": srv.URL + "/upload/{accountId}",
 				"primaryAccounts": map[string]string{"urn:ietf:params:jmap:mail": "a"}})
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/upload/") {
+			b, _ := io.ReadAll(r.Body)
+			f.uploads = append(f.uploads, r.Header.Get("Content-Type"))
+			_ = json.NewEncoder(w).Encode(map[string]any{"blobId": "up" + strconv.Itoa(len(f.uploads)), "size": len(b)})
 			return
 		}
 		var req struct{ MethodCalls [][3]json.RawMessage }

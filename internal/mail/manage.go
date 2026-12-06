@@ -388,6 +388,7 @@ func (m *Mail) Forward(ctx context.Context, id string, d Draft) (string, error) 
 			d.Subject = "Fwd: " + d.Subject
 		}
 	}
+	d.html = signHTML(d, forwardText("", msg))
 	d.Text = forwardText(sign(d.Text, d.Signature), msg) // the signature closes the person's own text
 	return m.submit(ctx, d, nil, nil, msg.Attachments)
 }

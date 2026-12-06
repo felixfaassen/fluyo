@@ -120,6 +120,18 @@ type Draft struct {
 	DraftID     string       `json:"draft,omitempty" maxLength:"255" doc:"The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent"`
 	// Signature is the rendered signature the server adds when it sends; a client cannot set it.
 	Signature string `json:"-"`
+	// SignatureHTML is the rendered HTML signature (#80), its logo as cid:LogoCID; with it the
+	// message goes out as HTML and plain text. Logo is that picture, nil without one.
+	SignatureHTML string `json:"-"`
+	Logo          *Logo  `json:"-"`
+
+	html, logoBlob string // the HTML part and the uploaded logo, set while sending
+}
+
+// Logo is the signature's logo: a PNG, JPEG or GIF of at most MaxLogo bytes.
+type Logo struct {
+	Data []byte
+	Type string
 }
 
 // Mail is one user's mail. Create it per caller with New; it is not safe for concurrent use.
@@ -163,7 +175,15 @@ type email struct {
 	BodyValues map[string]struct {
 		Value string `json:"value"`
 	} `json:"bodyValues"`
-	Attachments []Attachment `json:"attachments"`
+	Attachments []mailPart `json:"attachments"`
+}
+
+// mailPart is a part JMAP lists under attachments. An inline picture with a Content-ID belongs to
+// the HTML layout, such as a signature's logo: it is no file of the message.
+type mailPart struct {
+	Attachment
+	Disposition string `json:"disposition"`
+	CID         string `json:"cid"`
 }
 
 // list turns JMAP's null for an absent header into an empty list, as the API schema promises.
@@ -524,7 +544,11 @@ func (m *Mail) message(e email) Message {
 		MessageID: list(e.MessageID), InReplyTo: list(e.InReplyTo), References: list(e.References),
 		Attachments: []Attachment{}, Streams: []Stream{}}
 	msg.Text = bodyText(e)
-	msg.Attachments = append(msg.Attachments, e.Attachments...)
+	for _, a := range e.Attachments {
+		if a.Disposition != "inline" || a.CID == "" {
+			msg.Attachments = append(msg.Attachments, a.Attachment)
+		}
+	}
 	for _, s := range Streams {
 		if e.MailboxIDs[m.boxes[mailboxOf[s]]] {
 			msg.Streams = append(msg.Streams, s)

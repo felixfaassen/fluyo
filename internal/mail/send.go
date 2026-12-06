@@ -1,8 +1,10 @@
 package mail
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"html"
 	"net/mail"
 	"strings"
 
@@ -17,6 +19,7 @@ func (m *Mail) Send(ctx context.Context, d Draft) (string, error) {
 	if err := m.ensure(ctx); err != nil {
 		return "", err
 	}
+	d.html = signHTML(d, "")
 	d.Text = sign(d.Text, d.Signature)
 	return m.submit(ctx, d, nil, nil, nil)
 }
@@ -54,6 +57,7 @@ func (m *Mail) Reply(ctx context.Context, id string, d Draft) (string, error) {
 			d.Subject = "Re: " + d.Subject
 		}
 	}
+	d.html = signHTML(d, "")
 	d.Text = sign(d.Text, d.Signature)
 	return m.submit(ctx, d, o.MessageID, append(o.References, o.MessageID...), nil)
 }
@@ -143,6 +147,14 @@ func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string, at
 		return "", err
 	}
 	me := ids[0]
+	if d.html != "" && d.Logo != nil {
+		// shortcut: the logo is uploaded again with every message; keep its blob id per account when sending gets heavy.
+		a, err := m.Upload(ctx, "logo", d.Logo.Type, bytes.NewReader(d.Logo.Data))
+		if err != nil {
+			return "", err
+		}
+		d.logoBlob = a.BlobID
+	}
 	d.Attachments = append(append([]Attachment{}, atts...), d.Attachments...)
 	e := m.compose(d, me, inReplyTo, refs)
 	submission := map[string]any{"identityId": me.ID, "emailId": "#e"}
@@ -212,6 +224,10 @@ func (m *Mail) compose(d Draft, me identity, inReplyTo, refs []string) map[strin
 	if len(inReplyTo) > 0 {
 		e["inReplyTo"], e["references"] = inReplyTo, refs
 	}
+	if d.html != "" {
+		delete(e, "attachments") // withHTML puts them in the body structure
+		return withHTML(e, d)
+	}
 	return e
 }
 
@@ -246,4 +262,56 @@ func validDraft(d Draft) error {
 // recipients is To, Cc and Bcc in one list.
 func recipients(d Draft) []jmap.Address {
 	return append(append(append([]jmap.Address{}, d.To...), d.Cc...), d.Bcc...)
+}
+
+// signHTML is the HTML part of d: its text as written, the HTML signature under "-- ", then tail (a
+// forward's quoted message). Empty when there is no HTML signature. A text that already ends with
+// the plain signature (a draft held it) does not show it twice.
+func signHTML(d Draft, tail string) string {
+	if d.SignatureHTML == "" {
+		return ""
+	}
+	text := strings.TrimRight(strings.ReplaceAll(d.Text, "\r\n", "\n"), "\n ")
+	if d.Signature != "" {
+		text = strings.TrimRight(strings.TrimSuffix(text, "-- \n"+d.Signature), "\n ")
+	}
+	var b strings.Builder
+	b.WriteString(`<!doctype html><html><head><meta charset="utf-8"></head><body>`)
+	if text != "" {
+		b.WriteString(`<div style="white-space:pre-wrap">` + html.EscapeString(text) + `</div><br>`)
+	}
+	b.WriteString(`<div>-- </div>` + d.SignatureHTML)
+	if tail != "" {
+		b.WriteString(`<br><div style="white-space:pre-wrap">` + html.EscapeString(tail) + `</div>`)
+	}
+	b.WriteString(`</body></html>`)
+	return b.String()
+}
+
+// withHTML gives e a body structure for HTML and plain text: multipart/alternative of the text
+// and the HTML, the HTML in multipart/related with the logo as an inline cid: part, and the
+// attachments around it all in multipart/mixed.
+func withHTML(e map[string]any, d Draft) map[string]any {
+	var h any = map[string]string{"partId": "h", "type": "text/html"}
+	if d.logoBlob != "" {
+		h = map[string]any{"type": "multipart/related", "subParts": []any{h, map[string]any{
+			"blobId": d.logoBlob, "type": d.Logo.Type, "cid": LogoCID, "disposition": "inline", "name": "logo" + logoExt(d.Logo.Type),
+		}}}
+	}
+	body := map[string]any{"type": "multipart/alternative", "subParts": []any{map[string]string{"partId": "t", "type": "text/plain"}, h}}
+	if len(d.Attachments) > 0 {
+		parts := []any{body}
+		for _, a := range d.Attachments {
+			parts = append(parts, map[string]any{"blobId": a.BlobID, "type": a.Type, "name": a.Name, "disposition": "attachment"})
+		}
+		body = map[string]any{"type": "multipart/mixed", "subParts": parts}
+	}
+	delete(e, "textBody")
+	e["bodyValues"].(map[string]any)["h"] = map[string]string{"value": d.html}
+	e["bodyStructure"] = body
+	return e
+}
+
+func logoExt(typ string) string {
+	return map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif"}[typ]
 }

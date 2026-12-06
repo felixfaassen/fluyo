@@ -45,7 +45,7 @@ func updates() *fakeStore {
 		return e
 	}
 	u3 := mk("u3", "news@pakhuis.example", 9, "text/html", "<p>Winter market</p><p>Soup is free</p>")
-	u3.Attachments = []Attachment{{Name: "a.png", Type: "image/png"}, {Name: "b.pdf", Type: "application/pdf"}}
+	u3.Attachments = []mailPart{{Attachment: Attachment{Name: "a.png", Type: "image/png"}}, {Attachment: Attachment{Name: "b.pdf", Type: "application/pdf"}}}
 	return &fakeStore{emails: map[string]*email{
 		"u1": mk("u1", "lab@stadslab.example", 7, "text/plain", "Five experiments"),
 		"u2": mk("u2", "lab@stadslab.example", 8, "text/plain", "Open evening"),

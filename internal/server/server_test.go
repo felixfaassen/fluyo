@@ -27,6 +27,8 @@ const specFile = "../../docs/api/openapi.json"
 // fake records the calls and answers with err, or with one summary per page slot.
 type fake struct {
 	signed   []string // the signature of each message sent, replied or forwarded
+	html     []string // the HTML signature of each, and whether its logo came along
+	logos    []bool
 	token    string
 	err      error
 	keyErr   error // what SchedulerKey alone reports
@@ -105,7 +107,7 @@ func (f *fake) Forward(_ context.Context, id string, d mail.Draft) (string, erro
 		return "", mail.ErrInvalid // as Mail.Forward answers
 	}
 	f.calls = append(f.calls, "Forward "+id+" "+d.To[0].Email)
-	f.signed = append(f.signed, d.Signature)
+	f.signed, f.html, f.logos = append(f.signed, d.Signature), append(f.html, d.SignatureHTML), append(f.logos, d.Logo != nil)
 	return "new", f.err
 }
 
@@ -144,13 +146,13 @@ func (f *fake) Send(_ context.Context, d mail.Draft) (string, error) {
 		return "", mail.ErrInvalid // as Mail.Send answers
 	}
 	f.calls = append(f.calls, "Send "+d.To[0].Email)
-	f.signed = append(f.signed, d.Signature)
+	f.signed, f.html, f.logos = append(f.signed, d.Signature), append(f.html, d.SignatureHTML), append(f.logos, d.Logo != nil)
 	return "new", f.err
 }
 
 func (f *fake) Reply(_ context.Context, id string, d mail.Draft) (string, error) {
 	f.calls = append(f.calls, "Reply "+id+" "+d.Text)
-	f.signed = append(f.signed, d.Signature)
+	f.signed, f.html, f.logos = append(f.signed, d.Signature), append(f.html, d.SignatureHTML), append(f.logos, d.Logo != nil)
 	return "new", f.err
 }
 

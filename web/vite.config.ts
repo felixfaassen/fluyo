@@ -25,7 +25,7 @@ export default defineConfig({
   plugins: [tokens(), svelte()],
   // fluyo serve answers /api and /auth; `npm run dev` sends them to one on port 8080.
   server: {
-    proxy: { "/api": "http://127.0.0.1:8080", "/auth": "http://127.0.0.1:8080" },
+    proxy: { "/api": "http://127.0.0.1:8080", "/auth": "http://127.0.0.1:8080", "/signature": "http://127.0.0.1:8080" },
   },
   // The Go package internal/web embeds the build.
   build: { target: "es2022", outDir: "../internal/web/dist", emptyOutDir: true },

@@ -89,12 +89,12 @@ func files(n int) *fakeStore {
 		id := fmt.Sprintf("m%d", i)
 		f.emails[id] = &email{ID: id, ReceivedAt: at.Add(-time.Duration(i) * time.Hour), From: addr("lotte@example.nl"),
 			Subject: "report " + id, MailboxIDs: map[string]bool{"in": true},
-			Attachments: []Attachment{{BlobID: "b" + id, Name: "report-" + id + ".pdf", Type: "application/pdf"}}}
+			Attachments: []mailPart{{Attachment: Attachment{BlobID: "b" + id, Name: "report-" + id + ".pdf", Type: "application/pdf"}}}}
 	}
 	f.emails["old"] = &email{ID: "old", ReceivedAt: at.Add(-time.Duration(n) * time.Hour), From: addr("ruben@example.nl"),
-		MailboxIDs: map[string]bool{"in": true}, Attachments: []Attachment{{BlobID: "bold", Name: "costs.xlsx", Type: "text/csv"}}}
+		MailboxIDs: map[string]bool{"in": true}, Attachments: []mailPart{{Attachment: Attachment{BlobID: "bold", Name: "costs.xlsx", Type: "text/csv"}}}}
 	f.emails["gone"] = &email{ID: "gone", ReceivedAt: at, MailboxIDs: map[string]bool{"tr": true},
-		Attachments: []Attachment{{BlobID: "bgone", Name: "gone.pdf", Type: "application/pdf"}}}
+		Attachments: []mailPart{{Attachment: Attachment{BlobID: "bgone", Name: "gone.pdf", Type: "application/pdf"}}}}
 	return f
 }
 

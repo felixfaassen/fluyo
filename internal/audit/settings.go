@@ -5,7 +5,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"sort"
 	"sync"
+
+	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
 // Setting is one person's settings; the zero value is the default.
@@ -17,6 +20,11 @@ type Setting struct {
 	Phone string `json:"phone,omitempty"`
 	// Signature is the organisation's template; only the Org entry holds it.
 	Signature string `json:"signature,omitempty"`
+	// HTML, Logo and LogoType are the organisation's HTML signature and its logo (#80); only the Org entry holds them.
+	// shortcut: the logo (up to 200 KB) lives in the settings file, which is rewritten on every save; move it to a file of its own when saves get frequent.
+	HTML     *mail.HTMLSignature `json:"html,omitempty"`
+	Logo     []byte              `json:"logo,omitempty"`
+	LogoType string              `json:"logoType,omitempty"`
 }
 
 // Org is the entry for the whole instance; no Stalwart account name starts with @.
@@ -64,4 +72,18 @@ func (s *Settings) Put(person string, v Setting) error {
 		return err
 	}
 	return nil
+}
+
+// People returns the people who filled in a field of their signature, sorted.
+func (s *Settings) People() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for p, v := range s.all {
+		if p != Org && (v.Name != "" || v.Role != "" || v.Phone != "") {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
