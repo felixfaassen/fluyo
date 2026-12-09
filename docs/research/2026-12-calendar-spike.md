@@ -11,17 +11,22 @@ invitations (C3), planning side by side (C5) and a booking link (C6, C7).
 - **Confirmed (4):** 1 sharing with details, 2 private as busy only, 3 availability for three
   people in one request, 8 contacts over JMAP and CardDAV.
 - **Corrected (4):** 4 invitations go out only with `sendSchedulingMessages: true` and leave
-  through the queue at once; 5 a reply updates the event when its sender is authenticated, and an
-  unauthenticated reply lands in Junk unprocessed; 6 a move sends `SEQUENCE:1` and keeps the
+  through the queue at once; 5 a reply from a colleague on the instance updates the event, over
+  JMAP and as an iMIP mail sent with authentication; 6 a move sends `SEQUENCE:1` and keeps the
   attendees' answers; 7 a booking invites the guest only when the guest's status is `needs-action`,
   and Stalwart accepts a second booking in the same slot.
-- **Missing:** none. What Stalwart leaves to Fluyo is listed under
-  [What Fluyo builds itself](#what-fluyo-builds-itself).
-- **Found on the way (7):** events with privacy `secret` drop out of free/busy, also for their
+- **Open (1):** replies from outside the instance, see #19. Seen so far: one unauthenticated reply
+  from `calspike.invalid` landed in Junk and changed nothing. Which factor stopped it, and whether
+  Stalwart applies external replies at all, is untested. What Stalwart leaves to Fluyo is listed
+  under [What Fluyo builds itself](#what-fluyo-builds-itself).
+- **Found on the way (9):** events with privacy `secret` drop out of free/busy, also for their
   owner; free/busy of every user is readable by every user without sharing; directory queries are
   off, so a user cannot look up a colleague's principal id; RSVP links in invitations point at the
   server hostname; a calendar takes at most 10 sharees and an event 20 participants; the search
-  index lags a write; a group account shows up in each member's session with its own calendar.
+  index lags a write for contacts (availability shows a booking at once, check 7); a group account
+  shows up in each member's session with its own calendar; invitations carry non-standard
+  JSCalendar extensions (`JSID`, `JSPROP`); internal invitations land in the calendar although
+  `autoAddInvitations` is `false`.
 
 ## Setup used for the checks
 
@@ -61,9 +66,9 @@ invitations (C3), planning side by side (C5) and a booking link (C6, C7).
 | 2 | A private event shows as busy only to colleagues | **Confirmed** | The same three requests as in 1 | JMAP returns event `c` with only `start`, `duration`, `timeZone`, `privacy: "private"`, `uid`, `created`, `updated`, `calendarIds`: no title, location, description or participants. CalDAV returns `DTSTART`, `DURATION`, `UID`, `CLASS:PRIVATE`, without `SUMMARY`, `LOCATION` or `ATTENDEE`. The `secret` event is absent from both answers. Bob himself sees all three in full |
 | 3 | Availability for several colleagues in one call | **Confirmed** | JMAP, one request with three calls: `J cal-carol '[["Principal/getAvailability",{"accountId":"ben","id":"bem","utcStart":"2026-12-14T00:00:00Z","utcEnd":"2026-12-19T00:00:00Z","showDetails":true},"b"],["Principal/getAvailability",{"accountId":"ben","id":"ben",…},"c"],["Principal/getAvailability",{"accountId":"ben","id":"beo",…},"d"]]'`. CalDAV: `curl -sS --netrc-file <carol.netrc> -X POST -H 'Content-Type: text/calendar' --data-binary @fb-outbox.ics http://127.0.0.1:31080/dav/itip/cal-carol%40fluyo.test/outbox/` with a `METHOD:REQUEST` `VFREEBUSY` for 14 to 19 December and three `ATTENDEE` lines; and `DAV cal-carol REPORT /dav/cal/cal-bob%40fluyo.test/default/ fb.xml` with a `free-busy-query` | JMAP: Bob `09:00–10:00Z` Mon (with `event` details, because his calendar is shared with Carol) and `13:00–14:30Z` Tue (the private event, `event: null`); Carol `09:00–09:30Z` Tue; Dave `12:00–14:00Z` Wed, all `busyStatus: "confirmed"`. The outbox POST answers one `schedule-response` with a `VFREEBUSY` per attendee and `request-status 2.0;Success`, the same periods. The `free-busy-query` on Bob's calendar gives `FREEBUSY;FBTYPE=BUSY:20261214T090000Z/20261214T100000Z,20261215T130000Z/20261215T143000Z`. `Principal/getAvailability` takes one principal id per call; the outbox takes addresses. Bob's `secret` event (Wed 08:00Z) is missing everywhere, see [Found on the way](#found-on-the-way) |
 | 4 | Creating an event with attendees sends invitations | **Corrected** | `J cal-bob '[["CalendarEvent/set",{"accountId":"bem","sendSchedulingMessages":true,"create":{"inv":{"uid":"cal-spike-invite@fluyo.test","title":"Kickoff with guest","start":"2026-12-17T11:00:00","timeZone":"Europe/Amsterdam","duration":"PT1H","organizerCalendarAddress":"mailto:cal-bob@fluyo.test","participants":{"bob":{…,"roles":{"owner":true,"attendee":true},"participationStatus":"accepted"},"dave":{"calendarAddress":"mailto:cal-dave@fluyo.test",…,"participationStatus":"needs-action","expectReply":true},"guest":{"calendarAddress":"mailto:guest@calspike.invalid",…,"participationStatus":"needs-action","expectReply":true}},…}}},"0"]]'`; the admin reads `x:QueuedMessage/query`; Dave reads his mail and downloads the `text/calendar` part from `/jmap/download/beo/<blobId>/invite.ics`; Bob reads the bounce and its returned headers | Dave receives "Invitation: Kickoff with guest @ Thursday, December 17, 2026 at 11:00 AM (Europe/Amsterdam)" with a `text/calendar` part (`METHOD:REQUEST`, `SEQUENCE:0`, `ORGANIZER`, three `ATTENDEE` lines, `RSVP=TRUE`), an `event.ics` attachment and RSVP links. The event also appears in Dave's calendar, with a `CalendarEventNotification` of type `created`. The external mail leaves at once: the queue is empty right after, and Bob gets a bounce, `failed to lookup 'calspike.invalid': no MX record found`, whose returned headers show `To: <guest@calspike.invalid>`, the same subject, `Auto-Submitted: auto-generated` and two DKIM signatures for `fluyo.test`. Nothing is kept in Bob's Sent Items. The earlier event with an external attendee, created without `sendSchedulingMessages`, sent nothing |
-| 5 | A reply updates the event | **Corrected** | External: `curl -sS --mail-from guest@calspike.invalid --mail-rcpt cal-bob@fluyo.test -T reply.eml smtp://127.0.0.1:31025` with `Content-Type: text/calendar; method=REPLY` and `ATTENDEE;PARTSTAT=ACCEPTED:mailto:guest@calspike.invalid`. Internal over JMAP: `J cal-dave '[["CalendarEvent/set",{"accountId":"beo","sendSchedulingMessages":true,"update":{"c":{"participants/dave/participationStatus":"accepted"}}},"0"]]'`. Internal as iMIP mail: `curl -sS --cacert <ca.crt> --netrc-file <dave.netrc> --mail-from cal-dave@fluyo.test --mail-rcpt cal-bob@fluyo.test -T reply-dave.eml smtps://127.0.0.1:31465` with `PARTSTAT=TENTATIVE`. After each: `J cal-bob '[["CalendarEvent/get",{"accountId":"bem","ids":["e"],"properties":["participants"]},"0"]]'` | External: SMTP `250`; the mail lands in Bob's Junk (`$junk`), and the guest stays `needs-action`. Dave over JMAP: Bob's copy turns `accepted` at once, and Bob's scheduling inbox `/dav/itip/cal-bob%40fluyo.test/inbox/1.ics` holds the `METHOD:REPLY` with `REQUEST-STATUS:2.0;Success`. Dave's iMIP mail over authenticated submission: SMTP `250`, the mail lands in Bob's Inbox and Bob's copy turns `tentative`. So mail-borne replies update the event when the sender authenticates; the reply from an unauthenticated domain was treated as spam. Replies from real Outlook, Google and Apple mailboxes, with SPF and DKIM, are for the EU deployment (#19) |
+| 5 | A reply updates the event | **Corrected** | External: `curl -sS --mail-from guest@calspike.invalid --mail-rcpt cal-bob@fluyo.test -T reply.eml smtp://127.0.0.1:31025` with `Content-Type: text/calendar; method=REPLY` and `ATTENDEE;PARTSTAT=ACCEPTED:mailto:guest@calspike.invalid`. Internal over JMAP: `J cal-dave '[["CalendarEvent/set",{"accountId":"beo","sendSchedulingMessages":true,"update":{"c":{"participants/dave/participationStatus":"accepted"}}},"0"]]'`. Internal as iMIP mail: `curl -sS --cacert <ca.crt> --netrc-file <dave.netrc> --mail-from cal-dave@fluyo.test --mail-rcpt cal-bob@fluyo.test -T reply-dave.eml smtps://127.0.0.1:31465` with `PARTSTAT=TENTATIVE`. After each: `J cal-bob '[["CalendarEvent/get",{"accountId":"bem","ids":["e"],"properties":["participants"]},"0"]]'` | External: SMTP `250`; the mail lands in Bob's Junk (`$junk`), and the guest stays `needs-action`. Dave over JMAP: Bob's copy turns `accepted` at once, and Bob's scheduling inbox `/dav/itip/cal-bob%40fluyo.test/inbox/1.ics` holds the `METHOD:REPLY` with `REQUEST-STATUS:2.0;Success`. Dave's iMIP mail over authenticated submission: SMTP `250`, the mail lands in Bob's Inbox and Bob's copy turns `tentative`. Replies from colleagues on the instance update the event. External replies stay open, see #19: this one test changed several things at once (unknown domain, no SPF, no DKIM, Junk), so it shows only that an unauthenticated reply lands in Junk and changes nothing |
 | 6 | Moving an event sends an update | **Corrected** | `J cal-bob '[["CalendarEvent/set",{"accountId":"bem","sendSchedulingMessages":true,"update":{"e":{"start":"2026-12-17T14:00:00"}}},"0"]]'`; Dave downloads the `text/calendar` part of the new mail | The set answers `"sequence":1`. Dave receives "Updated invitation: Kickoff with guest @ … at 2:00 PM" with `METHOD:REQUEST`, `SEQUENCE:1`, `DTSTART;TZID=Europe/Amsterdam:20261217T140000`; his calendar copy moves to 14:00 with `sequence: 1`. A second bounce shows the guest was sent the update as well. Correction: the update keeps `PARTSTAT=TENTATIVE` for Dave and `ACCEPTED` for Bob, so an attendee's earlier answer still stands for the new time |
-| 7 | A booking writes both calendars | **Corrected** | Fluyo-side sketch, as the host Carol, in one request: `J cal-carol '[["Principal/getAvailability",{"accountId":"ben","id":"ben","utcStart":"2026-12-15T08:00:00Z","utcEnd":"2026-12-15T11:00:00Z"},"a"],["CalendarEvent/set",{"accountId":"ben","sendSchedulingMessages":true,"create":{"bk":{"title":"Booking: intro call","start":"2026-12-15T10:30:00","timeZone":"Europe/Amsterdam","duration":"PT30M","organizerCalendarAddress":"mailto:cal-carol@fluyo.test","participants":{"carol":{…,"participationStatus":"accepted"},"g":{"calendarAddress":"mailto:cal-dave@fluyo.test","name":"Dave (guest)","roles":{"attendee":true},"participationStatus":"accepted","expectReply":false}},…}}},"b"]]'`; then the same with the guest as `"participationStatus":"needs-action","expectReply":true`; then a second, plain `CalendarEvent/set` for the same slot | Availability: busy `09:00–09:30Z`, so 10:30 local is free. With the guest marked `accepted` the event lands in Carol's calendar only: Dave gets no mail and no event. With the guest as `needs-action` Dave receives "Invitation: Booking: intro call @ Tuesday, December 15, 2026 at 10:30 AM" and the event appears in his calendar. The second event in the same slot is created without complaint (`"created":["dup"]`) |
+| 7 | A booking writes both calendars | **Corrected** | Fluyo-side sketch, as the host Carol, in one request: `J cal-carol '[["Principal/getAvailability",{"accountId":"ben","id":"ben","utcStart":"2026-12-15T08:00:00Z","utcEnd":"2026-12-15T11:00:00Z"},"a"],["CalendarEvent/set",{"accountId":"ben","sendSchedulingMessages":true,"create":{"bk":{"title":"Booking: intro call","start":"2026-12-15T10:30:00","timeZone":"Europe/Amsterdam","duration":"PT30M","organizerCalendarAddress":"mailto:cal-carol@fluyo.test","participants":{"carol":{…,"participationStatus":"accepted"},"g":{"calendarAddress":"mailto:cal-dave@fluyo.test","name":"Dave (guest)","roles":{"attendee":true},"participationStatus":"accepted","expectReply":false}},…}}},"b"]]'`; then the same with the guest as `"participationStatus":"needs-action","expectReply":true`; then a second, plain `CalendarEvent/set` for the same slot. Lag, on fresh demo accounts (Carol `beu`, Bob `bet`): one request with `Principal/getAvailability` for Carol 09:00–11:00Z, the booking `CalendarEvent/set` for 10:30 local, `Principal/getAvailability` again and `CalendarEvent/query` for the same range; then, a second later, `J cal-bob '[["Principal/getAvailability",{"accountId":"bet","id":"beu",…},"0"]]'` and the same as Carol | Availability: busy `09:00–09:30Z`, so 10:30 local is free. Lag: the first call answers `[]`, the call after the set already lists `09:30–10:00Z` busy, and the query returns the new event; a second later Bob and Carol both see `09:30–10:00Z` busy. Availability shows a booking without delay. With the guest marked `accepted` the event lands in Carol's calendar only: Dave gets no mail and no event. With the guest as `needs-action` Dave receives "Invitation: Booking: intro call @ Tuesday, December 15, 2026 at 10:30 AM" and the event appears in his calendar. The second event in the same slot is created without complaint (`"created":["dup"]`) |
 | 8 | Contacts are readable and writable | **Confirmed** | `J cal-bob '[["ContactCard/set",{"accountId":"bem","create":{"k":{"addressBookIds":{"b":true},"uid":"cal-spike-contact@fluyo.test","name":{"components":[{"kind":"given","value":"Erin"},{"kind":"surname","value":"Example"}]},"emails":{"e1":{"address":"erin@calspike.invalid"}},"organizations":{"o1":{"name":"Calspike BV"}}}}},"1"],["ContactCard/query",{"accountId":"bem","filter":{"text":"Erin"}},"2"]]'`; `ContactCard/query` by `text`, `email` and `uid` again; `DAV cal-bob REPORT /dav/card/cal-bob%40fluyo.test/default/ card-query.xml` (`addressbook-query`); `curl … -X PUT -H 'Content-Type: text/vcard' -H 'If-None-Match: *' --data-binary @frank.vcf …/dav/card/cal-bob%40fluyo.test/default/frank.vcf`; `ContactCard/get` of that card; `ContactCard/set` update `"organizations/o1/name":"Calspike Holding BV"`; `GET` of the card over CardDAV | The card is created (`id b`). The `text` query in the same request returns `[]`; a second later the `text`, `email` and `uid` queries all return `["b"]`. CardDAV returns vCard 4.0 with `FN;DERIVED=TRUE:Erin Example`, `EMAIL;PROP-ID=e1:erin@calspike.invalid`, `ORG;PROP-ID=o1:Calspike BV`. The CardDAV `PUT` answers `201`; JMAP reads it as `name.full: "Frank Fixture"`, the email and `phones.k1` with `contexts: {work: true}`. The JMAP update shows over CardDAV as `ORG;PROP-ID=o1:Calspike Holding BV` |
 | 9 | JMAP or CalDAV for Fluyo's own calls | **Decided** | Checks 1 to 8 | See [Choice per operation](#choice-per-operation) |
 
@@ -87,8 +92,9 @@ invitations (C3), planning side by side (C5) and a booking link (C6, C7).
 - **Limits.** `x:Sharing` `maxShares: 10` per calendar; the account capability
   `maxParticipantsPerEvent: 20`, `maxExpandedQueryDuration` and `maxAvailabilityDuration` `P52W1D`,
   `x:CalendarScheduling` `maxRecipients: 100`.
-- **The search index lags a write.** `ContactCard/query` in the same request as the `/set` returns
-  nothing; the result shows up a moment later.
+- **The contact search index lags a write.** `ContactCard/query` in the same request as the `/set`
+  returns nothing; the result shows up a moment later. `Principal/getAvailability` and
+  `CalendarEvent/query` show a new event in the same request (check 7).
 - **A group comes with a calendar.** `cal-team` appears in each member's session as account `bel`
   (`isPersonal: false`, `isReadOnly: false`) with a calendar and an address book, and Bob's
   `ParticipantIdentity/get` lists `mailto:cal-team@fluyo.test` as a second identity.
@@ -135,23 +141,32 @@ DAVx5) use, and checks 1, 2 and 8 show they see the same data with the same priv
 5. **The booking flow.** Stalwart gives busy periods only. Fluyo stores the host's booking
    settings (working hours, slot length, buffers, notice period), computes the free slots, serves
    the public page, re-checks availability for the chosen slot right before the `CalendarEvent/set`
-   and serializes bookings per host, because Stalwart accepts overlapping events. The anonymous
-   guest has no token, so the server acts for the host.
+   and serializes bookings per host, because Stalwart accepts overlapping events. Availability
+   shows a booking at once (check 7), so the re-check sees the previous booking.
+   - *Credential:* the anonymous guest has no token, so the server acts for the host with a
+     Stalwart API key of the host's own account, which the host's first booking setup creates, the
+     same pattern as Remind me ([CLI](../cli.md), "Remind me and the scheduler"). The key may only
+     read availability and create events with scheduling messages. Web sessions are not used, so
+     bookings keep working while the host is signed out.
+   - *Abuse:* every booking sends a DKIM-signed invitation to an address the guest types (check 4).
+     Fluyo limits bookings per guest address and per IP, and caps the open bookings per host.
 6. **The RSVP URL.** The install sets `httpRsvpUrl` in `x:CalendarScheduling` to the public URL,
    so the links in invitations reach the instance.
 7. **Sharing beyond 10 people.** A calendar takes 10 sharees. A group is one entry in
    `shareWith` (check 1), so Fluyo offers groups first in the share dialog and shows the limit.
 8. **Reads after writes.** Fluyo uses the ids from a `/set` answer and does not query for an item
-   it has just written, because the search index lags.
-9. **Free/busy visibility.** Every user on the instance sees every colleague's busy periods. If a
-   customer wants that narrower, Fluyo exposes `includeInAvailability` per calendar; the default
-   stays as Stalwart ships it.
-10. **External replies.** Mail-borne replies from outside need SPF and DKIM to pass before Stalwart
-    applies them (check 5). The test with real Outlook, Google and Apple mailboxes on the EU
-    deployment (#19) confirms this and how those apps render Stalwart's invitations.
+   it has just written, because the contact search index lags.
+9. **Free/busy visibility (open).** Every user on the instance sees every colleague's busy
+   periods: Stalwart ignores `mayReadFreeBusy` for free/busy (Dave shares nothing, yet Carol sees
+   his busy periods). Narrowing who sees them is open and needs a Stalwart setting or an upstream
+   issue.
+10. **External replies (open, see #19).** Seen so far: an unauthenticated reply lands in Junk and
+    changes nothing (check 5). Whether Stalwart applies replies from Outlook, Google and Apple
+    mailboxes, and how those apps render its invitations, is tested on the EU deployment (#19).
 
 ## Clean-up
 
 The admin destroyed `cal-bob`, `cal-carol`, `cal-dave` and `cal-team` with one `x:Account/set`
 `destroy` call; `x:Account/query` afterwards lists none of them, and `x:QueuedMessage/query` is
-empty. The accounts `felix`, `smoke` and `demo` were not touched.
+empty. The lag re-run of check 7 used fresh demo accounts with the same names, removed the same
+way. The accounts `felix`, `smoke` and `demo` were not touched.
