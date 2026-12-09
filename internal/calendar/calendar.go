@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	_ "time/tzdata" // the API image has no zoneinfo; events need IANA time zones
 
 	"github.com/felixfaassen/fluyo/internal/jmap"
 )

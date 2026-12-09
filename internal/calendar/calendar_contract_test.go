@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,9 +93,18 @@ func TestCalendarContract(t *testing.T) {
 		if len(q.IDs) == 0 {
 			return errors.New("no invitation yet")
 		}
+		res, err = b.jc.Call(ctx, jmap.Invocation{"Email/get", map[string]any{"accountId": b.jc.AccountID(), "ids": q.IDs[:1],
+			"properties": []string{"htmlBody", "bodyValues"}, "fetchHTMLBodyValues": true}, "0"})
+		if err != nil {
+			return err
+		}
+		// The install points the answer links at the public URL, not the server hostname.
+		if !strings.Contains(string(res[0]), base+"/calendar/rsvp?i=") {
+			t.Fatalf("the invitation's answer links do not open %s/calendar/rsvp", base)
+		}
 		return nil
 	})
-	t.Log("OK the attendee receives the invitation: in their calendar and as mail")
+	t.Log("OK the attendee receives the invitation: in their calendar and as mail, its answer links on the public URL")
 
 	got, err := a.cal.Event(ctx, ev.ID)
 	if err != nil || got.ID != ev.ID || got.Description != "agenda" {
