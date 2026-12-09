@@ -13,7 +13,7 @@ async function stub(page: Page, admin: boolean) {
   const render = () => renderSignature(st.template, { name: st.name || "Noor Bakker", role: st.role, phone: st.phone, email: "noor@x.test" });
   // The HTML signature, drawn roughly as the server does: the bold line in <b>, then the links.
   const fill = (t: string) => t.replace(/\{(\w+)\}/g, (_, f) => ({ name: st.name || "Noor Bakker", role: st.role, phone: st.phone, email: "noor@x.test" })[f as "name"] ?? "");
-  const renderHTML = (h: HTMLSignature) => h.mode !== "blocks" ? "" :
+  const renderHTML = (h: HTMLSignature) => h.mode === "code" ? fill((h.code ?? "").replaceAll("{logo}", "/signature/logo?v=1")) : h.mode !== "blocks" ? "" :
     [...(h.lines ?? []).map((l) => (l.bold ? `<b>${fill(l.text)}</b>` : fill(l.text))), ...(h.links ?? []).map((k) => `<a href="${k.url}">${k.text}</a>`)].join("<br>");
   const body = () => ({ ...st, accountName: "Noor Bakker", email: "noor@x.test", signature: render(), signatureHtml: renderHTML(st.html), admin, people: ["daan@x.test"] });
   await page.route("**/auth/me", (r) => json(r, { user: "noor@x.test" }));
@@ -133,6 +133,16 @@ test("Remove signature sends one message without it, and its draft keeps that; Y
   await page.getByRole("button", { name: "Save your details" }).click();
   await expect.poll(() => s.st.addToReplies).toBe(false);
   expect(s.st.addToNew).toBe(true);
+});
+
+test("New message draws the logo of the HTML signature, as a picture that loads", async ({ page }) => {
+  const s = await stub(page, false);
+  s.st.html = { mode: "code", code: `<img src="{logo}" width="56" height="56" alt="Logo">` } as HTMLSignature;
+  await page.route("**/signature/logo?v=1", (r) => r.fulfill({ path: "e2e/fixtures/picture.png", contentType: "image/png" }));
+  await page.goto("/compose");
+  const logo = page.getByTestId("signature-line").getByRole("img", { name: "Logo" });
+  await expect(logo).toBeVisible();
+  await expect.poll(() => logo.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
 });
 
 test("a logo that is too large is not added, with the reason", async ({ page }) => {

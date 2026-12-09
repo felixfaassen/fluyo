@@ -11,6 +11,7 @@ require (
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/zalando/go-keyring v0.2.8
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261204221139-988db5b9fb6e
 	golang.org/x/net v0.63.0
 )
 

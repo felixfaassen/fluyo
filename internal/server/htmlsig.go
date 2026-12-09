@@ -143,7 +143,7 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 			return nil, err
 		}
 		s := c.setting(audit.Org)
-		s.Logo, s.LogoType = in.RawBody, typ
+		s.Logo, s.LogoType = bytes.Clone(in.RawBody), typ // huma reuses RawBody's buffer for later requests
 		if err := c.put(audit.Org, s); err != nil {
 			return nil, err
 		}

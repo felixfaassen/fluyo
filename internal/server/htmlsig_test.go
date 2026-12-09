@@ -71,7 +71,9 @@ func TestHTMLSignature(t *testing.T) {
 		t.Fatalf("png: %d %s", rec.Code, rec.Body)
 	}
 
-	// Anyone loads the logo, without signing in.
+	// Anyone loads the logo, without signing in, and it stays the logo after later requests: the
+	// request body it came in is a buffer huma hands to the next request.
+	call(c, "POST", "/api/v1/settings/signature/html/preview", "tok", `{"html":{"mode":"code","code":"`+strings.Repeat("x", 2*len(png))+`"}}`, nil)
 	if r := call(c, "GET", "/signature/logo", "", "", nil); r.Code != 200 || r.Header().Get("Content-Type") != "image/png" || !bytes.Equal(r.Body.Bytes(), png) {
 		t.Errorf("served logo: %d %v", r.Code, r.Header())
 	}

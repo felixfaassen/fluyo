@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -242,6 +243,22 @@ func TestHTMLSignatureOnSend(t *testing.T) {
 			logoPart["cid"] != LogoCID || logoPart["disposition"] != "inline" || logoPart["blobId"] == "" ||
 			len(rel["subParts"].([]any)) != 3 || rel["subParts"].([]any)[2].(map[string]any)["cid"] != "aaaaaaaaaaaaaaaaaaaaaaaa@fluyo" {
 			t.Errorf("message %d: structure %v", i, body)
+		}
+		// Every picture the HTML names has its part, under that Content-ID.
+		cids := map[string]bool{}
+		for _, p := range rel["subParts"].([]any) {
+			if c, _ := p.(map[string]any)["cid"].(string); c != "" {
+				cids[c] = true
+			}
+		}
+		srcs := regexp.MustCompile(`src="cid:([^"]+)"`).FindAllStringSubmatch(h, -1)
+		for _, m := range srcs {
+			if !cids[m[1]] {
+				t.Errorf("message %d: src cid:%s has no part with that Content-ID (parts %v)", i, m[1], cids)
+			}
+		}
+		if len(srcs) == 0 {
+			t.Errorf("message %d: no cid: picture in the HTML", i)
 		}
 	}
 	if h := f.sent[0]["bodyValues"].(map[string]any)["h"].(map[string]any)["value"].(string); !strings.Contains(h, "Hi &lt;Femke&gt;") {
