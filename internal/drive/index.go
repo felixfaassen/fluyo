@@ -2,12 +2,14 @@ package drive
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"path"
 	"path/filepath"
 	"strings"
 
 	bolt "go.etcd.io/bbolt"
+	berrors "go.etcd.io/bbolt/errors"
 )
 
 var namesBucket = []byte("names")
@@ -69,7 +71,7 @@ func (x index) rename(name, to string) error {
 // rebuild indexes every file and folder under root, replacing what the index held.
 func (x index) rebuild(root string) error {
 	return x.db.Update(func(tx *bolt.Tx) error {
-		if err := tx.DeleteBucket(namesBucket); err != nil && err != bolt.ErrBucketNotFound {
+		if err := tx.DeleteBucket(namesBucket); err != nil && !errors.Is(err, berrors.ErrBucketNotFound) {
 			return err
 		}
 		b, err := tx.CreateBucket(namesBucket)

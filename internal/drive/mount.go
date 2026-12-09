@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	_ "github.com/rclone/rclone/backend/local" // the VFS file cache stores its data through the local backend
 	"github.com/rclone/rclone/backend/webdav"
 	"github.com/rclone/rclone/cmd/mountlib"
 	"github.com/rclone/rclone/fs"
@@ -28,7 +29,11 @@ type MountConfig struct {
 }
 
 // mountMethod is the rclone mount implementation this platform uses (mount_*.go); empty: none.
-var mountMethod string
+// mountOptions are the -o options it passes to the system's mount.
+var (
+	mountMethod  string
+	mountOptions []string
+)
 
 // Mount mounts the drive with rclone and blocks until it is unmounted (Ctrl-C unmounts).
 func Mount(ctx context.Context, c MountConfig) error {
@@ -62,6 +67,7 @@ func Mount(ctx context.Context, c MountConfig) error {
 	mountOpt := mountlib.Opt
 	mountOpt.VolumeName = "Fluyo"
 	mountOpt.NoAppleDouble, mountOpt.NoAppleXattr = true, true
+	mountOpt.ExtraOptions = append(mountOpt.ExtraOptions, mountOptions...)
 	mnt := mountlib.NewMountPoint(mountFn, c.Mountpoint, f, &mountOpt, &vfsOpt)
 	if _, err := mnt.Mount(); err != nil {
 		return err

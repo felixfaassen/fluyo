@@ -42,7 +42,8 @@ func (d *Drive) api(w http.ResponseWriter, r *http.Request, allowed map[string]b
 	q := r.URL.Query()
 	name := clean(q.Get("path"))
 	route := r.URL.Path[len(apiPrefix):]
-	if route != "search" && !allowed[top(name)] && !(route == "list" && name == "/") {
+	rootList := route == "list" && name == "/" // lists only the folders the user may open
+	if route != "search" && !allowed[top(name)] && !rootList {
 		http.Error(w, "no access to this folder", http.StatusForbidden)
 		return
 	}

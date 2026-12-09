@@ -126,8 +126,8 @@ type newFile struct {
 }
 
 func (f *newFile) Close() error {
-	tmp := f.File.Name()
-	err := f.File.Sync()
+	tmp := f.Name()
+	err := f.Sync()
 	if f.body != nil && f.body.err != nil {
 		err = f.body.err
 	}
@@ -192,5 +192,5 @@ func (d *Drive) openVersion(name, id string) (*os.File, error) {
 	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
 		return nil, os.ErrNotExist
 	}
-	return os.Open(filepath.Join(d.versions, filepath.FromSlash(clean(name)), id))
+	return os.Open(filepath.Join(d.versions, filepath.FromSlash(clean(name)), id)) //nolint:gosec // G304: clean keeps name under versions/, id is a number
 }
