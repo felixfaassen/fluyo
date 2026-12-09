@@ -71,7 +71,7 @@
       <h2 id="sig-h" class="t-ui strong">How it looks under your mail</h2>
       {#if s.signatureHtml}
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- the server sanitised the signature (#80): safe tags, checked links, no scripts -->
-        <div class="html" data-testid="signature-html">{@html s.signatureHtml}</div>
+        <div class="html mode-light" data-testid="signature-html">{@html s.signatureHtml}</div>
         <p class="muted t-small">Text-only mail apps get the same lines without the logo and colour.</p>
       {:else if preview}
         <p class="preview t-small" data-testid="signature-preview">{preview}</p>
@@ -149,7 +149,7 @@
   .check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-m); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
   .error { margin: 0; color: var(--status-error-fg); }
-  .html { padding: var(--space-4) var(--space-5); border-radius: var(--radius-input); border: var(--hairline) solid var(--border); background: var(--surface); overflow-x: auto; }
+  .html { padding: var(--space-4) var(--space-5); border-radius: var(--radius-input); border: var(--hairline) solid var(--border); background: var(--surface); color: var(--ink); overflow-x: auto; }
   .copied { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-input); background: var(--accent-tint); color: var(--accent-ink); }
   .copied ul { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
   a { color: var(--accent); }

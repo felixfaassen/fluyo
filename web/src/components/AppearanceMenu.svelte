@@ -38,7 +38,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<details class="menu-anchor" bind:this={menu} onkeydown={arrows} data-testid="appearance">
+<details class="menu-anchor" bind:this={menu} onkeydown={arrows}>
   <summary class="appearance press focus" aria-label={label} title={label}><Icon name="contrast" class="icon-l" /></summary>
   <div class="menu card" role="menu" aria-label="Appearance">
     {#each options as o (o.key)}

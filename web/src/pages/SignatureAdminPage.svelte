@@ -300,7 +300,7 @@
             <div class="mail">
               <span>Hi Ruben,</span><span>The agenda follows on Thursday morning.</span><span>{first(asName)}</span>
               <!-- eslint-disable-next-line svelte/no-at-html-tags -- the server sanitised the signature (#80): safe tags, checked links, no scripts -->
-              <div class="sig html" data-testid="signature-html-preview">{@html shown}</div>
+              <div class="sig html mode-light" data-testid="signature-html-preview">{@html shown}</div>
             </div>
             {#if previewError}<p class="error t-small" role="alert">{previewError}</p>{/if}
             <div class="group">
@@ -390,7 +390,7 @@
   .as { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-2); }
   .mail { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-input); background: var(--ground); }
   .sig { padding-top: var(--space-3); border-top: var(--hairline) dashed var(--border-dashed); color: var(--ink-2); white-space: pre-line; }
-  .sig.html { white-space: normal; }
+  .sig.html { white-space: normal; padding: var(--space-2) var(--space-3); border-radius: var(--radius-input); background: var(--surface); color: var(--ink); }
   .html { overflow-x: auto; }
   .client { display: flex; flex-direction: column; border-radius: var(--radius-input); border: var(--hairline) solid var(--border); overflow: hidden; background: var(--surface); color: var(--ink); }
   .client-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: var(--hairline) solid var(--divider); background: var(--ground); }
