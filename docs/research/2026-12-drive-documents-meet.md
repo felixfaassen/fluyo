@@ -144,7 +144,7 @@ Deploy: Collabora chart with one replica and HPA off, pinned image; a minimal WO
 
 | Claim | Observable check |
 | --- | --- |
-| Rebrave decks survive a round trip | 10 real decks opened and saved in each editor, exported to PDF by PowerPoint before and after; count slides with visible differences per editor |
+| Rebrave decks survive a round trip | 10 real decks opened and saved in each editor, exported to PDF by PowerPoint before and after; count, per editor, the decks with at least one slide a person would correct before sending |
 | Two people co-edit one deck in the browser | Two browsers see each other's edits within a second |
 | Browser and desktop locks exclude each other | Open in Collabora → PowerPoint via WebDAV opens read-only; and the reverse |
 | Every save is audited and versioned | `PutFile` count equals new versions equals audit entries |
@@ -175,9 +175,11 @@ Taken by the owner on 9 December 2026.
 1. **Drive: built in `fluyo serve`, confirmed by its spike.** When locking or save-by-rename fails
    on macOS or Windows, the mount gets fixed first. OpenCloud is the fallback only when Windows
    keeps failing.
-2. **Documents: Collabora CODE, pinned by digest, with no paid subscription.** Fluyo follows CODE
-   releases itself and upgrades the pinned digest when a security fix ships.
-3. **The .pptx pass mark: at most two decks in ten need fixing after a round trip.** Above that,
+2. **Documents: Collabora CODE, pinned by digest, with no paid subscription.** Renovate opens a PR
+   for every new `collabora/code` digest, so security fixes reach the pin; the documents spike sets
+   it up.
+3. **The .pptx pass mark: at most two decks in ten need fixing after a round trip.** A deck needs
+   fixing when at least one slide has a difference a person would correct before sending. Above that,
    ONLYOFFICE replaces Collabora through the same WOPI seam.
 4. **Meet: Fluyo's own meeting page on LiveKit.** La Suite Meet is reconsidered when recording or
    transcription becomes a requirement.
