@@ -19,6 +19,7 @@ type Split struct {
 	Version int          `json:"version"`
 	Remote  bool         `json:"remote"` // the message has pictures on the web
 	Stories []SplitStory `json:"stories"`
+	Alma    string       `json:"alma,omitempty"` // the model that tidied it; empty while Alma has not seen it
 }
 
 // SplitStory is one story as found in the message. Picture is "cid:<content id>" for a picture of
@@ -31,6 +32,8 @@ type SplitStory struct {
 	Link    string `json:"link,omitempty"`
 	Whole   bool   `json:"whole,omitempty"` // nothing split: the story is the whole message in its own layout
 	Plain   bool   `json:"plain,omitempty"` // a plain-text message
+	// LeadByAlma: Alma wrote the lead, as plain text, for a story that had none.
+	LeadByAlma bool `json:"leadByAlma,omitempty"`
 }
 
 const (

@@ -29,6 +29,7 @@ type Story struct {
 	Subject    string       `json:"subject" doc:"Subject of the message"`
 	Title      string       `json:"title" doc:"The story's heading as the sender wrote it; a story without one takes its first sentence, a message that did not split its subject"`
 	Lead       string       `json:"lead" doc:"The first paragraph, as plain text; may be empty"`
+	LeadByAlma bool         `json:"leadByAlma" doc:"Alma, the instance's model, wrote the lead for a story that had none; the sender's own text has no such lead"`
 	Picture    *string      `json:"picture" doc:"URL of the story's picture; null when it has none or its picture is on the web and the sender's pictures are blocked"`
 	Link       string       `json:"link" doc:"The first web link in the story, empty when it has none"`
 	Site       string       `json:"site" doc:"The host of link, for Read on <site>"`
@@ -213,8 +214,9 @@ func (m *Mail) storyEmails(ctx context.Context, ids []string, bodies bool) ([]st
 }
 
 // SplitNew splits the Updates mail that arrived since since and has no stored split yet, and
-// stores it: the scheduler calls it, so the magazine opens at once. It returns how many it split.
-func (m *Mail) SplitNew(ctx context.Context, since time.Time) (int, error) {
+// stores it: the scheduler calls it, so the magazine opens at once. With a, Alma then tidies each
+// new split. It returns how many it split.
+func (m *Mail) SplitNew(ctx context.Context, since time.Time, a *Alma) (int, error) {
 	if m.stories == nil {
 		return 0, nil
 	}
@@ -228,7 +230,7 @@ func (m *Mail) SplitNew(ctx context.Context, since time.Time) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	n := 0
+	var split []string
 	var errs []error
 	for _, id := range ids {
 		if _, ok := m.stories.Get(m.acct, id); ok {
@@ -238,9 +240,68 @@ func (m *Mail) SplitNew(ctx context.Context, since time.Time) (int, error) {
 			errs = append(errs, err)
 			continue
 		}
-		n++
+		split = append(split, id)
 	}
-	return n, errors.Join(errs...)
+	if a != nil {
+		_, err := m.tidyStored(ctx, a, split, len(split))
+		errs = append(errs, err)
+	}
+	return len(split), errors.Join(errs...)
+}
+
+// maxTidyBack is how many older splits Alma tidies per scheduler tick, so a newly configured
+// model works through the back catalogue without a burst.
+const maxTidyBack = 10
+
+// TidyBack lets Alma tidy up to maxTidyBack stored splits in Updates it has not seen, newest first.
+// shortcut: it looks at the newest maxSplitNew messages of Updates only; page further back if
+// people want older newsletters tidied.
+func (m *Mail) TidyBack(ctx context.Context, a *Alma) (int, error) {
+	if m.stories == nil || a == nil {
+		return 0, nil
+	}
+	if err := m.ensure(ctx); err != nil {
+		return 0, err
+	}
+	ids, err := m.ids(ctx, map[string]any{"inMailbox": m.boxes[mailboxOf[Updates]]})
+	if err != nil {
+		return 0, err
+	}
+	return m.tidyStored(ctx, a, ids, maxTidyBack)
+}
+
+// tidyStored lets Alma tidy the stored splits of ids it has work on, at most n, in order, and
+// stores each result. It stops at the first failed model call (logged): the rest wait for a later tick.
+func (m *Mail) tidyStored(ctx context.Context, a *Alma, ids []string, n int) (int, error) {
+	var todo []string
+	for _, id := range ids {
+		if sp, ok := m.stories.Get(m.acct, id); ok && tidyable(sp) && len(todo) < n {
+			todo = append(todo, id)
+		}
+	}
+	if len(todo) == 0 {
+		return 0, nil
+	}
+	heads, err := m.storyEmails(ctx, todo, false)
+	if err != nil {
+		return 0, err
+	}
+	done := 0
+	for _, e := range heads {
+		sp, ok := m.stories.Get(m.acct, e.ID)
+		if !ok {
+			continue
+		}
+		out, err := tidy(ctx, a, e, sp)
+		if err != nil {
+			return done, nil // logged by tidy; not the mail server's error
+		}
+		if err := m.stories.Put(m.acct, e.ID, out); err != nil {
+			return done, err
+		}
+		done++
+	}
+	return done, nil
 }
 
 // ids returns the ids of the messages matching filter, newest first, at most maxSplitNew.
@@ -357,7 +418,7 @@ func story(e storyEmail, sp Split, i int, pictures string, allow []string) Story
 	s := sp.Stories[i]
 	st := Story{
 		ID: e.ID + "." + strconv.Itoa(i), MessageID: e.ID, ReceivedAt: e.ReceivedAt, Unread: !e.Keywords["$seen"], Subject: e.Subject,
-		Title: s.Title, Lead: s.Lead, Link: s.Link, Whole: s.Whole, Plain: s.Plain, Text: s.Text, Images: ImagesNone,
+		Title: s.Title, Lead: s.Lead, LeadByAlma: s.LeadByAlma, Link: s.Link, Whole: s.Whole, Plain: s.Plain, Text: s.Text, Images: ImagesNone,
 	}
 	if len(e.From) > 0 {
 		st.Sender = e.From[0]

@@ -90,17 +90,17 @@ func TestSplitNewStoresRecentUpdates(t *testing.T) {
 	f := updates()
 	store := &StoryStore{Dir: t.TempDir()}
 	m := f.serve(t).WithStories(store)
-	n, err := m.SplitNew(ctx, time.Date(2026, 12, 4, 7, 30, 0, 0, time.UTC))
+	n, err := m.SplitNew(ctx, time.Date(2026, 12, 4, 7, 30, 0, 0, time.UTC), nil)
 	if err != nil || n != 2 {
 		t.Fatalf("split %d, %v; want the two after 7:30", n, err)
 	}
 	if _, ok := store.Get(m.acct, "u1"); ok {
 		t.Error("u1 arrived before since")
 	}
-	if n, _ := m.SplitNew(ctx, time.Time{}); n != 1 {
+	if n, _ := m.SplitNew(ctx, time.Time{}, nil); n != 1 {
 		t.Errorf("a second run splits only what is not stored yet, got %d", n)
 	}
-	if n, err := f.serve(t).SplitNew(ctx, time.Time{}); n != 0 || err != nil {
+	if n, err := f.serve(t).SplitNew(ctx, time.Time{}, nil); n != 0 || err != nil {
 		t.Errorf("without a store nothing is split: %d %v", n, err)
 	}
 }
