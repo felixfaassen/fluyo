@@ -147,7 +147,10 @@ DAVx5) use, and checks 1, 2 and 8 show they see the same data with the same priv
      Stalwart API key of the host's own account, which the host's first booking setup creates, the
      same pattern as Remind me ([CLI](../cli.md), "Remind me and the scheduler"). The key may only
      read availability and create events with scheduling messages. Web sessions are not used, so
-     bookings keep working while the host is signed out.
+     bookings keep working while the host is signed out. It is a second key, separate from the
+     Remind me scheduler key, so the scheduler key stays unable to send. Whether Stalwart v1.2.2
+     can grant creating events with scheduling messages apart from sending mail is untested; the
+     exact permissions are pinned when the booking page (#97) is built.
    - *Abuse:* every booking sends a DKIM-signed invitation to an address the guest types (check 4).
      Fluyo limits bookings per guest address and per IP, and caps the open bookings per host.
 6. **The RSVP URL.** The install sets `httpRsvpUrl` in `x:CalendarScheduling` to the public URL,
