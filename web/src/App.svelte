@@ -1,5 +1,6 @@
 <script lang="ts">
   import { flushSync, untrack } from "svelte";
+  import AppearanceMenu from "./components/AppearanceMenu.svelte";
   import Avatar from "./components/Avatar.svelte";
   import Icon from "./components/Icon.svelte";
   import KeySheet from "./components/KeySheet.svelte";
@@ -295,10 +296,12 @@
   <div class="shell">
     <div class="side desktop-only"><Sidebar {active} onlogout={logout} /></div>
     <main class="page">
+      <div class="corner desktop-only"><AppearanceMenu /></div>
       <div class="topbar phone-only">
         <span class="wordmark t-wordmark"><Icon name="wave" class="icon-l" />fluyo</span>
         <span class="tools">
           <a href="/search" onclick={(e) => nav(e, "/search")} class="me find press focus" aria-label="Search all mail"><Icon name="search" class="icon-m" /></a>
+          <AppearanceMenu />
           <a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="me press focus" aria-label={`Settings for ${session.user}`}><Avatar person={session.user} size="m" self /></a>
         </span>
       </div>
@@ -366,6 +369,8 @@
 <style>
   .shell { min-height: 100vh; display: flex; align-items: stretch; }
   .side { flex: 0 0 var(--sidebar-width); }
+  .page { position: relative; }
+  .corner { position: absolute; top: var(--space-2); right: var(--space-4); z-index: 5; }
   .selection { position: sticky; top: var(--space-4); z-index: 5; max-width: var(--content-max); margin: 0 auto; }
   .selection:not(:empty) { margin-bottom: var(--space-6); }
   .topbar { align-items: center; justify-content: space-between; margin-bottom: var(--space-6); }

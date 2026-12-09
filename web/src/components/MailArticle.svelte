@@ -108,7 +108,8 @@
         <button type="button" class="btn btn-s press focus" onclick={() => images(true)}>Show images from this sender</button>
       </div>
     {/if}
-    <div class="box" class:original bind:this={box}>
+    <!-- The sender's own colours sit on a light surface in both modes. -->
+    <div class="box mode-light" class:original bind:this={box}>
       <iframe
         bind:this={frame}
         title={`The message from ${name}, in its own layout`}
