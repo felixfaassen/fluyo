@@ -75,7 +75,7 @@ Sources: <https://github.com/stalwartlabs/stalwart>, <https://stalw.art/docs/>,
 
 | Project | License | Notes |
 | --- | --- | --- |
-| **OpenCloud** (<https://github.com/opencloud-eu/opencloud>) | Apache-2.0 | Go fork of oCIS by the Heinlein Group, owner of mailbox.org. Spaces, WebDAV, Graph API, tags, audit, WOPI. Lean deployment (about 5 pods, 400 MB). Community Helm chart archived in November 2025. On-demand files on Windows only |
+| **OpenCloud** (<https://github.com/opencloud-eu/opencloud>) | Apache-2.0 | Go fork of oCIS by the Heinlein Group, owner of mailbox.org. Spaces, WebDAV, Graph API, tags, audit, WOPI. Lean deployment (about 5 pods, 400 MB). Official Helm charts (`opencloud-eu/helm`) archived in November 2025; community charts carry on (see [Drive, Documents and Meet](2026-12-drive-documents-meet.md)). On-demand files on Windows only |
 | ownCloud Infinite Scale | Apache-2.0 | Same architecture, owned by Kiteworks. Official MCP server |
 | Nextcloud | AGPL-3.0 | Most complete clients, including macOS File Provider. PHP monolith, heaviest to run |
 | Seafile, Pydio Cells | AGPL-3.0 | Open-core or low momentum |

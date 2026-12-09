@@ -94,10 +94,15 @@ a lobby for guests, and audit entries from the webhooks.
 
 - **One sign-in.** People sign in to `fluyo serve` through Stalwart's OIDC provider. Collabora gets
   a short-lived WOPI token per user and file from Fluyo; LiveKit gets a room token from Fluyo.
-  Neither engine sees Stalwart, so revoking the grant at sign-out ends access to all three.
+  Neither engine sees Stalwart. Fluyo checks the session and the person's groups on every WOPI
+  call, so an open document stops saving as soon as access ends. A LiveKit room token is checked
+  only at join, so room tokens live for minutes, and at sign-out or removal from a group Fluyo calls
+  LiveKit's `RemoveParticipant` to take the person out of any call they are in.
 - **Mail and drive.** The Files view (M5) gets "Save to drive", which copies the JMAP blob into a
   chosen folder and audits it. Compose gets "Attach from drive", which uploads the file as a JMAP
-  blob, or inserts an expiring external link when it exceeds the 50 MB upload limit.
+  blob up to 20 MB and inserts an expiring external link above that. Base64 makes an attachment
+  about a third larger, and Microsoft 365 accepts 36 MB per message by default, so 20 MB keeps
+  drive attachments deliverable. Files uploaded from disk keep the 50 MB upload limit.
 - **Meeting link in every invite.** Creating an event with C4 creates a room and writes its URL to
   the iCalendar `LOCATION` and the `CONFERENCE` property from RFC 7986 [30], so Outlook, Google and
   Apple show a clickable link.
@@ -105,7 +110,10 @@ a lobby for guests, and audit entries from the webhooks.
   save is a WOPI `PutFile` that writes a new version. "Open in PowerPoint" sends an `ms-powerpoint:`
   link to the WebDAV URL.
 - **One lock table.** The WOPI lock and the WebDAV lock are the same record, so a deck open in the
-  browser opens read-only in desktop PowerPoint, and the other way round.
+  browser opens read-only in desktop PowerPoint, and the other way round. The table is a
+  `webdav.LockSystem` stored in the drive's index database, used by WOPI `Lock` and `Unlock` too, so
+  locks survive a restart of `fluyo serve`. The in-memory store of `x/net/webdav` (`NewMemLS`) loses
+  them on every upgrade.
 - **Sharing rules.** Folder access comes from groups (D1–D3). External people get an expiring link
   under one admin policy (D13). Meeting guests enter through the lobby; members join directly.
 
@@ -114,12 +122,15 @@ a lobby for guests, and audit entries from the webhooks.
 ### Drive (Rancher Desktop, then the EU test cluster)
 
 Deploy: a prototype WebDAV drive in `fluyo serve` on a PVC, groups read from Stalwart, rclone mount
-on a Mac, a Windows laptop and Linux.
+on a Mac and a Windows laptop for Office, and on Linux for file copy and rename only (desktop Office
+does not run there).
 
 | Claim | Observable check |
 | --- | --- |
-| WebDAV locking from `x/net/webdav` holds against Word and PowerPoint | Two users open one deck; the second sees "locked for editing" |
-| Office's save-by-rename survives the mount on all three systems | 20 save cycles per system; checksum matches the last save, 20 versions listed |
+| WebDAV locking holds against Word and PowerPoint | Two users open one deck; the second sees "locked for editing" |
+| Locks survive a restart | Restart `fluyo serve` while a deck is open; the second user still sees it locked |
+| Office's save-by-rename survives the mount on macOS and Windows | 20 save cycles per system; checksum matches the last save, 20 versions listed |
+| Copy and rename work on the Linux mount | Copy, rename and delete a folder of 100 files; the web view shows the same tree |
 | The `ms-powerpoint:ofe\|u\|` link opens and saves back through WebDAV [9] | Deck edited from the web view saves; audit entry names the user |
 | D11 speed targets | Script: 10,000-item folder lists in < 1 s, search answers in < 200 ms, mounted file opens in < 1 s |
 | Group removal closes the folder within a minute | Remove user from group; next request returns 403 within 60 s |
@@ -141,22 +152,27 @@ Deploy: Collabora chart with one replica and HPA off, pinned image; a minimal WO
 
 ### Meet
 
-Deploy: `livekit-server` chart on one node with host networking and its built-in TURN on TLS 443;
-the reachability checks run on the EU cluster with a public IP.
+Deploy: `livekit-server` chart on one node with host networking and its built-in TURN on TLS. The
+ingress already holds port 443 on the node's public IP for the web app, Collabora and Stalwart, so
+TURN gets its own host name and the ingress passes that name through to LiveKit by SNI (TLS
+passthrough). A second public IP for LiveKit is the fallback if passthrough fails. The reachability
+checks run on the EU cluster.
 
 | Claim | Observable check |
 | --- | --- |
 | Fluyo's token and page form a call | Two browsers see and hear each other; screen sharing works in Chrome, Safari and Firefox |
 | A client joins from an invitation without installing anything | Phone on 4G opens the link from an Outlook invite and joins after the lobby |
-| TURN over TLS works when UDP is blocked | Laptop with UDP dropped by its firewall joins |
+| TURN over TLS works when UDP is blocked | Laptop with UDP dropped by its firewall joins, through the SNI passthrough on 443 |
+| Removal ends a call | A user removed from the group mid-call is out of the room within 60 s |
 | Webhooks reach the audit log, signed | `room_started` and `participant_joined` appear as audit entries; a forged request is refused |
 | Invite links render in Outlook and Apple Calendar | Event made with `fluyo calendar` shows a clickable link in both |
 | Resource fit | `lk load-test`, three rooms of eight at 720p: below 2 vCPU in `kubectl top` |
 
 ## 5. Open decisions for the owner
 
-1. **Confirm the built drive after its spike.** Recommendation: build it; fall back to OpenCloud
-   only if locking or save-by-rename fails on two of the three desktop systems.
+1. **Confirm the built drive after its spike.** Recommendation: build it. When locking or
+   save-by-rename fails on macOS or Windows, fix the mount first. Fall back to OpenCloud only when
+   Windows keeps failing, since OpenCloud has no on-demand files on macOS either.
 2. **Collabora CODE or a paid subscription.** Recommendation: CODE, pinned, while you use it
    alone; buy the subscription before the Rebrave pilot, for security updates with an SLA [10].
 3. **The pass mark for the .pptx test.** Recommendation: Collabora passes when at most one deck
@@ -180,8 +196,8 @@ the reachability checks run on the EU cluster with a public IP.
 | **Total** | **5.5 vCPU** | **7 GB** | **about 1.1 TB** | |
 
 With headroom for bursts (Collabora on load, LiveKit during calls, indexing), the EU deployment
-needs **one node of 8 vCPU, 16 GB RAM and 1.5 TB disk, with a public IPv4 for LiveKit's UDP and
-TURN**, plus the same capacity off-site for backups. La Suite Meet would add about 1 vCPU and 2 GB.
+needs **one node of 8 vCPU, 16 GB RAM and 1.5 TB disk, with one public IPv4 shared by the ingress
+and LiveKit (UDP media, TURN by SNI passthrough on 443)**, plus the same capacity off-site for backups. La Suite Meet would add about 1 vCPU and 2 GB.
 
 ## Unconfirmed
 
