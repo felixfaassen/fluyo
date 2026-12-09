@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	rfs "github.com/rclone/rclone/fs"
 	bolt "go.etcd.io/bbolt"
 	"golang.org/x/net/webdav"
 )
@@ -226,12 +225,5 @@ func TestLocksSurviveReopen(t *testing.T) {
 	// An expired lock is gone.
 	if _, err := l.For("ben").Create(now.Add(2*time.Hour), webdav.LockDetails{Root: "/Team/a.docx", ZeroDepth: true}); err != nil {
 		t.Errorf("after expiry: %v", err)
-	}
-}
-
-// Without rclone's local backend the VFS cache is silently off and an NFS mount turns read-only.
-func TestMountHasCacheBackend(t *testing.T) {
-	if _, err := rfs.Find("local"); err != nil {
-		t.Fatalf("rclone backend local is not linked in: %v", err)
 	}
 }

@@ -38,10 +38,15 @@ the port on all interfaces only if *Port forwarding* allows it).
 
 ## 1. Mac: `fluyo drive mount` with Word and PowerPoint
 
+The mount is a separate build: rclone is linked in only with the build tag `drivemount`. The
+commands below use `go run -tags drivemount`; for a binary, run
+`go build -tags drivemount -o fluyo-drive ./cmd/fluyo`. A plain `fluyo` answers
+`fluyo drive mount` with how to get it.
+
 ```sh
 mkdir -p ~/FluyoDrive
 fluyo login --server https://localhost:31443          # once, as the first account
-go run ./cmd/fluyo drive mount --api http://127.0.0.1:31880 ~/FluyoDrive
+go run -tags drivemount ./cmd/fluyo drive mount --api http://127.0.0.1:31880 ~/FluyoDrive
 ```
 
 Leave it running; Ctrl-C unmounts. Then:
@@ -64,7 +69,7 @@ does with it.
    ```sh
    mkdir -p ~/FluyoDrive2
    FLUYO_DRIVE_PASSWORD='<app password of account 2>' \
-     go run ./cmd/fluyo drive mount --api http://127.0.0.1:31880 --user <account2> ~/FluyoDrive2
+     go run -tags drivemount ./cmd/fluyo drive mount --api http://127.0.0.1:31880 --user <account2> ~/FluyoDrive2
    ```
 
 2. Mount the drive a third way with **Finder's own WebDAV client**: Finder, *Go*, *Connect to
@@ -95,7 +100,7 @@ With the Finder volume from step 2:
 with the WinFsp mount:
 
 ```sh
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags cmount -o fluyo.exe ./cmd/fluyo
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags drivemount,cmount -o fluyo.exe ./cmd/fluyo
 ```
 
 Copy `fluyo.exe` to the laptop and run in PowerShell:

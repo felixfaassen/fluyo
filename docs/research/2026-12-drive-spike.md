@@ -25,7 +25,9 @@ mounts. Office, Windows, Finder and Android are left to the owner's manual run:
 - **Sign-in decision: `fluyo drive mount` signs in with the OIDC token of `fluyo login`; the
   operating system's own mounts, Office and DAVx5 sign in with a Stalwart app password.** Both were
   measured against the same group check.
-- **Cost: rclone adds about 12 MB to the binary** (14.2 MB to 26.0 MB on Linux).
+- **Cost: rclone adds about 12 MB to the binary** (14.2 MB to 26.0 MB on Linux), past CI's 25 MB
+  budget. In the spike the mount is a separate build (`-tags drivemount`); the drive feature decides
+  between that and a larger budget.
 
 ## Setup
 
@@ -60,7 +62,8 @@ mounts. Office, Windows, Finder and Android are left to the owner's manual run:
   `/versions` and `/version`.
 - **Mount**: `fluyo drive mount` runs rclone in-process: the WebDAV backend, a VFS cache in mode
   `full` capped by `--cache-max-size`, and the platform's mount (NFS server on macOS, FUSE on Linux,
-  WinFsp on Windows when built with `-tags cmount`).
+  WinFsp on Windows). The mount is only in a build with `-tags drivemount` (`-tags drivemount,cmount`
+  on Windows); without the tag `fluyo drive mount` says how to get it.
 
 ## Checks
 
@@ -175,16 +178,24 @@ These come from the vendors' documentation and are checked by the manual run:
 
 ## Cost
 
-| Build (`-trimpath -ldflags "-s -w"`, `CGO_ENABLED=0`) | `main` | `spike/drive` | Increase |
+| Build (`-trimpath -ldflags "-s -w"`, `CGO_ENABLED=0`) | `main` | `spike/drive -tags drivemount` | Increase |
 | --- | --- | --- | --- |
 | linux/arm64 | 14.2 MB | 26.0 MB | +11.7 MB |
 | darwin/arm64 | 14.3 MB | 26.6 MB | +12.3 MB |
-| windows/amd64 (`-tags cmount`) | 15.5 MB | 27.5 MB | +12.0 MB |
+| windows/amd64 (`-tags drivemount,cmount`) | 15.5 MB | 27.5 MB | +12.0 MB |
 
 New dependencies: `github.com/rclone/rclone` v1.76.1 (MIT; the WebDAV and local backends, the VFS,
 `nfsmount`, `mount2` and `cmount`, with go-fuse, go-nfs and cgofuse), and `go.etcd.io/bbolt` v1.5.1
 (MIT) for the index database. Memory: the fluyo container's working set reached 126 MiB under the
 spike's load with the drive on, against a limit of 128 MiB; the limit is now 256 MiB.
+
+**Open for the drive feature: the binary budget.** CI holds the release binary to 25 MB
+(`BINARY_BUDGET_BYTES`); with rclone linux/amd64 is 28.0 MB. The spike keeps the budget and puts the
+mount behind the build tag `drivemount`: without it the binary is 16.5 MB (linux/amd64, with the
+WebDAV server and bbolt) and `fluyo drive mount` answers with how to get the mount. The choice
+between raising the budget by about 12 MB and shipping the mount as a separate build (or a separate
+`fluyo-drive` binary) belongs to the drive feature. The server side of the drive costs about
+2 MB and needs no tag.
 
 ## Found on the way
 
@@ -201,7 +212,7 @@ spike's load with the drive on, against a limit of 128 MiB; the limit is now 256
 - Word and PowerPoint against the mount and against the OS's own WebDAV mount, two people on one
   deck, and the `ms-powerpoint:ofe|u|` link: the manual run.
 - Windows (WinFsp mount and Explorer) and Android (DAVx5): the manual run. The Windows build
-  compiles with `-tags cmount`; it has not run.
+  compiles with `-tags drivemount,cmount`; it has not run.
 - The numbers come from one node with the drive on local disk; the EU cluster's network and disk
   will add latency.
 
