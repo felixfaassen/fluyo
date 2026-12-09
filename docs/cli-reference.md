@@ -15,7 +15,8 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B]  run the Fluyo API, MCP server and web app
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--drive-dir DIR --drive-folders F=G]  run the Fluyo API, MCP server and web app
+  drive mount|token             the drive prototype: mount it with rclone; see fluyo drive --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
@@ -694,6 +695,10 @@ Flags:
     	comma-separated Stalwart account names (the login name) that may set the signature for everyone
   -data string
     	directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)
+  -drive-dir string
+    	directory of the drive prototype, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)
+  -drive-folders string
+    	the drive's top-level folders and the Stalwart group that opens each, e.g. Team=team,Board=board (env FLUYO_DRIVE_FOLDERS)
   -listen string
     	address to listen on (default "127.0.0.1:8080")
   -mcp string
