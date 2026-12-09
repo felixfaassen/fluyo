@@ -1,5 +1,7 @@
 <script lang="ts" module>
   // Lucide-style line icons from the design system: 24px grid, stroke 2, round caps and joins.
+  // The one filled shape: the right half of the contrast icon.
+  const half = "M12 3a9 9 0 0 1 0 18z";
   const paths = {
     inbox: ["M3 13h5l1.5 2.5h5L16 13h5", "M5 5h14l2 8v6H3v-6z"],
     updates: ["M4 6h16M4 12h16M4 18h10"],
@@ -35,6 +37,10 @@
     list: ["M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"],
     book: ["M3 5.5c3-1 6-1 9 1.5 3-2.5 6-2.5 9-1.5v13c-3-1-6-1-9 1.5-3-2.5-6-2.5-9-1.5z", "M12 7v13"],
     wave: ["M3 9c3-3 6 3 9 0s6 3 9 0", "M3 15c3-3 6 3 9 0s6 3 9 0"],
+    contrast: ["M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", half],
+    sun: ["M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z", "M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"],
+    moon: ["M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"],
+    monitor: ["M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M8 20h8M12 16v4"],
   };
   export type IconName = keyof typeof paths;
 </script>
@@ -44,5 +50,5 @@
 </script>
 
 <svg class={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  {#each paths[name] as d (d)}<path {d} />{/each}
+  {#each paths[name] as d (d)}<path {d} fill={d === half ? "currentColor" : undefined} />{/each}
 </svg>

@@ -13,7 +13,7 @@ canvas rows, rendered headless; export them again when a row changes.
 
 ## Screens and issues
 
-The canvas has seventeen numbered rows. Each row maps to the issues that build it.
+The canvas has eighteen numbered rows. Each row maps to the issues that build it.
 
 | Row on the canvas | Issues |
 | --- | --- |
@@ -34,6 +34,7 @@ The canvas has seventeen numbered rows. Each row maps to the issues that build i
 | 15. New components and layout tokens | #50 for the token frame; each component goes with the issue of the screen that uses it |
 | 16. Updates as a magazine | #83: every story of a newsletter is an article, the calm header of Updates and Receipts |
 | 17. HTML signatures | #80: the HTML signature for everyone with a logo and links, next to the plain-text one |
+| 18. Dark mode | #61: every screen in dark, and the appearance switch |
 
 ## The rows
 
@@ -231,6 +232,30 @@ separator with it.
 
 ![Canvas row 17. Open decisions](images/design/row-17-html-signatures-open-decisions.png)
 
+### 18. Dark mode
+
+Fluyo has a light and a dark mode. System is the default: Fluyo follows the device setting, and
+changes with it live. The appearance switch, the contrast icon at the top right of every page (in
+the phone header, between Search and your avatar), opens a menu with Light, Dark and System; a
+check marks the one in use. The choice is kept on the device (`localStorage`, key
+`fluyo-appearance`) and `web/public/theme.js` applies it before the first paint, so a page never
+shows the wrong mode first. The status line inverts: dark in light mode, light in dark mode.
+
+Mail styled by its sender, the HTML reading frame, keeps the sender's own colours on a light
+surface in both modes, so newsletters stay readable. HTML signatures show the same way.
+
+![Canvas row 18. Inbox in dark](images/design/row-18-dark-mode-inbox.png)
+
+![Canvas row 18. A conversation in dark](images/design/row-18-dark-mode-conversation.png)
+
+![Canvas row 18. New senders in dark](images/design/row-18-dark-mode-new-senders.png)
+
+![Canvas row 18. Updates in dark](images/design/row-18-dark-mode-updates.png)
+
+![Canvas row 18. The Inbox on a phone in dark](images/design/row-18-dark-mode-inbox-on-a-phone.png)
+
+![Canvas row 18. The appearance switch](images/design/row-18-dark-mode-the-switch.png)
+
 ## Tokens: one source
 
 `tokens.json` in the design system holds every design value: colour, type, spacing, radius,
@@ -246,6 +271,11 @@ its own.
 Each component card names the tokens it uses. `web/src/design/tokens.json` is the design system's
 file, copied unchanged, and holds all of these, `scrim` (the veil behind a dialog) included; the
 build turns every token into a CSS variable (`--control-m`, `--sidebar-width`, `--scrim`).
+Every colour and shadow holds a value per mode, `{"light": "…", "dark": "…"}`; a reference such
+as `{ink}` follows its target in both. The build writes the light values on `:root` and the dark
+ones under `data-theme="dark"` on the root element and under `prefers-color-scheme: dark` (unless
+the person chose light). The class `mode-light` pins the light values, for mail styled by its
+sender. `make check` fails when a colour lacks its dark value.
 `web/src/design/layout.css` holds only the phone layout: its media query repeats
 `breakpoint-phone` as a literal, and the token check fails when the two differ.
 

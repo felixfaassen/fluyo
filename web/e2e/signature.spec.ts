@@ -170,3 +170,15 @@ test("on phone, Sign out shows on Your signature while it fails to load", async 
   await expect(page.getByRole("heading", { name: "Your signature did not load" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
+
+test("in dark, Your signature shows the HTML signature on a light card, with the sender's dark ink readable", async ({ page }) => {
+  const s = await stub(page, false);
+  s.st.html = { mode: "code", code: '<b style="color:#1c2120">Noor Bakker</b>' } as HTMLSignature;
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/settings/signature");
+  const card = page.getByTestId("signature-html");
+  await expect(card).toContainText("Noor Bakker");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(20, 24, 23)");
+  expect(await card.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(255, 255, 255)");
+  expect(await card.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(28, 33, 32)");
+});

@@ -18,7 +18,7 @@
     {#if on}
       {#if s.signatureHtml}
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- the server sanitised the signature (#80): safe tags, checked links, no scripts -->
-        <div class="html">{@html s.signatureHtml}</div>
+        <div class="html mode-light">{@html s.signatureHtml}</div>
       {:else}
         <span class="text">{s.signature}</span>
       {/if}
@@ -37,7 +37,7 @@
     padding: var(--space-3) var(--space-2) 0; border-top: var(--hairline) dashed var(--border-dashed);
   }
   .text { white-space: pre-line; color: var(--ink-2); }
-  .html { pointer-events: none; overflow-x: auto; }
+  .html { pointer-events: none; overflow-x: auto; padding: var(--space-2) var(--space-3); border-radius: var(--radius-input); background: var(--surface); color: var(--ink); }
   a, .link { color: var(--accent); }
   .link { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
 </style>

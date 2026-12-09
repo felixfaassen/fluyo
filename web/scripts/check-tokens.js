@@ -47,6 +47,20 @@ export function breakpointProblems(text, tokens) {
   return out;
 }
 
+/** Tokens that hold a colour (a shadow too) with one value: each needs {light, dark}. A reference follows its target. */
+export function missingDark(tokens) {
+  const colour = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(/i;
+  const out = [];
+  for (const [key, family] of Object.entries(tokens)) {
+    if (key === "type" || !Array.isArray(family?.tokens)) continue;
+    for (const t of family.tokens) {
+      const v = t.value;
+      if (typeof v === "string" ? colour.test(v) : !v?.light || !v?.dark) out.push(t.name);
+    }
+  }
+  return out;
+}
+
 /** Every custom property tokens.json and layout.css define. */
 export function definedNames(tokens, layoutCSS) {
   const names = new Set();
@@ -69,6 +83,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const tokens = JSON.parse(readFileSync(join(root, "design/tokens.json"), "utf8"));
   const defined = definedNames(tokens, readFileSync(join(root, "design/layout.css"), "utf8"));
   let n = 0;
+  for (const name of missingDark(tokens)) {
+    console.error(`web/src/design/tokens.json: ${name} has no dark value; give it {"light": …, "dark": …}`);
+    n++;
+  }
   for (const f of files(root)) {
     const rel = relative(root, f);
     const text = readFileSync(f, "utf8");
@@ -80,8 +98,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
   if (n) {
-    console.error(`\n${n} design value(s) outside tokens.json; use a token (var(--name)) instead.`);
+    console.error(`\n${n} problem(s): use a token (var(--name)) for a design value, and give every colour its dark value.`);
     process.exit(1);
   }
-  console.log("tokens: every design value in web/src comes from tokens.json; the phone breakpoint matches its token");
+  console.log("tokens: every design value in web/src comes from tokens.json, every colour has a dark value, and the phone breakpoint matches its token");
 }

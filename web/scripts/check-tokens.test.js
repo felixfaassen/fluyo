@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakpointProblems, definedNames, problems } from "./check-tokens.js";
+import { breakpointProblems, definedNames, missingDark, problems } from "./check-tokens.js";
 
 const defined = definedNames(
   { color: { tokens: [{ name: "ink" }, { name: "status.reply.bg" }] }, type: { families: { sans: "x" }, groups: [{ styles: [{ name: "body" }] }] } },
@@ -32,5 +32,15 @@ describe("check-tokens", () => {
     expect(breakpointProblems("@media (max-width: 720px) {", tokens)).toEqual([]);
     expect(breakpointProblems("@media (prefers-reduced-motion: reduce) {", tokens)).toEqual([]);
     expect(breakpointProblems("a\n@media (max-width: 760px) {", tokens)).toEqual([[2, "media query width 760px is not layout.breakpoint-phone (720px)"]]);
+  });
+
+  it("finds a colour without its dark value", () => {
+    const tokens = {
+      color: { tokens: [{ name: "ink", value: { light: "#1c2120", dark: "#e9ece9" } }, { name: "toast", value: "{ink}" }, { name: "ground", value: "#f6f6f3" }, { name: "half", value: { light: "#fff" } }] },
+      shadow: { tokens: [{ name: "shadow-raised", value: "0 12px 28px -10px rgba(28, 33, 32, 0.22)" }] },
+      space: { tokens: [{ name: "space-1", value: "4px" }] },
+      type: { families: {}, groups: [] },
+    };
+    expect(missingDark(tokens)).toEqual(["ground", "half", "shadow-raised"]);
   });
 });
