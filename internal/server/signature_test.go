@@ -106,3 +106,53 @@ func TestSignature(t *testing.T) {
 		t.Errorf("audit: %+v %v", all, err)
 	}
 }
+
+// TestSignatureWhen: each person sets whether new messages and replies get the signature, and one
+// message can go without it, or with it, through signature.
+func TestSignatureWhen(t *testing.T) {
+	f := &fake{}
+	c := config(t, f)
+	var err error
+	if c.Settings, err = audit.OpenSettings(filepath.Join(t.TempDir(), "settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	c.Admins = []string{"Bob@x.test"}
+	call(c, "PUT", "/api/v1/settings/signature/template", "tok", `{"template":"{name}"}`, nil)
+	send := func(path, body string) string {
+		if rec := call(c, "POST", path, "alice", body, nil); rec.Code != 201 {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+		return f.signed[len(f.signed)-1]
+	}
+	const msg, reply = "/api/v1/mail/messages", "/api/v1/mail/messages/m1/reply"
+
+	// Both on by default.
+	var s struct{ AddToNew, AddToReplies bool }
+	_ = json.Unmarshal(call(c, "GET", "/api/v1/settings/signature", "alice", "", nil).Body.Bytes(), &s)
+	if !s.AddToNew || !s.AddToReplies || send(msg, `{"to":[{"email":"f@x.test"}]}`) == "" || send(reply, `{}`) == "" {
+		t.Fatalf("defaults: %+v", s)
+	}
+
+	// Replies without it: a reply and a forward go unsigned, a new message keeps it; the fields stay.
+	if rec := call(c, "PUT", "/api/v1/settings/signature", "alice", `{"name":"","role":"Consultant","phone":"","addToReplies":false}`, nil); rec.Code != 200 {
+		t.Fatalf("set: %d %s", rec.Code, rec.Body)
+	}
+	if send(reply, `{}`) != "" || send("/api/v1/mail/messages/m1/forward", `{"to":[{"email":"i@x.test"}]}`) != "" {
+		t.Error("reply or forward signed with replies off")
+	}
+	if send(msg, `{"to":[{"email":"f@x.test"}]}`) == "" {
+		t.Error("new message unsigned")
+	}
+	// The choice for one message wins over the setting, both ways.
+	if send(reply, `{"signature":true}`) == "" {
+		t.Error("signature:true on a reply was not signed")
+	}
+	if send(msg, `{"to":[{"email":"f@x.test"}],"signature":false}`) != "" {
+		t.Error("signature:false on a new message was signed")
+	}
+	// A request without the two keeps them.
+	call(c, "PUT", "/api/v1/settings/signature", "alice", `{"name":"","role":"","phone":""}`, nil)
+	if !c.setting("alice@x.test").NoSignReplies {
+		t.Error("addToReplies reset by a request without it")
+	}
+}

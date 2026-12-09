@@ -47,6 +47,14 @@ func TestSaveDraft(t *testing.T) {
 	if _, err := m.SaveDraft(ctx, Draft{Subject: "two\nlines"}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("two-line subject: %v", err)
 	}
+	// A draft keeps the choice to send without the signature.
+	off := false
+	if _, err := m.SaveDraft(ctx, Draft{Text: "no signature", Sign: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if kw := f.sent[len(f.sent)-1]["keywords"].(map[string]any); kw[kwUnsigned] != true || kw["$draft"] != true || kw[kwSigned] != nil {
+		t.Errorf("keywords of a draft without the signature: %v", kw)
+	}
 }
 
 // TestDraftReadListDelete: Drafts lists the drafts only, ReadDraft and DeleteDraft refuse any other message.
@@ -54,13 +62,14 @@ func TestDraftReadListDelete(t *testing.T) {
 	ctx := context.Background()
 	f := workshop()
 	f.emails["dr"].To, f.emails["dr"].Bcc, f.emails["dr"].Subject = addr("femke@example.nl"), addr("daan@example.nl"), "Travel"
+	f.emails["dr"].Keywords[kwUnsigned] = true
 	m := f.serve(t)
 	l, err := m.Drafts(ctx, Page{Limit: 20})
 	if err != nil || len(l) != 1 || l[0].ID != "dr" || l[0].To[0].Email != "femke@example.nl" {
 		t.Fatalf("Drafts = %+v, %v", l, err)
 	}
 	d, err := m.ReadDraft(ctx, "dr")
-	if err != nil || d.Subject != "Travel" || len(d.Bcc) != 1 || d.Attachments == nil {
+	if err != nil || d.Subject != "Travel" || len(d.Bcc) != 1 || d.Attachments == nil || d.Signature == nil || *d.Signature {
 		t.Errorf("ReadDraft = %+v, %v", d, err)
 	}
 	if _, err := m.ReadDraft(ctx, "m1"); !errors.Is(err, ErrNotFound) {

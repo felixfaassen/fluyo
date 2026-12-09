@@ -159,6 +159,8 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	if c.Web != nil {
 		c.Web.Register(mux)
 	}
+	mux.HandleFunc("GET "+logoPath, c.serveLogo)
+	mux.HandleFunc("GET "+picturePath+"{id}", c.serveLogo)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		if err := c.Log.Err(); err != nil {
 			http.Error(w, "audit log unavailable", http.StatusServiceUnavailable)
@@ -357,7 +359,7 @@ func register(api huma.API, c Config) {
 			"(upload-attachment, or an attachment read-message lists). With draft, the saved draft leaves Drafts once the message is sent.",
 	}, func(ctx context.Context, in *struct{ Body mail.Draft }) (*idOutput, error) {
 		x := m(ctx)
-		d, err := signed(ctx, c, x, in.Body)
+		d, err := signed(ctx, c, x, in.Body, false)
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}
@@ -375,7 +377,7 @@ func register(api huma.API, c Config) {
 		Body mail.Draft
 	}) (*idOutput, error) {
 		x := m(ctx)
-		d, err := signed(ctx, c, x, in.Body)
+		d, err := signed(ctx, c, x, in.Body, true)
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}

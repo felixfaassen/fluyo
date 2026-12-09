@@ -295,6 +295,41 @@ counting the bytes of one without. Stalwart also caps the uploads of one account
 time; a 429 from it reaches the app with Retry-After, as search does. The API holds a file in
 memory while it passes it on.
 
+**The HTML signature** (#80). Next to the plain-text template, the admin sets one HTML signature
+for everyone (`set-signature-html`, admins only, audited): blocks (house colour, lines with fields,
+links) that Fluyo turns into table markup with inline styles, or HTML code with fields and `{logo}`
+(`internal/mail/htmlsig.go`). Code goes through the same link check as the article sanitiser (plus
+`tel:` with a phone number) and a stricter allowlist: scripts, forms, style sheets and outside fonts
+go, and the answer's `removed` says what went, so the editor can say it. An empty field takes its
+`·` or `,` with it in blocks, and a line whose fields are all empty is left out; in code a line (up
+to a `<br>`) with an empty field is left out, as in the plain text. `preview-signature-html` renders
+it for any person who filled in their fields, without saving it.
+
+Pictures in the code stay when their src is https or a `data:` PNG, JPEG or GIF, with their width,
+height, alt, class and style. On saving, the server fetches each https picture once
+(`internal/server/pictures.go`) and decodes each `data:` one, checks its type by content and its
+size (at most 1 MB), and keeps a copy under a content-hash id next to the logo; the saved code then
+holds `{picture:<id>}`. A picture that is too large, of another type or does not load is left out
+with a note naming its host and the reason. The fetch is https only, without a proxy, with a short
+timeout, reads at most 1 MB and one byte, and refuses to connect to loopback, private, link-local and
+shared (100.64/10) addresses: the dialer checks the address it connects to, so a redirect or a DNS
+answer cannot reach Stalwart or anything else inside the cluster. Style sheets stay out, so a
+dark-mode variant hidden with `display:none` stays hidden and mail apps show the light picture.
+
+The logo (`set-signature-logo`, a raw body) is PNG, JPEG or GIF, at most 1 MB, its type read from
+its content; SVG is refused because Outlook and Gmail do not show it. The logo and the pictures live
+in the settings file next to the template and are served without signing in at
+`/signature/logo?v=<hash>` and `/signature/picture/<id>`, for pasted copies and the web app. When the
+organisation has an HTML signature, `send-message`, `reply` and `forward` send
+`multipart/alternative`: the text part with the plain signature, and a `multipart/related` HTML part
+(the text, escaped, then `-- ` and the HTML signature) with each picture inside the message as
+`cid:`, uploaded as a JMAP blob once per send. Attachments wrap it in `multipart/mixed`. Each person turns
+the signature off for new messages or for replies and forwards (`noSignNew`, `noSignReplies` in
+their settings), and `signature` on one message wins over that; a draft keeps the choice as the
+keyword `$fluyo-unsigned` or `$fluyo-signed`. Drafts stay
+plain, and compose stays plain text; the web app shows the rendered signature read-only under it. A
+message with pictures in its signature may carry Stalwart's `hasAttachment` flag.
+
 **The keyboard** works from page load with the same keys as the TUI (canvas row 14; `?` or "All
 keys" on a list page shows them). One handler in `App.svelte` takes every key, except while
 typing in a field, while a dialog is open, or with Ctrl, Cmd or Alt held. Each list marks its rows

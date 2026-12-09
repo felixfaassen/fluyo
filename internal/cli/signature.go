@@ -2,10 +2,13 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
 const signatureUsage = `Usage: fluyo signature <verb> [flags]
@@ -14,7 +17,7 @@ Fluyo adds one signature, set by your admin, to the mail you send from the web a
 tools. You fill in your own fields.
 
 Verbs:
-  show [--api URL]                                    print your signature, to paste into another mail app
+  show [--html] [--api URL]                           print your signature, to paste into another mail app; --html: the HTML one, for Thunderbird or Outlook
   fields set [--name N] [--role R] [--phone P] [--api URL]  fill in your own fields; an empty field leaves its line out
 `
 
@@ -25,8 +28,12 @@ person's own fields. A line with an empty field is left out. Only the accounts f
 --admins may set it.
 
 Verbs:
-  show [--api URL]              print the template
-  set [--file F] [--api URL]    set the template from file F, or from standard input; empty removes the signature
+  show [--html] [--api URL]           print the template; --html: the HTML signature, as JSON
+  set [--html] [--file F] [--api URL] set the template from file F, or from standard input; empty removes the signature
+
+With --html, set reads the HTML signature as JSON: {"mode":"code","code":"<b>{name}</b>"}, or
+{"mode":"blocks","colour":"#1f5f5b","lines":[{"text":"{name}","bold":true}],"links":[{"text":"Site","url":"https://…"}]}.
+{"mode":""} removes it. Fluyo takes scripts, forms, style sheets and outside fonts out of code, keeps a copy of each picture, and says what it left out.
 `
 
 // signature is `fluyo signature`: a person's own signature.
@@ -40,6 +47,7 @@ func (a *app) signature(ctx context.Context, args []string) error {
 	base := apiFlag(fs)
 	switch {
 	case len(args) >= 1 && args[0] == "show":
+		asHTML := fs.Bool("html", false, "print the HTML signature")
 		if err := parseFlags(fs, args[1:]); err != nil {
 			return err
 		}
@@ -50,6 +58,14 @@ func (a *app) signature(ctx context.Context, args []string) error {
 		s, _, err := cl.Signature(ctx)
 		if err != nil {
 			return loginErr(err)
+		}
+		if *asHTML {
+			if s.SignatureHTML == "" {
+				_, _ = fmt.Fprintln(a.errOut, "No HTML signature: your admin has not set one.")
+				return nil
+			}
+			_, _ = fmt.Fprintln(a.out, s.SignatureHTML)
+			return nil
 		}
 		if s.Signature == "" {
 			_, _ = fmt.Fprintln(a.errOut, "No signature: your admin has not set one, or your fields leave every line out.")
@@ -109,6 +125,7 @@ func (a *app) admin(ctx context.Context, args []string) error {
 	fs.SetOutput(a.errOut)
 	base := apiFlag(fs)
 	file := fs.String("file", "", "read the template from this file instead of standard input")
+	asHTML := fs.Bool("html", false, "the HTML signature, as JSON")
 	if err := parseFlags(fs, args[2:]); err != nil {
 		return err
 	}
@@ -120,6 +137,15 @@ func (a *app) admin(ctx context.Context, args []string) error {
 		s, _, err := cl.Signature(ctx)
 		if err != nil {
 			return loginErr(err)
+		}
+		if *asHTML {
+			if s.HTML.Mode == "" {
+				_, _ = fmt.Fprintln(a.errOut, "No HTML signature is set for everyone.")
+				return nil
+			}
+			b, _ := json.MarshalIndent(s.HTML, "", "  ")
+			_, _ = fmt.Fprintln(a.out, string(b))
+			return nil
 		}
 		if s.Template == "" {
 			_, _ = fmt.Fprintln(a.errOut, "No signature is set for everyone.")
@@ -140,6 +166,25 @@ func (a *app) admin(ctx context.Context, args []string) error {
 	b, err := io.ReadAll(io.LimitReader(r, 64<<10))
 	if err != nil {
 		return err
+	}
+	if *asHTML {
+		var h mail.HTMLSignature
+		if err := json.Unmarshal(b, &h); err != nil {
+			return fmt.Errorf("the HTML signature is JSON: %w", err)
+		}
+		s, _, err := cl.SetSignatureHTML(ctx, h)
+		if err != nil {
+			return loginErr(err)
+		}
+		for _, r := range s.Removed {
+			_, _ = fmt.Fprintf(a.errOut, "Left out: %s\n", r)
+		}
+		if s.HTML.Mode == "" {
+			_, _ = fmt.Fprintln(a.out, "The HTML signature for everyone is removed.")
+			return nil
+		}
+		_, _ = fmt.Fprintf(a.out, "Saved for everyone. Yours now reads:\n%s\n", s.SignatureHTML)
+		return nil
 	}
 	s, _, err := cl.SetSignatureTemplate(ctx, string(b))
 	if err != nil {

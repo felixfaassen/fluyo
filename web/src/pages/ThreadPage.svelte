@@ -112,9 +112,12 @@
     noTo = false;
     replying = true;
   }
+  // The signature choice for this reply or forward only; undefined follows the person's setting.
+  let sign = $state<boolean | undefined>();
   function discard() {
     replying = false;
     text = "";
+    sign = undefined;
     mode = { kind: "reply" };
   }
 
@@ -125,7 +128,7 @@
     sending = true;
     sendError = null;
     try {
-      await api.forward(m.id, { to, subject: fwdSubject, text });
+      await api.forward(m.id, { to, subject: fwdSubject, text, signature: sign });
       discard();
       onsent(`Forwarded to ${andList(to.map(shortName))}.`);
     } catch (err) {
@@ -144,7 +147,7 @@
     sendError = null;
     const recipients = composeNames;
     try {
-      const sent = await api.reply(mode.kind === "one" ? mode.m.id : newest.id, text, true);
+      const sent = await api.reply(mode.kind === "one" ? mode.m.id : newest.id, text, true, sign);
       if (keep) await api.keep(msg.id);
       discard();
       onsent(`Reply sent to ${recipients}.${keep ? " The conversation is in Keep." : ""}`);
@@ -471,7 +474,7 @@
         <label for="reply-body" class="sr">Message</label>
         <!-- svelte-ignore a11y_autofocus -->
         <textarea id="reply-body" rows={mode.kind === "forward" ? 4 : 9} class="body focus" bind:value={text} autofocus={mode.kind !== "forward"}></textarea>
-        <SignatureLine />
+        <SignatureLine reply bind:sign />
         {#if mode.kind === "forward"}
           {@const f = mode.m}
           <div class="forwarded t-small" data-testid="forwarded">

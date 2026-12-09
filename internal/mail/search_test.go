@@ -81,8 +81,8 @@ func pakhuis() *fakeStore {
 	f.extraBoxes = []map[string]any{{"id": "ar", "name": "Archive", "role": "archive"}, {"id": "jk", "name": "Junk", "role": "junk"}, {"id": "hk", "name": "Havenkwartier"}}
 	f.emails["m1"].Subject = "Workshop at the Pakhuis"
 	f.emails["m1"].MailboxIDs["rp"] = true
-	f.emails["m1"].Attachments = []Attachment{{"bp", "pakhuis-floorplan.pdf", "application/pdf", 10}, {"ba", "agenda.pdf", "application/pdf", 10}}
-	f.emails["r1"].Attachments = []Attachment{{"bn", "pakhuis-notes.txt", "text/plain", 10}}
+	f.emails["m1"].Attachments = []mailPart{{Attachment: Attachment{"bp", "pakhuis-floorplan.pdf", "application/pdf", 10}}, {Attachment: Attachment{"ba", "agenda.pdf", "application/pdf", 10}}}
+	f.emails["r1"].Attachments = []mailPart{{Attachment: Attachment{"bn", "pakhuis-notes.txt", "text/plain", 10}}}
 	at := func(h int) time.Time { return t0.Add(-time.Duration(h) * time.Hour) }
 	f.emails["a1"] = &email{ID: "a1", ThreadID: "a", ReceivedAt: at(1), From: addr("sanne@example.nl"), Subject: "Photos from the Pakhuis", MailboxIDs: map[string]bool{"ar": true}, Keywords: map[string]bool{"$fluyo-toreply": true}}
 	f.emails["t1"] = &email{ID: "t1", ThreadID: "t", ReceivedAt: at(2), From: addr("jeroen@example.nl"), Subject: "Open evening at the Pakhuis", MailboxIDs: map[string]bool{"tr": true}, Keywords: map[string]bool{}}

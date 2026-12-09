@@ -28,9 +28,9 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo mcp login --tool T` | Signs AI tool `T` in with the device flow, under a client registration of its own |
 | `fluyo mcp enable \| disable \| status [--api URL]` | Lets AI tools use your mail through MCP, stops them, or shows which it is |
 | `fluyo mcp proxy --tool T` | The stdio bridge an AI tool starts; not for people |
-| `fluyo signature show [--api URL]` | Prints your signature as Fluyo adds it, ready to paste into another mail client; see [Signature](#signature) |
+| `fluyo signature show [--html] [--api URL]` | Prints your signature as Fluyo adds it, ready to paste into another mail client; `--html` prints the HTML signature, the logo by its Fluyo URL; see [Signature](#signature) |
 | `fluyo signature fields set [--name N] [--role R] [--phone P] [--api URL]` | Sets your own fields in the signature; a flag left out keeps its value, an empty one clears it |
-| `fluyo admin signature show \| set [--file F] [--api URL]` | Prints or sets the signature for everyone, read from `F` or stdin; admins only |
+| `fluyo admin signature show \| set [--html] [--file F] [--api URL]` | Prints or sets the signature for everyone, read from `F` or stdin; with `--html` the HTML signature as JSON, and `set` prints what Fluyo left out of the code; admins only |
 | `fluyo tui [--api URL]` | Triages mail from the keyboard in a terminal UI; see [Terminal UI](#terminal-ui) |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error.
@@ -251,6 +251,33 @@ lands in the audit log as `set-signature-template`. The admins are the accounts 
 does not see that mail and adds nothing. Print your signature with `fluyo signature show` and
 paste it into the client's own signature setting (Thunderbird: Account Settings, Signature text;
 Outlook: Settings, Mail, Signatures). Run it again after the admin or you change it.
+
+**When it is added.** Each person chooses on Your signature whether the signature goes under new
+messages and under replies and forwards; both are on until they turn one off (`addToNew` and
+`addToReplies` in `put-signature-fields`). One message can go the other way: Remove signature (or
+Add signature) under New message and the reply field, or `"signature": false` (or `true`) in
+`send-message`, `reply` and `forward`, through the API and the MCP tools alike. A saved draft keeps
+that choice.
+
+**The HTML signature.** An admin can add an HTML signature for everyone next to the plain one: a
+logo, the house colour, lines and links, or HTML code. Mail sent through Fluyo then goes out as HTML
+and plain text, the logo inside the message; text-only mail apps get the plain signature. The admin
+sets it in the web app under "Change the signature for everyone", HTML tab, or as JSON:
+
+```sh
+echo '{"mode":"blocks","colour":"#1f5f5b","lines":[{"text":"{name}","bold":true},{"text":"{phone} · {email}"}],"links":[{"text":"bakker-advies.nl","url":"https://bakker-advies.nl"}]}' | fluyo admin signature set --html
+fluyo signature show --html
+```
+
+In blocks an empty field takes its `·` or `,` with it and a line whose fields are all empty is left
+out. `{"mode":"code","code":"..."}` sets HTML code instead; `{"mode":""}` removes the HTML
+signature. The logo is uploaded in the web app (PNG, JPG or GIF, up to 1 MB). In HTML code, pictures on https or in a
+`data:` URI stay: on saving Fluyo fetches each once, keeps a copy (PNG, JPG or GIF, up to 1 MB) and
+sends it inside every mail; the saved code then shows `{picture:<id>}` in its place. Style sheets
+are left out, so a dark-mode variant hidden with `display:none` stays hidden and mail apps show the
+light picture, as Gmail and Outlook on Windows do anyway. For another mail
+client, Your signature has "Copy for another mail app" (Outlook, Apple Mail) and "Copy the HTML
+code" (Thunderbird, with "Use HTML" ticked); in such a copy the logo loads from Fluyo.
 
 ## Audit and agents
 

@@ -219,6 +219,10 @@
             "maxLength": 255,
             "type": "string"
           },
+          "signature": {
+            "description": "false: send this message without the signature; true: with it; absent: as you set it (add to new messages, add to replies and forwards). A saved draft keeps the choice",
+            "type": "boolean"
+          },
           "subject": {
             "description": "Subject line; a reply defaults to Re: and the original subject",
             "type": "string"
@@ -633,6 +637,56 @@
         ],
         "type": "object"
       },
+      "HTMLSignature": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Code: the HTML, with fields and {logo} as a picture's src. Pictures with an https or data: src are kept: on saving Fluyo stores a copy (PNG, JPEG or GIF, at most 1 MB) and sends it inside each mail. Fluyo removes scripts, forms, style sheets and outside fonts. A line (up to a \u003cbr\u003e) with an empty field is left out",
+            "maxLength": 3000000,
+            "type": "string"
+          },
+          "colour": {
+            "description": "House colour for the name, the line beside the logo and the links, as #RRGGBB",
+            "pattern": "^(#[0-9A-Fa-f]{6})?$",
+            "type": "string"
+          },
+          "lines": {
+            "description": "Blocks: the lines, with fields such as {name}. An empty field takes its separator (· or ,) with it; a line whose fields are all empty is left out",
+            "items": {
+              "$ref": "#/components/schemas/SigLine"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "links": {
+            "description": "Blocks: links under the lines",
+            "items": {
+              "$ref": "#/components/schemas/SigLink"
+            },
+            "maxItems": 6,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "blocks: Fluyo builds the HTML from colour, lines and links; code: the HTML in code; empty: no HTML signature",
+            "enum": [
+              "blocks",
+              "code",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
       "HiddenOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -757,6 +811,30 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "LogoInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "size": {
+            "description": "In bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "description": "image/png, image/jpeg or image/gif",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where the logo is served, without signing in",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "type",
+          "size"
         ],
         "type": "object"
       },
@@ -1095,6 +1173,48 @@
         ],
         "type": "object"
       },
+      "Preview-signature-htmlRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "html": {
+            "$ref": "#/components/schemas/HTMLSignature",
+            "description": "The HTML signature to preview, as set-signature-html takes it"
+          },
+          "person": {
+            "description": "An account from people; empty: you",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "html"
+        ],
+        "type": "object"
+      },
+      "Preview-signature-htmlResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "removed": {
+            "description": "What saving it would take out of the code",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "signatureHtml": {
+            "description": "The signature as it would be sent, the logo by its Fluyo URL",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signatureHtml",
+          "removed"
+        ],
+        "type": "object"
+      },
       "Put-agentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1287,6 +1407,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "signature": {
+            "description": "The choice made for this message: false without the signature, true with it; absent: as set",
+            "type": "boolean"
+          },
           "subject": {
             "description": "Subject line",
             "type": "string"
@@ -1369,9 +1493,57 @@
         ],
         "type": "object"
       },
+      "SigLine": {
+        "additionalProperties": false,
+        "properties": {
+          "bold": {
+            "description": "Bold, in the house colour, a little larger: the name line",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "The line, with fields in braces",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "SigLink": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "The link's text",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "url": {
+            "description": "An https, http or mailto address",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "url"
+        ],
+        "type": "object"
+      },
       "SignatureFields": {
         "additionalProperties": false,
         "properties": {
+          "addToNew": {
+            "description": "Add the signature to new messages (default true); absent keeps the setting",
+            "type": "boolean"
+          },
+          "addToReplies": {
+            "description": "Add the signature to replies and forwards (default true); absent keeps the setting",
+            "type": "boolean"
+          },
           "name": {
             "description": "Your name in the signature; empty: the name of your mail identity",
             "maxLength": 200,
@@ -1408,6 +1580,14 @@
             "description": "The name of your mail identity; the signature uses it while name is empty",
             "type": "string"
           },
+          "addToNew": {
+            "description": "Add the signature to new messages (default true); absent keeps the setting",
+            "type": "boolean"
+          },
+          "addToReplies": {
+            "description": "Add the signature to replies and forwards (default true); absent keeps the setting",
+            "type": "boolean"
+          },
           "admin": {
             "description": "You may change the template (set-signature-template)",
             "type": "boolean"
@@ -1416,6 +1596,14 @@
             "description": "Your sending address, the {email} field",
             "type": "string"
           },
+          "html": {
+            "$ref": "#/components/schemas/HTMLSignature",
+            "description": "The HTML signature for everyone; mode empty: none, and mail carries the plain signature alone"
+          },
+          "logo": {
+            "$ref": "#/components/schemas/LogoInfo",
+            "description": "The logo of the signature; absent when there is none"
+          },
           "name": {
             "description": "Your name in the signature; empty: the name of your mail identity",
             "maxLength": 200,
@@ -1423,12 +1611,32 @@
             "patternDescription": "one line",
             "type": "string"
           },
+          "people": {
+            "description": "Admins only: the accounts that filled in their own fields, for preview-signature-html",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "phone": {
             "description": "Your phone number; empty leaves its line out",
             "maxLength": 200,
             "pattern": "^[^\\r\\n]*$",
             "patternDescription": "one line",
             "type": "string"
+          },
+          "removed": {
+            "description": "set-signature-html only: what Fluyo took out of the HTML code",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "role": {
             "description": "Your role; empty leaves its line out",
@@ -1439,6 +1647,10 @@
           },
           "signature": {
             "description": "Your signature as Fluyo adds it under the \"-- \" line when you send; empty when there is none",
+            "type": "string"
+          },
+          "signatureHtml": {
+            "description": "Your HTML signature as Fluyo adds it to the HTML part, the logo by its Fluyo URL (in sent mail it travels inside the message); empty when there is none",
             "type": "string"
           },
           "template": {
@@ -1452,6 +1664,8 @@
           "email",
           "signature",
           "admin",
+          "html",
+          "signatureHtml",
           "name",
           "role",
           "phone"
@@ -4617,6 +4831,163 @@
           }
         },
         "summary": "Fill in your own fields of the signature",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/settings/signature/html": {
+      "put": {
+        "description": "Mail goes out as HTML and plain text: mail apps that show HTML get this signature, text-only apps the plain one (set-signature-template). Build it from blocks, or write HTML code: Fluyo takes out scripts, forms, style sheets and outside fonts. Pictures on https or in a data: URI stay: Fluyo fetches each once, keeps a copy (PNG, JPEG or GIF, at most 1 MB) and sends it inside every mail; the code then holds {picture:\u003cid\u003e} for it. removed says what it took out, with the reason for each picture. Mode empty removes the HTML signature. Anyone but an admin gets 403.",
+        "operationId": "set-signature-html",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTMLSignature"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignatureOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the HTML signature for everyone (admins only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/settings/signature/html/preview": {
+      "post": {
+        "description": "Renders html with the fields of person (an account people lists; empty: you) as Fluyo would send it, and says what saving it would take out of the code. Pictures not stored yet show from where they are; saving fetches them.",
+        "operationId": "preview-signature-html",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preview-signature-htmlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview-signature-htmlResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Preview an HTML signature for a person, without saving it (admins only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/settings/signature/logo": {
+      "delete": {
+        "operationId": "delete-signature-logo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignatureOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove the logo of the HTML signature (admins only)",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "put": {
+        "description": "The request body is the picture: PNG, JPEG or GIF, at most 1 MB, its type read from its content. SVG is refused, as Outlook and Gmail do not show it. Sent mail carries the logo inside the message.",
+        "operationId": "set-signature-logo",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignatureOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload the logo of the HTML signature (admins only)",
         "tags": [
           "Settings"
         ]

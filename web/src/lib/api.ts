@@ -158,6 +158,8 @@ export interface Draft {
   text?: string;
   attachments?: Attachment[];
   draft?: string;
+  /** false: this message goes without the signature, true: with it; absent: as the person set it. */
+  signature?: boolean;
 }
 
 /** A draft in the Drafts mailbox, whole. */
@@ -170,6 +172,7 @@ export interface SavedDraft {
   subject: string;
   text: string;
   attachments: Attachment[] | null;
+  signature?: boolean;
 }
 
 /** A draft in the Drafts list. */
@@ -232,11 +235,32 @@ export interface Signature {
   name: string;
   role: string;
   phone: string;
+  /** Whether the signature goes under new messages, and under replies and forwards. */
+  addToNew: boolean;
+  addToReplies: boolean;
   /** The identity's name; the signature uses it while name is empty. */
   accountName: string;
   email: string;
   signature: string;
   admin: boolean;
+  /** The HTML signature for everyone (#80); mode empty: none. */
+  html: HTMLSignature;
+  /** The person's HTML signature as it is sent, sanitised by the server, the logo by its Fluyo URL. */
+  signatureHtml: string;
+  logo?: { url: string; type: string; size: number };
+  /** set-signature-html only: what the server took out of the HTML code. */
+  removed?: string[];
+  /** Admins only: the accounts to preview the signature as. */
+  people?: string[];
+}
+
+/** The HTML signature: built from blocks, or HTML code with fields and {logo}. */
+export interface HTMLSignature {
+  mode: "blocks" | "code" | "";
+  colour?: string;
+  lines?: { text: string; bold?: boolean }[];
+  links?: { text: string; url: string }[];
+  code?: string;
 }
 
 /** One entry of the person's audit log; targets hold the sender and, for decide-sender, the decision. */
@@ -285,10 +309,10 @@ export const api = {
   thread: (threadId: string, trash = false) => call<Thread>(`${mail}/threads/${encodeURIComponent(threadId)}${trash ? "?trash=true" : ""}`),
   seen: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/seen`, { method: "PUT" }),
   /** Replies to message id; with all, to everyone in the conversation. */
-  reply: (id: string, text: string, all = false) =>
+  reply: (id: string, text: string, all = false, signature?: boolean) =>
     call<{ id: string }>(`${mail}/messages/${encodeURIComponent(id)}/reply`, {
       method: "POST",
-      body: JSON.stringify(all ? { text, all } : { text }),
+      body: JSON.stringify({ text, all: all || undefined, signature }),
     }),
   piles,
   /** Puts the conversation of a message on To reply or Keep (on), or takes it off. */
@@ -309,7 +333,7 @@ export const api = {
   undo: (undo: Before[]) => call<void>(`${mail}/undo`, post({ undo })),
   deleteMessage: async (id: string) => (await call<{ undo: Before[] }>(`${mail}/messages/${encodeURIComponent(id)}`, { method: "DELETE" })).undo,
   unreadFrom: async (id: string) => (await call<{ undo: Before[] }>(`${mail}/messages/${encodeURIComponent(id)}/unread-from`, post())).undo,
-  forward: (id: string, d: { to: Address[]; subject?: string; text: string }) =>
+  forward: (id: string, d: { to: Address[]; subject?: string; text: string; signature?: boolean }) =>
     call<{ id: string }>(`${mail}/messages/${encodeURIComponent(id)}/forward`, post(d)),
   /** Who to suggest in an address field, newest first, and the largest file the mail server takes. */
   composeInfo: () => call<{ people: Address[] | null; maxUpload: number }>(`${mail}/compose`),
@@ -353,11 +377,20 @@ export const api = {
   folder: async (id: string, limit = 50) => (await call<{ items: Summary[] }>(`${mail}/folders/${encodeURIComponent(id)}?limit=${limit}`)).items,
   emptyTrash: async () => (await call<{ deleted: number }>(`${mail}/trash/empty`, post())).deleted,
   signature: () => call<Signature>("/api/v1/settings/signature"),
-  signatureFields: (f: { name: string; role: string; phone: string }) =>
+  signatureFields: (f: { name: string; role: string; phone: string; addToNew?: boolean; addToReplies?: boolean }) =>
     call<Signature>("/api/v1/settings/signature", { method: "PUT", body: JSON.stringify(f) }),
   /** Sets the signature for everyone; anyone but an admin gets 403. */
   signatureTemplate: (template: string) =>
     call<Signature>("/api/v1/settings/signature/template", { method: "PUT", body: JSON.stringify({ template }) }),
+  /** Sets the HTML signature for everyone (admins only); removed says what the server took out. */
+  signatureHtml: (html: HTMLSignature) => call<Signature>("/api/v1/settings/signature/html", { method: "PUT", body: JSON.stringify(html) }),
+  /** Renders html for person (empty: you) without saving it. */
+  previewSignatureHtml: (html: HTMLSignature, person = "", signal?: AbortSignal) =>
+    call<{ signatureHtml: string; removed: string[] }>("/api/v1/settings/signature/html/preview", ({ ...post({ html, person }), signal })),
+  /** Uploads the logo; over 1 MB answers 413, SVG or another type 415. */
+  signatureLogo: (f: Blob) =>
+    call<Signature>("/api/v1/settings/signature/logo", { method: "PUT", body: f, headers: { "Content-Type": "application/octet-stream" } }),
+  deleteSignatureLogo: () => call<Signature>("/api/v1/settings/signature/logo", { method: "DELETE" }),
   audit: async (operation: string, since: Date) =>
     (await call<{ items: AuditEntry[] }>(`/api/v1/audit?operation=${operation}&since=${encodeURIComponent(since.toISOString())}&limit=1000`)).items,
 };

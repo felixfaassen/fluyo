@@ -414,6 +414,10 @@ type Signature struct {
 	Email       string `json:"email"`
 	Signature   string `json:"signature"`
 	Admin       bool   `json:"admin"`
+	// HTML is the HTML signature for everyone; SignatureHTML the caller's, its logo by URL (#80).
+	HTML          mail.HTMLSignature `json:"html"`
+	SignatureHTML string             `json:"signatureHtml"`
+	Removed       []string           `json:"removed"`
 }
 
 // Signature returns the caller's signature.
@@ -436,6 +440,14 @@ func (c *Client) SetSignatureTemplate(ctx context.Context, template string) (Sig
 	var out Signature
 	raw, err := c.do(ctx, "set-signature-template", "", http.MethodPut, "/settings/signature/template",
 		map[string]string{"template": template}, &out)
+	return out, raw, err
+}
+
+// SetSignatureHTML sets the HTML signature for everyone; only an admin may. Removed says what
+// Fluyo took out of HTML code.
+func (c *Client) SetSignatureHTML(ctx context.Context, h mail.HTMLSignature) (Signature, []byte, error) {
+	var out Signature
+	raw, err := c.do(ctx, "set-signature-html", "", http.MethodPut, "/settings/signature/html", h, &out)
 	return out, raw, err
 }
 

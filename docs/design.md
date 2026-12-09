@@ -13,7 +13,7 @@ canvas rows, rendered headless; export them again when a row changes.
 
 ## Screens and issues
 
-The canvas has sixteen numbered rows. Each row maps to the issues that build it.
+The canvas has seventeen numbered rows. Each row maps to the issues that build it.
 
 | Row on the canvas | Issues |
 | --- | --- |
@@ -33,6 +33,7 @@ The canvas has sixteen numbered rows. Each row maps to the issues that build it.
 | 14. The keyboard | #51: the selected row, the key sheet behind `?`, where the selection goes after an action |
 | 15. New components and layout tokens | #50 for the token frame; each component goes with the issue of the screen that uses it |
 | 16. Updates as a magazine | #83: every story of a newsletter is an article, the calm header of Updates and Receipts |
+| 17. HTML signatures | #80: the HTML signature for everyone with a logo and links, next to the plain-text one |
 
 ## The rows
 
@@ -183,6 +184,52 @@ How Fluyo finds the stories: by the newsletter's headings, by repeated cards wit
 and a link, and by repeated table sections; the header and the footer stay out.
 
 ![Canvas row 16. How stories are found](images/design/row-16-updates-as-a-magazine-how-stories-are-found.png)
+
+### 17. HTML signatures
+
+The admin builds one HTML signature for everyone (#80), on the HTML tab next to Plain text: a logo,
+the house colour, lines with fields and links, or HTML code. The preview renders it as Fluyo sends
+it, for the admin or any person under As, and as the recipient's mail app shows it. Mail goes out as
+HTML and plain text: text-only mail apps get the plain signature. Compose stays plain text.
+
+![Canvas row 17. HTML signatures](images/design/row-17-html-signatures.png)
+
+HTML code mode: fields and `{logo}` fill in, and a quiet note says what Fluyo leaves out when it
+saves, such as a script or an outside font.
+
+![Canvas row 17. HTML code](images/design/row-17-html-signatures-html-code.png)
+
+No HTML signature yet: mail carries the plain one, and the admin starts from its lines or from empty.
+
+![Canvas row 17. No HTML yet](images/design/row-17-html-signatures-no-html-yet.png)
+
+A logo over 1 MB (200 KB in the frame), or an SVG, is not added; the editor says why and keeps the current logo.
+
+![Canvas row 17. Logo too large](images/design/row-17-html-signatures-logo-too-large.png)
+
+![Canvas row 17. Logo of the wrong type](images/design/row-17-html-signatures-logo-wrong-type.png)
+
+An empty field takes its dot or comma with it; a line whose fields are all empty is left out.
+
+![Canvas row 17. An empty field](images/design/row-17-html-signatures-empty-field.png)
+
+New message and the reply field show the rendered signature read-only, added once when sent.
+
+![Canvas row 17. New message](images/design/row-17-html-signatures-new-message.png)
+
+![Canvas row 17. Reply](images/design/row-17-html-signatures-reply.png)
+
+Your signature: Copy for another mail app (the rendered signature) and Copy the HTML code, for
+Outlook, Apple Mail and Thunderbird.
+
+![Canvas row 17. Copy for another mail app](images/design/row-17-html-signatures-copy-for-another-mail-app.png)
+
+![Canvas row 17. On a phone](images/design/row-17-html-signatures-on-a-phone.png)
+
+The decisions the row put to the user: compose stays plain text, and an empty field takes its
+separator with it.
+
+![Canvas row 17. Open decisions](images/design/row-17-html-signatures-open-decisions.png)
 
 ## Tokens: one source
 

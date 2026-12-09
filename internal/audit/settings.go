@@ -5,7 +5,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"sort"
 	"sync"
+
+	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
 // Setting is one person's settings; the zero value is the default.
@@ -15,8 +18,24 @@ type Setting struct {
 	Name  string `json:"name,omitempty"`
 	Role  string `json:"role,omitempty"`
 	Phone string `json:"phone,omitempty"`
+	// NoSignNew and NoSignReplies turn the signature off for new messages, or replies and forwards.
+	NoSignNew     bool `json:"noSignNew,omitempty"`
+	NoSignReplies bool `json:"noSignReplies,omitempty"`
 	// Signature is the organisation's template; only the Org entry holds it.
 	Signature string `json:"signature,omitempty"`
+	// HTML, Logo and LogoType are the organisation's HTML signature and its logo (#80); Pictures are
+	// the copies of the pictures in its code, by id (a content hash). Only the Org entry holds them.
+	// shortcut: the logo and pictures (up to 1 MB each) live in the settings file, which is rewritten on every save; move them to files of their own when saves get frequent.
+	HTML     *mail.HTMLSignature `json:"html,omitempty"`
+	Logo     []byte              `json:"logo,omitempty"`
+	LogoType string              `json:"logoType,omitempty"`
+	Pictures map[string]Picture  `json:"pictures,omitempty"`
+}
+
+// Picture is a stored picture of the HTML signature: PNG, JPEG or GIF.
+type Picture struct {
+	Data []byte `json:"data"`
+	Type string `json:"type"`
 }
 
 // Org is the entry for the whole instance; no Stalwart account name starts with @.
@@ -64,4 +83,18 @@ func (s *Settings) Put(person string, v Setting) error {
 		return err
 	}
 	return nil
+}
+
+// People returns the people who filled in a field of their signature, sorted.
+func (s *Settings) People() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for p, v := range s.all {
+		if p != Org && (v.Name != "" || v.Role != "" || v.Phone != "") {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

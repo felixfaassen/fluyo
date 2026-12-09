@@ -132,6 +132,7 @@ changes mail. Send a new mail from the user's own address. Only send what the us
 | `bcc` | array of object {email, name} | no |  | Blind copy: they get the message, and no recipient sees their address |
 | `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
 | `draft` | string | no | maxLength 255 | The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent |
+| `signature` | boolean | no |  | false: send this message without the signature; true: with it; absent: as you set it (add to new messages, add to replies and forwards). A saved draft keeps the choice |
 | `subject` | string | no |  | Subject line; a reply defaults to Re: and the original subject |
 | `text` | string | no |  | Message text, plain; may be empty, for a draft just started or a message that only carries files |
 | `to` | array of object {email, name} | no |  | Recipients; required for a new message, a reply defaults to the original's Reply-To or From |
@@ -173,6 +174,7 @@ changes mail. Reply to a message, in its thread. To defaults to the original's R
 | `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
 | `draft` | string | no | maxLength 255 | The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent |
 | `id` | string | yes | maxLength 255 | Message id |
+| `signature` | boolean | no |  | false: send this message without the signature; true: with it; absent: as you set it (add to new messages, add to replies and forwards). A saved draft keeps the choice |
 | `subject` | string | no |  | Subject line; a reply defaults to Re: and the original subject |
 | `text` | string | no |  | Message text, plain; may be empty, for a draft just started or a message that only carries files |
 | `to` | array of object {email, name} | no |  | Recipients; required for a new message, a reply defaults to the original's Reply-To or From |
@@ -260,6 +262,7 @@ changes mail. Forward a message to someone: the user's text, then the original q
 | `cc` | array of object {email, name} | no |  | Recipients in copy, visible to every recipient |
 | `draft` | string | no | maxLength 255 | The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent |
 | `id` | string | yes | maxLength 255 | Message id |
+| `signature` | boolean | no |  | false: send this message without the signature; true: with it; absent: as you set it (add to new messages, add to replies and forwards). A saved draft keeps the choice |
 | `subject` | string | no |  | Subject line; a reply defaults to Re: and the original subject |
 | `text` | string | no |  | Message text, plain; may be empty, for a draft just started or a message that only carries files |
 | `to` | array of object {email, name} | no |  | Recipients; required for a new message, a reply defaults to the original's Reply-To or From |
