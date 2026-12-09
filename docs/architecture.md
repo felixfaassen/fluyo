@@ -323,7 +323,10 @@ in the settings file next to the template and are served without signing in at
 organisation has an HTML signature, `send-message`, `reply` and `forward` send
 `multipart/alternative`: the text part with the plain signature, and a `multipart/related` HTML part
 (the text, escaped, then `-- ` and the HTML signature) with each picture inside the message as
-`cid:`, uploaded as a JMAP blob once per send. Attachments wrap it in `multipart/mixed`. Drafts stay
+`cid:`, uploaded as a JMAP blob once per send. Attachments wrap it in `multipart/mixed`. Each person turns
+the signature off for new messages or for replies and forwards (`noSignNew`, `noSignReplies` in
+their settings), and `signature` on one message wins over that; a draft keeps the choice as the
+keyword `$fluyo-unsigned` or `$fluyo-signed`. Drafts stay
 plain, and compose stays plain text; the web app shows the rendered signature read-only under it. A
 message with pictures in its signature may carry Stalwart's `hasAttachment` flag.
 

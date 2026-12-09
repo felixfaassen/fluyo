@@ -359,7 +359,7 @@ func register(api huma.API, c Config) {
 			"(upload-attachment, or an attachment read-message lists). With draft, the saved draft leaves Drafts once the message is sent.",
 	}, func(ctx context.Context, in *struct{ Body mail.Draft }) (*idOutput, error) {
 		x := m(ctx)
-		d, err := signed(ctx, c, x, in.Body)
+		d, err := signed(ctx, c, x, in.Body, false)
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}
@@ -377,7 +377,7 @@ func register(api huma.API, c Config) {
 		Body mail.Draft
 	}) (*idOutput, error) {
 		x := m(ctx)
-		d, err := signed(ctx, c, x, in.Body)
+		d, err := signed(ctx, c, x, in.Body, true)
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}

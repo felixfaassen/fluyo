@@ -158,6 +158,8 @@ export interface Draft {
   text?: string;
   attachments?: Attachment[];
   draft?: string;
+  /** false: this message goes without the signature, true: with it; absent: as the person set it. */
+  signature?: boolean;
 }
 
 /** A draft in the Drafts mailbox, whole. */
@@ -170,6 +172,7 @@ export interface SavedDraft {
   subject: string;
   text: string;
   attachments: Attachment[] | null;
+  signature?: boolean;
 }
 
 /** A draft in the Drafts list. */
@@ -232,6 +235,9 @@ export interface Signature {
   name: string;
   role: string;
   phone: string;
+  /** Whether the signature goes under new messages, and under replies and forwards. */
+  addToNew: boolean;
+  addToReplies: boolean;
   /** The identity's name; the signature uses it while name is empty. */
   accountName: string;
   email: string;
@@ -303,10 +309,10 @@ export const api = {
   thread: (threadId: string, trash = false) => call<Thread>(`${mail}/threads/${encodeURIComponent(threadId)}${trash ? "?trash=true" : ""}`),
   seen: (id: string) => call<void>(`${mail}/messages/${encodeURIComponent(id)}/seen`, { method: "PUT" }),
   /** Replies to message id; with all, to everyone in the conversation. */
-  reply: (id: string, text: string, all = false) =>
+  reply: (id: string, text: string, all = false, signature?: boolean) =>
     call<{ id: string }>(`${mail}/messages/${encodeURIComponent(id)}/reply`, {
       method: "POST",
-      body: JSON.stringify(all ? { text, all } : { text }),
+      body: JSON.stringify({ text, all: all || undefined, signature }),
     }),
   piles,
   /** Puts the conversation of a message on To reply or Keep (on), or takes it off. */
@@ -327,7 +333,7 @@ export const api = {
   undo: (undo: Before[]) => call<void>(`${mail}/undo`, post({ undo })),
   deleteMessage: async (id: string) => (await call<{ undo: Before[] }>(`${mail}/messages/${encodeURIComponent(id)}`, { method: "DELETE" })).undo,
   unreadFrom: async (id: string) => (await call<{ undo: Before[] }>(`${mail}/messages/${encodeURIComponent(id)}/unread-from`, post())).undo,
-  forward: (id: string, d: { to: Address[]; subject?: string; text: string }) =>
+  forward: (id: string, d: { to: Address[]; subject?: string; text: string; signature?: boolean }) =>
     call<{ id: string }>(`${mail}/messages/${encodeURIComponent(id)}/forward`, post(d)),
   /** Who to suggest in an address field, newest first, and the largest file the mail server takes. */
   composeInfo: () => call<{ people: Address[] | null; maxUpload: number }>(`${mail}/compose`),
@@ -371,7 +377,7 @@ export const api = {
   folder: async (id: string, limit = 50) => (await call<{ items: Summary[] }>(`${mail}/folders/${encodeURIComponent(id)}?limit=${limit}`)).items,
   emptyTrash: async () => (await call<{ deleted: number }>(`${mail}/trash/empty`, post())).deleted,
   signature: () => call<Signature>("/api/v1/settings/signature"),
-  signatureFields: (f: { name: string; role: string; phone: string }) =>
+  signatureFields: (f: { name: string; role: string; phone: string; addToNew?: boolean; addToReplies?: boolean }) =>
     call<Signature>("/api/v1/settings/signature", { method: "PUT", body: JSON.stringify(f) }),
   /** Sets the signature for everyone; anyone but an admin gets 403. */
   signatureTemplate: (template: string) =>

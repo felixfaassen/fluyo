@@ -118,6 +118,8 @@ type Draft struct {
 	// Attachments and DraftID are what New message adds to a message (#67).
 	Attachments []Attachment `json:"attachments,omitempty" maxItems:"100" doc:"Files to send, each by blobId: one upload-attachment returned, or an attachment of a message you can read (read-message lists them)"`
 	DraftID     string       `json:"draft,omitempty" maxLength:"255" doc:"The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent"`
+	// Sign is the person's choice for this one message; nil follows their setting.
+	Sign *bool `json:"signature,omitempty" doc:"false: send this message without the signature; true: with it; absent: as you set it (add to new messages, add to replies and forwards). A saved draft keeps the choice"`
 	// Signature is the rendered signature the server adds when it sends; a client cannot set it.
 	Signature string `json:"-"`
 	// SignatureHTML is the rendered HTML signature (#80), its pictures as cid:; with it the

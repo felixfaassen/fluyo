@@ -252,6 +252,13 @@ does not see that mail and adds nothing. Print your signature with `fluyo signat
 paste it into the client's own signature setting (Thunderbird: Account Settings, Signature text;
 Outlook: Settings, Mail, Signatures). Run it again after the admin or you change it.
 
+**When it is added.** Each person chooses on Your signature whether the signature goes under new
+messages and under replies and forwards; both are on until they turn one off (`addToNew` and
+`addToReplies` in `put-signature-fields`). One message can go the other way: Remove signature (or
+Add signature) under New message and the reply field, or `"signature": false` (or `true`) in
+`send-message`, `reply` and `forward`, through the API and the MCP tools alike. A saved draft keeps
+that choice.
+
 **The HTML signature.** An admin can add an HTML signature for everyone next to the plain one: a
 logo, the house colour, lines and links, or HTML code. Mail sent through Fluyo then goes out as HTML
 and plain text, the logo inside the message; text-only mail apps get the plain signature. The admin

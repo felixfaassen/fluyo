@@ -219,6 +219,10 @@
             "maxLength": 255,
             "type": "string"
           },
+          "signature": {
+            "description": "false: send this message without the signature; true: with it; absent: as you set it (add to new messages, add to replies and forwards). A saved draft keeps the choice",
+            "type": "boolean"
+          },
           "subject": {
             "description": "Subject line; a reply defaults to Re: and the original subject",
             "type": "string"
@@ -1403,6 +1407,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "signature": {
+            "description": "The choice made for this message: false without the signature, true with it; absent: as set",
+            "type": "boolean"
+          },
           "subject": {
             "description": "Subject line",
             "type": "string"
@@ -1528,6 +1536,14 @@
       "SignatureFields": {
         "additionalProperties": false,
         "properties": {
+          "addToNew": {
+            "description": "Add the signature to new messages (default true); absent keeps the setting",
+            "type": "boolean"
+          },
+          "addToReplies": {
+            "description": "Add the signature to replies and forwards (default true); absent keeps the setting",
+            "type": "boolean"
+          },
           "name": {
             "description": "Your name in the signature; empty: the name of your mail identity",
             "maxLength": 200,
@@ -1563,6 +1579,14 @@
           "accountName": {
             "description": "The name of your mail identity; the signature uses it while name is empty",
             "type": "string"
+          },
+          "addToNew": {
+            "description": "Add the signature to new messages (default true); absent keeps the setting",
+            "type": "boolean"
+          },
+          "addToReplies": {
+            "description": "Add the signature to replies and forwards (default true); absent keeps the setting",
+            "type": "boolean"
           },
           "admin": {
             "description": "You may change the template (set-signature-template)",

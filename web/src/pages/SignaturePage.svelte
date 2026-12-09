@@ -13,10 +13,11 @@
   let s = $state<Signature | null>(null);
   let error = $state<ApiError | null>(null);
   let name = $state(""), role = $state(""), phone = $state("");
+  let addToNew = $state(true), addToReplies = $state(true);
   let saving = $state(false);
   function load() {
     error = null;
-    api.signature().then((v) => { s = v; ({ name, role, phone } = v); }, (e) => (error = e));
+    api.signature().then((v) => { s = v; ({ name, role, phone } = v); addToNew = v.addToNew !== false; addToReplies = v.addToReplies !== false; }, (e) => (error = e));
   }
   $effect(() => untrack(load));
 
@@ -45,7 +46,7 @@
     saving = true;
     error = null;
     try {
-      s = await api.signatureFields({ name, role, phone });
+      s = await api.signatureFields({ name, role, phone, addToNew, addToReplies });
       announce("Your details are saved.");
     } catch (err) {
       error = err as ApiError;
@@ -88,6 +89,12 @@
         <label class="field t-small">Phone<input type="tel" maxlength="200" bind:value={phone} placeholder="Not filled in" class="input focus" /></label>
         <div class="field t-small"><span>Email</span><span class="input fixed">{s.email}</span></div>
       </div>
+      <fieldset class="when">
+        <legend class="t-small strong">When it is added</legend>
+        <label class="check"><input type="checkbox" bind:checked={addToNew} class="focus" />Add to new messages</label>
+        <label class="check"><input type="checkbox" bind:checked={addToReplies} class="focus" />Add to replies and forwards</label>
+        <span class="muted t-small">Under a message you can still remove it, or add it, for that one message.</span>
+      </fieldset>
       {#if error}<p class="error t-small" role="alert">Not saved. {error.message}</p>{/if}
       <div class="actions">
         <button type="submit" class="btn btn-primary btn-l press focus" disabled={saving}><Icon name="check" />{saving ? "Saving" : "Save your details"}</button>
@@ -137,6 +144,9 @@
     background: var(--surface); font: inherit; font-size: var(--body-size); font-weight: normal; color: var(--ink);
   }
   .fixed { border-color: transparent; background: var(--ground); color: var(--ink-2); }
+  .when { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .when legend { padding: 0; margin-bottom: var(--space-2); color: var(--ink-2); }
+  .check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-m); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
   .error { margin: 0; color: var(--status-error-fg); }
   .html { padding: var(--space-4) var(--space-5); border-radius: var(--radius-input); border: var(--hairline) solid var(--border); background: var(--surface); overflow-x: auto; }

@@ -19,6 +19,9 @@ type SignatureFields struct {
 	Name  string `json:"name" maxLength:"200" pattern:"^[^\\r\\n]*$" patternDescription:"one line" doc:"Your name in the signature; empty: the name of your mail identity"`
 	Role  string `json:"role" maxLength:"200" pattern:"^[^\\r\\n]*$" patternDescription:"one line" doc:"Your role; empty leaves its line out"`
 	Phone string `json:"phone" maxLength:"200" pattern:"^[^\\r\\n]*$" patternDescription:"one line" doc:"Your phone number; empty leaves its line out"`
+	// When the signature is added; absent in a request keeps the setting.
+	AddToNew     *bool `json:"addToNew,omitempty" doc:"Add the signature to new messages (default true); absent keeps the setting"`
+	AddToReplies *bool `json:"addToReplies,omitempty" doc:"Add the signature to replies and forwards (default true); absent keeps the setting"`
 }
 
 type signatureOutput struct {
@@ -51,7 +54,7 @@ func registerSignature(api huma.API, c Config) {
 		out := &signatureOutput{}
 		s := c.setting(me(ctx))
 		out.Body.Template, out.Body.Admin = c.setting(audit.Org).Signature, c.isAdmin(me(ctx))
-		out.Body.SignatureFields = SignatureFields{Name: s.Name, Role: s.Role, Phone: s.Phone}
+		out.Body.SignatureFields = SignatureFields{Name: s.Name, Role: s.Role, Phone: s.Phone, AddToNew: ptr(!s.NoSignNew), AddToReplies: ptr(!s.NoSignReplies)}
 		id, err := m(ctx).Me(ctx)
 		if err != nil {
 			return nil, apiErr(ctx, err)
@@ -86,6 +89,12 @@ func registerSignature(api huma.API, c Config) {
 	}, func(ctx context.Context, in *struct{ Body SignatureFields }) (*signatureOutput, error) {
 		s := c.setting(me(ctx))
 		s.Name, s.Role, s.Phone = strings.TrimSpace(in.Body.Name), strings.TrimSpace(in.Body.Role), strings.TrimSpace(in.Body.Phone)
+		if in.Body.AddToNew != nil {
+			s.NoSignNew = !*in.Body.AddToNew
+		}
+		if in.Body.AddToReplies != nil {
+			s.NoSignReplies = !*in.Body.AddToReplies
+		}
 		if err := c.put(me(ctx), s); err != nil {
 			return nil, err
 		}
@@ -151,14 +160,25 @@ func (c Config) isAdmin(user string) bool {
 }
 
 // signed sets d's signature: the template for everyone, filled with the sender's fields. Every
-// client sends through here, so web, CLI and MCP mail carry the same signature.
-func signed(ctx context.Context, c Config, x Mailer, d mail.Draft) (mail.Draft, error) {
+// client sends through here, so web, CLI and MCP mail carry the same signature. d.Sign decides for
+// this message; without it, the person's setting for new messages or for replies and forwards (reply).
+func signed(ctx context.Context, c Config, x Mailer, d mail.Draft, reply bool) (mail.Draft, error) {
 	org := c.setting(audit.Org)
 	t := org.Signature
 	if t == "" && (org.HTML == nil || org.HTML.Mode == "") {
 		return d, nil
 	}
 	s := c.setting(ctx.Value(identityKey{}).(Identity).User)
+	want := !s.NoSignNew
+	if reply {
+		want = !s.NoSignReplies
+	}
+	if d.Sign != nil {
+		want = *d.Sign
+	}
+	if !want {
+		return d, nil
+	}
 	id, err := x.Me(ctx)
 	if err != nil {
 		return d, err
@@ -167,3 +187,5 @@ func signed(ctx context.Context, c Config, x Mailer, d mail.Draft) (mail.Draft, 
 	d.Signature = mail.Signature(t, f)
 	return withHTMLSignature(c, d, f), nil
 }
+
+func ptr[T any](v T) *T { return &v }

@@ -47,7 +47,9 @@
 
   const limitMB = $derived(Math.floor((maxUpload || 50_000_000) / 1_000_000));
   const attachments = $derived(files.filter((f) => f.state === "done").map(({ blobId, name, type, size }): Attachment => ({ blobId, name, type, size })));
-  const content = $derived<Draft>({ to, cc, bcc, subject, text, attachments });
+  // The signature choice for this message only; undefined follows the person's setting. The draft keeps it.
+  let sign = $state<boolean | undefined>();
+  const content = $derived<Draft>({ to, cc, bcc, subject, text, attachments, signature: sign });
   const written = $derived(!!(to.length || cc.length || bcc.length || subject.trim() || text.trim() || files.length));
   const large = $derived(files.find((f) => f.state === "large"));
   const shown = $derived(
@@ -77,7 +79,7 @@
     loadError = null;
     try {
       const d = await api.draft(want);
-      [to, cc, bcc, subject, text] = [d.to ?? [], d.cc ?? [], d.bcc ?? [], d.subject, d.text];
+      [to, cc, bcc, subject, text, sign] = [d.to ?? [], d.cc ?? [], d.bcc ?? [], d.subject, d.text, d.signature];
       files = (d.attachments ?? []).map((a) => ({ ...a, key: nextKey++, state: "done" as const }));
       ccShown = !!(cc.length || bcc.length);
       [draftId, savedAt] = [d.id, new Date(d.savedAt)];
@@ -326,7 +328,7 @@
         </ul>
       {/if}
 
-      <SignatureLine />
+      <SignatureLine bind:sign />
 
       {#if shown}
         <p role="alert" class="problem t-ui" data-testid="compose-problem"><Icon name="alert" class="icon-m" /><span><strong>{shown.title}</strong> {shown.text}</span></p>

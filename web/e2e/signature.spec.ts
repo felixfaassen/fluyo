@@ -8,7 +8,7 @@ const json = (route: Route, body: unknown, status = 200) =>
 // A stubbed server for the signature: it renders with the app's own rule (a line with an empty field
 // drops out), keeps the name as typed and refuses the template from anyone but the admin.
 async function stub(page: Page, admin: boolean) {
-  const st = { template: "", name: "", role: "", phone: "", html: { mode: "" } as HTMLSignature };
+  const st = { template: "", name: "", role: "", phone: "", html: { mode: "" } as HTMLSignature, addToNew: true, addToReplies: true };
   const sent: { text: string }[] = [];
   const render = () => renderSignature(st.template, { name: st.name || "Noor Bakker", role: st.role, phone: st.phone, email: "noor@x.test" });
   // The HTML signature, drawn roughly as the server does: the bold line in <b>, then the links.
@@ -102,6 +102,37 @@ test("the admin builds the HTML signature from blocks, New message shows it read
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("<b>Noor Bakker</b>");
   await page.getByRole("button", { name: "Copy for another mail app" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Copied, with your details filled in" })).toBeVisible();
+});
+
+test("Remove signature sends one message without it, and its draft keeps that; Your signature turns it off for replies", async ({ page }) => {
+  const s = await stub(page, false);
+  s.st.template = "{name}";
+  const drafts: { signature?: boolean }[] = [];
+  await page.route("**/api/v1/mail/drafts", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    drafts.push(r.request().postDataJSON());
+    return json(r, { id: "d1" }, 201);
+  });
+  await page.goto("/compose");
+  const line = page.getByTestId("signature-line");
+  await expect(line).toContainText("Noor Bakker");
+  await line.getByRole("button", { name: "Remove signature" }).click();
+  await expect(line).toContainText("No signature on this message");
+  await expect(line).not.toContainText("Noor Bakker");
+  await page.getByRole("combobox", { name: "To" }).fill("femke@hoogland.nl");
+  await page.getByTestId("body").fill("Hi Femke");
+  await expect.poll(() => drafts.at(-1)?.signature).toBe(false);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => s.sent.length).toBe(1);
+  expect((s.sent[0] as { signature?: boolean }).signature).toBe(false);
+
+  await page.goto("/settings/signature");
+  const replies = page.getByRole("checkbox", { name: "Add to replies and forwards" });
+  await expect(page.getByRole("checkbox", { name: "Add to new messages" })).toBeChecked();
+  await replies.uncheck();
+  await page.getByRole("button", { name: "Save your details" }).click();
+  await expect.poll(() => s.st.addToReplies).toBe(false);
+  expect(s.st.addToNew).toBe(true);
 });
 
 test("a logo that is too large is not added, with the reason", async ({ page }) => {

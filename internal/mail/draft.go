@@ -21,7 +21,14 @@ type SavedDraft struct {
 	Subject     string         `json:"subject" doc:"Subject line"`
 	Text        string         `json:"text" doc:"Message text, plain"`
 	Attachments []Attachment   `json:"attachments" doc:"Files attached so far"`
+	Signature   *bool          `json:"signature,omitempty" doc:"The choice made for this message: false without the signature, true with it; absent: as set"`
 }
+
+// Keywords that keep a draft's signature choice, so it opens again as it was left.
+const (
+	kwSigned   = "$fluyo-signed"
+	kwUnsigned = "$fluyo-unsigned"
+)
 
 // DraftSummary is one draft in the Drafts list.
 type DraftSummary struct {
@@ -57,6 +64,10 @@ func (m *Mail) SaveDraft(ctx context.Context, d Draft) (string, error) {
 		return "", err
 	}
 	e := m.compose(d, ids[0], old.InReplyTo, old.References)
+	if d.Sign != nil {
+		kw := map[bool]string{true: kwSigned, false: kwUnsigned}[*d.Sign]
+		e["keywords"] = map[string]bool{"$draft": true, "$seen": true, kw: true}
+	}
 	if len(d.Bcc) > 0 {
 		e["bcc"] = addrs(d.Bcc) // a draft keeps Bcc so it opens again whole; sending leaves it out
 	}
@@ -91,8 +102,13 @@ func (m *Mail) ReadDraft(ctx context.Context, id string) (SavedDraft, error) {
 		return SavedDraft{}, err
 	}
 	msg := m.message(e)
+	var sign *bool
+	if e.Keywords[kwSigned] || e.Keywords[kwUnsigned] {
+		on := e.Keywords[kwSigned]
+		sign = &on
+	}
 	return SavedDraft{ID: e.ID, SavedAt: e.ReceivedAt, To: msg.To, Cc: msg.Cc, Bcc: list(e.Bcc), Subject: e.Subject,
-		Text: msg.Text, Attachments: msg.Attachments}, nil
+		Text: msg.Text, Attachments: msg.Attachments, Signature: sign}, nil
 }
 
 // Drafts returns a page of the Drafts mailbox, newest first.

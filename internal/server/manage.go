@@ -150,7 +150,7 @@ func registerManage(api huma.API, c Config, m func(context.Context) Mailer) {
 		Body mail.Draft
 	}) (*idOutput, error) {
 		x := m(ctx)
-		d, err := signed(ctx, c, x, in.Body)
+		d, err := signed(ctx, c, x, in.Body, true)
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}

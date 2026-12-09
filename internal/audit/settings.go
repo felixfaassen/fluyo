@@ -18,6 +18,9 @@ type Setting struct {
 	Name  string `json:"name,omitempty"`
 	Role  string `json:"role,omitempty"`
 	Phone string `json:"phone,omitempty"`
+	// NoSignNew and NoSignReplies turn the signature off for new messages, or replies and forwards.
+	NoSignNew     bool `json:"noSignNew,omitempty"`
+	NoSignReplies bool `json:"noSignReplies,omitempty"`
 	// Signature is the organisation's template; only the Org entry holds it.
 	Signature string `json:"signature,omitempty"`
 	// HTML, Logo and LogoType are the organisation's HTML signature and its logo (#80); Pictures are
