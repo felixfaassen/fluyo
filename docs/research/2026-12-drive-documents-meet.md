@@ -144,7 +144,7 @@ Deploy: Collabora chart with one replica and HPA off, pinned image; a minimal WO
 
 | Claim | Observable check |
 | --- | --- |
-| Rebrave decks survive a round trip | 10 real decks opened and saved in each editor, exported to PDF by PowerPoint before and after; count slides with visible differences per editor |
+| Rebrave decks survive a round trip | 10 real decks opened and saved in each editor, exported to PDF by PowerPoint before and after; count, per editor, the decks with at least one slide a person would correct before sending |
 | Two people co-edit one deck in the browser | Two browsers see each other's edits within a second |
 | Browser and desktop locks exclude each other | Open in Collabora → PowerPoint via WebDAV opens read-only; and the reverse |
 | Every save is audited and versioned | `PutFile` count equals new versions equals audit entries |
@@ -168,21 +168,25 @@ checks run on the EU cluster.
 | Invite links render in Outlook and Apple Calendar | Event made with `fluyo calendar` shows a clickable link in both |
 | Resource fit | `lk load-test`, three rooms of eight at 720p: below 2 vCPU in `kubectl top` |
 
-## 5. Open decisions for the owner
+## 5. Decisions
 
-1. **Confirm the built drive after its spike.** Recommendation: build it. When locking or
-   save-by-rename fails on macOS or Windows, fix the mount first. Fall back to OpenCloud only when
-   Windows keeps failing, since OpenCloud has no on-demand files on macOS either.
-2. **Collabora CODE or a paid subscription.** Recommendation: CODE, pinned, while you use it
-   alone; buy the subscription before the Rebrave pilot, for security updates with an SLA [10].
-3. **The pass mark for the .pptx test.** Recommendation: Collabora passes when at most one deck
-   in ten needs fixing after a round trip; otherwise switch to ONLYOFFICE through the same WOPI seam.
-4. **Own meeting page or La Suite Meet.** Recommendation: own page on LiveKit; reopen when
-   recording or transcription is a requirement.
-5. **Guests and recording.** Recommendation: guests wait in a lobby; recording stays out until
-   asked for (LiveKit egress adds a heavy worker).
-6. **Cluster shape.** Recommendation: one node with daily off-site backups for the pilot; a second
-   node at the Rebrave rollout.
+Taken by the owner on 9 December 2026.
+
+1. **Drive: built in `fluyo serve`, confirmed by its spike.** When locking or save-by-rename fails
+   on macOS or Windows, the mount gets fixed first. OpenCloud is the fallback only when Windows
+   keeps failing.
+2. **Documents: Collabora CODE, pinned by digest, with no paid subscription.** Renovate opens a PR
+   for every new `collabora/code` digest, so security fixes reach the pin; the documents spike sets
+   it up.
+3. **The .pptx pass mark: at most two decks in ten need fixing after a round trip.** A deck needs
+   fixing when at least one slide has a difference a person would correct before sending. Above that,
+   ONLYOFFICE replaces Collabora through the same WOPI seam.
+4. **Meet: Fluyo's own meeting page on LiveKit.** La Suite Meet is reconsidered when recording or
+   transcription becomes a requirement.
+5. **Guests wait in a lobby until a member lets them in; recording stays out** until someone asks
+   for it.
+6. **Cluster: one node with daily off-site backups for the pilot**, and a second node at the Rebrave
+   rollout.
 
 ## 6. Resource estimate at 25 users
 

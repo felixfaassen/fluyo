@@ -58,8 +58,8 @@ An existing project stays only when it passes all four tests:
 
 The engine choices rest on the [research](research/2026-12-building-blocks.md). Each stays a
 claim until the first spike in its milestone confirms it against running software. Stalwart is
-checked in the [Stalwart spike](research/2026-12-stalwart-spike.md). Open point: .pptx fidelity
-in Collabora (alternative: ONLYOFFICE).
+checked in the [Stalwart spike](research/2026-12-stalwart-spike.md). Drive, documents and meet
+follow the [decisions of December 2026](research/2026-12-drive-documents-meet.md#5-decisions).
 
 **Login is Stalwart's built-in OIDC provider.** One account signs in to the web UI, the CLI and
 OAuth-capable mail apps. Its end-session endpoint revokes nothing, so Fluyo revokes the grant at
