@@ -15,6 +15,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo login --server <url>` | Skips discovery and signs in with the OIDC device flow: prints the link and code, opens the browser, waits for approval, stores the tokens in the operating system keychain |
 | `fluyo logout` | Revokes the grant at the server's revocation endpoint, then deletes the keychain entry |
 | `fluyo mail <verb>` | Reads, searches, sends and triages mail through the Fluyo API; see [Mail](#mail) |
+| `fluyo calendar <verb>`, `fluyo contacts <verb>` | Your calendar (events, invitations, free time) and contacts through the Fluyo API; see [Calendar and contacts](#calendar-and-contacts) |
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
 | `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
@@ -97,6 +98,27 @@ to the mail server directly.
   id the server log and the audit log hold for that request.
 - **Help:** `fluyo mail --help` lists the verbs; `fluyo mail <verb> --help` shows its flags and an
   example.
+
+## Calendar and contacts
+
+`fluyo calendar` and `fluyo contacts` are clients of the same API, like `fluyo mail`: each verb is
+one API call, audited like any other. Times are typed as `"2026-12-15 10:00"`, `2026-12-15` or RFC
+3339, in this machine's time zone unless `--tz` names one.
+
+| Verb | API operation |
+| --- | --- |
+| `calendar list [--from T] [--to T \| --days N] [--calendar ID]` | `list-events`: your events and those in calendars shared with you, from today for 7 days by default; a colleague's private event shows as `(busy)` |
+| `calendar list --calendars` | `list-calendars`: your calendars and those shared with you, with the default and read-only ones marked |
+| `calendar show <id>` | `read-event`, with attendees and their answers |
+| `calendar create --title T --start T (--end T \| --minutes N) [--attendee <addr>...] [--location L] [--description D] [--private] [--calendar ID]` | `create-event`; every attendee gets an invitation by mail |
+| `calendar move <id> [--start T] [--end T] [--title T] [--location L] [--description D] [--private=true\|false] [--attendee <addr>...] [--remove <addr>...]` | `update-event`; a new start without `--end` keeps the length, and the attendees are asked again |
+| `calendar delete <id>` | `delete-event`; for an event you organize, the attendees get a cancellation |
+| `calendar respond <id> accepted\|declined\|tentative` | `respond-event` |
+| `calendar free <addr>... [--from T] [--to T] [--minutes N] [--day-start HH:MM] [--day-end HH:MM] [--weekends]` | `find-free-time`: the periods within the working day when you and these colleagues are all free |
+| `contacts list`, `contacts search <text>` | `list-contacts` |
+| `contacts show <id>` | `read-contact` |
+| `contacts add --name N [--email <addr>...] [--phone P...] [--org O]` | `create-contact` |
+| `contacts edit <id> [--name N] [--email <addr>...] [--phone P...] [--org O]` | `update-contact`; `--email` and `--phone` replace the old ones |
 
 ## Terminal UI
 
@@ -364,7 +386,7 @@ fluyo mcp install            # shows the change per file, asks, keeps a .bak of 
 fluyo mcp login --tool claude-code
 fluyo mcp enable
 fluyo agent grant claude-code --client <id printed by mcp login> \
-  --allow list-stream,search,list-files,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,read-updates,list-stories,read-stories,list-hidden,mark-read
+  --allow list-stream,search,list-files,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,read-updates,list-stories,read-stories,list-hidden,mark-read,list-calendars,list-events,read-event,find-free-time,list-contacts,read-contact
 ```
 
 `fluyo mcp install` writes a `fluyo` entry for the proxy into each tool's own config file (the

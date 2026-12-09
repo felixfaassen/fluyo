@@ -12,6 +12,8 @@ Commands:
   login --server <url>          sign in to the given server with the device flow
   logout                        revoke the session and forget the token
   mail <verb> [flags]           read, search, send and triage mail through the Fluyo API; see fluyo mail --help
+  calendar <verb> [flags]       your calendar: events, invitations and free time; see fluyo calendar --help
+  contacts <verb> [flags]       your contacts: list, search, add and edit; see fluyo contacts --help
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
@@ -640,6 +642,322 @@ Flags:
     	print the API's JSON
   -off
     	take the message out instead
+```
+
+## fluyo calendar
+
+```
+Usage: fluyo calendar <verb> [flags]
+
+Verbs:
+  list     your events and those in calendars shared with you, from today for 7 days by default; a colleague's private event shows as busy only. --calendars lists the calendars instead
+  show     an event with its attendees and their answers
+  create   create an event; every attendee gets an invitation by mail
+  move     move or change an event; a new start without --end keeps its length, and the attendees get the update and are asked again
+  delete   delete an event; for one you organize, the attendees get a cancellation
+  respond  answer an invitation; the organizer gets the answer
+  free     when you and these colleagues are all free, from everyone's busy time in one request
+
+Every verb takes --json and --api <url>. `fluyo calendar <verb> --help` shows its flags.
+```
+
+## fluyo calendar list
+
+```
+Usage: fluyo calendar list [--from T] [--to T | --days N] [--calendar ID] | --calendars
+
+your events and those in calendars shared with you, from today for 7 days by default; a colleague's private event shows as busy only. --calendars lists the calendars instead.
+
+Example:
+  fluyo calendar list --days 14
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -calendar id
+    	only this calendar id, as --calendars lists it
+  -calendars
+    	list the calendars, not the events
+  -days int
+    	length of the period in days (default 7)
+  -from string
+    	start of the period: "2026-12-14 09:00", 2026-12-14 or RFC 3339 (default: today)
+  -json
+    	print the API's JSON
+  -to string
+    	end of the period, like --from (default: --days after --from)
+  -tz string
+    	IANA time zone the times are in, such as Europe/Amsterdam (default: this machine's)
+```
+
+## fluyo calendar show
+
+```
+Usage: fluyo calendar show <id>
+
+an event with its attendees and their answers.
+
+Example:
+  fluyo calendar show b
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo calendar create
+
+```
+Usage: fluyo calendar create --title T --start T (--end T | --minutes N) [--attendee <addr>...] [--location L] [--description D] [--private] [--calendar ID]
+
+create an event; every attendee gets an invitation by mail.
+
+Example:
+  fluyo calendar create --title "Kickoff" --start "2026-12-15 10:00" --minutes 60 --attendee ines@fluyo.test
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -attendee addr
+    	invite addr or "Name <addr>"; repeat or separate with commas; each gets an invitation by mail
+  -calendar id
+    	calendar id (default: your default calendar)
+  -description string
+    	description
+  -end string
+    	end, like --start
+  -json
+    	print the API's JSON
+  -location string
+    	where
+  -minutes int
+    	length in minutes, in place of --end
+  -private
+    	colleagues who see your calendar see busy time only
+  -start string
+    	start: "2026-12-15 10:00" or RFC 3339
+  -title string
+    	title
+  -tz string
+    	IANA time zone the times are in, such as Europe/Amsterdam (default: this machine's)
+```
+
+## fluyo calendar move
+
+```
+Usage: fluyo calendar move <id> [--start T] [--end T] [--title T] [--location L] [--description D] [--private=true|false] [--attendee <addr>...] [--remove <addr>...]
+
+move or change an event; a new start without --end keeps its length, and the attendees get the update and are asked again.
+
+Example:
+  fluyo calendar move b --start "2026-12-15 14:00"
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -attendee addr
+    	invite addr or "Name <addr>"; repeat or separate with commas; each gets an invitation by mail
+  -description string
+    	description
+  -end string
+    	end, like --start
+  -json
+    	print the API's JSON
+  -location string
+    	where
+  -private
+    	colleagues who see your calendar see busy time only
+  -remove addr
+    	take addr off the event; they get a cancellation
+  -start string
+    	new start: "2026-12-15 14:00" or RFC 3339
+  -title string
+    	title
+  -tz string
+    	IANA time zone the times are in, such as Europe/Amsterdam (default: this machine's)
+```
+
+## fluyo calendar delete
+
+```
+Usage: fluyo calendar delete <id>
+
+delete an event; for one you organize, the attendees get a cancellation.
+
+Example:
+  fluyo calendar delete b
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo calendar respond
+
+```
+Usage: fluyo calendar respond <id> accepted|declined|tentative
+
+answer an invitation; the organizer gets the answer.
+
+Example:
+  fluyo calendar respond b accepted
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo calendar free
+
+```
+Usage: fluyo calendar free <addr>... --from T --to T [--minutes N] [--day-start HH:MM] [--day-end HH:MM] [--weekends]
+
+when you and these colleagues are all free, from everyone's busy time in one request.
+
+Example:
+  fluyo calendar free ines@fluyo.test ruben@fluyo.test --from 2026-12-14 --to 2026-12-19 --minutes 60
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -day-end string
+    	end of the working day (default "17:00")
+  -day-start string
+    	start of the working day (default "09:00")
+  -from string
+    	start of the period to search (default: now)
+  -json
+    	print the API's JSON
+  -minutes int
+    	length of the meeting in minutes (default 30)
+  -to string
+    	end of the period, like --from (default: 7 days after --from)
+  -tz string
+    	IANA time zone the times are in, such as Europe/Amsterdam (default: this machine's)
+  -weekends
+    	Saturday and Sunday count too
+```
+
+## fluyo contacts
+
+```
+Usage: fluyo contacts <verb> [flags]
+
+Verbs:
+  list    your contacts, by name
+  search  contacts whose name, address, phone or organization holds the text
+  show    one contact
+  add     add a contact to your address book
+  edit    change a contact; --email and --phone replace the old ones
+
+Every verb takes --json and --api <url>. `fluyo contacts <verb> --help` shows its flags.
+```
+
+## fluyo contacts list
+
+```
+Usage: fluyo contacts list 
+
+your contacts, by name.
+
+Example:
+  fluyo contacts list
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo contacts search
+
+```
+Usage: fluyo contacts search <text>
+
+contacts whose name, address, phone or organization holds the text.
+
+Example:
+  fluyo contacts search ines
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo contacts show
+
+```
+Usage: fluyo contacts show <id>
+
+one contact.
+
+Example:
+  fluyo contacts show b
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo contacts add
+
+```
+Usage: fluyo contacts add --name N [--email <addr>...] [--phone P...] [--org O]
+
+add a contact to your address book.
+
+Example:
+  fluyo contacts add --name "Ines de Wit" --email ines@example.com
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -email addr
+    	mail addr; repeat or separate with commas
+  -json
+    	print the API's JSON
+  -name string
+    	full name
+  -org string
+    	organization
+  -phone number
+    	phone number; repeat for more
+```
+
+## fluyo contacts edit
+
+```
+Usage: fluyo contacts edit <id> [--name N] [--email <addr>...] [--phone P...] [--org O]
+
+change a contact; --email and --phone replace the old ones.
+
+Example:
+  fluyo contacts edit b --org "Pakhuis BV"
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -email addr
+    	mail addr; repeat or separate with commas
+  -json
+    	print the API's JSON
+  -name string
+    	full name
+  -org string
+    	organization
+  -phone number
+    	phone number; repeat for more
 ```
 
 ## fluyo doctor

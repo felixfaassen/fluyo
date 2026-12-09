@@ -365,6 +365,55 @@ Sessions live in the memory of `fluyo serve`, keyed by a random id: a restart si
 and they do not span replicas. They move to the audit volume or to Stalwart when `fluyo serve`
 runs more than one replica.
 
+## Calendar and contacts
+
+People and agents read and change calendars and contacts through the same API, CLI and MCP tools
+as mail (`internal/calendar`). Every call is JMAP with the person's own token: JMAP for Calendars
+and Contacts and the principals extension, decided per operation in the calendar spike
+(`docs/research/2026-12-calendar-spike.md`, PR #100). CalDAV and CardDAV stay what third-party
+apps use (Apple Calendar, Thunderbird, DAVx5); they see the same events and cards with the same
+privacy filter. JMAP for Calendars is still an IETF draft, so the contract tests in
+`internal/calendar` pin every call Fluyo makes and run after each engine bump.
+
+| Operation | JMAP |
+| --- | --- |
+| `list-calendars`, `list-events`, `read-event` | `Calendar/get`, `CalendarEvent/query` (occurrences expanded) and `/get`, for the person's own account and every account shared with them, in one request |
+| `create-event`, `update-event`, `delete-event` | `CalendarEvent/set` with `sendSchedulingMessages`: Stalwart writes and sends the invitation, update or cancellation itself |
+| `respond-event` | `CalendarEvent/set` on the person's own participant in their copy; the organizer's copy follows |
+| `find-free-time` | `Principal/query` by address for each colleague, then one `Principal/getAvailability` per person, all in one request; Fluyo computes the common free periods inside the working day |
+| `list-contacts`, `read-contact`, `create-contact`, `update-contact` | `ContactCard/query`, `/get`, `/set` on the default address book |
+
+**Rules Fluyo adds on top of Stalwart.**
+
+- **Colleagues are found by address.** The install switches on `allowDirectoryQueries` in
+  `x:Sharing`, so `Principal/query` turns an address into the principal id
+  `Principal/getAvailability` needs, for every colleague on the instance, including one who only
+  uses Outlook or a phone app. Colleagues within the organisation may find each other; no extra
+  secret or admin key sits in `fluyo serve`.
+- **Private is `private`.** Fluyo's private event is JSCalendar `privacy: "private"`: colleagues
+  see start and end only. Fluyo never writes `secret`, because Stalwart leaves secret events out of
+  busy time, so colleagues could plan over them. A secret event from another app shows as it comes.
+- **Invitees as needs-action.** Every attendee Fluyo adds gets `participationStatus:
+  "needs-action"` and `expectReply: true`; otherwise Stalwart sends them nothing.
+- **A new time asks again.** When start, end or time zone change, every attendee but the
+  organizer goes back to needs-action with `expectReply: true` in the same `CalendarEvent/set`;
+  Stalwart itself would keep the old answers.
+- **Ids from the write.** After a `/set` Fluyo reads the item by the id the answer gives, never by a
+  query: the search index lags a write by a moment.
+- **Answer links reach the instance.** The install sets `httpRsvpUrl` in `x:CalendarScheduling` to
+  `<public URL>/calendar/rsvp`, so the accept and decline links in an invitation open the public
+  URL instead of the server hostname.
+- **Sharing beyond 10 people.** A calendar takes at most 10 sharees; a group counts as one, so
+  sharing goes to groups first.
+
+**Ids.** An event or calendar in an account shared with the person carries its account in front:
+`<account>.<id>` (a JMAP id holds no dot). One id is all a client or agent passes around.
+
+**Sign-in scopes.** Calendars and contacts need their own OIDC scopes
+(`urn:ietf:params:oauth:scope:calendars` and `…:contacts`). A token from before them reaches no
+calendar method; the API then answers 401, and the next `fluyo login`, `fluyo mcp login` or web
+sign-in asks for the new scopes, registering a new client where Stalwart refuses them for the old one.
+
 ## Drive
 
 The drive works like a company network drive: one tree that everybody recognises.

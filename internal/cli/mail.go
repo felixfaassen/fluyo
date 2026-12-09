@@ -201,6 +201,7 @@ type mailCmd struct {
 	attach         []string // files for send
 	kind, query    *string  // files filters
 	cursor, output *string
+	cal            calCmd // fluyo calendar and fluyo contacts
 }
 
 func (c *mailCmd) pageFlags() {
@@ -232,29 +233,32 @@ func (c *mailCmd) addrs(dst *[]jmap.Address) func(string) error {
 	}
 }
 
-const mailUsage = "Usage: fluyo mail <verb> [flags]\n\nVerbs:\n"
-
 func (a *app) mail(ctx context.Context, args []string) error {
+	return a.verbs(ctx, "mail", mailVerbs, args)
+}
+
+// verbs runs `fluyo <group> <verb>`, one of verbs; mail, calendar and contacts share it.
+func (a *app) verbs(ctx context.Context, group string, verbs []mailVerb, args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		w := a.out
 		if len(args) == 0 {
 			w = a.errOut
 		}
-		_, _ = fmt.Fprint(w, mailUsage)
+		_, _ = fmt.Fprintf(w, "Usage: fluyo %s <verb> [flags]\n\nVerbs:\n", group)
 		tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-		for _, v := range mailVerbs {
+		for _, v := range verbs {
 			_, _ = fmt.Fprintf(tw, "  %s\t%s\n", v.name, v.summary)
 		}
 		_ = tw.Flush()
-		_, _ = fmt.Fprint(w, "\nEvery verb takes --json and --api <url>. `fluyo mail <verb> --help` shows its flags.\n")
+		_, _ = fmt.Fprintf(w, "\nEvery verb takes --json and --api <url>. `fluyo %s <verb> --help` shows its flags.\n", group)
 		if len(args) == 0 {
 			return errUsage
 		}
 		return nil
 	}
-	for _, v := range mailVerbs {
+	for _, v := range verbs {
 		if v.name == args[0] {
-			c, err := a.parseMail(v, args[1:])
+			c, err := a.parseVerb(group, v, args[1:])
 			if err != nil {
 				return err
 			}
@@ -265,16 +269,16 @@ func (a *app) mail(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	_, _ = fmt.Fprintf(a.errOut, "fluyo mail: unknown verb %q; see `fluyo mail --help`\n", args[0])
+	_, _ = fmt.Fprintf(a.errOut, "fluyo %s: unknown verb %q; see `fluyo %s --help`\n", group, args[0], group)
 	return errUsage
 }
 
-// parseMail parses the flags of verb v, which may come before, between or after its arguments.
-func (a *app) parseMail(v mailVerb, args []string) (*mailCmd, error) {
-	c := &mailCmd{FlagSet: flag.NewFlagSet("mail "+v.name, flag.ContinueOnError), verb: v}
+// parseVerb parses the flags of verb v, which may come before, between or after its arguments.
+func (a *app) parseVerb(group string, v mailVerb, args []string) (*mailCmd, error) {
+	c := &mailCmd{FlagSet: flag.NewFlagSet(group+" "+v.name, flag.ContinueOnError), verb: v}
 	c.SetOutput(a.errOut)
 	c.Usage = func() {
-		_, _ = fmt.Fprintf(c.Output(), "Usage: fluyo mail %s %s\n\n%s.\n\nExample:\n  %s\n\nFlags:\n", v.name, v.args, v.summary, v.example)
+		_, _ = fmt.Fprintf(c.Output(), "Usage: fluyo %s %s %s\n\n%s.\n\nExample:\n  %s\n\nFlags:\n", group, v.name, v.args, v.summary, v.example)
 		c.PrintDefaults()
 	}
 	c.json = c.Bool("json", false, "print the API's JSON")
@@ -295,11 +299,11 @@ func (a *app) parseMail(v mailVerb, args []string) (*mailCmd, error) {
 		args = c.Args()[1:]
 	}
 	if n := len(c.args); v.nargs != anyArgs && (v.nargs >= 0 && n != v.nargs || v.nargs < 0 && n < -v.nargs) {
-		_, _ = fmt.Fprintf(a.errOut, "Usage: fluyo mail %s %s\n", v.name, v.args)
+		_, _ = fmt.Fprintf(a.errOut, "Usage: fluyo %s %s %s\n", group, v.name, v.args)
 		return nil, errUsage
 	}
 	if c.limit != nil && (*c.limit < 1 || *c.limit > 100) {
-		_, _ = fmt.Fprintf(a.errOut, "fluyo mail %s: --limit must be 1 to 100\n", v.name)
+		_, _ = fmt.Fprintf(a.errOut, "fluyo %s %s: --limit must be 1 to 100\n", group, v.name)
 		return nil, errUsage
 	}
 	return c, nil
