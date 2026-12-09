@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -15,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/crypto/x509roots/fallback/bundle"
 
 	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/mail"
@@ -44,13 +48,32 @@ func publicOnly(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
+// publicRoots are the web's root certificates (Mozilla's list), built into Fluyo: the image is
+// FROM scratch, and SSL_CERT_FILE points Go's own roots at the cluster's CA alone.
+func publicRoots() *x509.CertPool {
+	p := x509.NewCertPool()
+	for r := range bundle.Roots() {
+		c, err := x509.ParseCertificate(r.Certificate)
+		if err != nil {
+			continue
+		}
+		if r.Constraint == nil {
+			p.AddCert(c)
+		} else {
+			p.AddCertWithConstraint(c, r.Constraint)
+		}
+	}
+	return p
+}
+
 // pictureClient fetches the pictures of a signature's code: https only, public addresses only, no
-// proxy, a short timeout. Tests swap it for one that trusts their TLS server.
+// proxy, a short timeout, the web's roots. Tests swap it for one that trusts their TLS server.
 var pictureClient = &http.Client{
 	Timeout: 10 * time.Second,
 	Transport: &http.Transport{
 		DialContext:         (&net.Dialer{Timeout: 5 * time.Second, Control: publicOnly}).DialContext,
 		TLSHandshakeTimeout: 5 * time.Second,
+		TLSClientConfig:     &tls.Config{RootCAs: publicRoots()},
 	},
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != "https" {
