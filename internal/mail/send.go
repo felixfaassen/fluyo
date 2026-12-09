@@ -147,13 +147,17 @@ func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string, at
 		return "", err
 	}
 	me := ids[0]
-	if d.html != "" && d.Logo != nil {
-		// shortcut: the logo is uploaded again with every message; keep its blob id per account when sending gets heavy.
-		a, err := m.Upload(ctx, "logo", d.Logo.Type, bytes.NewReader(d.Logo.Data))
+	d.blobs = nil
+	for _, p := range d.Pictures {
+		if d.html == "" {
+			break
+		}
+		// shortcut: the pictures are uploaded again with every message; keep their blob ids per account when sending gets heavy.
+		a, err := m.Upload(ctx, "picture", p.Type, bytes.NewReader(p.Data))
 		if err != nil {
 			return "", err
 		}
-		d.logoBlob = a.BlobID
+		d.blobs = append(d.blobs, a.BlobID)
 	}
 	d.Attachments = append(append([]Attachment{}, atts...), d.Attachments...)
 	e := m.compose(d, me, inReplyTo, refs)
@@ -289,14 +293,19 @@ func signHTML(d Draft, tail string) string {
 }
 
 // withHTML gives e a body structure for HTML and plain text: multipart/alternative of the text
-// and the HTML, the HTML in multipart/related with the logo as an inline cid: part, and the
+// and the HTML, the HTML in multipart/related with each picture as an inline cid: part, and the
 // attachments around it all in multipart/mixed.
 func withHTML(e map[string]any, d Draft) map[string]any {
 	var h any = map[string]string{"partId": "h", "type": "text/html"}
-	if d.logoBlob != "" {
-		h = map[string]any{"type": "multipart/related", "subParts": []any{h, map[string]any{
-			"blobId": d.logoBlob, "type": d.Logo.Type, "cid": LogoCID, "disposition": "inline", "name": "logo" + logoExt(d.Logo.Type),
-		}}}
+	if len(d.blobs) > 0 {
+		parts := []any{h}
+		for i, p := range d.Pictures {
+			name := strings.TrimSuffix(p.CID, "@fluyo")
+			parts = append(parts, map[string]any{
+				"blobId": d.blobs[i], "type": p.Type, "cid": p.CID, "disposition": "inline", "name": name + logoExt(p.Type),
+			})
+		}
+		h = map[string]any{"type": "multipart/related", "subParts": parts}
 	}
 	body := map[string]any{"type": "multipart/alternative", "subParts": []any{map[string]string{"partId": "t", "type": "text/plain"}, h}}
 	if len(d.Attachments) > 0 {

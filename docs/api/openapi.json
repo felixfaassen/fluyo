@@ -637,8 +637,8 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "Code: the HTML, with fields and {logo} as a picture's src. Fluyo removes scripts, forms, styles sheets, outside fonts and pictures. A line (up to a \u003cbr\u003e) with an empty field is left out",
-            "maxLength": 8000,
+            "description": "Code: the HTML, with fields and {logo} as a picture's src. Pictures with an https or data: src are kept: on saving Fluyo stores a copy (PNG, JPEG or GIF, at most 1 MB) and sends it inside each mail. Fluyo removes scripts, forms, style sheets and outside fonts. A line (up to a \u003cbr\u003e) with an empty field is left out",
+            "maxLength": 3000000,
             "type": "string"
           },
           "colour": {
@@ -4814,7 +4814,7 @@
     },
     "/api/v1/settings/signature/html": {
       "put": {
-        "description": "Mail goes out as HTML and plain text: mail apps that show HTML get this signature, text-only apps the plain one (set-signature-template). Build it from blocks, or write HTML code: Fluyo takes out scripts, forms, style sheets, outside fonts and pictures, and removed says what it took out. Mode empty removes the HTML signature. Anyone but an admin gets 403.",
+        "description": "Mail goes out as HTML and plain text: mail apps that show HTML get this signature, text-only apps the plain one (set-signature-template). Build it from blocks, or write HTML code: Fluyo takes out scripts, forms, style sheets and outside fonts. Pictures on https or in a data: URI stay: Fluyo fetches each once, keeps a copy (PNG, JPEG or GIF, at most 1 MB) and sends it inside every mail; the code then holds {picture:\u003cid\u003e} for it. removed says what it took out, with the reason for each picture. Mode empty removes the HTML signature. Anyone but an admin gets 403.",
         "operationId": "set-signature-html",
         "requestBody": {
           "content": {
@@ -4856,7 +4856,7 @@
     },
     "/api/v1/settings/signature/html/preview": {
       "post": {
-        "description": "Renders html with the fields of person (an account people lists; empty: you) as Fluyo would send it, and says what saving it would take out of the code.",
+        "description": "Renders html with the fields of person (an account people lists; empty: you) as Fluyo would send it, and says what saving it would take out of the code. Pictures not stored yet show from where they are; saving fetches them.",
         "operationId": "preview-signature-html",
         "requestBody": {
           "content": {
@@ -4927,7 +4927,7 @@
         ]
       },
       "put": {
-        "description": "The request body is the picture: PNG, JPEG or GIF, at most 200 KB, its type read from its content. SVG is refused, as Outlook and Gmail do not show it. Sent mail carries the logo inside the message.",
+        "description": "The request body is the picture: PNG, JPEG or GIF, at most 1 MB, its type read from its content. SVG is refused, as Outlook and Gmail do not show it. Sent mail carries the logo inside the message.",
         "operationId": "set-signature-logo",
         "requestBody": {
           "content": {

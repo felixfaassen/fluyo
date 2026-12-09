@@ -33,7 +33,7 @@ Verbs:
 
 With --html, set reads the HTML signature as JSON: {"mode":"code","code":"<b>{name}</b>"}, or
 {"mode":"blocks","colour":"#1f5f5b","lines":[{"text":"{name}","bold":true}],"links":[{"text":"Site","url":"https://…"}]}.
-{"mode":""} removes it. Fluyo takes scripts, forms and outside fonts and pictures out of code, and says so.
+{"mode":""} removes it. Fluyo takes scripts, forms, style sheets and outside fonts out of code, keeps a copy of each picture, and says what it left out.
 `
 
 // signature is `fluyo signature`: a person's own signature.

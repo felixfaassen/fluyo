@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"encoding/base64"
 	"fmt"
 	"html"
 	"net/url"
@@ -19,7 +20,7 @@ type HTMLSignature struct {
 	Colour string    `json:"colour,omitempty" pattern:"^(#[0-9A-Fa-f]{6})?$" doc:"House colour for the name, the line beside the logo and the links, as #RRGGBB"`
 	Lines  []SigLine `json:"lines,omitempty" maxItems:"8" doc:"Blocks: the lines, with fields such as {name}. An empty field takes its separator (· or ,) with it; a line whose fields are all empty is left out"`
 	Links  []SigLink `json:"links,omitempty" maxItems:"6" doc:"Blocks: links under the lines"`
-	Code   string    `json:"code,omitempty" maxLength:"8000" doc:"Code: the HTML, with fields and {logo} as a picture's src. Fluyo removes scripts, forms, styles sheets, outside fonts and pictures. A line (up to a <br>) with an empty field is left out"`
+	Code   string    `json:"code,omitempty" maxLength:"3000000" doc:"Code: the HTML, with fields and {logo} as a picture's src. Pictures with an https or data: src are kept: on saving Fluyo stores a copy (PNG, JPEG or GIF, at most 1 MB) and sends it inside each mail. Fluyo removes scripts, forms, style sheets and outside fonts. A line (up to a <br>) with an empty field is left out"`
 }
 
 // SigLine is one line of a blocks signature.
@@ -34,13 +35,31 @@ type SigLink struct {
 	URL  string `json:"url" minLength:"1" maxLength:"500" doc:"An https, http or mailto address"`
 }
 
-// MaxLogo is the largest logo, in bytes; LogoTypes are the picture types every mail app shows.
-const MaxLogo = 200 << 10
+// MaxLogo is the largest logo or picture of a signature, in bytes; LogoTypes are the picture types
+// every mail app shows.
+const MaxLogo = 1 << 20
 
 var LogoTypes = []string{"image/png", "image/jpeg", "image/gif"}
 
-// LogoCID is the Content-ID of the logo in a sent message.
+// LogoCID is the Content-ID of the logo in a sent message; a stored picture's is its id + "@fluyo".
 const LogoCID = "logo@fluyo"
+
+var (
+	// picRe is the src of a picture Fluyo stored for the signature: {picture:<id>}.
+	picRe  = regexp.MustCompile(`^\{picture:([0-9a-f]{12,64})\}$`)
+	picsRe = regexp.MustCompile(`\{picture:([0-9a-f]{12,64})\}`)
+)
+
+// PictureIDs are the stored pictures code points at, each once.
+func PictureIDs(code string) []string {
+	var ids []string
+	for _, m := range picsRe.FindAllStringSubmatch(code, -1) {
+		if !slices.Contains(ids, m[1]) {
+			ids = append(ids, m[1])
+		}
+	}
+	return ids
+}
 
 const defaultColour = "#1f5f5b"
 
@@ -80,14 +99,15 @@ func CleanHTMLSignature(t HTMLSignature) (HTMLSignature, []string, error) {
 	return t, nil, fmt.Errorf("%w: mode is blocks, code or empty", ErrInvalid)
 }
 
-// RenderHTMLSignature fills t with fields. logo is the logo's src (cid: in mail, a Fluyo URL in the
-// web app and in copies); empty leaves the logo out. The result is "" when t has no mode.
-func RenderHTMLSignature(t HTMLSignature, fields map[string]string, logo string) string {
+// RenderHTMLSignature fills t with fields. src gives the src of the logo (id "logo") and of each
+// stored picture (its id): cid: in mail, a Fluyo URL in the web app and in copies; "" leaves that
+// picture out. The result is "" when t has no mode.
+func RenderHTMLSignature(t HTMLSignature, fields map[string]string, src func(id string) string) string {
 	switch t.Mode {
 	case "blocks":
-		return renderBlocks(t, fields, logo)
+		return renderBlocks(t, fields, src("logo"))
 	case "code":
-		return renderCode(t.Code, fields, logo)
+		return renderCode(t.Code, fields, src)
 	}
 	return ""
 }
@@ -131,6 +151,7 @@ func renderBlocks(t HTMLSignature, fields map[string]string, logo string) string
 }
 
 var (
+	telRe    = regexp.MustCompile(`(?i)^\s*tel:[+0-9 ().-]+\s*$`)
 	sepRe    = regexp.MustCompile(`\s*[·,]\s*`)
 	importRe = regexp.MustCompile(`(?i)@import\s+(?:url\()?["']?([^"')\s;]+)`)
 )
@@ -184,7 +205,7 @@ func value(fields map[string]string, name string) string {
 
 // renderCode fills sanitised code: each field escaped, {logo} the logo's src. A line, the nodes
 // between two <br> in one element, with an empty field is left out with its <br>, as in the plain text.
-func renderCode(code string, fields map[string]string, logo string) string {
+func renderCode(code string, fields map[string]string, src func(id string) string) string {
 	root := &xhtml.Node{Type: xhtml.ElementNode, Data: "div", DataAtom: atom.Div}
 	nodes, err := xhtml.ParseFragment(strings.NewReader(code), root)
 	if err != nil {
@@ -194,7 +215,7 @@ func renderCode(code string, fields map[string]string, logo string) string {
 		root.AppendChild(n)
 	}
 	dropEmptyLines(root, fields)
-	fill(root, fields, logo)
+	fill(root, fields, src)
 	var b strings.Builder
 	for c := root.FirstChild; c != nil; c = c.NextSibling {
 		_ = xhtml.Render(&b, c)
@@ -273,9 +294,9 @@ func emptyField(n *xhtml.Node, fields map[string]string) bool {
 	return false
 }
 
-// fill puts the fields in text and attributes (html.Render escapes them) and the logo in {logo};
-// a picture of {logo} goes when there is no logo.
-func fill(n *xhtml.Node, fields map[string]string, logo string) {
+// fill puts the fields in text and attributes (html.Render escapes them), and src's answer in a
+// picture of {logo} or {picture:<id>}; that picture goes when the answer is empty.
+func fill(n *xhtml.Node, fields map[string]string, src func(id string) string) {
 	sub := func(s string) string {
 		return fieldRe.ReplaceAllStringFunc(s, func(f string) string {
 			if name := f[1 : len(f)-1]; known(name) {
@@ -290,18 +311,29 @@ func fill(n *xhtml.Node, fields map[string]string, logo string) {
 		case xhtml.TextNode:
 			c.Data = sub(c.Data)
 		case xhtml.ElementNode:
-			if c.Data == "img" && attr(c, "src") == "{logo}" && logo == "" {
-				n.RemoveChild(c)
-				break
+			id := ""
+			if c.Data == "img" {
+				if v := attr(c, "src"); v == "{logo}" {
+					id = "logo"
+				} else if m := picRe.FindStringSubmatch(v); m != nil {
+					id = m[1]
+				}
+			}
+			to := ""
+			if id != "" {
+				if to = src(id); to == "" {
+					n.RemoveChild(c)
+					break
+				}
 			}
 			for i, a := range c.Attr {
-				if c.Data == "img" && a.Key == "src" && a.Val == "{logo}" {
-					c.Attr[i].Val = logo
+				if id != "" && a.Key == "src" {
+					c.Attr[i].Val = to
 					continue
 				}
 				c.Attr[i].Val = sub(a.Val)
 			}
-			fill(c, fields, logo)
+			fill(c, fields, src)
 		}
 		c = next
 	}
@@ -314,7 +346,8 @@ var (
 )
 
 // sanitizeSignature cleans HTML code for a signature: only sigTags with sigAttrs, inline styles
-// without URLs, links to http, https and mailto, and one kind of picture: {logo}. removed names each
+// without URLs, links to http, https and mailto, and pictures of {logo}, a stored {picture:<id>}, an
+// https address or a data: PNG, JPEG or GIF (StorePictures makes copies of the last two). removed names each
 // kind of thing taken out, once, in words the editor shows.
 func sanitizeSignature(src string) (string, []string) {
 	root := &xhtml.Node{Type: xhtml.ElementNode, Data: "div", DataAtom: atom.Div}
@@ -355,9 +388,9 @@ func sanitizeSignature(src string) (string, []string) {
 			case droppedTags[c.Data] || c.Data == "form":
 				n.RemoveChild(c)
 				note("<" + c.Data + ">")
-			case c.Data == "img" && strings.TrimSpace(attr(c, "src")) != "{logo}":
+			case c.Data == "img" && !pictureSrc(strings.TrimSpace(attr(c, "src"))):
 				n.RemoveChild(c)
-				note("a picture from " + host(attr(c, "src")) + "; the logo is the only picture, as {logo}")
+				note("a picture from " + host(attr(c, "src")) + ": only pictures on https or in the code (data:) are kept")
 			case sigTags[c.Data]:
 				sigClean(c, note)
 				clean(c)
@@ -387,13 +420,15 @@ func sigClean(c *xhtml.Node, note func(string)) {
 		switch {
 		case a.Namespace != "":
 		case a.Key == "href" && c.Data == "a":
-			if v := (&sanitizer{}).link(a.Val); v != "" || fieldRe.MatchString(a.Val) && strings.HasPrefix(strings.ToLower(a.Val), "mailto:") {
+			if v := (&sanitizer{}).link(a.Val); v != "" || telRe.MatchString(a.Val) || fieldRe.MatchString(a.Val) && hasScheme(a.Val, "mailto:", "tel:") {
 				kept = append(kept, a)
 			} else {
-				note("a link that is not https, http or mailto")
+				note("a link that is not https, http, mailto or tel")
 			}
 		case a.Key == "src" && c.Data == "img":
-			kept = append(kept, xhtml.Attribute{Key: "src", Val: "{logo}"})
+			kept = append(kept, xhtml.Attribute{Key: "src", Val: strings.TrimSpace(a.Val)})
+		case a.Key == "class" && c.Data == "img":
+			kept = append(kept, a)
 		case a.Key == "style":
 			if strings.Contains(strings.ToLower(a.Val), "url(") || cssUnsafe.MatchString(a.Val) || strings.Contains(strings.ToLower(a.Val), "@import") {
 				note("a style with a web address in it")
@@ -407,6 +442,83 @@ func sigClean(c *xhtml.Node, note func(string)) {
 		}
 	}
 	c.Attr = kept
+}
+
+func hasScheme(s string, schemes ...string) bool {
+	return slices.ContainsFunc(schemes, func(p string) bool { return strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), p) })
+}
+
+// pictureSrc is true for the src of a picture a signature may hold.
+func pictureSrc(src string) bool {
+	if src == "{logo}" || picRe.MatchString(src) {
+		return true
+	}
+	if _, _, ok := DataPicture(src); ok {
+		return true
+	}
+	u, err := url.Parse(src)
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
+}
+
+// DataPicture decodes a data: URI of a PNG, JPEG or GIF in base64; ok is false for anything else.
+func DataPicture(src string) (data []byte, typ string, ok bool) {
+	head, body, found := strings.Cut(src, ",")
+	head = strings.ToLower(head)
+	typ, b64 := strings.CutSuffix(strings.TrimPrefix(head, "data:"), ";base64")
+	if !found || !b64 || !strings.HasPrefix(head, "data:") || !slices.Contains(LogoTypes, typ) {
+		return nil, "", false
+	}
+	data, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(body), ""))
+	return data, typ, err == nil
+}
+
+// StorePictures replaces each picture with an https or data: src in sanitised code by {picture:<id>},
+// the id store gives it. store answers a problem instead for a picture it did not keep: that picture
+// goes, and removed names where it came from and the problem.
+func StorePictures(code string, store func(src string) (id, problem string)) (string, []string) {
+	root := &xhtml.Node{Type: xhtml.ElementNode, Data: "div", DataAtom: atom.Div}
+	nodes, err := xhtml.ParseFragment(strings.NewReader(code), root)
+	if err != nil {
+		return "", []string{"everything: it is not HTML"}
+	}
+	for _, n := range nodes {
+		root.AppendChild(n)
+	}
+	var removed []string
+	var walk func(n *xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		for c := n.FirstChild; c != nil; {
+			next := c.NextSibling
+			if v := attr(c, "src"); c.Type == xhtml.ElementNode && c.Data == "img" && v != "{logo}" && !picRe.MatchString(v) {
+				if id, problem := store(v); problem != "" {
+					n.RemoveChild(c)
+					from := host(v)
+					if strings.HasPrefix(v, "data:") {
+						from = "the code"
+					}
+					removed = append(removed, "a picture from "+from+": "+problem)
+				} else {
+					setAttr(c, "src", "{picture:"+id+"}")
+				}
+			}
+			walk(c)
+			c = next
+		}
+	}
+	walk(root)
+	var b strings.Builder
+	for c := root.FirstChild; c != nil; c = c.NextSibling {
+		_ = xhtml.Render(&b, c)
+	}
+	return b.String(), removed
+}
+
+func setAttr(n *xhtml.Node, key, val string) {
+	for i, a := range n.Attr {
+		if a.Key == key {
+			n.Attr[i].Val = val
+		}
+	}
 }
 
 // host is the host name in raw, or "the web" when it names none.

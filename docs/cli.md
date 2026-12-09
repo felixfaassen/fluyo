@@ -264,7 +264,11 @@ fluyo signature show --html
 
 In blocks an empty field takes its `·` or `,` with it and a line whose fields are all empty is left
 out. `{"mode":"code","code":"..."}` sets HTML code instead; `{"mode":""}` removes the HTML
-signature. The logo is uploaded in the web app (PNG, JPG or GIF, up to 200 KB). For another mail
+signature. The logo is uploaded in the web app (PNG, JPG or GIF, up to 1 MB). In HTML code, pictures on https or in a
+`data:` URI stay: on saving Fluyo fetches each once, keeps a copy (PNG, JPG or GIF, up to 1 MB) and
+sends it inside every mail; the saved code then shows `{picture:<id>}` in its place. Style sheets
+are left out, so a dark-mode variant hidden with `display:none` stays hidden and mail apps show the
+light picture, as Gmail and Outlook on Windows do anyway. For another mail
 client, Your signature has "Copy for another mail app" (Outlook, Apple Mail) and "Copy the HTML
 code" (Thunderbird, with "Use HTML" ticked); in such a copy the logo loads from Fluyo.
 

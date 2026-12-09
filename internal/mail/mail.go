@@ -120,16 +120,19 @@ type Draft struct {
 	DraftID     string       `json:"draft,omitempty" maxLength:"255" doc:"The saved draft this comes from: save-draft replaces it with this version, sending removes it from Drafts once the message is sent"`
 	// Signature is the rendered signature the server adds when it sends; a client cannot set it.
 	Signature string `json:"-"`
-	// SignatureHTML is the rendered HTML signature (#80), its logo as cid:LogoCID; with it the
-	// message goes out as HTML and plain text. Logo is that picture, nil without one.
-	SignatureHTML string `json:"-"`
-	Logo          *Logo  `json:"-"`
+	// SignatureHTML is the rendered HTML signature (#80), its pictures as cid:; with it the
+	// message goes out as HTML and plain text. Pictures are those the HTML points at.
+	SignatureHTML string    `json:"-"`
+	Pictures      []Picture `json:"-"`
 
-	html, logoBlob string // the HTML part and the uploaded logo, set while sending
+	html  string   // the HTML part, set while sending
+	blobs []string // the uploaded Pictures, in order
 }
 
-// Logo is the signature's logo: a PNG, JPEG or GIF of at most MaxLogo bytes.
-type Logo struct {
+// Picture is a picture of the signature, sent inside the message as cid:CID: a PNG, JPEG or GIF of
+// at most MaxLogo bytes.
+type Picture struct {
+	CID  string
 	Data []byte
 	Type string
 }

@@ -107,7 +107,7 @@ func (f *fake) Forward(_ context.Context, id string, d mail.Draft) (string, erro
 		return "", mail.ErrInvalid // as Mail.Forward answers
 	}
 	f.calls = append(f.calls, "Forward "+id+" "+d.To[0].Email)
-	f.signed, f.html, f.logos = append(f.signed, d.Signature), append(f.html, d.SignatureHTML), append(f.logos, d.Logo != nil)
+	f.signed, f.html, f.logos = append(f.signed, d.Signature), append(f.html, d.SignatureHTML), append(f.logos, len(d.Pictures) > 0)
 	return "new", f.err
 }
 
@@ -146,13 +146,13 @@ func (f *fake) Send(_ context.Context, d mail.Draft) (string, error) {
 		return "", mail.ErrInvalid // as Mail.Send answers
 	}
 	f.calls = append(f.calls, "Send "+d.To[0].Email)
-	f.signed, f.html, f.logos = append(f.signed, d.Signature), append(f.html, d.SignatureHTML), append(f.logos, d.Logo != nil)
+	f.signed, f.html, f.logos = append(f.signed, d.Signature), append(f.html, d.SignatureHTML), append(f.logos, len(d.Pictures) > 0)
 	return "new", f.err
 }
 
 func (f *fake) Reply(_ context.Context, id string, d mail.Draft) (string, error) {
 	f.calls = append(f.calls, "Reply "+id+" "+d.Text)
-	f.signed, f.html, f.logos = append(f.signed, d.Signature), append(f.html, d.SignatureHTML), append(f.logos, d.Logo != nil)
+	f.signed, f.html, f.logos = append(f.signed, d.Signature), append(f.html, d.SignatureHTML), append(f.logos, len(d.Pictures) > 0)
 	return "new", f.err
 }
 

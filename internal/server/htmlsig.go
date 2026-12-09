@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -18,8 +19,15 @@ import (
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
-// logoPath serves the signature's logo without signing in: recipients of a pasted signature load it.
-const logoPath = "/signature/logo"
+// logoPath serves the signature's logo, and picturePath its other pictures, without signing in:
+// recipients of a pasted signature load them.
+const (
+	logoPath    = "/signature/logo"
+	picturePath = "/signature/picture/"
+)
+
+// maxCode is the largest request with HTML code: pictures in data: URIs make it large.
+const maxCode = 8 << 20
 
 // registerHTMLSignature adds the HTML signature for everyone (#80): its template, a preview, and the logo.
 func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*signatureOutput, error)) {
@@ -34,10 +42,12 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 	huma.Register(api, huma.Operation{
 		OperationID: "set-signature-html", Method: http.MethodPut, Path: "/api/v1/settings/signature/html",
 		Summary: "Set the HTML signature for everyone (admins only)", Tags: []string{"Settings"},
-		Middlewares: huma.Middlewares{withOrigin},
+		Middlewares: huma.Middlewares{withOrigin}, MaxBodyBytes: maxCode,
 		Description: "Mail goes out as HTML and plain text: mail apps that show HTML get this signature, text-only apps the plain one " +
-			"(set-signature-template). Build it from blocks, or write HTML code: Fluyo takes out scripts, forms, style sheets, outside fonts " +
-			"and pictures, and removed says what it took out. Mode empty removes the HTML signature. Anyone but an admin gets 403.",
+			"(set-signature-template). Build it from blocks, or write HTML code: Fluyo takes out scripts, forms, style sheets and outside fonts. " +
+			"Pictures on https or in a data: URI stay: Fluyo fetches each once, keeps a copy (PNG, JPEG or GIF, at most 1 MB) and sends it " +
+			"inside every mail; the code then holds {picture:<id>} for it. removed says what it took out, with the reason for each picture. " +
+			"Mode empty removes the HTML signature. Anyone but an admin gets 403.",
 	}, func(ctx context.Context, in *struct{ Body mail.HTMLSignature }) (*signatureOutput, error) {
 		if err := admin(ctx); err != nil {
 			return nil, err
@@ -47,6 +57,7 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 			return nil, apiErr(ctx, err)
 		}
 		s := c.setting(audit.Org)
+		t, s.Pictures, removed = storePictures(ctx, t, s.Pictures, removed)
 		s.HTML = &t
 		if t.Mode == "" {
 			s.HTML = nil
@@ -64,9 +75,9 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 	huma.Register(api, huma.Operation{
 		OperationID: "preview-signature-html", Method: http.MethodPost, Path: "/api/v1/settings/signature/html/preview",
 		Summary: "Preview an HTML signature for a person, without saving it (admins only)", Tags: []string{"Settings"},
-		Middlewares: huma.Middlewares{withOrigin},
+		Middlewares: huma.Middlewares{withOrigin}, MaxBodyBytes: maxCode,
 		Description: "Renders html with the fields of person (an account people lists; empty: you) as Fluyo would send it, and says " +
-			"what saving it would take out of the code.",
+			"what saving it would take out of the code. Pictures not stored yet show from where they are; saving fetches them.",
 	}, func(ctx context.Context, in *struct {
 		Body struct {
 			HTML   mail.HTMLSignature `json:"html" doc:"The HTML signature to preview, as set-signature-html takes it"`
@@ -107,7 +118,7 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 				Removed       []string `json:"removed" doc:"What saving it would take out of the code"`
 			}
 		}{}
-		out.Body.SignatureHTML = mail.RenderHTMLSignature(t, f, logoURL(cur.Body.Logo))
+		out.Body.SignatureHTML = mail.RenderHTMLSignature(t, f, webSrc(c.setting(audit.Org), origin(ctx)))
 		out.Body.Removed = removed
 		if out.Body.Removed == nil {
 			out.Body.Removed = []string{}
@@ -119,8 +130,8 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 		OperationID: "set-signature-logo", Method: http.MethodPut, Path: "/api/v1/settings/signature/logo",
 		Summary: "Upload the logo of the HTML signature (admins only)", Tags: []string{"Settings"},
 		Middlewares: huma.Middlewares{withOrigin}, MaxBodyBytes: 4 * mail.MaxLogo,
-		Description: fmt.Sprintf("The request body is the picture: PNG, JPEG or GIF, at most %d KB, its type read from its content. "+
-			"SVG is refused, as Outlook and Gmail do not show it. Sent mail carries the logo inside the message.", mail.MaxLogo>>10),
+		Description: "The request body is the picture: PNG, JPEG or GIF, at most 1 MB, its type read from its content. " +
+			"SVG is refused, as Outlook and Gmail do not show it. Sent mail carries the logo inside the message.",
 	}, func(ctx context.Context, in *struct {
 		RawBody []byte `contentType:"application/octet-stream"`
 	}) (*signatureOutput, error) {
@@ -156,11 +167,15 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 	})
 }
 
+func origin(ctx context.Context) string {
+	o, _ := ctx.Value(originKey{}).(string)
+	return o
+}
+
 // checkLogo returns the picture's type, read from its bytes, or the error the editor shows.
 func checkLogo(b []byte) (string, error) {
 	if len(b) > mail.MaxLogo {
-		return "", huma.Error413RequestEntityTooLarge(fmt.Sprintf("It is %d KB, and a logo can be %d KB at most. Fluyo shows it at 56 px, so a PNG of 112 to 240 px is plenty.",
-			(len(b)+1023)>>10, mail.MaxLogo>>10))
+		return "", huma.Error413RequestEntityTooLarge(fmt.Sprintf("It is %s, and a logo can be 1 MB at most. Fluyo shows it at 56 px, so a PNG of 112 to 240 px is plenty.", size(len(b))))
 	}
 	typ, _, _ := strings.Cut(http.DetectContentType(b), ";")
 	if slices.Contains(mail.LogoTypes, typ) {
@@ -182,39 +197,63 @@ func logoOf(org audit.Setting, origin string) *logoInfo {
 	return &logoInfo{URL: origin + logoPath + "?v=" + hex.EncodeToString(sum[:6]), Type: org.LogoType, Size: len(org.Logo)}
 }
 
-func logoURL(l *logoInfo) string {
-	if l == nil {
+// webSrc gives the src of the logo and each stored picture on the web: its Fluyo URL on origin.
+func webSrc(org audit.Setting, origin string) func(id string) string {
+	return func(id string) string {
+		if id == "logo" {
+			if l := logoOf(org, origin); l != nil {
+				return l.URL
+			}
+			return ""
+		}
+		if _, ok := org.Pictures[id]; ok {
+			return origin + picturePath + id
+		}
 		return ""
 	}
-	return l.URL
 }
 
-// withHTMLSignature adds the HTML signature to d, the logo as cid:, when the organisation has one.
+// withHTMLSignature adds the HTML signature to d, its pictures as cid: parts, when the organisation has one.
 func withHTMLSignature(c Config, d mail.Draft, f map[string]string) mail.Draft {
 	org := c.setting(audit.Org)
 	if org.HTML == nil {
 		return d
 	}
-	src := ""
-	if len(org.Logo) > 0 {
-		src = "cid:" + mail.LogoCID
+	pics := map[string]mail.Picture{}
+	d.SignatureHTML = mail.RenderHTMLSignature(*org.HTML, f, func(id string) string {
+		p := mail.Picture{CID: id + "@fluyo", Data: org.Pictures[id].Data, Type: org.Pictures[id].Type}
+		if id == "logo" {
+			p = mail.Picture{CID: mail.LogoCID, Data: org.Logo, Type: org.LogoType}
+		}
+		if len(p.Data) == 0 {
+			return ""
+		}
+		pics[id] = p
+		return "cid:" + p.CID
+	})
+	if d.SignatureHTML == "" {
+		return d
 	}
-	d.SignatureHTML = mail.RenderHTMLSignature(*org.HTML, f, src)
-	if d.SignatureHTML != "" && src != "" && strings.Contains(d.SignatureHTML, src) {
-		d.Logo = &mail.Logo{Data: org.Logo, Type: org.LogoType}
+	for _, id := range slices.Sorted(maps.Keys(pics)) {
+		d.Pictures = append(d.Pictures, pics[id])
 	}
 	return d
 }
 
-// serveLogo answers logoPath: the logo, to anyone, as recipients of a pasted signature load it.
+// serveLogo answers logoPath and picturePath: the logo or a stored picture, to anyone, as recipients
+// of a pasted signature load them.
 func (c Config) serveLogo(w http.ResponseWriter, r *http.Request) {
 	org := c.setting(audit.Org)
-	if len(org.Logo) == 0 {
+	data, typ := org.Logo, org.LogoType
+	if id := r.PathValue("id"); id != "" {
+		data, typ = org.Pictures[id].Data, org.Pictures[id].Type
+	}
+	if len(data) == 0 {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", org.LogoType)
+	w.Header().Set("Content-Type", typ)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
-	_, _ = w.Write(org.Logo)
+	_, _ = w.Write(data)
 }

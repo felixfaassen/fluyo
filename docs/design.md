@@ -203,7 +203,7 @@ No HTML signature yet: mail carries the plain one, and the admin starts from its
 
 ![Canvas row 17. No HTML yet](images/design/row-17-html-signatures-no-html-yet.png)
 
-A logo over 200 KB, or an SVG, is not added; the editor says why and keeps the current logo.
+A logo over 1 MB (200 KB in the frame), or an SVG, is not added; the editor says why and keeps the current logo.
 
 ![Canvas row 17. Logo too large](images/design/row-17-html-signatures-logo-too-large.png)
 

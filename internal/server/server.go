@@ -160,6 +160,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 		c.Web.Register(mux)
 	}
 	mux.HandleFunc("GET "+logoPath, c.serveLogo)
+	mux.HandleFunc("GET "+picturePath+"{id}", c.serveLogo)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		if err := c.Log.Err(); err != nil {
 			http.Error(w, "audit log unavailable", http.StatusServiceUnavailable)

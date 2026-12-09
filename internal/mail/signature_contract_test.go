@@ -90,8 +90,8 @@ func TestHTMLSignatureContract(t *testing.T) {
 		"\x00\x00\x00\rIDATx\x9cc\xf8\xcf\xc0\xf0\x1f\x00\x05\x00\x01\xff\x89\x99=\x1d\x00\x00\x00\x00IEND\xaeB`\x82")
 	subject := "html signature " + tag
 	if _, err := a.m.Send(ctx, mail.Draft{To: []jmap.Address{{Email: b.addr}}, Subject: subject, Text: "Hi Ruben,",
-		Signature: "Noor Bakker", SignatureHTML: mail.RenderHTMLSignature(h, fields, "cid:"+mail.LogoCID),
-		Logo: &mail.Logo{Data: png, Type: "image/png"}}); err != nil {
+		Signature: "Noor Bakker", SignatureHTML: mail.RenderHTMLSignature(h, fields, func(string) string { return "cid:" + mail.LogoCID }),
+		Pictures: []mail.Picture{{CID: mail.LogoCID, Data: png, Type: "image/png"}}}); err != nil {
 		t.Fatal(err)
 	}
 	got := waitIn(t, b, mail.NewSenders, subject)

@@ -61,11 +61,10 @@ func registerSignature(api huma.API, c Config) {
 		f := fields(out.Body.SignatureFields, id)
 		out.Body.Signature = mail.Signature(out.Body.Template, f)
 		org := c.setting(audit.Org)
-		origin, _ := ctx.Value(originKey{}).(string)
-		out.Body.Logo = logoOf(org, origin)
+		out.Body.Logo = logoOf(org, origin(ctx))
 		if org.HTML != nil {
 			out.Body.HTML = *org.HTML
-			out.Body.SignatureHTML = mail.RenderHTMLSignature(*org.HTML, f, logoURL(out.Body.Logo))
+			out.Body.SignatureHTML = mail.RenderHTMLSignature(*org.HTML, f, webSrc(org, origin(ctx)))
 		}
 		if out.Body.Admin && c.Settings != nil {
 			out.Body.People = c.Settings.People()

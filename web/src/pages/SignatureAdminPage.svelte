@@ -216,7 +216,7 @@
               {:else if !logoError}
                 <div><button type="button" class="btn btn-s press focus" onclick={() => file?.click()}><Icon name="image" />Upload a logo</button></div>
               {/if}
-              <span class="muted t-small">PNG, JPG or GIF, up to 200 KB. Shown at 56 × 56 px; upload 112 px or more and it stays sharp on bright screens. Fluyo puts it inside each mail, so it shows without “load images”.</span>
+              <span class="muted t-small">PNG, JPG or GIF, up to 1 MB. Shown at 56 × 56 px; upload 112 px or more and it stays sharp on bright screens. Fluyo puts it inside each mail, so it shows without “load images”.</span>
             </div>
 
             {#if html.mode === "blocks"}
@@ -274,7 +274,7 @@
             {/if}
 
             <p class="note muted t-small">{html.mode === "code"
-              ? "A line with an empty field is left out, as in the plain text: end a line with <br>. Fluyo keeps tables, links, the logo and inline styles, and removes scripts, forms and outside fonts and pictures."
+              ? "A line with an empty field is left out, as in the plain text: end a line with <br>. Fluyo keeps tables, links, inline styles and pictures on https or in the code, and puts a copy of each picture inside every mail. It removes scripts, forms, style sheets and outside fonts."
               : "An empty field takes its dot or comma with it; a line whose fields are all empty is left out. New messages, replies and forwards all get the signature, once."}</p>
             <button type="button" class="btn btn-ghost btn-s press focus remove" onclick={() => (html = full({ mode: "" }))}>Remove the HTML signature</button>
           {/if}

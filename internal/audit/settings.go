@@ -20,11 +20,19 @@ type Setting struct {
 	Phone string `json:"phone,omitempty"`
 	// Signature is the organisation's template; only the Org entry holds it.
 	Signature string `json:"signature,omitempty"`
-	// HTML, Logo and LogoType are the organisation's HTML signature and its logo (#80); only the Org entry holds them.
-	// shortcut: the logo (up to 200 KB) lives in the settings file, which is rewritten on every save; move it to a file of its own when saves get frequent.
+	// HTML, Logo and LogoType are the organisation's HTML signature and its logo (#80); Pictures are
+	// the copies of the pictures in its code, by id (a content hash). Only the Org entry holds them.
+	// shortcut: the logo and pictures (up to 1 MB each) live in the settings file, which is rewritten on every save; move them to files of their own when saves get frequent.
 	HTML     *mail.HTMLSignature `json:"html,omitempty"`
 	Logo     []byte              `json:"logo,omitempty"`
 	LogoType string              `json:"logoType,omitempty"`
+	Pictures map[string]Picture  `json:"pictures,omitempty"`
+}
+
+// Picture is a stored picture of the HTML signature: PNG, JPEG or GIF.
+type Picture struct {
+	Data []byte `json:"data"`
+	Type string `json:"type"`
 }
 
 // Org is the entry for the whole instance; no Stalwart account name starts with @.

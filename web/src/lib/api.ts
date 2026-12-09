@@ -381,7 +381,7 @@ export const api = {
   /** Renders html for person (empty: you) without saving it. */
   previewSignatureHtml: (html: HTMLSignature, person = "", signal?: AbortSignal) =>
     call<{ signatureHtml: string; removed: string[] }>("/api/v1/settings/signature/html/preview", ({ ...post({ html, person }), signal })),
-  /** Uploads the logo; over 200 KB answers 413, SVG or another type 415. */
+  /** Uploads the logo; over 1 MB answers 413, SVG or another type 415. */
   signatureLogo: (f: Blob) =>
     call<Signature>("/api/v1/settings/signature/logo", { method: "PUT", body: f, headers: { "Content-Type": "application/octet-stream" } }),
   deleteSignatureLogo: () => call<Signature>("/api/v1/settings/signature/logo", { method: "DELETE" }),
