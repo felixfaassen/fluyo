@@ -305,6 +305,16 @@ func (a *app) mcpLogin(ctx context.Context, tool string) error {
 		return err
 	}
 	tok, err := a.deviceFlow(ctx, a.oidc(p, id))
+	if staleScope(err) {
+		delete(cfg.MCPClients[cfg.Server], tool) // registered before calendars and contacts; register anew
+		if err := config.Save(cfg); err != nil {
+			return err
+		}
+		if id, err = a.mcpClient(ctx, p, tool); err != nil {
+			return err
+		}
+		tok, err = a.deviceFlow(ctx, a.oidc(p, id))
+	}
 	if err != nil {
 		return err
 	}

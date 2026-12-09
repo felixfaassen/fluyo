@@ -195,7 +195,7 @@ func (a *app) login(ctx context.Context, args []string) error {
 		_, _ = fmt.Fprintf(a.out, "OIDC issuer %s\n\n", p.Issuer)
 	}
 	oc := a.oidc(p, cfg.Clients[s])
-	if oc.ClientID == "" {
+	register := func() error {
 		if oc.ClientID, err = oc.Register(ctx); err != nil {
 			return err
 		}
@@ -203,12 +203,21 @@ func (a *app) login(ctx context.Context, args []string) error {
 			cfg.Clients = map[string]string{}
 		}
 		cfg.Clients[s] = oc.ClientID
-		if err := config.Save(cfg); err != nil {
+		return config.Save(cfg)
+	}
+	if oc.ClientID == "" {
+		if err := register(); err != nil {
 			return err
 		}
 	}
 	// shortcut: a client deleted on the server fails here with invalid_client; re-register on that error when it happens in practice.
 	tok, err := a.deviceFlow(ctx, oc)
+	if staleScope(err) {
+		if err := register(); err != nil {
+			return err
+		}
+		tok, err = a.deviceFlow(ctx, oc)
+	}
 	if err != nil {
 		return err
 	}
@@ -227,6 +236,13 @@ func (a *app) login(ctx context.Context, args []string) error {
 }
 
 // deviceFlow shows the user the code to approve and waits for the token.
+// staleScope: the client was registered before Fluyo asked for its current scopes (calendars and
+// contacts came later), and Stalwart refuses a scope the client did not list at registration.
+func staleScope(err error) bool {
+	var oe *oidc.Error
+	return errors.As(err, &oe) && oe.Code == "invalid_scope"
+}
+
 func (a *app) deviceFlow(ctx context.Context, oc *oidc.Client) (oidc.Token, error) {
 	d, err := oc.StartDevice(ctx)
 	if err != nil {

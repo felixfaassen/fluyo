@@ -158,7 +158,7 @@ It opens the device link in the browser; after Allow, `fluyo mail list` and `flu
   host and port only, beside the system's roots.
 - The first login on a server registers a public client at its registration endpoint (Stalwart
   requires dynamic registration) and keeps the client id in the config file.
-- Scopes: `openid offline_access urn:ietf:params:oauth:scope:mail`.
+- Scopes: `openid offline_access urn:ietf:params:oauth:scope:mail urn:ietf:params:oauth:scope:calendars urn:ietf:params:oauth:scope:contacts`. A client registered before calendars and contacts is refused those scopes (`invalid_scope`); `fluyo login` and `fluyo mcp login` then register a new client and sign in again.
 - An expired access token is refreshed with the refresh token on the next command. When the
   refresh fails, the command asks for `fluyo login` again.
 - `fluyo logout` revokes the grant: Stalwart's end-session endpoint revokes nothing, while

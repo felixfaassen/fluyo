@@ -37,6 +37,8 @@ var ErrTooLarge = errors.New("jmap: upload too large")
 var using = []string{
 	"urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission",
 	"urn:ietf:params:jmap:sieve", "urn:ietf:params:jmap:blob",
+	"urn:ietf:params:jmap:calendars", "urn:ietf:params:jmap:contacts", // internal/calendar
+	"urn:ietf:params:jmap:principals", "urn:ietf:params:jmap:principals:availability",
 	"urn:stalwart:jmap", // x:ApiKey, for the scheduler's key (mail.SchedulerKey)
 }
 
@@ -72,6 +74,26 @@ type Client struct {
 	downloadURL string // with {accountId}, {blobId}, {name} and {type} still in it
 	maxUpload   int64
 	accountID   string
+	accounts    map[string]Account
+}
+
+// Account is one account of the session: the user's own, or one shared with them.
+type Account struct {
+	Name       string `json:"name"`
+	IsPersonal bool   `json:"isPersonal"`
+	IsReadOnly bool   `json:"isReadOnly"`
+	// Capabilities names the account's capabilities; their values are not kept.
+	Capabilities map[string]json.RawMessage `json:"accountCapabilities"`
+}
+
+// Accounts are the session's accounts by id: the user's own and those shared with them.
+func (c *Client) Accounts(ctx context.Context) (map[string]Account, error) {
+	if c.apiURL == "" {
+		if err := c.Session(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return c.accounts, nil
 }
 
 // Address is a JMAP EmailAddress.
@@ -96,10 +118,11 @@ func (c *Client) Session(ctx context.Context) error {
 		return err
 	}
 	var s struct {
-		APIURL          string            `json:"apiUrl"`
-		UploadURL       string            `json:"uploadUrl"`
-		DownloadURL     string            `json:"downloadUrl"`
-		PrimaryAccounts map[string]string `json:"primaryAccounts"`
+		APIURL          string             `json:"apiUrl"`
+		UploadURL       string             `json:"uploadUrl"`
+		DownloadURL     string             `json:"downloadUrl"`
+		PrimaryAccounts map[string]string  `json:"primaryAccounts"`
+		Accounts        map[string]Account `json:"accounts"`
 		Capabilities    struct {
 			Core struct {
 				MaxSizeUpload int64 `json:"maxSizeUpload"`
@@ -111,7 +134,7 @@ func (c *Client) Session(ctx context.Context) error {
 	}
 	c.apiURL, c.accountID = s.APIURL, s.PrimaryAccounts["urn:ietf:params:jmap:mail"]
 	c.uploadURL, c.maxUpload = s.UploadURL, s.Capabilities.Core.MaxSizeUpload
-	c.downloadURL = s.DownloadURL
+	c.downloadURL, c.accounts = s.DownloadURL, s.Accounts
 	if c.apiURL == "" || c.accountID == "" {
 		return fmt.Errorf("%w: session has no mail account", ErrServer)
 	}
