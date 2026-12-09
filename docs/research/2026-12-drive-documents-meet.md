@@ -125,17 +125,26 @@ Deploy: a prototype WebDAV drive in `fluyo serve` on a PVC, groups read from Sta
 on a Mac and a Windows laptop for Office, and on Linux for file copy and rename only (desktop Office
 does not run there).
 
-| Claim | Observable check |
-| --- | --- |
-| WebDAV locking holds against Word and PowerPoint | Two users open one deck; the second sees "locked for editing" |
-| Locks survive a restart | Restart `fluyo serve` while a deck is open; the second user still sees it locked |
-| Office's save-by-rename survives the mount on macOS and Windows | 20 save cycles per system; checksum matches the last save, 20 versions listed |
-| Copy and rename work on the Linux mount | Copy, rename and delete a folder of 100 files; the web view shows the same tree |
-| The `ms-powerpoint:ofe\|u\|` link opens and saves back through WebDAV [9] | Deck edited from the web view saves; audit entry names the user |
-| D11 speed targets | Script: 10,000-item folder lists in < 1 s, search answers in < 200 ms, mounted file opens in < 1 s |
-| Group removal closes the folder within a minute | Remove user from group; next request returns 403 within 60 s |
-| A killed write leaves the previous version | `kill -9` mid-upload; previous content restorable and readable |
-| Android reaches the drive through DAVx5 | File opened from the Android file picker |
+Results: [drive spike](2026-12-drive-spike.md) (automated) and its
+[manual script](2026-12-drive-spike-manual.md) (Office, Windows, Finder, Android).
+
+| Claim | Observable check | Result |
+| --- | --- | --- |
+| D11: a 10,000-item folder lists within a second | API, WebDAV `PROPFIND Depth: 1` and `fluyo drive mount` (`ls`; Finder in the manual run), cold and warm | Confirmed: API 39 / 62 ms, WebDAV 228 / 264 ms, mount 684 / 740 ms on macOS (after a 1 MB NFS read size) and 418 / 442 ms on Linux, p50 / p95 cold |
+| D11: a search answers within 200 ms | Name and tag search over 100,000 files through the API, p95 of 100 queries | Confirmed for names (p95 2–3 ms); tags are not in the prototype |
+| D11: a file opened from the mount starts within a second | 1 MB, 50 MB and 500 MB, cold cache, time to first byte and to open | Confirmed: first byte within 17 ms for all three |
+| D6: files stream on demand into a capped cache | First bytes of a 2 GB file; fill the cache past its cap | Confirmed: 17 MB of the 2 GB cached; eviction to the cap within one 10 s poll |
+| D5: the OS's own WebDAV mount | Finder, Explorer, davfs2: list, open, save, rename; record Windows' 50 MB and https-for-Basic limits | Manual run |
+| A change by one person reaches another's mount | A writes over WebDAV; time until B's mount lists it | Confirmed: 7–17 s with a 10 s directory cache |
+| Sign-in on a mount | OIDC token from `fluyo login`, or app passwords | Decided: the token for `fluyo drive mount`, app passwords for the OS mounts, Office and DAVx5 |
+| WebDAV locking holds | A `LOCK` by A makes B's `PUT` fail with 423, over WebDAV and through the mount; two people on one deck in Office | Corrected: 423 over WebDAV; through the mount the write waits and overwrites the file once the lock is released. Proposal: a conflict copy on the server. Office: manual run |
+| Locks survive a restart | Restart `fluyo serve` while A holds a lock; B is still refused | Confirmed |
+| Save-by-rename survives the mount | 20 Office-style saves on macOS and Linux (Windows in the manual run) | Confirmed: checksum matches, 20 versions, when saves are more than 5 s apart |
+| Copy and rename on the Linux mount | Copy, rename and delete a folder of 100 files; the API shows the same tree | Confirmed |
+| The `ms-powerpoint:ofe\|u\|` link opens and saves back through WebDAV [9] | Deck edited from the link saves | Manual run |
+| Group removal closes the folder within a minute | Remove the user from the group; next request through each path refused within 60 s | Confirmed: within 30 s |
+| A killed write leaves the previous version | `kill -9` of the client or the server mid-upload | Confirmed |
+| Android reaches the drive through DAVx5 | File opened from the Android file picker | Manual run |
 
 ### Documents
 

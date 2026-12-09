@@ -34,3 +34,6 @@ One line per document. Files marked *generated* come from the code: `make docs` 
 - [Research](research/): the building-block research and the Stalwart spike.
 - [Drive, Documents and Meet](research/2026-12-drive-documents-meet.md): the engine choices for
   milestones 5 to 7 re-checked, with spike plans, open decisions and a cluster size.
+- [Drive spike](research/2026-12-drive-spike.md): the WebDAV drive prototype measured against the
+  mount and speed promises, with the sign-in decision; its
+  [manual script](research/2026-12-drive-spike-manual.md) covers Office, Windows, Finder and Android.
