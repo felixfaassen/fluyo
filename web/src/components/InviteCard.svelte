@@ -2,7 +2,7 @@
   import { api, type Answer, type Attachment, type CalEvent } from "../lib/api";
   import { answerText, clashes, clock, dateValue, dayTitle, me, parseInvite, sameDay, timeSpan, type Invite } from "../lib/calendar";
   import { andList } from "../lib/format";
-  import { announce, go, handle, session } from "../lib/state.svelte";
+  import { announce, answered, go, handle, session } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
 
   // The invitation card of row 21, above the text of an invitation mail: the event, who else is
@@ -60,7 +60,9 @@
     if (!event) return;
     busy = true;
     try {
+      const before = mine?.status;
       event = await api.respond(event.id, status);
+      answered(before, event.end);
       announce(`${answerText(status)}: your answer goes to ${from}.`);
     } catch (err) {
       handle(err);

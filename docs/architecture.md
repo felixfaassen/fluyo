@@ -380,6 +380,7 @@ privacy filter. JMAP for Calendars is still an IETF draft, so the contract tests
 | `list-calendars`, `list-events`, `read-event` | `Calendar/get`, `CalendarEvent/query` (occurrences expanded) and `/get`, for the person's own account and every account shared with them, in one request |
 | `create-event`, `update-event`, `delete-event` | `CalendarEvent/set` with `sendSchedulingMessages`: Stalwart writes and sends the invitation, update or cancellation itself |
 | `respond-event` | `CalendarEvent/set` on the person's own participant in their copy; the organizer's copy follows |
+| `count-invitations` | `CalendarEvent/query` in the person's own account for events that end after now with them as `participant`, the first 500 by start, and a `/get` of only `status`, `organizerCalendarAddress` and `participants`, in one request; JMAP has no filter on an answer, so Fluyo counts the events organized by someone else, not cancelled, where the person is still `needs-action`. A series counts once while an occurrence is still to come. The 500 keep the `/get` within Stalwart's `maxObjectsInGet` and the request one bounded call; since the participant filter also matches the events the person organizes, an invitation past their next 500 events is not counted |
 | `find-free-time` | `Principal/query` by address for each colleague, then one `Principal/getAvailability` per person, all in one request; Fluyo computes the common free periods inside the working day |
 | `list-contacts`, `read-contact`, `create-contact`, `update-contact` | `ContactCard/query`, `/get`, `/set` on the default address book |
 
@@ -419,7 +420,10 @@ sign-in asks for the new scopes, registering a new client where Stalwart refuses
 keeps no calendar state of its own: a colleague's calendar beside yours is a calendar shared with
 you, and the colleagues switched off are kept on the device. An invitation mail shows its card from
 the message's `text/calendar` part: the app reads the part, finds the event in the person's own
-calendar by start and title, and answers with `respond-event`.
+calendar by start and title, and answers with `respond-event`. The count beside Calendar in the
+sidebar is `count-invitations`, like unread mail: it loads with the other sidebar counts and again
+on every refresh, drops at once when the person answers an invitation that had no answer yet (in
+the event panel or the invitation card), and shows nothing at zero.
 
 ### Booking page
 

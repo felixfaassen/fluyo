@@ -652,13 +652,14 @@ Flags:
 Usage: fluyo calendar <verb> [flags]
 
 Verbs:
-  list     your events and those in calendars shared with you, from today for 7 days by default; a colleague's private event shows as busy only. --calendars lists the calendars instead
-  show     an event with its attendees and their answers
-  create   create an event; every attendee gets an invitation by mail
-  move     move or change an event; a new start without --end keeps its length, and the attendees get the update and are asked again
-  delete   delete an event; for one you organize, the attendees get a cancellation
-  respond  answer an invitation; the organizer gets the answer
-  free     when you and these colleagues are all free, from everyone's busy time in one request
+  list         your events and those in calendars shared with you, from today for 7 days by default; a colleague's private event shows as busy only. --calendars lists the calendars instead
+  show         an event with its attendees and their answers
+  create       create an event; every attendee gets an invitation by mail
+  move         move or change an event; a new start without --end keeps its length, and the attendees get the update and are asked again
+  delete       delete an event; for one you organize, the attendees get a cancellation
+  respond      answer an invitation; the organizer gets the answer
+  invitations  how many invitations you have not answered yet, among your next 500 events; list shows them, respond answers one
+  free         when you and these colleagues are all free, from everyone's busy time in one request
 
 Every verb takes --json and --api <url>. `fluyo calendar <verb> --help` shows its flags.
 ```
@@ -807,6 +808,23 @@ answer an invitation; the organizer gets the answer.
 
 Example:
   fluyo calendar respond b accepted
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo calendar invitations
+
+```
+Usage: fluyo calendar invitations 
+
+how many invitations you have not answered yet, among your next 500 events; list shows them, respond answers one.
+
+Example:
+  fluyo calendar invitations
 
 Flags:
   -api url

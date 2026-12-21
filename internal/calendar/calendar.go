@@ -307,7 +307,7 @@ type jsEvent struct {
 	ShowWithoutTime          bool                             `json:"showWithoutTime"`
 	Privacy                  string                           `json:"privacy"`
 	Locations                map[string]struct{ Name string } `json:"locations"`
-	RecurrenceRules          []json.RawMessage                `json:"recurrenceRules"`
+	RecurrenceRule           json.RawMessage                  `json:"recurrenceRule"` // JSCalendar 2 as Stalwart speaks it: one rule
 	RecurrenceID             string                           `json:"recurrenceId"`
 	OrganizerCalendarAddress string                           `json:"organizerCalendarAddress"`
 	Participants             map[string]participant           `json:"participants"`
@@ -325,7 +325,7 @@ func (p participant) email() string {
 }
 
 var eventProps = []string{"id", "calendarIds", "title", "description", "start", "duration", "timeZone", "showWithoutTime",
-	"privacy", "locations", "recurrenceRules", "recurrenceId", "organizerCalendarAddress", "participants"}
+	"privacy", "locations", "recurrenceRule", "recurrenceId", "organizerCalendarAddress", "participants"}
 
 // event turns a JSCalendar event into an Event.
 func (c *Calendar) event(acct string, e jsEvent) (Event, error) {
@@ -335,7 +335,7 @@ func (c *Calendar) event(acct string, e jsEvent) (Event, error) {
 	}
 	out := Event{
 		ID: c.join(acct, e.ID), Title: e.Title, Description: e.Description, Start: start, End: end, TimeZone: e.TimeZone,
-		AllDay: e.ShowWithoutTime, Privacy: cmpOr(e.Privacy, "public"), Recurring: len(e.RecurrenceRules) > 0 || e.RecurrenceID != "",
+		AllDay: e.ShowWithoutTime, Privacy: cmpOr(e.Privacy, "public"), Recurring: len(e.RecurrenceRule) > 0 && string(e.RecurrenceRule) != "null" || e.RecurrenceID != "",
 		Organizer: strings.ToLower(strings.TrimPrefix(e.OrganizerCalendarAddress, "mailto:")), CalendarIDs: []string{},
 	}
 	for id := range e.CalendarIDs {
@@ -665,6 +665,73 @@ func (c *Calendar) Delete(ctx context.Context, id string) error {
 	_, err := c.set(ctx, "CalendarEvent/set", "event", map[string]any{"accountId": acct, "sendSchedulingMessages": true,
 		"destroy": []string{local}})
 	return err
+}
+
+// InvitationWindow is how many coming events Invitations looks at: one CalendarEvent/get, which
+// Stalwart caps at 500 ids.
+const InvitationWindow = 500
+
+// Invitations counts the invitations the user has not answered yet: events in their own account
+// that have not ended by now and are not cancelled, organized by someone else, where the user's
+// participation is needs-action. A recurring event counts once, as long as an occurrence is still
+// to come. It looks at the first InvitationWindow events by start that the user takes part in
+// (organizes or is invited to) and that end after now; an invitation past those is not counted.
+// One JMAP request holds the CalendarEvent/query and a /get of only status, organizer and
+// participants, since the query has no filter on an answer; before it come the session and the
+// user's addresses, which a Calendar loads once.
+func (c *Calendar) Invitations(ctx context.Context, now time.Time) (int, error) {
+	me, err := c.Me(ctx)
+	if err != nil {
+		return 0, err
+	}
+	after := now.UTC().Format("2006-01-02T15:04:05Z")
+	conds := make([]any, len(me))
+	for i, a := range me {
+		conds[i] = map[string]any{"after": after, "participant": a}
+	}
+	filter := conds[0]
+	if len(conds) > 1 {
+		filter = map[string]any{"operator": "OR", "conditions": conds}
+	}
+	acct := c.c.AccountID()
+	res, err := c.call(ctx,
+		jmap.Invocation{"CalendarEvent/query", map[string]any{"accountId": acct, "filter": filter,
+			"sort": []any{map[string]any{"property": "start"}}, "limit": InvitationWindow}, "q"},
+		jmap.Invocation{"CalendarEvent/get", map[string]any{"accountId": acct, "properties": []string{"status", "organizerCalendarAddress", "participants"},
+			"#ids": map[string]any{"resultOf": "q", "name": "CalendarEvent/query", "path": "/ids"}}, "g"})
+	if err != nil {
+		return 0, err
+	}
+	var g struct {
+		List []struct {
+			jsEvent
+			Status string `json:"status"`
+		} `json:"list"`
+	}
+	if err := json.Unmarshal(res[1], &g); err != nil {
+		return 0, fmt.Errorf("%w: invalid JSON", jmap.ErrServer)
+	}
+	n := 0
+	for _, e := range g.List {
+		if e.Status != "cancelled" && unanswered(e.jsEvent, me) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// unanswered reports whether e is an invitation from someone else that the user, by one of the
+// addresses me, has not answered.
+func unanswered(e jsEvent, me []string) bool {
+	if slices.Contains(me, strings.ToLower(strings.TrimPrefix(e.OrganizerCalendarAddress, "mailto:"))) {
+		return false
+	}
+	for _, p := range e.Participants {
+		if slices.Contains(me, p.email()) {
+			return !p.Roles["owner"] && cmpOr(p.ParticipationStatus, "needs-action") == "needs-action"
+		}
+	}
+	return false
 }
 
 // Respond answers an invitation in the user's own calendar; the organizer's copy follows.

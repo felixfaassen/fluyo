@@ -65,6 +65,32 @@ test("create an event with two colleagues, move it, decline as a colleague and s
   await expect(panel.getByText("1 going, 1 no, 1 waiting")).toBeVisible();
 });
 
+test("the count beside Calendar is the invitations not answered, and drops when Noor answers", async ({ page }) => {
+  const s = server();
+  const at = (d: number, h: number) => new Date(`2026-12-${d}T${h}:00:00`).toISOString();
+  s.meetings.push(
+    { id: "q", title: "Quarter figures", start: at(10, 14), end: at(10, 15), privacy: "public", organizer: "daan",
+      attendees: [{ who: "daan", status: "accepted" }, { who: "noor", status: "needs-action" }] },
+    { id: "r", title: "Retro", start: at(11, 10), end: at(11, 11), privacy: "public", organizer: "femke",
+      attendees: [{ who: "femke", status: "accepted" }, { who: "noor", status: "needs-action" }] },
+    { id: "s", title: "Studio visit", start: at(11, 14), end: at(11, 15), privacy: "public", organizer: "femke",
+      attendees: [{ who: "femke", status: "accepted" }, { who: "noor", status: "accepted" }] },
+  );
+  await stub(page, s);
+  await page.goto("/calendar?view=week&date=2026-12-09&event=q");
+  const calendar = page.getByRole("navigation", { name: "Mail" }).getByRole("link", { name: /^Calendar/ });
+  await expect(calendar.locator(".count")).toHaveText("2");
+
+  const panel = page.getByTestId("event-panel");
+  await expect(panel.getByRole("heading", { name: "Quarter figures" })).toBeVisible();
+  await panel.getByRole("group", { name: "Your answer" }).getByRole("button", { name: "Going" }).click();
+  await expect(calendar.locator(".count")).toHaveText("1");
+  // Changing an answer given already leaves the count as it is.
+  await panel.getByRole("group", { name: "Your answer" }).getByRole("button", { name: "Maybe" }).click();
+  await expect(panel.getByRole("button", { name: "Maybe" })).toHaveAttribute("aria-pressed", "true");
+  await expect(calendar.locator(".count")).toHaveText("1");
+});
+
 test("a private event shows as busy to a colleague", async ({ page }) => {
   const s = server();
   s.meetings.push({
@@ -130,9 +156,13 @@ test.describe("in Amsterdam", () => {
     await expect(card).toContainText("Thursday 17 December, 11:00–12:00");
     await expect(card.getByRole("note")).toContainText("Clashes with Call with Thijs, 11:30–13:00");
     const going = card.getByRole("group", { name: "Your answer" }).getByRole("button", { name: "Going" });
+    const calendar = page.getByRole("navigation", { name: "Mail" }).getByRole("link", { name: /^Calendar/ });
+    await expect(calendar.locator(".count")).toHaveText("1");
     await going.click();
     await expect(going).toHaveAttribute("aria-pressed", "true");
     expect(s.responses).toEqual([{ who: "noor", id: "q", status: "accepted" }]);
+    // No count at zero.
+    await expect(calendar.locator(".count")).toHaveCount(0);
   });
 });
 

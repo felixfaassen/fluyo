@@ -89,6 +89,12 @@ export async function stub(page: Page, s: Server) {
           : { id: `${w}.cal`, name: people[w].name, owner: people[w].email, mine: false, readOnly: true },
       ),
     }));
+  // The invitations who has not answered: meetings organised by someone else, still needs-action. The
+  // tests' meetings all lie ahead of the page's clock; the server leaves out those that ended.
+  await page.route("**/api/v1/calendar/invitations/count", (r) =>
+    json(r, {
+      count: s.meetings.filter((m) => m.organizer !== s.who && m.attendees.some((a) => a.who === s.who && a.status === "needs-action")).length,
+    }));
   await page.route("**/api/v1/calendar/events?*", (r) => {
     const p = new URL(r.request().url()).searchParams;
     const [after, before] = [new Date(p.get("after") ?? ""), new Date(p.get("before") ?? "")];

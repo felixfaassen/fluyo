@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, type Answer, type Attendee, type CalEvent } from "../lib/api";
   import { answersLine, answerText, me, organises, whenText } from "../lib/calendar";
-  import { announce, go, handle, session, startWith } from "../lib/state.svelte";
+  import { announce, answered, go, handle, session, startWith } from "../lib/state.svelte";
   import Avatar from "./Avatar.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Icon from "./Icon.svelte";
@@ -37,7 +37,9 @@
   async function answer(status: Answer) {
     busy = true;
     try {
+      const before = organiser ? undefined : mine?.status;
       const e = await api.respond(event.id, status);
+      answered(before, event.end);
       announce(`${answerText(status)}: your answer goes to ${orgName} by mail.`);
       onchanged(e);
     } catch (err) {

@@ -45,6 +45,22 @@ func copyOf(t *testing.T, u user, title string, from, to time.Time) calendar.Eve
 	return ev
 }
 
+// invitations waits until u has want invitations without an answer: the query reads the search
+// index, which lags a write by a moment.
+func invitations(t *testing.T, u user, want int, why string) {
+	t.Helper()
+	retry(t, fmt.Sprintf("%s has %d unanswered (%s)", u.name, want, why), func() error {
+		n, err := u.cal.Invitations(context.Background(), time.Now())
+		if err != nil {
+			return err
+		}
+		if n != want {
+			return fmt.Errorf("%d unanswered", n)
+		}
+		return nil
+	})
+}
+
 // TestCalendarContract runs every calendar call against the instance: invitations, answers, a
 // move that asks the attendees again, an added attendee, privacy towards a colleague, free time
 // for three people (one of whom never opened Fluyo) and a cancellation.
@@ -105,6 +121,9 @@ func TestCalendarContract(t *testing.T) {
 		return nil
 	})
 	t.Log("OK the attendee receives the invitation: in their calendar and as mail, its answer links on the public URL")
+	invitations(t, b, 1, "invited")
+	invitations(t, a, 0, "a organizes it")
+	t.Log("OK count invitations: the invitee has one to answer, the organizer none")
 
 	got, err := a.cal.Event(ctx, ev.ID)
 	if err != nil || got.ID != ev.ID || got.Description != "agenda" {
@@ -132,6 +151,8 @@ func TestCalendarContract(t *testing.T) {
 		t.Fatalf("Respond to a missing id: %v", err)
 	}
 	t.Log("OK respond: the organizer's copy shows the answer")
+	invitations(t, b, 0, "b accepted")
+	t.Log("OK count invitations: an answer takes the invitation off the count")
 
 	// A move keeps the length and asks b again.
 	moved, err := a.cal.Update(ctx, ev.ID, calendar.EventChange{Start: ptr(at(14, 0))})
@@ -152,6 +173,7 @@ func TestCalendarContract(t *testing.T) {
 		return nil
 	})
 	t.Log("OK move: the other attendees are back to needs-action, in the organizer's and their own copy")
+	invitations(t, b, 1, "the move asks b again")
 
 	// An added attendee receives the invitation; the user's own address, added too, stays the
 	// organizer only.
@@ -260,6 +282,83 @@ func TestCalendarContract(t *testing.T) {
 		return nil
 	})
 	t.Log("OK delete: the attendee's copy is cancelled")
+	invitations(t, b, 0, "the event is cancelled")
+	t.Log("OK count invitations: a cancelled invitation is off the count")
+}
+
+// TestInvitationSeries: a weekly series whose first meeting has passed, with meetings still to
+// come, counts as one invitation for the invitee until they answer it.
+func TestInvitationSeries(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	admin := adminAuth(t)
+	tag := randHex(3)
+	a := newUser(t, hc, admin, "calser-"+tag+"-a", true)
+	b := newUser(t, hc, admin, "calser-"+tag+"-b", true)
+	ams, _ := time.LoadLocation("Europe/Amsterdam")
+	now := time.Now().In(ams)
+	first := time.Date(now.Year(), now.Month(), now.Day(), 10, 0, 0, 0, ams).AddDate(0, 0, -21)
+	cals, err := a.cal.Calendars(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calID := ""
+	for _, x := range cals {
+		if x.Default {
+			calID = x.ID
+		}
+	}
+	title := "Weekly sync " + tag
+	res, err := a.jc.Call(ctx, jmap.Invocation{"CalendarEvent/set", map[string]any{"accountId": a.jc.AccountID(), "sendSchedulingMessages": true,
+		"create": map[string]any{"e": map[string]any{
+			"@type": "Event", "calendarIds": map[string]bool{calID: true}, "title": title,
+			"start": first.Format("2006-01-02T15:04:05"), "timeZone": "Europe/Amsterdam", "duration": "PT30M",
+			"recurrenceRule":           map[string]any{"@type": "RecurrenceRule", "frequency": "weekly", "count": 8},
+			"organizerCalendarAddress": "mailto:" + a.addr,
+			"participants": map[string]any{
+				"p0": map[string]any{"@type": "Participant", "calendarAddress": "mailto:" + a.addr, "roles": map[string]bool{"owner": true, "attendee": true}, "participationStatus": "accepted"},
+				"p1": map[string]any{"@type": "Participant", "calendarAddress": "mailto:" + b.addr, "roles": map[string]bool{"attendee": true}, "participationStatus": "needs-action", "expectReply": true},
+			},
+		}}}, "0"})
+	if err != nil {
+		t.Fatalf("creating the series: %v", err)
+	}
+	var set struct {
+		Created    map[string]struct{ ID string } `json:"created"`
+		NotCreated map[string]json.RawMessage     `json:"notCreated"`
+	}
+	if err := json.Unmarshal(res[0], &set); err != nil || set.Created["e"].ID == "" {
+		t.Fatalf("creating the series: %s", res[0])
+	}
+	// Read as one event, the series says it repeats.
+	if ser, err := a.cal.Event(ctx, set.Created["e"].ID); err != nil || !ser.Recurring {
+		t.Fatalf("a's series read whole: %v %+v", err, ser)
+	}
+	next := first.AddDate(0, 0, 28)
+	if aev := copyOf(t, a, title, next.Add(-time.Hour), next.Add(time.Hour)); !aev.Recurring {
+		t.Fatalf("a's series: %+v", aev)
+	}
+	t.Log("OK a's series begun three weeks ago shows its meeting in four weeks")
+	// The series reaches b: found by title, without a time window.
+	retry(t, "the series reaches b", func() error {
+		res, err := b.jc.Call(ctx,
+			jmap.Invocation{"CalendarEvent/query", map[string]any{"accountId": b.jc.AccountID(), "filter": map[string]any{"title": title}}, "q"},
+			jmap.Invocation{"CalendarEvent/get", map[string]any{"accountId": b.jc.AccountID(), "properties": []string{"start", "recurrenceRule"},
+				"#ids": map[string]any{"resultOf": "q", "name": "CalendarEvent/query", "path": "/ids"}}, "g"})
+		if err != nil {
+			return err
+		}
+		var g struct{ List []json.RawMessage }
+		_ = json.Unmarshal(res[1], &g)
+		if len(g.List) == 0 {
+			return errors.New("not there")
+		}
+		t.Logf("b's copy: %s", g.List[0])
+		return nil
+	})
+	invitations(t, b, 1, "a series begun three weeks ago, with meetings to come")
+	invitations(t, a, 0, "a organizes the series")
+	t.Log("OK count invitations: a series whose first meeting has passed counts once while meetings are to come")
 }
 
 // principal looks up addr's principal id as u, as FreeTime does.
