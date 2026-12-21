@@ -32,9 +32,11 @@ belongs to the dev server's origin.
 | Command | What it does |
 | --- | --- |
 | `make web-check` | Builds the app, then ESLint, `svelte-check`, the Vitest unit tests, the token check and the page-load budget (the gzipped JS and CSS of the Inbox, at most 120 KB) |
-| `make web-e2e` | Builds the app and runs the Playwright test (Chromium) with the API stubbed |
+| `make web-e2e` | Builds the app, installs Chromium for Playwright when it is missing, and runs the Playwright test with the API stubbed |
 
-`make check` runs the web checks next to the Go checks; CI also runs the browser test.
+`make check` runs the web checks and the browser test next to the Go checks. On Linux, Chromium
+needs system libraries; install them once with `npx --prefix web playwright install-deps chromium`
+(as root).
 
 ## Design values come from tokens.json
 
