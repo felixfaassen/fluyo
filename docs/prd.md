@@ -132,6 +132,7 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 | C5 | Plan a meeting with colleagues in one step, with their calendars side by side | S |
 | C6 | Booking link: every person has a "book a meeting with me" page, added under their mail signature. They choose which time slots it offers; a visitor picks one and both calendars are updated | S |
 | C7 | Agents use the same booking: a person's agent offers and accepts slots on their behalf, and an outside agent books through the link or the API | S |
+| C8 | Offer times in a mail: while writing, a person draws a few times on their week; the mail carries them as links, the recipient books one with one click, and the meeting lands in both calendars | S |
 | C3 | Invitations work with Outlook, Google and Apple recipients | S |
 | C4 | Every event can carry a meeting link created in one click | S |
 

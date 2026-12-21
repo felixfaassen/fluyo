@@ -13,6 +13,8 @@
     selected?: boolean;
     /** Opens the event; without it the block only shows. */
     href?: string;
+    /** Acts on a click, such as taking a drawn option out; it shows as a button. */
+    onselect?: () => void;
     /** What a screen reader and the keys say for it. */
     label: string;
   }
@@ -46,7 +48,13 @@
   // The time grid of row 19: days or people as columns, the hours down the side, each event at its time.
   // Events that overlap share the width; a colleague beside yours in the week is a narrow bar with the
   // title as its tooltip. onpick, when set, takes a click on empty time as a start, in hours of that column.
-  let { cols, from, to, label, onpick }: { cols: Col[]; from: number; to: number; label: string; onpick?: (col: Col, hour: number) => void } = $props();
+  // ondraw, when set, draws a stretch: a drag with the mouse, or a touch held a moment and then dragged,
+  // reported in quarter hours of that column while it moves and once more (done) when it ends.
+  let { cols, from, to, label, onpick, ondraw }: {
+    cols: Col[]; from: number; to: number; label: string;
+    onpick?: (col: Col, hour: number) => void;
+    ondraw?: (col: Col, s: number, e: number, done: boolean) => void;
+  } = $props();
 
   const hours = $derived(Array.from({ length: to - from - 1 }, (_, i) => from + i + 1));
   const pct = (h: number) => `${((h - from) / (to - from)) * 100}%`;
@@ -61,6 +69,64 @@
     e.stopPropagation();
     go(href);
   }
+  // Drawing: the quarter hour the stretch started at, and the column it is in.
+  let drag: { col: Col; el: HTMLElement; at: number } | null = null;
+  const quarter = (el: HTMLElement, y: number, snap: (n: number) => number) => {
+    const r = el.getBoundingClientRect();
+    return Math.min(to, Math.max(from, snap((from + ((y - r.top) / r.height) * (to - from)) * 4) / 4));
+  };
+  function drawTo(y: number, done: boolean) {
+    if (!drag) return;
+    const h = quarter(drag.el, y, Math.round);
+    const [s, e] = h > drag.at ? [drag.at, h] : [h, drag.at + 0.25];
+    ondraw?.(drag.col, s, Math.max(e, s + 0.25), done);
+    if (done) drag = null;
+  }
+  function begin(el: HTMLElement, c: Col, y: number) {
+    drag = { col: c, el, at: quarter(el, y, Math.floor) };
+    drawTo(y, false);
+  }
+  const onButton = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest("a, button");
+  function down(e: PointerEvent, c: Col) {
+    if (!ondraw || e.pointerType === "touch" || e.button !== 0 || onButton(e.target)) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    begin(e.currentTarget as HTMLElement, c, e.clientY);
+  }
+  // On a touch screen a held touch starts drawing, so a quick swipe still scrolls. The listeners sit
+  // on the body once: touchmove must be able to stop the scroll while drawing, so it is not passive.
+  let body = $state<HTMLElement>();
+  $effect(() => {
+    const el = body;
+    if (!el || !ondraw) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let y = 0;
+    const start = (e: TouchEvent) => {
+      const col = (e.target as HTMLElement).closest<HTMLElement>(".col");
+      const c = cols[Number(col?.dataset.i)];
+      if (!col || !c || e.touches.length !== 1 || onButton(e.target)) return;
+      y = e.touches[0].clientY;
+      timer = setTimeout(() => begin(col, c, y), 350);
+    };
+    const move = (e: TouchEvent) => {
+      y = e.touches[0].clientY;
+      if (drag) {
+        e.preventDefault();
+        drawTo(y, false);
+      } else clearTimeout(timer);
+    };
+    const end = () => {
+      clearTimeout(timer);
+      drawTo(y, true);
+    };
+    const on = [["touchstart", start, { passive: true }], ["touchmove", move, { passive: false }], ["touchend", end], ["touchcancel", end]] as const;
+    for (const [n, f, o] of on) el.addEventListener(n, f as EventListener, o);
+    return () => {
+      clearTimeout(timer);
+      for (const [n, f] of on) el.removeEventListener(n, f as EventListener);
+    };
+  });
+
   // A click on empty time picks it: the quarter hour under the pointer.
   function pick(e: MouseEvent, c: Col) {
     if (!onpick || (e.target as HTMLElement).closest("a")) return;
@@ -93,13 +159,15 @@
       {/each}
     </div>
   {/if}
-  <div class="body" style:grid-template-columns={columns}>
+  <div class="body" style:grid-template-columns={columns} bind:this={body}>
     <div class="gutter times" aria-hidden="true">
       {#each hours as h (h)}<span class="t-caption muted hour" style:top={pct(h)}>{two(h)}:00</span>{/each}
     </div>
-    {#each cols as c (c.key)}
+    {#each cols as c, i (c.key)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <div role="gridcell" tabindex="-1" class="col" class:today={c.today} class:pickable={!!onpick} style:height={`calc((var(--control-l) + var(--space-2)) * ${to - from})`} style:background-size={`100% calc(100% / ${to - from})`} onclick={(e) => pick(e, c)}>
+      <div role="gridcell" tabindex="-1" class="col" class:today={c.today} class:pickable={!!onpick} class:drawable={!!ondraw} style:height={`calc((var(--control-l) + var(--space-2)) * ${to - from})`} style:background-size={`100% calc(100% / ${to - from})`}
+        onclick={(e) => pick(e, c)} onpointerdown={(e) => down(e, c)} onpointermove={(e) => drag && drawTo(e.clientY, false)} onpointerup={(e) => drawTo(e.clientY, true)}
+        data-i={i} data-testid="grid-col">
         {#each c.lanes as l (l.key)}
           <div class="lane" class:bar={l.bar}>
             {#each placed(l) as p (p.item.key)}
@@ -107,6 +175,12 @@
               {@const box = `top: ${pct(p.s)}; height: ${((p.e - p.s) / (to - from)) * 100}%; left: ${(p.lane / p.lanes) * 100}%; width: ${100 / p.lanes}%`}
               {#if l.bar}
                 <span class="ev barev {b.look}" style={box} title={`${b.title}, ${b.time}`}><span class="sr">{b.label}</span></span>
+              {:else if b.onselect}
+                <button type="button" onclick={(e) => { e.stopPropagation(); b.onselect?.(); }} class="ev {b.look} focus" class:short={p.e - p.s < 0.75}
+                  style={box} aria-label={b.label} data-testid="option">
+                  <span class="t"><span class="ellipsis">{b.title}</span></span>
+                  {#if p.e - p.s >= 0.75 && p.lanes === 1}<span class="time ellipsis">{b.time}</span>{/if}
+                </button>
               {:else if b.href}
                 <a href={b.href} onclick={(e) => open(e, b.href ?? "")} class="ev {b.look} focus" class:sel={b.selected} class:short={p.e - p.s < 0.75}
                   style={box} data-row={b.key} data-label={b.label} aria-label={b.label} data-testid="event">
@@ -156,7 +230,9 @@
     background-image: linear-gradient(to bottom, var(--divider) var(--hairline), transparent var(--hairline));
   }
   .col.today { background-color: var(--surface-focus); }
-  .pickable { cursor: copy; }
+  .pickable, .drawable { cursor: copy; }
+  .drawable { user-select: none; -webkit-user-select: none; }
+  button.ev { font: inherit; text-align: left; cursor: pointer; }
   .lane { position: relative; flex: 1 1 0; min-width: 0; }
   .lane.bar { flex: 0 0 var(--space-3); }
   .ev {

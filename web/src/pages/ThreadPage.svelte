@@ -13,6 +13,7 @@
   import { api, ApiError, type Action, type Address, type Attachment, type Folder, type Message } from "../lib/api";
   import { parseAddresses, replyTargets, unreadFrom } from "../lib/manage";
   import { andList, folded, fullTime, listTime, senderName, shortName } from "../lib/format";
+  import { offerLinks } from "../lib/offer";
   import { moment, nextInPile } from "../lib/remind";
   import { act, announce, go, handle, here, lists, load, markSeen, nameOf, refresh, remindFailed, route, session, undo } from "../lib/state.svelte";
 
@@ -543,6 +544,14 @@
       {#await import("../components/InviteCard.svelte") then c}<c.default file={ics} from={senderName(m.from)} />{:catch}
         <States title="The invitation did not load" text="Fluyo may have been updated since this tab opened, or the connection dropped. Try again to load the current version."
           art="unplugged" error={new ApiError(0, "The invitation did not load.", "")} onretry={() => location.reload()} />
+      {/await}
+    {/each}
+    <!-- Times offered in the mail show as a card with Book buttons; it loads as a chunk of its own, only for such a mail, and never on the sender's own copy. -->
+    {#each m.from?.some((a) => a.email.toLowerCase() === session.user.toLowerCase()) ? [] : offerLinks(m.text ?? "", location.origin).slice(0, 1) as o (o.link)}
+      {#await import("../components/OfferCard.svelte") then c}
+        <c.default link={o.link} from={senderName(m.from)} to={m.to} />
+      {:catch}
+        <!-- Without the card the times are still links in the text below. -->
       {/await}
     {/each}
     <MailArticle id={m.id} sender={m.from?.[0]?.email.toLowerCase() ?? ""} name={senderName(m.from)}>

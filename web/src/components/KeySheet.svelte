@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sheet } from "../lib/keys";
+  import { sheet } from "../lib/sheet";
   import Icon from "./Icon.svelte";
 
   // The key sheet of row 14, behind ? and All keys. Escape and the close button close it; focus stays

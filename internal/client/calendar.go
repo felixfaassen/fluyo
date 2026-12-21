@@ -154,3 +154,17 @@ func (c *Client) NewBookingLink(ctx context.Context) (calendar.BookingPage, []by
 	raw, err := c.do(ctx, "new-booking-link", "", http.MethodPost, "/settings/booking/link", nil, &out)
 	return out, raw, err
 }
+
+// OfferTimes makes an offer of a few times for one mail and returns the block to put in it.
+func (c *Client) OfferTimes(ctx context.Context, r calendar.OfferRequest) (calendar.OfferMade, []byte, error) {
+	var out calendar.OfferMade
+	raw, err := c.do(ctx, "offer-times", "", http.MethodPost, "/calendar/offers", r, &out)
+	return out, raw, err
+}
+
+// Offer reads an offer of times the user made.
+func (c *Client) Offer(ctx context.Context, link string) (calendar.OfferMade, []byte, error) {
+	var out calendar.OfferMade
+	raw, err := c.do(ctx, "read-offer", link, http.MethodGet, "/calendar/offers/"+url.PathEscape(link), nil, &out)
+	return out, raw, err
+}

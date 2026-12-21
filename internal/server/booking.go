@@ -40,6 +40,7 @@ type Bookings struct {
 	mu       sync.Mutex
 	keys     map[string]string          // host → key; never logged
 	made     map[string][]calendar.Made // host → bookings, by start
+	offers   map[string]calendar.Offer  // link → offer of times in a mail
 	hosts    map[string]*sync.Mutex
 	creating sync.Mutex // one key creation at a time, so two first saves make one key
 
@@ -53,13 +54,14 @@ type Bookings struct {
 const keepMade = 30 * 24 * time.Hour
 
 type bookingsFile struct {
-	Keys map[string]string          `json:"keys"`
-	Made map[string][]calendar.Made `json:"made"`
+	Keys   map[string]string          `json:"keys"`
+	Made   map[string][]calendar.Made `json:"made"`
+	Offers map[string]calendar.Offer  `json:"offers,omitempty"`
 }
 
 // OpenBookings reads the bookings file; a missing file holds nothing.
 func OpenBookings(path string, now func() time.Time) (*Bookings, error) {
-	b := &Bookings{Path: path, Now: now, keys: map[string]string{}, made: map[string][]calendar.Made{}, hosts: map[string]*sync.Mutex{},
+	b := &Bookings{Path: path, Now: now, keys: map[string]string{}, made: map[string][]calendar.Made{}, offers: map[string]calendar.Offer{}, hosts: map[string]*sync.Mutex{},
 		viewIP: addressLimiter(), bookIP: addressLimiter(), viewPage: &limiter{}, bookPage: &limiter{}, bookMail: &limiter{}}
 	raw, err := os.ReadFile(path) //nolint:gosec // G304: the operator's own data path
 	if errors.Is(err, fs.ErrNotExist) {
@@ -78,12 +80,15 @@ func OpenBookings(path string, now func() time.Time) (*Bookings, error) {
 	if f.Made != nil {
 		b.made = f.Made
 	}
+	if f.Offers != nil {
+		b.offers = f.Offers
+	}
 	return b, nil
 }
 
 // save writes the file to a temporary one and renames it over Path; mu is held.
 func (b *Bookings) save() error {
-	raw, _ := json.Marshal(bookingsFile{Keys: b.keys, Made: b.made})
+	raw, _ := json.Marshal(bookingsFile{Keys: b.keys, Made: b.made, Offers: b.offers})
 	if err := os.MkdirAll(filepath.Dir(b.Path), 0o700); err != nil {
 		return err
 	}
@@ -398,6 +403,9 @@ func (c Config) book(ctx context.Context, host string, b calendar.Booking, cal C
 	}
 	if page != nil {
 		page.count(c.Bookings, now)
+		if page.offer {
+			c.Bookings.closeOffer(page.link, ev.Start, ev.ID)
+		}
 	}
 	c.Bookings.add(host, calendar.Made{Event: ev.ID, Start: ev.Start, End: ev.End, Name: strings.TrimSpace(r.Name), Email: strings.ToLower(strings.TrimSpace(r.Email)), Via: via, By: by, At: now})
 	return ev, nil
@@ -405,10 +413,17 @@ func (c Config) book(ctx context.Context, host string, b calendar.Booking, cal C
 
 // pageLimits are the limits a booking through the page counts: the guest address and the page, per
 // day. book checks and counts them under the host lock, so requests in flight for one page cannot
-// pass them together, and counts only bookings that went through.
-type pageLimits struct{ link, email string }
+// pass them together, and counts only bookings that went through. For an offer of times (offer),
+// link is the offer's: once one option is booked the others are taken, checked under the same lock.
+type pageLimits struct {
+	link, email string
+	offer       bool
+}
 
 func (p *pageLimits) room(b *Bookings, now time.Time) error {
+	if o, ok := b.Offer(p.link); p.offer && (!ok || !o.Booked.IsZero()) {
+		return calendar.ErrTaken
+	}
 	if ok, after := b.bookMail.room(p.email, bookingsPerMail, now); !ok {
 		return tooMany("This address has booked enough for today. Try again tomorrow.", after)
 	}
@@ -535,15 +550,7 @@ func registerBooking(api huma.API, c Config) {
 		if s.BookingLink == "" {
 			s.BookingLink = newLink()
 		}
-		s.BookingName = s.Name
-		if s.BookingName == "" {
-			if id, err := c.Open(tok(ctx)).Me(ctx); err == nil {
-				s.BookingName = id.Name
-			}
-		}
-		if s.BookingName == "" {
-			s.BookingName, _, _ = strings.Cut(user, "@")
-		}
+		s.BookingName = bookingName(ctx, c, user, tok(ctx))
 		if err := c.put(user, s); err != nil {
 			return nil, err
 		}
@@ -664,21 +671,6 @@ func registerBooking(api huma.API, c Config) {
 		}
 		return person, *s.Booking, key, nil
 	}
-	// withKey runs f with the host's key; when Stalwart refuses the key it tries once more, so a short
-	// outage of Stalwart's sign-in does not turn the page off. Refused twice, the key is dropped and
-	// the page answers 404 until its host turns it on in the web app again, which destroys the old key.
-	withKey := func(person string, f func() error) error {
-		err := f()
-		if !errors.Is(err, jmap.ErrUnauthorized) {
-			return err
-		}
-		if err = f(); !errors.Is(err, jmap.ErrUnauthorized) {
-			return err
-		}
-		slog.Warn("bookings: Stalwart refused the booking key twice; the page is off until its host turns it on in the web app again", "host", person)
-		c.Bookings.drop(person)
-		return huma.Error404NotFound("No booking page here.")
-	}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-booking-page", Method: http.MethodGet, Path: "/api/v1/book/{link}", Metadata: public,
@@ -708,7 +700,7 @@ func registerBooking(api huma.API, c Config) {
 			return nil, tooMany("This page is busy. Try again in a while.", after)
 		}
 		var out *struct{ Body calendar.Offers }
-		err = withKey(person, func() (err error) {
+		err = withBookingKey(c, person, func() (err error) {
 			out, err = slotsOut(ctx, person, c.Calendar(key), in.Minutes, in.After, in.Before)
 			return err
 		})
@@ -774,7 +766,7 @@ func registerBooking(api huma.API, c Config) {
 		// that went through; a refused or taken attempt counts only against the caller's address above.
 		// withKey tries again only on a refusal before the event is made: once made, it is booked.
 		var ev calendar.Event
-		err = withKey(person, func() (err error) {
+		err = withBookingKey(c, person, func() (err error) {
 			ev, err = c.book(ctx, person, b, c.Calendar(key), in.Body.BookRequest, in.Body.Agent, "page", &pageLimits{link: in.Link, email: email})
 			return err
 		})
@@ -784,6 +776,23 @@ func registerBooking(api huma.API, c Config) {
 		e.Status, e.Targets = http.StatusCreated, append([]string{ev.ID}, e.Targets...)
 		return &struct{ Body calendar.Booked }{calendar.Booked{Start: ev.Start, End: ev.End, Email: email, Title: ev.Title}}, nil
 	})
+}
+
+// withBookingKey runs f with person's booking key; when Stalwart refuses the key it tries once more,
+// so a short outage of Stalwart's sign-in does not turn the page off. Refused twice, the key is
+// dropped and the page and offers answer 404 until the host turns the page on in the web app again,
+// which destroys the old key.
+func withBookingKey(c Config, person string, f func() error) error {
+	err := f()
+	if !errors.Is(err, jmap.ErrUnauthorized) {
+		return err
+	}
+	if err = f(); !errors.Is(err, jmap.ErrUnauthorized) {
+		return err
+	}
+	slog.Warn("bookings: Stalwart refused the booking key twice; the page is off until its host turns it on in the web app again", "host", person)
+	c.Bookings.drop(person)
+	return huma.Error404NotFound("No booking page here.")
 }
 
 // SlotQuery is the query of a slot list. Exported, because huma reads the query parameters of an

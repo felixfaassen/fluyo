@@ -6,14 +6,17 @@
   import SignatureLine from "../components/SignatureLine.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
-  import { api, type Address, type ApiError, type Attachment, type Draft } from "../lib/api";
+  import { api, type Address, type ApiError, type Attachment, type Draft, type OfferMade } from "../lib/api";
   import { savedText, sizeText } from "../lib/compose";
+  import { around, joined, offerLinks } from "../lib/offer";
   import { andList, shortName } from "../lib/format";
   import { announce, drafts, go, handle, replace, searchBack, startWith } from "../lib/state.svelte";
 
   // New message, row 5 of the canvas: To, Cc and Bcc as chips with the people mailed with, a subject,
   // the text and files. Fluyo saves it in Drafts at each pause in typing, as a new version in place of the
   // last, so every mail app sees it; id opens a saved draft again. Sending takes it out of Drafts.
+  // Offer times (row 25, ⌘⇧O) opens your week beside the message; the times drawn there go in the text as
+  // a block with one link per time, shown here as a card between the text before and after it.
   let { id = "" }: { id?: string } = $props();
 
   type Item = { key: number; name: string; size: number; type: string; blobId: string; state: "up" | "done" | "large"; ctrl?: AbortController };
@@ -28,6 +31,10 @@
   let typed = $state<Record<"to" | "cc" | "bcc", string>>({ to: "", cc: "", bcc: "" });
   let subject = $state(start.subject);
   let text = $state("");
+  let offer = $state<OfferMade | null>(null); // the offer of times in the message, between text and after
+  let after = $state("");
+  let drawing = $state(false);
+  let cursorAt = -1; // where the block goes in the text: the caret when Offer times opened
   let files = $state<Item[]>([]);
   let ccShown = $state(false);
   let people = $state<Address[]>([]);
@@ -51,8 +58,9 @@
   const attachments = $derived(files.filter((f) => f.state === "done").map(({ blobId, name, type, size }): Attachment => ({ blobId, name, type, size })));
   // The signature choice for this message only; undefined follows the person's setting. The draft keeps it.
   let sign = $state<boolean | undefined>();
-  const content = $derived<Draft>({ to, cc, bcc, subject, text, attachments, signature: sign });
-  const written = $derived(!!(to.length || cc.length || bcc.length || subject.trim() || text.trim() || files.length));
+  const body = $derived(offer ? joined(text, offer.text, after) : text);
+  const content = $derived<Draft>({ to, cc, bcc, subject, text: body, attachments, signature: sign });
+  const written = $derived(!!(to.length || cc.length || bcc.length || subject.trim() || body.trim() || files.length));
   const large = $derived(files.find((f) => f.state === "large"));
   const shown = $derived(
     problem ??
@@ -82,6 +90,8 @@
     try {
       const d = await api.draft(want);
       [to, cc, bcc, subject, text, sign] = [d.to ?? [], d.cc ?? [], d.bcc ?? [], d.subject, d.text, d.signature];
+      [offer, after] = [null, ""];
+      await takeOffer(d.text);
       files = (d.attachments ?? []).map((a) => ({ ...a, key: nextKey++, state: "done" as const }));
       ccShown = !!(cc.length || bcc.length);
       [draftId, savedAt] = [d.id, new Date(d.savedAt)];
@@ -91,6 +101,35 @@
     } finally {
       loading = false;
     }
+  }
+
+  // A draft that holds an offer of times as written shows it as the card again.
+  async function takeOffer(full: string) {
+    const found = offerLinks(full, location.origin)[0];
+    if (!found) return;
+    try {
+      const m = await api.offer(found.link);
+      const a = around(full, m.text);
+      if (a) [text, offer, after] = [a.before, m, a.after];
+    } catch {
+      // Someone else's offer, or one that ended: the links stay in the text as written.
+    }
+  }
+
+  function openOffer() {
+    if (drawing) return;
+    const ta = document.getElementById("new-body") as HTMLTextAreaElement | null;
+    cursorAt = ta && document.activeElement === ta ? ta.selectionStart : -1;
+    drawing = true;
+  }
+  function inserted(m: OfferMade) {
+    if (!offer) {
+      const at = cursorAt < 0 ? text.length : cursorAt;
+      [text, after] = [text.slice(0, at), text.slice(at)];
+    }
+    offer = m;
+    drawing = false;
+    announce(`${m.options.length} time${m.options.length > 1 ? "s" : ""} inserted. Each is a link that books it.`);
   }
 
   // Saving: at each pause of a moment and a half, one save at a time, each in place of the one before.
@@ -266,10 +305,16 @@
       void send();
     }
   }
-  // esc leaves; with something written it asks first. An open dialog or list answers esc itself.
+  // esc leaves; with something written it asks first. An open dialog or list answers esc itself, and
+  // so does Offer times: esc closes it. ⌘⇧O (Ctrl+Shift+O) opens Offer times.
   function escape(e: KeyboardEvent) {
+    if (e.key.toLowerCase() === "o" && e.shiftKey && (e.metaKey || e.ctrlKey) && !e.altKey && !asking && !loading) {
+      e.preventDefault();
+      return openOffer();
+    }
     if (e.key !== "Escape" || asking || document.querySelector("[aria-modal=true]")) return;
     e.preventDefault();
+    if (drawing) return void (drawing = false);
     if (written) asking = "leave";
     else leave();
   }
@@ -278,7 +323,7 @@
 
 <svelte:window onkeydown={escape} />
 
-<div class="column column-thread">
+<div class="column column-thread" class:drawing>
   <a href={back.href} onclick={(e) => { e.preventDefault(); void keepAndLeave(); }} class="back focus"><Icon name="back" />{back.label}</a>
   <header class="head">
     <h1 class="t-display-xl page-title">New message</h1>
@@ -290,6 +335,7 @@
   {:else if loading}
     <Skeleton label="Opening the draft" />
   {:else}
+    <div class="beside">
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions (ctrl+↵ from any field, and files dropped anywhere on it) -->
     <form
       class="composer card focus-within" class:dragging aria-label="New message" data-testid="new-message"
@@ -316,7 +362,14 @@
       <input id="new-subject" type="text" class="subject t-display-m focus" placeholder="Subject" bind:value={subject} data-testid="subject" />
       <div class="rule"></div>
       <label for="new-body" class="sr">Message</label>
-      <textarea id="new-body" rows="12" class="body focus" bind:value={text} data-testid="body"></textarea>
+      <textarea id="new-body" rows={offer ? 4 : 12} class="body focus" bind:value={text} data-testid="body"></textarea>
+      {#if offer}
+        {#await import("../components/OfferBlock.svelte") then m}
+          <m.default bind:offer bind:text bind:after onchange={() => (drawing = true)} />
+        {:catch}
+          <p class="t-small muted">{offer.text}</p>
+        {/await}
+      {/if}
 
       {#if files.length}
         <ul aria-label="Attachments" class="files">
@@ -339,6 +392,9 @@
       <div class="actions">
         <button type="submit" class="btn btn-primary btn-l press focus" disabled={sending} aria-keyshortcuts="Control+Enter Meta+Enter"><Icon name="send" />{sending ? "Sending" : failed ? "Try again" : "Send"}</button>
         <button type="button" class="btn btn-ghost btn-l press focus icon-btn" aria-label="Attach a file" onclick={() => picker?.click()}><Icon name="attach" class="icon-m" /></button>
+        <button type="button" class="btn btn-ghost btn-l press focus" class:on={drawing} aria-pressed={drawing} aria-keyshortcuts="Meta+Shift+O Control+Shift+O" aria-label="Offer times" onclick={openOffer} data-testid="offer-times">
+          <Icon name="calendar" class="icon-m" /><span class="desktop-only" aria-hidden="true">Offer times</span><kbd class="desktop-only t-caption muted" aria-hidden="true">⌘⇧O</kbd>
+        </button>
         <input type="file" multiple hidden bind:this={picker} onchange={(e) => { addFiles(e.currentTarget.files); e.currentTarget.value = ""; }} data-testid="file-picker" />
         <span class="t-small muted">Up to {limitMB} MB</span>
         <span class="end t-small muted">
@@ -347,6 +403,15 @@
         </span>
       </div>
     </form>
+    {#if drawing}
+      <!-- Offer times loads as a chunk of its own, the first time it opens. -->
+      {#await import("../components/OfferPanel.svelte") then m}
+        <m.default {to} {subject} starts={offer?.options.map((o) => new Date(o)) ?? []} length={offer?.minutes ?? 30} oninsert={inserted} onclose={() => (drawing = false)} />
+      {:catch}
+        <p class="t-small" role="alert">Offer times did not load. Fluyo may have been updated since this tab opened: <a href={location.href}>reload the page</a> to try again.</p>
+      {/await}
+    {/if}
+    </div>
   {/if}
 </div>
 
@@ -373,6 +438,8 @@
 
 <style>
   .head { display: flex; flex-direction: column; gap: var(--space-1); }
+  .on { background: var(--accent-tint); color: var(--accent-ink); }
+  kbd { font-family: inherit; letter-spacing: var(--space-1); }
   .composer { padding: var(--space-6) var(--space-7); display: flex; flex-direction: column; gap: var(--space-4); }
   .composer.dragging { border-color: var(--accent); background: var(--surface-focus); }
   .rule { height: var(--hairline); background: var(--divider); }

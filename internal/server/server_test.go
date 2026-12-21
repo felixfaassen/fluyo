@@ -30,6 +30,7 @@ type fake struct {
 	signed   []string // the signature of each message sent, replied or forwarded
 	html     []string // the HTML signature of each, and whether its logo came along
 	logos    []bool
+	blocks   [][]mail.Block // the offered times each message sent carries as HTML
 	token    string
 	err      error
 	keyErr   error // what SchedulerKey alone reports
@@ -148,6 +149,7 @@ func (f *fake) Send(_ context.Context, d mail.Draft) (string, error) {
 	}
 	f.calls = append(f.calls, "Send "+d.To[0].Email)
 	f.signed, f.html, f.logos = append(f.signed, d.Signature), append(f.html, d.SignatureHTML), append(f.logos, len(d.Pictures) > 0)
+	f.blocks = append(f.blocks, d.Blocks)
 	return "new", f.err
 }
 

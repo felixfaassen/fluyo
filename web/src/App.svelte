@@ -3,7 +3,6 @@
   import AppearanceMenu from "./components/AppearanceMenu.svelte";
   import Avatar from "./components/Avatar.svelte";
   import Icon from "./components/Icon.svelte";
-  import KeySheet from "./components/KeySheet.svelte";
   import SelectionBar from "./components/SelectionBar.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import { api, ApiError, type Action, type Decision, type Stream, type Summary } from "./lib/api";
@@ -15,7 +14,6 @@
     searchBack, selection, session, streams, toast, togglePile, barMenu, pageKeys,
   } from "./lib/state.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
-  import ComposePage from "./pages/ComposePage.svelte";
   import DecidePage from "./pages/DecidePage.svelte";
   import DraftsPage from "./pages/DraftsPage.svelte";
   import FilesPage from "./pages/FilesPage.svelte";
@@ -34,7 +32,10 @@
     if (route.path === "/login") return { page: "login" as const };
     // A booking page is for visitors without an account; it never asks who is signed in.
     const book = route.path.match(/^\/book\/([a-z2-7]+)$/);
-    if (book) return { page: "book" as const, link: book[1] };
+    if (book) return { page: "book" as const, link: book[1], option: 0 };
+    // So is a time offered in a mail: the same page in its offer mode, that time chosen.
+    const offered = route.path.match(/^\/t\/([a-z2-7]+)\/([0-9]+)$/);
+    if (offered) return { page: "book" as const, link: offered[1], option: Number(offered[2]) || 1 };
     if (route.path === "/settings/booking") return { page: "booking" as const };
     if (route.path === "/search") return { page: "search" as const };
     if (route.path === "/drafts") return { page: "drafts" as const };
@@ -312,7 +313,7 @@
 {/snippet}
 
 {#if view.page === "book"}
-  {#await import("./pages/BookPage.svelte") then m}<m.default link={view.link} />{:catch}{@render unloaded()}{/await}
+  {#await import("./pages/BookPage.svelte") then m}<m.default link={view.link} option={view.option} />{:catch}{@render unloaded()}{/await}
 {:else if view.page === "login"}
   <Login reason={new URLSearchParams(route.search).get("error") ?? ""} />
 {:else if session.user}
@@ -332,7 +333,8 @@
       {#if view.page === "search"}
         <SearchPage />
       {:else if view.page === "compose"}
-        {#key composeKey}<ComposePage id={view.id} />{/key}
+        <!-- A new message and the key sheet load as chunks of their own: the Inbox never shows them. -->
+        {#key composeKey}{#await import("./pages/ComposePage.svelte") then m}<m.default id={view.id} />{:catch}{@render unloaded()}{/await}{/key}
       {:else if view.page === "drafts"}
         <DraftsPage />
       {:else if view.page === "files"}
@@ -384,7 +386,7 @@
         <span class="sr" data-testid="selection-said">{live.text}</span>
       </div>
     </main>
-    {#if keySheet.open}<KeySheet onclose={() => (keySheet.open = false)} />{/if}
+    {#if keySheet.open}{#await import("./components/KeySheet.svelte") then m}<m.default onclose={() => (keySheet.open = false)} />{:catch}{@render unloaded()}{/await}{/if}
     <nav aria-label="Main" class="tabbar phone-only">
       {#each tabs as t (t.key)}
         <a href={t.href} onclick={(e) => nav(e, t.href)} aria-current={active === t.key ? "page" : undefined} class="tab press focus" class:on={active === t.key}>

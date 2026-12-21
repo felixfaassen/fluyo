@@ -15,7 +15,8 @@ import (
 type bookCmd struct {
 	on, lengths, email                *string
 	before, after, notice, ahead, cap *int
-	hours                             []string
+	hours, ats                        []string
+	subject                           *string
 }
 
 var bookingVerbs = []mailVerb{
@@ -59,6 +60,22 @@ var bookingVerbs = []mailVerb{
 			c.cal.book.email = c.String("email", "", "their mail `addr`; the invitation goes there")
 			c.tzFlag()
 		}, run: (*app).bookingBook},
+	{name: "offer", args: "--minutes N --at T [--at T ...] [--title T] [--subject S] [--name N] [--email <addr>]",
+		summary: "offer a few times in a mail: prints the text to put in it, one link per time; the first time booked releases the others",
+		example: `fluyo booking offer --minutes 30 --at "2026-12-22 10:00" --at "2026-12-22 10:30" --subject "Freight study" --name "Tomás Ferreira" --email tomas@example.com`,
+		ops:     []string{"offer-times"},
+		flags: func(c *mailCmd) {
+			c.cal.minutes = c.Int("minutes", 0, "length of each time: 15, 30, 45 or 60")
+			c.Func("at", "a time to offer: \"2026-12-22 10:00\" or RFC 3339; repeat for each time, up to 12",
+				func(v string) error { c.cal.book.ats = append(c.cal.book.ats, v); return nil })
+			c.cal.title = c.String("title", "", "heading of the times (default: A 30-minute call with <your first name>)")
+			c.cal.book.subject = c.String("subject", "", "subject of the mail; the booked event carries it")
+			c.cal.name = c.String("name", "", "name of the person the times are for; the booking page fills it in")
+			c.cal.book.email = c.String("email", "", "their mail `addr`; the booking page fills it in")
+			c.tzFlag()
+		}, run: (*app).bookingOffer},
+	{name: "offer-show", args: "<link>", summary: "an offer of times you made: its text and, once booked, the time chosen", nargs: 1,
+		example: "fluyo booking offer-show ya2yn6lqn7lwqvgmamuaoj7ya4", ops: []string{"read-offer"}, run: (*app).bookingOfferShow},
 	{name: "list", args: "", summary: "what was booked through your booking page: coming bookings and those of the last 30 days",
 		example: "fluyo booking list", ops: []string{"list-bookings"}, run: (*app).bookingList},
 }
@@ -283,4 +300,45 @@ func (a *app) bookingList(ctx context.Context, c *mailCmd) error {
 		_, _ = fmt.Fprintln(a.errOut, "No bookings.")
 	}
 	return tw.Flush()
+}
+
+func (a *app) bookingOffer(ctx context.Context, c *mailCmd) error {
+	if *c.cal.minutes == 0 || len(c.cal.book.ats) == 0 {
+		return a.usageErr(c, "give --minutes and at least one --at")
+	}
+	r := calendar.OfferRequest{Minutes: *c.cal.minutes, TimeZone: *c.cal.tz, Title: *c.cal.title, Subject: *c.cal.book.subject,
+		Guest: calendar.Guest{Name: *c.cal.name, Email: *c.cal.book.email}}
+	for _, v := range c.cal.book.ats {
+		t, err := when(v, *c.cal.tz)
+		if err != nil {
+			return a.usageErr(c, "%v", err)
+		}
+		r.Starts = append(r.Starts, t)
+	}
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	o, raw, err := cl.OfferTimes(ctx, r)
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	_, err = fmt.Fprintln(a.out, o.Text)
+	return err
+}
+
+func (a *app) bookingOfferShow(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	o, raw, err := cl.Offer(ctx, c.args[0])
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	if !o.Booked.IsZero() {
+		_, _ = fmt.Fprintf(a.out, "Booked: %s\n\n", eventTime(calendar.Event{Start: o.Booked, End: o.Booked.Add(time.Duration(o.Minutes) * time.Minute)}))
+	}
+	_, err = fmt.Fprintln(a.out, o.Text)
+	return err
 }

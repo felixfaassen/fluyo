@@ -54,6 +54,9 @@ type Booking struct {
 	Notice   int    `json:"noticeMinutes" minimum:"0" maximum:"43200" doc:"Shortest notice: a booking starts at least this many minutes from now"`
 	Ahead    int    `json:"aheadDays" minimum:"1" maximum:"56" doc:"How far ahead: a booking starts within this many days from now, at most 8 weeks"`
 	PerDay   int    `json:"maxPerDay" minimum:"0" maximum:"50" doc:"Most bookings through the link on one day; 0 is no limit"`
+
+	note    string // how the booked event's description says it was booked; empty: through the booking link
+	anyHour bool   // skip the hours: the host chose the times, as in an offer, so one may cross midnight
 }
 
 // DefaultBooking is a new booking page: weekdays 09:00 to 12:00 and 13:00 to 17:00, 30 minutes, 15
@@ -121,7 +124,7 @@ func (b Booking) Free(start time.Time, length time.Duration, busy []Period, book
 	}
 	local := start.In(tz)
 	day := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, tz)
-	inside := false
+	inside := b.anyHour
 	for _, w := range b.Hours.Day(local.Weekday()) {
 		if !start.Before(at(day, clock(w.Start))) && !end.After(at(day, clock(w.End))) {
 			inside = true
@@ -227,7 +230,7 @@ type Made struct {
 	Name  string    `json:"name" doc:"Who booked"`
 	Email string    `json:"email" doc:"Their address; the invitation went there"`
 	Via   string    `json:"via,omitempty" doc:"The agent that booked for them, as it named itself; empty for a person on the page"`
-	By    string    `json:"by" doc:"page: the public page or API; or the client of your own call: web, cli, mcp or api"`
+	By    string    `json:"by" doc:"page: the public page or API; offer: a time offered in a mail; or the client of your own call: web, cli, mcp or api"`
 	At    time.Time `json:"at" doc:"When it was booked"`
 }
 
@@ -339,7 +342,7 @@ func (c *Calendar) Book(ctx context.Context, b Booking, r BookRequest, booked []
 	name, email := titleName(r.Name), strings.TrimSpace(r.Email)
 	return c.Create(ctx, NewEvent{
 		Title: cmpOr(b.Title, "Meeting") + ": " + name, Start: r.Start, End: r.Start.Add(length), TimeZone: b.TimeZone,
-		Description: "Booked through your Fluyo booking link by " + name + " <" + email + ">.",
+		Description: cmpOr(b.note, "Booked through your Fluyo booking link") + " by " + name + " <" + email + ">.",
 		Attendees:   []jmap.Address{{Name: name, Email: email}},
 	})
 }

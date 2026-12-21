@@ -150,6 +150,45 @@
         ],
         "type": "object"
       },
+      "Book-offerRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent booking for the person, as it names itself; the host sees it",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "email": {
+            "description": "Mail address of the person booking; the invitation goes there",
+            "maxLength": 320,
+            "minLength": 3,
+            "pattern": "^[^\\s,;@\u003c\u003e\"\\x00-\\x1f\\x7f]+@[^\\s,;@\u003c\u003e\"\\x00-\\x1f\\x7f]+$",
+            "patternDescription": "one mail address",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name of the person booking",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "start": {
+            "description": "Start of the time to book (RFC 3339), one of the offer's options",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "name",
+          "email"
+        ],
+        "type": "object"
+      },
       "Book-slotRequest": {
         "additionalProperties": false,
         "properties": {
@@ -792,7 +831,7 @@
             "type": "string"
           },
           "client": {
-            "description": "cli, mcp, web or api; scheduler for a Remind me message the scheduler of fluyo serve brought back; booking for a booking through the public booking page or its API",
+            "description": "cli, mcp, web or api; scheduler for a Remind me message the scheduler of fluyo serve brought back; booking for a booking through the public booking page, an offer of times or their API",
             "type": "string"
           },
           "clientId": {
@@ -812,7 +851,7 @@
             "type": "string"
           },
           "operation": {
-            "description": "OpenAPI operation id; create-scheduler-key when a first reminder created the account's scheduler key, return-remind when the scheduler brought a message back (targets: the old and the new message id); create-booking-key when turning the booking page on created its key; book-slot for a visitor's booking on the public page (actor: the host; agent: the agent as it named itself; targets: the event id once booked, the guest's address and the start)",
+            "description": "OpenAPI operation id; create-scheduler-key when a first reminder created the account's scheduler key, return-remind when the scheduler brought a message back (targets: the old and the new message id); create-booking-key when turning the booking page on created its key; book-slot for a visitor's booking on the public page (actor: the host; agent: the agent as it named itself; targets: the event id once booked, the guest's address and the start); book-offer for a booking of a time offered in a mail (targets: the event id once booked, the offer's link, the guest's address and the start)",
             "type": "string"
           },
           "prev": {
@@ -1351,6 +1390,24 @@
         ],
         "type": "object"
       },
+      "Guest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "Their mail address",
+            "maxLength": 320,
+            "type": "string"
+          },
+          "name": {
+            "description": "Their name",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "HTMLSignature": {
         "additionalProperties": false,
         "properties": {
@@ -1637,7 +1694,7 @@
             "type": "string"
           },
           "by": {
-            "description": "page: the public page or API; or the client of your own call: web, cli, mcp or api",
+            "description": "page: the public page or API; offer: a time offered in a mail; or the client of your own call: web, cli, mcp or api",
             "type": "string"
           },
           "email": {
@@ -2100,6 +2157,196 @@
         ],
         "type": "object"
       },
+      "OfferMade": {
+        "additionalProperties": false,
+        "properties": {
+          "booked": {
+            "description": "The time that was booked; absent while none is",
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires": {
+            "description": "When the links stop working: the end of the day of the last time",
+            "format": "date-time",
+            "type": "string"
+          },
+          "html": {
+            "description": "The same as an HTML block, a table with inline styles and plain links, for a mail written elsewhere",
+            "type": "string"
+          },
+          "link": {
+            "description": "The offer's link, the last part of each option's URL",
+            "type": "string"
+          },
+          "minutes": {
+            "description": "Length of each time",
+            "format": "int64",
+            "type": "integer"
+          },
+          "options": {
+            "description": "The times offered, earliest first",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "The times as plain text, one link per time: put it in the mail's text as it is. Sent through Fluyo, the HTML part shows it as buttons",
+            "type": "string"
+          },
+          "title": {
+            "description": "Heading of the times",
+            "type": "string"
+          },
+          "urls": {
+            "description": "One URL per time, in the order of options: one click opens the booking page with that time chosen",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "link",
+          "urls",
+          "options",
+          "minutes",
+          "title",
+          "expires",
+          "text",
+          "html"
+        ],
+        "type": "object"
+      },
+      "OfferPage": {
+        "additionalProperties": false,
+        "properties": {
+          "booked": {
+            "description": "One of the times is booked, and the others are released",
+            "type": "boolean"
+          },
+          "expires": {
+            "description": "When the link stops working: the end of the day of the last time",
+            "format": "date-time",
+            "type": "string"
+          },
+          "guest": {
+            "$ref": "#/components/schemas/Guest",
+            "description": "Who the times are for, to fill in the form"
+          },
+          "minutes": {
+            "description": "Length of each time, in minutes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Who offers the times",
+            "type": "string"
+          },
+          "options": {
+            "description": "The times, earliest first",
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sent": {
+            "description": "When the times were offered",
+            "format": "date-time",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject of the mail the times came in",
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "IANA time zone of the host",
+            "type": "string"
+          },
+          "title": {
+            "description": "Heading of the times",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "sent",
+          "timeZone",
+          "minutes",
+          "expires",
+          "booked",
+          "options"
+        ],
+        "type": "object"
+      },
+      "OfferRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "guest": {
+            "$ref": "#/components/schemas/Guest",
+            "description": "Who the times are for: the booking page fills in their name and address"
+          },
+          "minutes": {
+            "description": "Length of each time, in minutes",
+            "enum": [
+              15,
+              30,
+              45,
+              60
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "starts": {
+            "description": "The times offered, as starts (RFC 3339) on a 5-minute mark, in the future and at most 8 weeks ahead",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "subject": {
+            "description": "Subject of the mail the times go in: the booking page names the mail, and the booked event carries it as its title",
+            "maxLength": 998,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "IANA time zone the mail shows the times in; default the time zone of your booking page, else Europe/Amsterdam",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "title": {
+            "description": "Heading of the times, such as A 30-minute call with Noor (the default)",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          }
+        },
+        "required": [
+          "minutes",
+          "starts"
+        ],
+        "type": "object"
+      },
       "Offers": {
         "additionalProperties": false,
         "properties": {
@@ -2155,6 +2402,31 @@
           "minutes",
           "until",
           "slots"
+        ],
+        "type": "object"
+      },
+      "Option": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "End (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "free": {
+            "description": "It can be booked now",
+            "type": "boolean"
+          },
+          "start": {
+            "description": "Start (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "free"
         ],
         "type": "object"
       },
@@ -4036,6 +4308,93 @@
         "summary": "Find when several people are free",
         "tags": [
           "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar/offers": {
+      "post": {
+        "description": "Makes an offer of up to 12 fixed times of one length (15, 30, 45 or 60 minutes) under an unguessable link of its own, for one mail, and returns the block to put in it: text with one link per time, and the same as HTML. Put text in the mail's text as it is: sent through Fluyo the mail shows it as buttons. One click on a time opens the booking page with that time chosen; the recipient confirms their name and address, the event lands in your calendar and they get an invitation. The first time booked releases the others. The times hold nothing in your calendar until then, and a time that is no longer free cannot be booked. The links work until the end of the day of the last time. Needs your booking key, which turning your booking page on in the web app makes once (the web app makes it here too); before that a token answers 409.",
+        "operationId": "offer-times",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferMade"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Offer a few times in a mail",
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/api/v1/calendar/offers/{link}": {
+      "get": {
+        "description": "The block of an offer you made, as offer-times gave it, and the time booked once someone booked one. An offer of someone else, or one that ended, is not found.",
+        "operationId": "read-offer",
+        "parameters": [
+          {
+            "description": "The offer's link",
+            "in": "path",
+            "name": "link",
+            "required": true,
+            "schema": {
+              "description": "The offer's link",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferMade"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read an offer of times you made",
+        "tags": [
+          "Booking"
         ]
       }
     },
@@ -6683,6 +7042,106 @@
         "summary": "List the stories in Updates",
         "tags": [
           "Mail"
+        ]
+      }
+    },
+    "/api/v1/offer/{link}": {
+      "get": {
+        "description": "The times a person offered in one mail, each free or taken and nothing more of their calendar; booked is true once one was booked, after which the others are taken. Anyone with the link may call it, a person's browser or an outside agent; at most 60 calls per address per 10 minutes. An unknown link answers 404, one whose last day has passed 410.",
+        "operationId": "get-offer",
+        "parameters": [
+          {
+            "description": "The offer's link, the part after /t/ in each time's URL",
+            "in": "path",
+            "name": "link",
+            "required": true,
+            "schema": {
+              "description": "The offer's link, the part after /t/ in each time's URL",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "The times offered in a mail, without signing in",
+        "tags": [
+          "Booking"
+        ]
+      },
+      "post": {
+        "description": "Books one of the offered times: it lands in the host's calendar, the address given gets an invitation by mail, and the other times of the offer are released. An outside agent books here for its person with the same rules as the page, and names itself in agent. A time that is no longer free, or an offer already booked, answers 409 and says nothing more; get-offer then lists what is still free. The same limits as a booking page: 10 attempts per address per hour and 3 bookings per guest address per day, beyond them 429 with Retry-After. Every attempt is in the host's audit log as book-offer.",
+        "operationId": "book-offer",
+        "parameters": [
+          {
+            "description": "The offer's link, the part after /t/ in each time's URL",
+            "in": "path",
+            "name": "link",
+            "required": true,
+            "schema": {
+              "description": "The offer's link, the part after /t/ in each time's URL",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Book-offerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booked"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Book one of the times offered in a mail, without signing in",
+        "tags": [
+          "Booking"
         ]
       }
     },

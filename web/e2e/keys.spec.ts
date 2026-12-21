@@ -156,6 +156,7 @@ test("? opens the key sheet, esc closes it and focus goes back; / still searches
   const sheet = page.getByRole("dialog", { name: "Keys" });
   await expect(sheet).toBeVisible();
   await expect(sheet).toContainText("Undo the last action");
+  await expect(sheet.getByRole("region", { name: "In a new message" })).toContainText("Offer times");
   await expect(sheet.getByRole("button", { name: "Close" })).toBeFocused();
   // Keys rest while the sheet is open, and Tab stays inside it.
   await page.keyboard.press("j");

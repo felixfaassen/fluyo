@@ -968,12 +968,14 @@ Flags:
 Usage: fluyo booking <verb> [flags]
 
 Verbs:
-  show      your booking page: its link, the hours and lengths it offers and its limits
-  set       change your booking page; flags left out keep their value. Turn the page on in the web app the first time
-  new-link  give your booking page a new link; the old one stops working, also in mail already sent
-  slots     the free times your booking page offers, as a visitor sees them
-  book      book a time on your booking page for someone, by its rules; they get an invitation by mail
-  list      what was booked through your booking page: coming bookings and those of the last 30 days
+  show        your booking page: its link, the hours and lengths it offers and its limits
+  set         change your booking page; flags left out keep their value. Turn the page on in the web app the first time
+  new-link    give your booking page a new link; the old one stops working, also in mail already sent
+  slots       the free times your booking page offers, as a visitor sees them
+  book        book a time on your booking page for someone, by its rules; they get an invitation by mail
+  offer       offer a few times in a mail: prints the text to put in it, one link per time; the first time booked releases the others
+  offer-show  an offer of times you made: its text and, once booked, the time chosen
+  list        what was booked through your booking page: coming bookings and those of the last 30 days
 
 Every verb takes --json and --api <url>. `fluyo booking <verb> --help` shows its flags.
 ```
@@ -1101,6 +1103,54 @@ Flags:
     	start: "2026-12-14 10:30" or RFC 3339
   -tz string
     	IANA time zone the times are in, such as Europe/Amsterdam (default: this machine's)
+```
+
+## fluyo booking offer
+
+```
+Usage: fluyo booking offer --minutes N --at T [--at T ...] [--title T] [--subject S] [--name N] [--email <addr>]
+
+offer a few times in a mail: prints the text to put in it, one link per time; the first time booked releases the others.
+
+Example:
+  fluyo booking offer --minutes 30 --at "2026-12-22 10:00" --at "2026-12-22 10:30" --subject "Freight study" --name "Tomás Ferreira" --email tomas@example.com
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -at value
+    	a time to offer: "2026-12-22 10:00" or RFC 3339; repeat for each time, up to 12
+  -email addr
+    	their mail addr; the booking page fills it in
+  -json
+    	print the API's JSON
+  -minutes int
+    	length of each time: 15, 30, 45 or 60
+  -name string
+    	name of the person the times are for; the booking page fills it in
+  -subject string
+    	subject of the mail; the booked event carries it
+  -title string
+    	heading of the times (default: A 30-minute call with <your first name>)
+  -tz string
+    	IANA time zone the times are in, such as Europe/Amsterdam (default: this machine's)
+```
+
+## fluyo booking offer-show
+
+```
+Usage: fluyo booking offer-show <link>
+
+an offer of times you made: its text and, once booked, the time chosen.
+
+Example:
+  fluyo booking offer-show ya2yn6lqn7lwqvgmamuaoj7ya4
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
 ```
 
 ## fluyo booking list

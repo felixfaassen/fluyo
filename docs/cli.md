@@ -16,7 +16,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo logout` | Revokes the grant at the server's revocation endpoint, then deletes the keychain entry |
 | `fluyo mail <verb>` | Reads, searches, sends and triages mail through the Fluyo API; see [Mail](#mail) |
 | `fluyo calendar <verb>`, `fluyo contacts <verb>` | Your calendar (events, invitations, free time) and contacts through the Fluyo API; see [Calendar and contacts](#calendar-and-contacts) |
-| `fluyo booking <verb>` | Your booking page: its hours, lengths and limits, the free times it offers, booking for someone, and what was booked; see [Booking page](#booking-page) |
+| `fluyo booking <verb>` | Your booking page: its hours, lengths and limits, the free times it offers, booking for someone, what was booked, and times offered in a mail; see [Booking page](#booking-page) |
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
 | `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
@@ -150,6 +150,8 @@ you are away. After that every setting can change here too.
 | `booking slots [--minutes N] [--from T] [--to T]` | `list-booking-slots`: the free times the page offers, as a visitor sees them |
 | `booking book --start T --minutes N --name N --email <addr>` | `create-booking`: books a time by the page's rules; the person gets an invitation. A time taken meanwhile answers 409 |
 | `booking list` | `list-bookings`: coming bookings and those of the last 30 days, with who made them |
+| `booking offer --minutes N --at T [--at T ...] [--title T] [--subject S] [--name N] [--email <addr>] [--tz Z]` | `offer-times`: offers up to 12 times for one mail and prints the block to put in it, one link per time; the first time booked releases the others (see [Offered times](architecture.md#offered-times)) |
+| `booking offer-show <link>` | `read-offer`: an offer you made, its block and, once booked, the time chosen |
 
 ## Terminal UI
 

@@ -357,6 +357,24 @@ are later; the Admin page is #105.
 
 ![Canvas row 22. A contact on a phone](images/design/row-22-contacts-a-contact-on-a-phone.png)
 
+### 25. Offer times
+
+Offer times (the button under a new message, or ⌘⇧O) opens your week beside the message, with your
+own busy time and that of colleagues among the recipients. Drag in a free stretch to draw a time; a
+stretch longer than the length you picked (15, 30, 45 minutes or an hour) splits into options of
+that length, and a click on an option takes it out. Insert puts the times in the message as a card
+with a link per time, between the text before and after it; Change times opens the week again. On
+a phone the week is a strip of days above one day, and a touch held on a free stretch starts
+drawing.
+
+The recipient gets the times as buttons (HTML) or written-out links (plain text). A link opens the
+booking page in its offer mode: the times in the visitor's own time zone with the sender's beside
+it, the chosen one preselected, the name and address filled in from the mail, Book, and the
+confirmation that it is in both calendars. A time that filled up since the mail says so and leaves
+the rest to pick. In Fluyo's own web mail the mail shows a card with each time, whether your own
+calendar is free then, and Book. Moving a booked time goes by replying; suggestions from the
+assistant and holds on the times are later.
+
 ## Tokens: one source
 
 `tokens.json` in the design system holds every design value: colour, type, spacing, radius,
