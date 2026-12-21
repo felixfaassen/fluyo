@@ -29,9 +29,11 @@ web/node_modules/.package-lock.json: web/package-lock.json
 web: web/node_modules/.package-lock.json
 	npm --prefix web run build
 
-# Lint, type check, unit tests and the token check (no design value outside tokens.json).
-web-check: web/node_modules/.package-lock.json
+# Lint, type check, unit tests, the token check (no design value outside tokens.json) and the
+# page-load budget of the built app (the Inbox load, gzipped).
+web-check: web
 	npm --prefix web run check
+	npm --prefix web run budget
 
 # The browser test (Playwright, Chromium) against the built app with the API stubbed.
 web-e2e: web

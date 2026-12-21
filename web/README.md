@@ -28,12 +28,10 @@ belongs to the dev server's origin.
 
 | Command | What it does |
 | --- | --- |
-| `make web-check` | ESLint, `svelte-check`, the Vitest unit tests and the token check |
+| `make web-check` | Builds the app, then ESLint, `svelte-check`, the Vitest unit tests, the token check and the page-load budget (the gzipped JS and CSS of the Inbox, at most 100 KB) |
 | `make web-e2e` | Builds the app and runs the Playwright test (Chromium) with the API stubbed |
-| `npm --prefix web run budget` | After a build: the gzipped JS and CSS of the Inbox, at most 100 KB |
 
-`make check` runs the web checks next to the Go checks; CI also runs the budget and the browser
-test.
+`make check` runs the web checks next to the Go checks; CI also runs the browser test.
 
 ## Design values come from tokens.json
 
