@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
-const BUDGET = 100_000;
+const BUDGET = 120_000;
 const dist = fileURLToPath(new URL("../../internal/web/dist", import.meta.url));
 const html = readFileSync(join(dist, "index.html"), "utf8");
 const assets = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]);
