@@ -27,7 +27,9 @@ type fakeHost struct {
 	keys    int      // booking keys made
 	keyErr  error
 	busyErr error
-	refuse  int // Busy refuses the key this many times, then works
+	refuse  int           // Busy refuses the key this many times, then works
+	unread  bool          // Book makes the event, then the read-back is refused
+	delay   time.Duration // Book takes this long, so parallel requests overlap
 }
 
 // bookCal is the host's calendar as one token sees it; Book follows calendar.Book's rules.
@@ -58,6 +60,7 @@ func (c bookCal) Busy(_ context.Context, after, before time.Time) ([]calendar.Pe
 }
 
 func (c bookCal) Book(ctx context.Context, b calendar.Booking, r calendar.BookRequest, booked []time.Time, now time.Time) (calendar.Event, error) {
+	time.Sleep(c.h.delay)
 	if err := r.Check(b); err != nil {
 		return calendar.Event{}, err
 	}
@@ -71,9 +74,15 @@ func (c bookCal) Book(ctx context.Context, b calendar.Booking, r calendar.BookRe
 	}
 	c.h.mu.Lock()
 	defer c.h.mu.Unlock()
+	if c.h.unread {
+		c.h.refuse = 1 // the next call with the key, the retry withKey must not make, is refused too
+	}
 	e := calendar.Event{ID: fmt.Sprintf("ev%d", len(c.h.events)+1), Title: b.Title + ": " + r.Name, Start: r.Start, End: r.Start.Add(length),
 		Attendees: []calendar.Attendee{{Email: r.Email, Status: "needs-action"}}}
 	c.h.events = append(c.h.events, e)
+	if c.h.unread {
+		return e, fmt.Errorf("%w: %w", calendar.ErrUnread, jmap.ErrUnauthorized)
+	}
 	return e, nil
 }
 
@@ -336,14 +345,14 @@ func TestLimiter(t *testing.T) {
 	}
 
 	// room looks without counting; count counts.
-	if ok, _ := l.room("r", 1, time.Hour, now); !ok {
+	if ok, _ := l.room("r", 1, now); !ok {
 		t.Fatal("room in a new window")
 	}
-	if ok, _ := l.room("r", 1, time.Hour, now); !ok {
+	if ok, _ := l.room("r", 1, now); !ok {
 		t.Fatal("room counted the look")
 	}
 	l.count("r", time.Hour, now)
-	if ok, _ := l.room("r", 1, time.Hour, now); ok {
+	if ok, _ := l.room("r", 1, now); ok {
 		t.Fatal("no room after count")
 	}
 }

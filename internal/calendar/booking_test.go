@@ -178,6 +178,11 @@ func TestValidateBooking(t *testing.T) {
 			t.Errorf("%s: %v, want ErrInvalid", name, err)
 		}
 	}
+	far := DefaultBooking()
+	far.Ahead = MaxAhead + 1
+	if err := far.Validate(); err == nil || !strings.Contains(err.Error(), "1 to 56 days") {
+		t.Errorf("the reach message names MaxAhead: %v", err)
+	}
 	b := DefaultBooking()
 	b.Hours.Sun = []Window{{"20:00", "24:00"}}
 	if err := b.Validate(); err != nil {

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -141,11 +142,8 @@ func TestBookingLimitKeys(t *testing.T) {
 	for i := range 50 {
 		_ = callFrom(c, "198.51.100.1:1", "GET", fmt.Sprintf("/api/v1/book/nosuchlink%d", i), "")
 	}
-	c.Bookings.limits.mu.Lock()
-	n := len(c.Bookings.limits.at)
-	c.Bookings.limits.mu.Unlock()
-	if n != 1 {
-		t.Fatalf("%d limiter keys after 50 unknown links from one address, want 1", n)
+	if n, m := len(c.Bookings.viewIP.at), len(c.Bookings.viewPage.at); n != 1 || m != 0 {
+		t.Fatalf("after 50 unknown links from one address: %d address keys, %d page keys; want 1 and 0", n, m)
 	}
 	for _, tc := range []struct{ remote, want string }{
 		{"198.51.100.1:443", "198.51.100.1"},
@@ -185,5 +183,105 @@ func TestLimiterFull(t *testing.T) {
 	}
 	if ok, _ := l.allow("f", 5, time.Minute, now.Add(2*time.Minute)); !ok {
 		t.Fatal("the sweep a minute later")
+	}
+}
+
+// A full address limiter refuses only new addresses: an address it holds still books, with a guest
+// address never seen before, and page views keep their own limiter.
+func TestBookingFullAddressLimiter(t *testing.T) {
+	c, _, b := webBooking(t)
+	page := pageOf(t, c, b, strings.Replace(pageOn, `"maxPerDay":3`, `"maxPerDay":0`, 1))
+	slots := decode[calendar.Offers](t, call(c, "GET", page, "", "", nil).Body.Bytes()).Slots
+	body := func(i int, email string) string {
+		return fmt.Sprintf(`{"start":%q,"minutes":30,"name":"G","email":%q}`, slots[i].Start.Format(time.RFC3339), email)
+	}
+	c.Bookings.bookIP = &limiter{max: 2}
+	if rec := callFrom(c, "198.51.100.1:1", "POST", page, body(0, "a@example.com")); rec.Code != 201 {
+		t.Fatalf("first address: %d %s", rec.Code, rec.Body)
+	}
+	if rec := callFrom(c, "[2001:db8:1:2::9]:1", "POST", page, body(1, "b@example.com")); rec.Code != 201 {
+		t.Fatalf("second address: %d %s", rec.Code, rec.Body)
+	}
+	if rec := callFrom(c, "198.51.100.3:1", "POST", page, body(2, "c@example.com")); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("a new address while full: %d", rec.Code)
+	}
+	if rec := callFrom(c, "198.51.100.1:1", "POST", page, body(3, "new-guest@example.com")); rec.Code != 201 {
+		t.Fatalf("a held address with a new guest address: %d %s", rec.Code, rec.Body)
+	}
+	if rec := callFrom(c, "198.51.100.3:1", "GET", page, ""); rec.Code != 200 {
+		t.Fatalf("a page view from the new address: %d", rec.Code)
+	}
+}
+
+// One IPv6 /48 holds at most perBlock keys of a limiter; other prefixes and IPv4 keep their room,
+// and ended windows give the room back.
+func TestLimiterPerBlock(t *testing.T) {
+	l := limiter{max: 100, perBlock: 2}
+	now := bookingNow
+	for _, k := range []string{"2001:db8:1:1::/64", "2001:db8:1:2::/64"} {
+		if ok, _ := l.allow(k, 5, time.Minute, now); !ok {
+			t.Fatalf("%s within the /48's room", k)
+		}
+	}
+	if ok, after := l.allow("2001:db8:1:3::/64", 5, time.Minute, now); ok || after != time.Minute {
+		t.Fatalf("a third /64 of one /48: %v %v", ok, after)
+	}
+	for _, k := range []string{"2001:db8:2:1::/64", "198.51.100.1", "2001:db8:1:1::/64"} {
+		if ok, _ := l.allow(k, 5, time.Minute, now); !ok {
+			t.Fatalf("%s: another prefix, IPv4 or a held key", k)
+		}
+	}
+	if ok, _ := l.allow("2001:db8:1:3::/64", 5, time.Minute, now.Add(time.Minute)); !ok {
+		t.Fatal("after the /48's windows ended")
+	}
+	if l.blocks["2001:db8:1::/48"] != 1 {
+		t.Fatalf("keys counted for the /48: %d, want 1", l.blocks["2001:db8:1::/48"])
+	}
+}
+
+// Parallel bookings with one guest address pass its limit exactly: book checks and counts it under
+// the host lock.
+func TestBookingParallelGuestLimit(t *testing.T) {
+	c, h, b := webBooking(t)
+	page := pageOf(t, c, b, strings.Replace(pageOn, `"maxPerDay":3`, `"maxPerDay":0`, 1))
+	slots := decode[calendar.Offers](t, call(c, "GET", page, "", "", nil).Body.Bytes()).Slots
+	h.delay = 20 * time.Millisecond
+	codes := make(chan int, 6)
+	var wg sync.WaitGroup
+	for i := range cap(codes) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			body := fmt.Sprintf(`{"start":%q,"minutes":30,"name":"G","email":"same@example.com"}`, slots[i].Start.Format(time.RFC3339))
+			codes <- callFrom(c, fmt.Sprintf("198.51.100.%d:1", i+1), "POST", page, body).Code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	n := map[int]int{}
+	for code := range codes {
+		n[code]++
+	}
+	if n[201] != bookingsPerMail || n[http.StatusTooManyRequests] != cap(codes)-bookingsPerMail {
+		t.Fatalf("answers %v, want %d booked and the rest 429", n, bookingsPerMail)
+	}
+}
+
+// A refusal after the event was made, when it is read back, counts as booked: the visitor hears it
+// went through, the host's list holds it, and no retry books it twice.
+func TestBookingUnreadCountsAsBooked(t *testing.T) {
+	c, h, b := webBooking(t)
+	page := pageOf(t, c, b, pageOn)
+	start := decode[calendar.Offers](t, call(c, "GET", page, "", "", nil).Body.Bytes()).Slots[0].Start
+	h.unread = true
+	rec := callFrom(c, "198.51.100.1:1", "POST", page, fmt.Sprintf(`{"start":%q,"minutes":30,"name":"G","email":"g@example.com"}`, start.Format(time.RFC3339)))
+	if rec.Code != 201 {
+		t.Fatalf("booked, read-back refused: %d %s", rec.Code, rec.Body)
+	}
+	if len(h.events) != 1 || c.Bookings.Key("bob@x.test") == "" {
+		t.Fatalf("%d events, key kept %v; want 1 and kept", len(h.events), c.Bookings.Key("bob@x.test") != "")
+	}
+	if made := c.Bookings.List("bob@x.test", bookingNow); len(made) != 1 || !made[0].Start.Equal(start) {
+		t.Fatalf("the host's list: %+v", made)
 	}
 }

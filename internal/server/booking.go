@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base32"
@@ -43,7 +42,11 @@ type Bookings struct {
 	made     map[string][]calendar.Made // host → bookings, by start
 	hosts    map[string]*sync.Mutex
 	creating sync.Mutex // one key creation at a time, so two first saves make one key
-	limits   limiter
+
+	// One limiter per limit kind, so a full one never touches another. Only the per-address ones
+	// need a cap: page keys are bounded by the pages (counted once the link is known), guest
+	// addresses by the bookings that went through.
+	viewIP, viewPage, bookIP, bookPage, bookMail *limiter
 }
 
 // keepMade is how long a past booking stays in the host's list.
@@ -56,7 +59,8 @@ type bookingsFile struct {
 
 // OpenBookings reads the bookings file; a missing file holds nothing.
 func OpenBookings(path string, now func() time.Time) (*Bookings, error) {
-	b := &Bookings{Path: path, Now: now, keys: map[string]string{}, made: map[string][]calendar.Made{}, hosts: map[string]*sync.Mutex{}}
+	b := &Bookings{Path: path, Now: now, keys: map[string]string{}, made: map[string][]calendar.Made{}, hosts: map[string]*sync.Mutex{},
+		viewIP: addressLimiter(), bookIP: addressLimiter(), viewPage: &limiter{}, bookPage: &limiter{}, bookMail: &limiter{}}
 	raw, err := os.ReadFile(path) //nolint:gosec // G304: the operator's own data path
 	if errors.Is(err, fs.ErrNotExist) {
 		return b, nil
@@ -188,15 +192,18 @@ const (
 	maxOpen         = 100
 )
 
-// limiter counts events per key in fixed windows; it lives in memory, so a restart resets it. It
-// holds at most maxKeys keys: past that, ended windows are swept at most once a minute, and while it
+// limiter counts events per key in fixed windows; it lives in memory, so a restart resets it. With
+// max set it holds at most max keys, and with perBlock at most perBlock keys of one IPv6 /48, so
+// one prefix cannot fill it. Past a cap, ended windows are swept at most once a minute, and while it
 // is still full a key it does not hold yet is refused until the next sweep, so neither the map nor
 // the work per request grows with the number of callers.
 type limiter struct {
-	mu    sync.Mutex
-	at    map[string]window
-	swept time.Time
-	max   int // 0: maxKeys
+	mu       sync.Mutex
+	at       map[string]window
+	blocks   map[string]int // keys held per IPv6 /48
+	swept    time.Time
+	max      int // 0: no cap
+	perBlock int // 0: no cap per /48
 }
 
 type window struct {
@@ -204,33 +211,77 @@ type window struct {
 	reset time.Time
 }
 
-// maxKeys bounds the keys a limiter holds.
-const maxKeys = 100_000
+// The caps of a per-address limiter: a /48 holds 65,536 /64 keys, so without its own cap two
+// prefixes would fill the map.
+const (
+	maxKeys     = 100_000
+	maxPerBlock = 1_000
+)
 
-// window returns key's live window, or a fresh one; ok false means the map is full and key is new.
+func addressLimiter() *limiter { return &limiter{max: maxKeys, perBlock: maxPerBlock} }
+
+// block is the IPv6 /48 a limit key falls in, or "" for any other key.
+func block(key string) string {
+	if p, err := netip.ParsePrefix(key); err == nil && p.Addr().Is6() {
+		b, _ := p.Addr().Prefix(48)
+		return b.String()
+	}
+	return ""
+}
+
+// full reports whether a new key fits under the caps. l.mu is held.
+func (l *limiter) full(key string) bool {
+	if l.max > 0 && len(l.at) >= l.max {
+		return true
+	}
+	b := block(key)
+	return l.perBlock > 0 && b != "" && l.blocks[b] >= l.perBlock
+}
+
+// window returns key's live window, or a fresh one; ok false means a cap is reached and key is new.
 // l.mu is held.
 func (l *limiter) window(key string, per time.Duration, now time.Time) (window, bool) {
 	if l.at == nil {
-		l.at = map[string]window{}
+		l.at, l.blocks = map[string]window{}, map[string]int{}
 	}
 	w, held := l.at[key]
 	if held && now.Before(w.reset) {
 		return w, true
 	}
-	if !held && len(l.at) >= cmp.Or(l.max, maxKeys) {
+	if !held && l.full(key) {
 		if now.Sub(l.swept) >= time.Minute {
 			l.swept = now
 			for k, x := range l.at {
 				if !now.Before(x.reset) {
-					delete(l.at, k)
+					l.drop(k)
 				}
 			}
 		}
-		if len(l.at) >= cmp.Or(l.max, maxKeys) {
+		if l.full(key) {
 			return window{}, false
 		}
 	}
 	return window{reset: now.Add(per)}, true
+}
+
+// put stores key's window. l.mu is held.
+func (l *limiter) put(key string, w window) {
+	if _, held := l.at[key]; !held {
+		if b := block(key); b != "" {
+			l.blocks[b]++
+		}
+	}
+	l.at[key] = w
+}
+
+// drop forgets key. l.mu is held.
+func (l *limiter) drop(key string) {
+	delete(l.at, key)
+	if b := block(key); b != "" {
+		if l.blocks[b]--; l.blocks[b] <= 0 {
+			delete(l.blocks, b)
+		}
+	}
 }
 
 // allow counts one event for key and reports whether it is within n per period; when not, how
@@ -246,20 +297,16 @@ func (l *limiter) allow(key string, n int, per time.Duration, now time.Time) (bo
 		return false, w.reset.Sub(now)
 	}
 	w.n++
-	l.at[key] = w
+	l.put(key, w)
 	return true, 0
 }
 
 // room reports whether key has room for one more event within n per period, without counting it;
-// count counts it once the event happened.
-func (l *limiter) room(key string, n int, per time.Duration, now time.Time) (bool, time.Duration) {
+// count counts it once the event happened. room adds no key, so a full map never refuses it.
+func (l *limiter) room(key string, n int, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	w, ok := l.window(key, per, now)
-	if !ok {
-		return false, time.Minute
-	}
-	if w.n >= n {
+	if w, held := l.at[key]; held && now.Before(w.reset) && w.n >= n {
 		return false, w.reset.Sub(now)
 	}
 	return true, 0
@@ -271,7 +318,7 @@ func (l *limiter) count(key string, per time.Duration, now time.Time) {
 	defer l.mu.Unlock()
 	if w, ok := l.window(key, per, now); ok {
 		w.n++
-		l.at[key] = w
+		l.put(key, w)
 	}
 }
 
@@ -327,7 +374,7 @@ var errFull = errors.New("too many open bookings")
 
 // book books r for host with cal, which acts as host (their token, or the booking key), under the
 // host's lock, and stores it.
-func (c Config) book(ctx context.Context, host string, b calendar.Booking, cal Calendar, r calendar.BookRequest, via, by string) (calendar.Event, error) {
+func (c Config) book(ctx context.Context, host string, b calendar.Booking, cal Calendar, r calendar.BookRequest, via, by string, page *pageLimits) (calendar.Event, error) {
 	l := c.Bookings.lock(host)
 	l.Lock()
 	defer l.Unlock()
@@ -335,12 +382,45 @@ func (c Config) book(ctx context.Context, host string, b calendar.Booking, cal C
 	if len(c.Bookings.List(host, now)) >= maxOpen {
 		return calendar.Event{}, errFull
 	}
+	if page != nil {
+		if err := page.room(c.Bookings, now); err != nil {
+			return calendar.Event{}, err
+		}
+	}
 	ev, err := cal.Book(ctx, b, r, c.Bookings.starts(host, now), now)
+	if errors.Is(err, calendar.ErrUnread) {
+		// The event is made and the invitation sent; only reading it back failed. It counts as booked.
+		slog.Warn("bookings: booked, but the event could not be read back", "host", host, "err", err)
+		err = nil
+	}
 	if err != nil {
 		return ev, err
 	}
+	if page != nil {
+		page.count(c.Bookings, now)
+	}
 	c.Bookings.add(host, calendar.Made{Event: ev.ID, Start: ev.Start, End: ev.End, Name: strings.TrimSpace(r.Name), Email: strings.ToLower(strings.TrimSpace(r.Email)), Via: via, By: by, At: now})
 	return ev, nil
+}
+
+// pageLimits are the limits a booking through the page counts: the guest address and the page, per
+// day. book checks and counts them under the host lock, so requests in flight for one page cannot
+// pass them together, and counts only bookings that went through.
+type pageLimits struct{ link, email string }
+
+func (p *pageLimits) room(b *Bookings, now time.Time) error {
+	if ok, after := b.bookMail.room(p.email, bookingsPerMail, now); !ok {
+		return tooMany("This address has booked enough for today. Try again tomorrow.", after)
+	}
+	if ok, after := b.bookPage.room(p.link, bookingsPerPage, now); !ok {
+		return tooMany("This page takes no more bookings today. Try again tomorrow.", after)
+	}
+	return nil
+}
+
+func (p *pageLimits) count(b *Bookings, now time.Time) {
+	b.bookMail.count(p.email, 24*time.Hour, now)
+	b.bookPage.count(p.link, 24*time.Hour, now)
 }
 
 // bookingErr maps a booking's failure; a taken time says only that it is taken.
@@ -543,7 +623,7 @@ func registerBooking(api huma.API, c Config) {
 		if ctx.Value(cookieKey{}) != nil {
 			by = "web"
 		}
-		ev, err := c.book(ctx, me(ctx), b, c.Calendar(tok(ctx)), in.Body, e.Agent, by)
+		ev, err := c.book(ctx, me(ctx), b, c.Calendar(tok(ctx)), in.Body, e.Agent, by, nil)
 		if err != nil {
 			return nil, bookingErr(ctx, err)
 		}
@@ -616,7 +696,7 @@ func registerBooking(api huma.API, c Config) {
 		}
 		now := c.Bookings.Now()
 		ip, _ := ctx.Value(clientIPKey{}).(string)
-		if ok, after := c.Bookings.limits.allow("view-ip:"+ip, viewsPerIP, 10*time.Minute, now); !ok {
+		if ok, after := c.Bookings.viewIP.allow(ip, viewsPerIP, 10*time.Minute, now); !ok {
 			return nil, tooMany("Too many requests from your address. Try again in a few minutes.", after)
 		}
 		person, _, key, err := host(in.Link)
@@ -624,7 +704,7 @@ func registerBooking(api huma.API, c Config) {
 			return nil, err
 		}
 		// Counted once the page is known, so random links add no keys.
-		if ok, after := c.Bookings.limits.allow("view-page:"+in.Link, viewsPerPage, time.Hour, now); !ok {
+		if ok, after := c.Bookings.viewPage.allow(in.Link, viewsPerPage, time.Hour, now); !ok {
 			return nil, tooMany("This page is busy. Try again in a while.", after)
 		}
 		var out *struct{ Body calendar.Offers }
@@ -663,7 +743,7 @@ func registerBooking(api huma.API, c Config) {
 		}
 		now := c.Bookings.Now()
 		ip, _ := ctx.Value(clientIPKey{}).(string)
-		if ok, after := c.Bookings.limits.allow("book-ip:"+ip, bookingsPerIP, time.Hour, now); !ok {
+		if ok, after := c.Bookings.bookIP.allow(ip, bookingsPerIP, time.Hour, now); !ok {
 			return nil, tooMany("Too many bookings from your address. Try again later.", after)
 		}
 		person, b, key, err := host(in.Link)
@@ -690,24 +770,17 @@ func registerBooking(api huma.API, c Config) {
 		if err := in.Body.Check(b); err != nil {
 			return fail(apiErr(ctx, err))
 		}
-		// The guest address and page limits guard the invitations, so they count bookings that went
-		// through; a refused or taken attempt counts only against the caller's address above.
-		if ok, after := c.Bookings.limits.room("book-mail:"+email, bookingsPerMail, 24*time.Hour, now); !ok {
-			return fail(tooMany("This address has booked enough for today. Try again tomorrow.", after))
-		}
-		if ok, after := c.Bookings.limits.room("book-page:"+in.Link, bookingsPerPage, 24*time.Hour, now); !ok {
-			return fail(tooMany("This page takes no more bookings today. Try again tomorrow.", after))
-		}
+		// The guest address and page limits guard the invitations, so book counts them for bookings
+		// that went through; a refused or taken attempt counts only against the caller's address above.
+		// withKey tries again only on a refusal before the event is made: once made, it is booked.
 		var ev calendar.Event
 		err = withKey(person, func() (err error) {
-			ev, err = c.book(ctx, person, b, c.Calendar(key), in.Body.BookRequest, in.Body.Agent, "page")
+			ev, err = c.book(ctx, person, b, c.Calendar(key), in.Body.BookRequest, in.Body.Agent, "page", &pageLimits{link: in.Link, email: email})
 			return err
 		})
 		if err != nil {
 			return fail(bookingErr(ctx, err))
 		}
-		c.Bookings.limits.count("book-mail:"+email, 24*time.Hour, now)
-		c.Bookings.limits.count("book-page:"+in.Link, 24*time.Hour, now)
 		e.Status, e.Targets = http.StatusCreated, append([]string{ev.ID}, e.Targets...)
 		return &struct{ Body calendar.Booked }{calendar.Booked{Start: ev.Start, End: ev.End, Email: email, Title: ev.Title}}, nil
 	})

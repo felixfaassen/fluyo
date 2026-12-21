@@ -31,6 +31,10 @@ var ErrForbidden = errors.New("forbidden")
 // ErrScope means the access token predates calendars and contacts: the user signs in again.
 var ErrScope = errors.New("the sign-in does not cover calendars and contacts")
 
+// ErrUnread means Create made the event, and sent its invitations, but could not read it back; the
+// event Create returns with it holds what was sent.
+var ErrUnread = errors.New("the event was made but could not be read back")
+
 // DefaultTimeZone is the time zone of a new event and of find-free-time when the caller names none.
 const DefaultTimeZone = "Europe/Amsterdam"
 
@@ -529,7 +533,13 @@ func (c *Calendar) Create(ctx context.Context, n NewEvent) (Event, error) {
 	if err != nil {
 		return Event{}, err
 	}
-	return c.Event(ctx, c.join(acct, id))
+	out, err := c.Event(ctx, c.join(acct, id))
+	if err != nil {
+		sent := Event{ID: c.join(acct, id), CalendarIDs: []string{calID}, Title: n.Title, Start: n.Start, End: n.End, TimeZone: tz.String(),
+			Description: n.Description, Location: n.Location, Privacy: privacy(n.Private), Organizer: me[0]}
+		return sent, fmt.Errorf("%w: %w", ErrUnread, err)
+	}
+	return out, nil
 }
 
 // Update changes an event and sends the attendees the update. When start, end or time zone

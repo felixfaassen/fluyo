@@ -84,7 +84,7 @@ func (b Booking) Validate() error {
 		}
 	}
 	if b.Ahead < 1 || b.Ahead > MaxAhead || b.Before < 0 || b.After < 0 || b.Notice < 0 || b.PerDay < 0 {
-		return fmt.Errorf("%w: buffers, notice and the daily cap are not negative, and ahead is 1 to 365 days", ErrInvalid)
+		return fmt.Errorf("%w: buffers, notice and the daily cap are not negative, and ahead is 1 to %d days", ErrInvalid, MaxAhead)
 	}
 	for d := time.Sunday; d <= time.Saturday; d++ {
 		ws := b.Hours.Day(d)

@@ -455,9 +455,11 @@ signature for everyone, and its line drops out while the page is off.
   booking needs (`authenticate`, `jmapCalendarGet`, `jmapCalendarEventGet`,
   `jmapCalendarEventCreate`, `jmapPrincipalGetAvailability`, `jmapParticipantIdentityGet` and
   `calendarSchedulingSend`, which sends the invitation and is apart from `emailSend`). It is
-  separate from the scheduler's key, which stays unable to send. A key Stalwart refuses is tried
+  separate from the scheduler's key, which stays unable to send. A key Stalwart refuses before the event is made is tried
   once more, so a short outage of Stalwart's sign-in leaves the page on; refused twice, it is
-  dropped and the page answers 404 until the host saves it on again. Making a key destroys the
+  dropped and the page answers 404 until the host saves it on again. A refusal after
+  `CalendarEvent/set` made the event, while reading it back, counts as booked: the invitation is
+  out, so the visitor hears it went through and the host's list holds it. Making a key destroys the
   account's older booking keys in the same `x:ApiKey/set`, so no dropped key stays usable.
 - **Booking as the host.** The event is the host's, with the visitor as attendee in needs-action
   and `expectReply`, sent with `sendSchedulingMessages`: Stalwart writes the invitation. Bookings
@@ -470,13 +472,16 @@ signature for everyone, and its line drops out while the page is off.
 - **Abuse limits.** In memory, per fixed window: 60 page views per address per 10 minutes and 600
   per page per hour (counted once the link is known, so random links add nothing); 10 booking
   attempts per address per hour; 3 bookings per visitor mail address and 20 per page per day,
-  counting only bookings that went through, so taken attempts cannot close a page or block an
-  address; and at most 100 coming bookings per page. Over a limit the answer is 429 with
+  counting only bookings that went through, checked and counted under the host's lock, so taken
+  attempts cannot close a page or block an address and parallel requests cannot pass a limit
+  together; and at most 100 coming bookings per page. Over a limit the answer is 429 with
   `Retry-After`. The address is the connection's remote address, an IPv6 address by its /64; the
   install keeps it with `externalTrafficPolicy: Local`. Behind a proxy it is the proxy's, which
-  then limits everyone together until Fluyo reads a trusted forwarded header (#19). The limiter
-  holds at most 100,000 keys: ended windows are swept at most once a minute, and while it is full a
-  new key is refused until the next sweep.
+  then limits everyone together until Fluyo reads a trusted forwarded header (#19). Each limit
+  has a limiter of its own. The two per address hold at most 100,000 keys, and at most 1,000 of one
+  IPv6 /48, so one prefix cannot fill them: ended windows are swept at most once a minute, and while
+  one is full a new address is refused until the next sweep. Addresses it holds, page views and
+  every page's and guest address's limits go on as before.
 - **Audit.** Every booking through the page writes a `book-slot` entry in the host's audit log,
   taken or not, with client `booking`, the agent's name when one gave it, and as targets the event,
   the visitor's address and the start. The host's own `create-booking` (`fluyo booking book`, the
