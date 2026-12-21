@@ -28,3 +28,23 @@ flight where it was learned.
 
 - **The coordinator pane stays top-left.** Its workspace and its tab carry the same name, so
   `sofa pane new` finds it and places new panes beside it, never in its spot.
+
+## Issues, PRs and milestones
+
+- **Every PR closes an issue.** Work without an issue gets one first, with
+  `gh issue create --milestone "<title>"`, before the first commit. The PR body carries
+  `Closes #N` for each issue it finishes, so GitHub closes them on the merge.
+- **Every issue and every PR carries a milestone**: the roadmap milestone its work belongs to.
+  Work beside the roadmap goes under the milestone of the module it touches (web mail work under
+  Web mail). Set it on the PR with `gh pr edit <n> --milestone "<title>"` when it is opened.
+- **After a merge, check the issue closed** (`gh issue view <n> --json state`). When it did not,
+  close it by hand with `gh issue close <n> --comment "Done in #<pr>."`.
+- **A milestone closes when its "Done when" in the [roadmap](roadmap.md) holds**, never just
+  because its last issue closed. When the last issue closes, say in the status update what the
+  milestone still needs before it can close.
+
+## Commits
+
+- **No Claude attribution in commits.** No `Co-Authored-By: Claude …` trailer and no other
+  Claude line in a commit message, from any session or agent. Briefs for agents say so. The user
+  settings carry `"attribution": {"commit": ""}` to enforce it.
