@@ -1,0 +1,103 @@
+import { expect, test } from "@playwright/test";
+import { people, server, stub } from "./calendar-stub";
+
+// The calendar (#96): Noor plans a meeting with two colleagues, moves it, Daan declines, and Noor
+// sees his No; a private event is Busy in a colleague's calendar. Wednesday 9 December 2026, 10:45.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-09T10:45:00"));
+});
+
+test("create an event with two colleagues, move it, decline as a colleague and see it as the organiser", async ({ page }) => {
+  const s = server();
+  await stub(page, s);
+  await page.goto("/calendar?view=week&date=2026-12-09");
+  await expect(page.getByRole("heading", { level: 1, name: "Week 50" })).toBeVisible();
+
+  // New event: a title, Thursday 14:00 to 15:00, Daan and Femke.
+  await page.keyboard.press("n");
+  const dialog = page.getByTestId("event-dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Title").fill("Quarter figures");
+  await dialog.getByLabel("Day").fill("2026-12-10");
+  await dialog.getByLabel("From").fill("14:00");
+  await dialog.getByLabel("To").fill("15:00");
+  const who = dialog.getByRole("combobox", { name: "People" });
+  await who.fill("daan@bakker.test");
+  await who.press("Enter");
+  await who.fill("femke@bakker.test");
+  await who.press("Enter");
+  await expect(dialog.getByTestId("free-line")).toContainText("Free for all three");
+  await dialog.getByRole("button", { name: "Send invitations" }).click();
+  await expect(dialog).toBeHidden();
+  expect(s.meetings).toHaveLength(1);
+  expect(s.meetings[0].attendees.map((a) => a.who)).toEqual(["noor", "daan", "femke"]);
+
+  // The panel shows all three, the colleagues not answered yet.
+  const panel = page.getByTestId("event-panel");
+  await expect(panel.getByRole("heading", { name: "Quarter figures" })).toBeVisible();
+  await expect(panel.getByTestId("attendee")).toHaveCount(3);
+  await expect(panel.getByText("1 going, 2 waiting")).toBeVisible();
+
+  // Move it to 15:30 with Edit.
+  await panel.getByRole("button", { name: "Edit" }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("From").fill("15:30");
+  await dialog.getByLabel("To").fill("16:30");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+  expect(new Date(s.meetings[0].start).getHours()).toBe(15);
+  await expect(panel).toContainText("15:30");
+
+  // Daan opens his calendar and declines.
+  s.who = "daan";
+  await page.goto(`/calendar?view=week&date=2026-12-09&event=${s.meetings[0].id}`);
+  await expect(panel.getByRole("heading", { name: "Quarter figures" })).toBeVisible();
+  await expect(panel).toContainText(`${people.noor.name} organises this`);
+  await panel.getByRole("group", { name: "Your answer" }).getByRole("button", { name: "No" }).click();
+  await expect(panel.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "true");
+  expect(s.responses).toEqual([{ who: "daan", id: s.meetings[0].id, status: "declined" }]);
+
+  // Noor sees his No.
+  s.who = "noor";
+  await page.goto(`/calendar?view=week&date=2026-12-09&event=${s.meetings[0].id}`);
+  const daan = panel.getByTestId("attendee").filter({ hasText: people.daan.name });
+  await expect(daan).toContainText("No");
+  await expect(panel.getByText("1 going, 1 no, 1 waiting")).toBeVisible();
+});
+
+test("a private event shows as busy to a colleague", async ({ page }) => {
+  const s = server();
+  s.meetings.push({
+    id: "doc", title: "Dentist", start: new Date("2026-12-09T13:00:00").toISOString(), end: new Date("2026-12-09T14:00:00").toISOString(),
+    privacy: "private", location: "Tandartspraktijk Oost", organizer: "femke", attendees: [],
+  });
+  s.who = "femke";
+  await stub(page, s);
+  await page.goto("/calendar?view=day&date=2026-12-09");
+  await expect(page.getByTestId("event").filter({ hasText: "Dentist" })).toBeVisible();
+
+  s.who = "noor";
+  await page.goto("/calendar?view=day&date=2026-12-09");
+  const busy = page.getByTestId("event").filter({ hasText: "Busy" });
+  await expect(busy).toBeVisible();
+  await expect(page.getByText("Dentist")).toHaveCount(0);
+  await expect(page.getByText("Tandartspraktijk Oost")).toHaveCount(0);
+  // A colleague's private block opens nothing: it is no link.
+  await expect(busy).not.toHaveAttribute("href");
+
+  // Switched off, Femke's column goes.
+  await page.getByRole("button", { name: people.femke.name }).click();
+  await expect(page.getByTestId("event").filter({ hasText: "Busy" })).toHaveCount(0);
+});
+
+test("the keys move through the weeks and switch the view", async ({ page }) => {
+  await stub(page, server());
+  await page.goto("/calendar?view=week&date=2026-12-09");
+  await expect(page.getByRole("heading", { level: 1, name: "Week 50" })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("heading", { level: 1, name: "Week 51" })).toBeVisible();
+  await page.keyboard.press("t");
+  await expect(page.getByRole("heading", { level: 1, name: "Week 50" })).toBeVisible();
+  await page.keyboard.press("d");
+  await expect(page.getByRole("heading", { level: 1, name: "Wednesday 9 December" })).toBeVisible();
+});

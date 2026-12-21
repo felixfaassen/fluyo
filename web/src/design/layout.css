@@ -35,4 +35,7 @@
   main .story-page .actions { flex-direction: column; align-items: stretch; text-align: center; }
   main .story-page .actions .btn-primary { justify-content: center; }
   main .story-page .hide { margin: 0 auto; }
+  /* The calendar (row 19): the controls take the whole width, the day and week switch at the right. */
+  main .calendar-controls { width: 100%; }
+  main .calendar-controls .seg { margin-left: auto; }
 }

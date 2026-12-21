@@ -3,6 +3,7 @@
   import Avatar from "../components/Avatar.svelte";
   import DatePicker from "../components/DatePicker.svelte";
   import Icon from "../components/Icon.svelte";
+  import InviteCard, { isInvite } from "../components/InviteCard.svelte";
   import MailArticle from "../components/MailArticle.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
@@ -535,6 +536,7 @@
       <span class="t-small muted">{fullTime(m.receivedAt, new Date())}</span>
       {@render messageMenu(m)}
     </div>
+    {#each (m.attachments ?? []).filter(isInvite).slice(0, 1) as ics (ics.blobId)}<InviteCard file={ics} from={senderName(m.from)} />{/each}
     <MailArticle id={m.id} sender={m.from?.[0]?.email.toLowerCase() ?? ""} name={senderName(m.from)}>
       {#snippet fallback()}<div class="t-body-l text">{m.text}</div>{/snippet}
     </MailArticle>

@@ -9,7 +9,7 @@
   import { api, type Address, type ApiError, type Attachment, type Draft } from "../lib/api";
   import { savedText, sizeText } from "../lib/compose";
   import { andList, shortName } from "../lib/format";
-  import { announce, drafts, go, handle, replace, searchBack } from "../lib/state.svelte";
+  import { announce, drafts, go, handle, replace, searchBack, startWith } from "../lib/state.svelte";
 
   // New message, row 5 of the canvas: To, Cc and Bcc as chips with the people mailed with, a subject,
   // the text and files. Fluyo saves it in Drafts at each pause in typing, as a new version in place of the
@@ -19,12 +19,14 @@
   type Item = { key: number; name: string; size: number; type: string; blobId: string; state: "up" | "done" | "large"; ctrl?: AbortController };
 
   const back = untrack(() => ({ ...searchBack })); // the page Write was pressed on
-  let to = $state<Address[]>([]);
+  const start = { to: startWith.to, subject: startWith.subject }; // Write on a contact or an event
+  Object.assign(startWith, { to: [], subject: "" });
+  let to = $state<Address[]>(start.to);
   let cc = $state<Address[]>([]);
   let bcc = $state<Address[]>([]);
   let bad = $state<Record<"to" | "cc" | "bcc", string[]>>({ to: [], cc: [], bcc: [] });
   let typed = $state<Record<"to" | "cc" | "bcc", string>>({ to: "", cc: "", bcc: "" });
-  let subject = $state("");
+  let subject = $state(start.subject);
   let text = $state("");
   let files = $state<Item[]>([]);
   let ccShown = $state(false);

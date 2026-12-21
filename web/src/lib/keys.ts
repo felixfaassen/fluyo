@@ -62,6 +62,26 @@ export const sheet: { title: string; keys: { k: string[]; text: string; fresh?: 
     ],
   },
   {
+    title: "In the calendar",
+    keys: [
+      { k: ["←", "→"], text: "Previous or next week or day", fresh: true },
+      { k: ["t"], text: "Today", fresh: true },
+      { k: ["d", "w"], text: "Day or week", fresh: true },
+      { k: ["n"], text: "New event", fresh: true },
+      { k: ["j", "k"], text: "Next or previous event; ↵ opens it", fresh: true },
+      { k: ["esc"], text: "Close the event", fresh: true },
+    ],
+  },
+  {
+    title: "In contacts",
+    keys: [
+      { k: ["j", "k"], text: "Next or previous contact; ↵ opens it", fresh: true },
+      { k: ["/"], text: "Search contacts", fresh: true },
+      { k: ["n"], text: "New contact", fresh: true },
+      { k: ["e"], text: "Edit the open contact", fresh: true },
+    ],
+  },
+  {
     title: "Anywhere",
     keys: [
       { k: ["c"], text: "Write a new message" },

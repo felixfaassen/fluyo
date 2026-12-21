@@ -11,9 +11,11 @@
   import { ignored, numbered, pick } from "./lib/keys";
   import {
     act, announce, cursor, decideSender, folderList, folders, go, handle, here, keySheet, last, lists, live, loadAll, loadFolders, nameOf, refresh, route,
-    searchBack, selection, session, streams, toast, togglePile, barMenu,
+    searchBack, selection, session, streams, toast, togglePile, barMenu, pageKeys,
   } from "./lib/state.svelte";
+  import CalendarPage from "./pages/CalendarPage.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
+  import ContactsPage from "./pages/ContactsPage.svelte";
   import ComposePage from "./pages/ComposePage.svelte";
   import DecidePage from "./pages/DecidePage.svelte";
   import DraftsPage from "./pages/DraftsPage.svelte";
@@ -22,6 +24,7 @@
   import Login from "./pages/Login.svelte";
   import NewSendersPage from "./pages/NewSendersPage.svelte";
   import PilePage from "./pages/PilePage.svelte";
+  import PlanPage from "./pages/PlanPage.svelte";
   import SearchPage from "./pages/SearchPage.svelte";
   import SignatureAdminPage from "./pages/SignatureAdminPage.svelte";
   import SignaturePage from "./pages/SignaturePage.svelte";
@@ -34,6 +37,9 @@
     if (route.path === "/search") return { page: "search" as const };
     if (route.path === "/drafts") return { page: "drafts" as const };
     if (route.path === "/files") return { page: "files" as const };
+    if (route.path === "/calendar") return { page: "calendar" as const };
+    if (route.path === "/calendar/plan") return { page: "plan" as const };
+    if (route.path === "/contacts") return { page: "contacts" as const };
     if (route.path === "/settings/signature") return { page: "signature" as const };
     if (route.path === "/settings/signature/everyone") return { page: "signature-everyone" as const };
     const draft = route.path.match(/^\/compose(?:\/(.+))?$/);
@@ -55,7 +61,8 @@
     : view.page === "folder" ? view.id
     : view.page === "thread" ? (view.trash ? "trash" : view.focus ? "toreply" : "inbox")
     : view.page === "story" ? "updates"
-    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" ? view.page : view.page.startsWith("signature") ? "settings" : "",
+    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" || view.page === "calendar" || view.page === "contacts" ? view.page
+    : view.page === "plan" ? "calendar" : view.page.startsWith("signature") ? "settings" : "",
   );
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
@@ -72,7 +79,8 @@
     view.page === "stream" ? nameOf(view.stream)
     : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
     : view.page === "story" ? "Updates"
-    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : view.page === "files" ? "Files" : "Conversation",
+    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : view.page === "files" ? "Files"
+    : view.page === "calendar" || view.page === "plan" ? "Calendar" : view.page === "contacts" ? "Contacts" : "Conversation",
   );
 
   // Each arrival at /compose is a new message: Write on an open draft starts a page of its own,
@@ -144,7 +152,11 @@
     const m = row ? item(row.dataset.row ?? "") : undefined;
     const done = () => e.preventDefault();
 
-    if (here.reading?.[k]) {
+    if (pageKeys.keys?.[k]) {
+      // Calendar and Contacts: their own keys come before the list keys.
+      done();
+      pageKeys.keys[k]();
+    } else if (here.reading?.[k]) {
       // The magazine and an opened story: their own keys come before the list keys.
       done();
       here.reading[k]();
@@ -207,7 +219,7 @@
       if (!m || !addr) return;
       done();
       void decideSender(addr, senderName(m.from), decisions[k]);
-    } else if (m && view.page !== "search" && !(view.page === "stream" && view.stream === "trash")) {
+    } else if (m && view.page !== "search" && view.page !== "calendar" && view.page !== "contacts" && !(view.page === "stream" && view.stream === "trash")) {
       conversationKey(k, m, done);
     }
   }
@@ -314,6 +326,12 @@
         <DraftsPage />
       {:else if view.page === "files"}
         <FilesPage />
+      {:else if view.page === "calendar"}
+        <CalendarPage />
+      {:else if view.page === "plan"}
+        <PlanPage />
+      {:else if view.page === "contacts"}
+        <ContactsPage />
       {:else if view.page === "signature"}
         <SignaturePage onlogout={logout} />
       {:else if view.page === "signature-everyone"}
