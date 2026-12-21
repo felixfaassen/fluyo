@@ -21,6 +21,7 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/felixfaassen/fluyo/internal/config"
+	"github.com/felixfaassen/fluyo/internal/drive"
 	"github.com/felixfaassen/fluyo/internal/mcp"
 	"github.com/felixfaassen/fluyo/internal/oidc"
 	apiserver "github.com/felixfaassen/fluyo/internal/server"
@@ -47,7 +48,8 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B]  run the Fluyo API, MCP server and web app
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--drive-dir DIR --drive-folders F=G]  run the Fluyo API, MCP server and web app
+  drive mount|token             the drive prototype: mount it with rclone; see fluyo drive --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
@@ -144,6 +146,8 @@ func (a *app) run(ctx context.Context, args []string) int {
 		err = a.admin(ctx, args[1:])
 	case "tui":
 		err = a.tui(ctx, args[1:])
+	case "drive":
+		err = a.drive(ctx, args[1:])
 	case "help", "-h", "--help":
 		banner(a.out, a.tty)
 		_, _ = fmt.Fprint(a.out, usage)
@@ -308,6 +312,8 @@ func (a *app) serve(args []string) error {
 	mcpMode := fs.String("mcp", "on", "serve MCP at /mcp: on or off")
 	admins := fs.String("admins", "", "comma-separated Stalwart account names (the login name) that may set the signature for everyone")
 	public := fs.String("public-url", "", "origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)")
+	driveDir := fs.String("drive-dir", os.Getenv("FLUYO_DRIVE_DIR"), "directory of the drive prototype, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)")
+	driveFolders := fs.String("drive-folders", os.Getenv("FLUYO_DRIVE_FOLDERS"), "the drive's top-level folders and the Stalwart group that opens each, e.g. Team=team,Board=board (env FLUYO_DRIVE_FOLDERS)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -339,6 +345,26 @@ func (a *app) serve(args []string) error {
 		if s = strings.TrimSpace(s); s != "" {
 			c.Admins = append(c.Admins, s)
 		}
+	}
+	if *driveDir != "" {
+		folders := map[string]string{}
+		for _, f := range strings.Split(*driveFolders, ",") {
+			if f = strings.TrimSpace(f); f == "" {
+				continue
+			}
+			name, group, ok := strings.Cut(f, "=")
+			if !ok || name == "" || group == "" {
+				_, _ = fmt.Fprintln(a.errOut, "fluyo serve: --drive-folders is folder=group, comma-separated")
+				return errUsage
+			}
+			folders[name] = group
+		}
+		d, err := drive.Open(drive.Config{Dir: *driveDir, Folders: folders, Server: s, HTTP: a.http, Now: a.now})
+		if err != nil {
+			return err
+		}
+		defer func() { _ = d.Close() }()
+		c.Drive = d
 	}
 	mux, api := apiserver.New(c)
 	mux.Handle("/", web.Handler())
