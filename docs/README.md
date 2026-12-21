@@ -34,3 +34,5 @@ One line per document. Files marked *generated* come from the code: `make docs` 
 - [Research](research/): the building-block research and the Stalwart spike.
 - [Drive, Documents and Meet](research/2026-12-drive-documents-meet.md): the engine choices for
   milestones 5 to 7 re-checked, with spike plans, open decisions and a cluster size.
+- [Calendar spike](research/2026-12-calendar-spike.md): sharing, privacy, availability,
+  invitations and contacts checked on Stalwart, with JMAP or CalDAV per operation.
