@@ -332,8 +332,8 @@
       {#if selectable}<div class="selection"><SelectionBar items={selectable.items} kind={selectable.kind} /></div>{/if}
       {#if view.page === "search"}
         <SearchPage />
-      <!-- A new message and the key sheet load as chunks of their own: the Inbox never shows them. -->
       {:else if view.page === "compose"}
+        <!-- A new message and the key sheet load as chunks of their own: the Inbox never shows them. -->
         {#key composeKey}{#await import("./pages/ComposePage.svelte") then m}<m.default id={view.id} />{:catch}{@render unloaded()}{/await}{/key}
       {:else if view.page === "drafts"}
         <DraftsPage />

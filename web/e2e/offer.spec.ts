@@ -215,6 +215,8 @@ test.describe("Daan, a colleague in Fluyo", () => {
 
   test("Noor's own sent copy shows the times as links, without a card to book herself", async ({ page }) => {
     await stub(page, server());
+    // The offer answers, so without the guard the card would show.
+    await visitorStub(page);
     await page.route("**/auth/me", (r) => json(r, { user: people.noor.email }));
     const mail = {
       id: "sent", threadId: "sent", receivedAt: "2026-12-01T07:30:00Z", unread: false, streams: [], from: [people.noor], to: [people.daan], cc: [],
