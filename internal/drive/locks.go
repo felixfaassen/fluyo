@@ -30,13 +30,42 @@ type Locks struct {
 	held map[string]bool // tokens claimed by a request in flight
 }
 
-// NewLocks keeps the lock table in db.
+// NewLocks keeps the lock table in db. It drops the temporary locks a crash left behind: their
+// request is gone, nobody holds their token, and they never expire.
 func NewLocks(db *bolt.DB) (*Locks, error) {
 	err := db.Update(func(tx *bolt.Tx) error {
-		_, err := tx.CreateBucketIfNotExists(locksBucket)
-		return err
+		b, err := tx.CreateBucketIfNotExists(locksBucket)
+		if err != nil {
+			return err
+		}
+		var stale [][]byte
+		err = b.ForEach(func(k, v []byte) error {
+			var x lock
+			if json.Unmarshal(v, &x) == nil && temporary(x.Details) {
+				stale = append(stale, k)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		for _, k := range stale {
+			if err := b.Delete(k); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return &Locks{db: db, held: map[string]bool{}}, err
+}
+
+// temporary reports whether d is the lock x/net/webdav takes for the length of one PUT, DELETE,
+// MOVE or COPY without an If header: depth 0, no timeout and no owner. The handler releases it when
+// the request ends.
+// shortcut: a LOCK request with Depth 0, no Timeout and no owner looks the same and is dropped at a
+// restart too; clients send an owner and a timeout, and the drive feature keeps temporary locks in memory.
+func temporary(d webdav.LockDetails) bool {
+	return d.ZeroDepth && d.Duration < 0 && strings.TrimSpace(d.OwnerXML) == ""
 }
 
 // For returns the lock system as user sees it.

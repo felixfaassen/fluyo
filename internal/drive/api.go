@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"syscall"
 	"time"
 )
 
@@ -40,6 +42,10 @@ func (d *Drive) api(w http.ResponseWriter, r *http.Request, allowed map[string]b
 		return
 	}
 	q := r.URL.Query()
+	if strings.ContainsRune(q.Get("path"), 0) {
+		http.Error(w, "bad path", http.StatusBadRequest)
+		return
+	}
 	name := clean(q.Get("path"))
 	route := r.URL.Path[len(apiPrefix):]
 	rootList := route == "list" && name == "/" // lists only the folders the user may open
@@ -50,6 +56,10 @@ func (d *Drive) api(w http.ResponseWriter, r *http.Request, allowed map[string]b
 	switch route {
 	case "list":
 		es, err := os.ReadDir(filepath.Join(d.files, filepath.FromSlash(name)))
+		if errors.Is(err, syscall.ENOTDIR) {
+			http.Error(w, "not a folder", http.StatusNotFound)
+			return
+		}
 		if err != nil {
 			fail(w, err)
 			return

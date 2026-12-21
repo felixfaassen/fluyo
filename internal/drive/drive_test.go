@@ -227,3 +227,65 @@ func TestLocksSurviveReopen(t *testing.T) {
 		t.Errorf("after expiry: %v", err)
 	}
 }
+
+// A server killed during a PUT leaves the request's temporary lock in the index; reopening the drive
+// drops it, so the file takes writes again. A lock a client took stays.
+func TestCrashLeftoverLockDroppedOnReopen(t *testing.T) {
+	dir := t.TempDir()
+	st := &stalwart{groups: map[string][]string{"anna": {"team"}, "ben": {"team"}}}
+	srv := httptest.NewServer(st)
+	t.Cleanup(srv.Close)
+	open := func() *env {
+		d, err := Open(Config{Dir: dir, Folders: map[string]string{"Team": "team"}, Server: srv.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &env{t: t, d: d, st: st}
+	}
+	e := open()
+	if w := e.do("anna", "PUT", "/dav/drive/Team/kill.bin", "v1"); w.Code != http.StatusCreated {
+		t.Fatalf("PUT: %d", w.Code)
+	}
+	w := e.do("anna", "LOCK", "/dav/drive/Team/kept.docx",
+		`<?xml version="1.0"?><D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype><D:owner>anna</D:owner></D:lockinfo>`,
+		"Timeout", "Infinite", "Depth", "0")
+	if w.Code != http.StatusCreated && w.Code != http.StatusOK {
+		t.Fatalf("LOCK: %d %s", w.Code, w.Body)
+	}
+	// The lock x/net/webdav takes for a PUT without an If header, never released: the server died mid-upload.
+	if _, err := e.d.locks.For("anna").Create(time.Now(), webdav.LockDetails{Root: "/Team/kill.bin", Duration: -1, ZeroDepth: true}); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.do("ben", "PUT", "/dav/drive/Team/kill.bin", "v2"); w.Code != http.StatusLocked {
+		t.Fatalf("PUT while the upload's lock is held: %d, want 423", w.Code)
+	}
+	if err := e.d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e = open()
+	defer func() { _ = e.d.Close() }()
+	if w := e.do("ben", "PUT", "/dav/drive/Team/kill.bin", "v2"); w.Code != http.StatusCreated {
+		t.Errorf("PUT after reopen: %d, want 201", w.Code)
+	}
+	if w := e.do("ben", "PUT", "/dav/drive/Team/kept.docx", "ben"); w.Code != http.StatusLocked {
+		t.Errorf("PUT on a client's lock after reopen: %d, want 423", w.Code)
+	}
+}
+
+func TestListStatus(t *testing.T) {
+	e := newEnv(t)
+	e.do("anna", "PUT", "/dav/drive/Team/a.txt", "hello")
+	for _, c := range []struct {
+		path string
+		want int
+	}{
+		{"/Team", http.StatusOK},
+		{"/Team/a.txt", http.StatusNotFound},
+		{"/Team/missing", http.StatusNotFound},
+		{"/Team/a%00b", http.StatusBadRequest},
+	} {
+		if w := e.do("anna", "GET", "/api/v1/drive/list?path="+c.path, ""); w.Code != c.want {
+			t.Errorf("list %s: %d, want %d", c.path, w.Code, c.want)
+		}
+	}
+}

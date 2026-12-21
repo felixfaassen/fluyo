@@ -21,7 +21,8 @@ mounts. Office, Windows, Finder and Android are left to the owner's manual run:
   server keep such a write as a conflict copy.
 - **Locks, versions and group checks hold.** Locks survive a restart, 20 saves the way Office saves
   give 20 versions on macOS and Linux, a broken upload or a killed server leaves the previous
-  content, and removal from a group closes the folder within 30 s on every path.
+  content (a killed server also left the upload's lock behind; the drive now drops it when it
+  opens), and removal from a group closes the folder within 30 s on every path.
 - **Sign-in decision: `fluyo drive mount` signs in with the OIDC token of `fluyo login`; the
   operating system's own mounts, Office and DAVx5 sign in with a Stalwart app password.** Both were
   measured against the same group check.
@@ -123,7 +124,7 @@ start, so the extra time was in the NFS layer. Mount options, five cold listings
 | Group removal closes the folder within a minute | `checks.sh group`: remove ben from `drv-team` while his session is cached, poll every second | API and WebDAV return 403 after 28.0 s | Confirmed (bound: the 30 s session cache) |
 | … through the mount | `group-mount.sh`: remove ben, read an uncached folder through his macOS mount every second | Refused after 1.2 s (his session was no longer cached); the folder disappears from the mount (`No such file or directory`, since the root listing hides it) instead of an access error. After rejoining it is back within 21 s | Confirmed |
 | A killed write leaves the previous version | `checks.sh kill-client`: `kill -9` of `curl` 3 s into a 500 MB upload over a 1 MB file | The file still has the 1 MB content's checksum; one version | Confirmed |
-| | `checks.sh kill-server`: force-delete the fluyo pod 3 s into the same upload | After the restart the file and its last version read with the 1 MB content's checksum; the temporary file is removed at start | Confirmed |
+| | `checks.sh kill-server`: force-delete the fluyo pod 3 s into the same upload | After the restart the file and its last version read with the 1 MB content's checksum; the temporary file is removed at start. The upload's temporary lock stayed in the index, so every later write to the file would have answered 423: the drive now drops such locks when it opens, and `TestCrashLeftoverLockDroppedOnReopen` covers a write after a reopen | Content confirmed; write after restart covered by the test, the cluster re-run is open |
 
 ## Sign-in on a mount
 
@@ -207,8 +208,26 @@ between raising the budget by about 12 MB and shipping the mount as a separate b
 - Another session's rollout of `main` on the shared local instance switched the drive off in the
   middle of the Linux run; the run was repeated after rolling the spike back out.
 
+## Open for the drive feature
+
+- **Lock duration and broken locks.** A member may take a lock with `Timeout: Infinite`, also with
+  depth infinity on a whole top-level folder, and only that member can release it: one member who
+  leaves the group can freeze the team folder. Cap the lock duration (Windows and Office refresh
+  their locks anyway) and give admins a way to break a lock.
+- **Temporary locks in memory.** The prototype stores x/net/webdav's per-request locks in the index
+  and drops them when the drive opens; the feature keeps them in memory beside the persistent table.
+- **Volume `fluyo-drive`.** The spike's `deploy/` creates PVC `fluyo-drive` (10Gi) on every install,
+  also on instances that never switch the drive on. The feature decides whether the volume comes
+  with every install or only with the drive.
+- **The binary budget** (see Cost) and **the conflict copy** for writes through the mount (see the
+  proposal).
+- Prototype limits in the code: the JSON routes move into the OpenAPI document, versions follow a
+  folder rename, and every drive write gets an audit entry.
+
 ## Unconfirmed
 
+- The `kill-server` check with a write after the restart, on the cluster. The unit test covers it;
+  the shared local cluster was in use by another session.
 - Word and PowerPoint against the mount and against the OS's own WebDAV mount, two people on one
   deck, and the `ms-powerpoint:ofe|u|` link: the manual run.
 - Windows (WinFsp mount and Explorer) and Android (DAVx5): the manual run. The Windows build
@@ -262,7 +281,8 @@ rm "<mnt>/Team/<folder>/~old$i.tmp"
 **Killed write**: upload 500 MB with `curl --limit-rate 20M -T` over a 1 MB file, then after 3 s
 either `kill -9` the `curl` or
 `kubectl -n fluyo delete pod -l app=fluyo --grace-period=0 --force`, and compare
-`curl $B/dav/drive/Team/kill.bin | shasum -a 256` with the 1 MB file's checksum.
+`curl $B/dav/drive/Team/kill.bin | shasum -a 256` with the 1 MB file's checksum. After the
+restart, `curl -T` the file again: it must answer 201.
 
 **Linux mount**:
 
