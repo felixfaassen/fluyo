@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/client"
 	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/discover"
 	"github.com/felixfaassen/fluyo/internal/mcp"
@@ -32,7 +34,7 @@ Tools: claude-code, claude-desktop, cursor, codex-cli, vs-code
 `
 
 // agentDefault is what the grant hint lets an AI tool do: read and triage, never send.
-const agentDefault = "list-stream,search,list-files,read-message,read-thread,read-updates,list-stories,read-stories,list-hidden,mark-read,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore"
+const agentDefault = "list-stream,search,list-files,read-message,read-thread,read-updates,list-stories,read-stories,list-hidden,mark-read,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,list-calendars,list-events,read-event,find-free-time,list-contacts,read-contact"
 
 func slug(name string) string { return strings.ToLower(strings.ReplaceAll(name, " ", "-")) }
 
@@ -236,16 +238,26 @@ func (a *app) mcpClient(ctx context.Context, p oidc.Provider, tool string) (stri
 	if id := cfg.MCPClients[cfg.Server][tool]; id != "" {
 		return id, nil
 	}
+	id, err := a.register(ctx, p, mcpClientName(tool))
+	if err != nil {
+		return "", err
+	}
+	return id, saveMCPClient(cfg, tool, id)
+}
+
+// mcpClientName is the client name tool registers under: "Fluyo MCP (<the tool's name>)".
+func mcpClientName(tool string) string {
 	name := tool
 	for _, t := range discover.AITools("", "") {
 		if slug(t.Name) == tool {
 			name = t.Name
 		}
 	}
-	id, err := a.register(ctx, p, "Fluyo MCP ("+name+")")
-	if err != nil {
-		return "", err
-	}
+	return "Fluyo MCP (" + name + ")"
+}
+
+// saveMCPClient records id as tool's client on the server of the last login.
+func saveMCPClient(cfg config.Config, tool, id string) error {
 	if cfg.MCPClients == nil {
 		cfg.MCPClients = map[string]map[string]string{}
 	}
@@ -253,7 +265,7 @@ func (a *app) mcpClient(ctx context.Context, p oidc.Provider, tool string) (stri
 		cfg.MCPClients[cfg.Server] = map[string]string{}
 	}
 	cfg.MCPClients[cfg.Server][tool] = id
-	return id, config.Save(cfg)
+	return config.Save(cfg)
 }
 
 // register creates a public client named name; Stalwart derives the client id from the
@@ -305,16 +317,92 @@ func (a *app) mcpLogin(ctx context.Context, tool string) error {
 		return err
 	}
 	tok, err := a.deviceFlow(ctx, a.oidc(p, id))
-	if err != nil {
-		return err
+	var kept []audit.Grant
+	if staleScope(err) {
+		id, kept, err = a.renewMCPClient(ctx, cfg, p, tool, id)
+		if err != nil {
+			return err
+		}
+	} else {
+		if err != nil {
+			return err
+		}
+		if err := saveToken(mcpAccount(cfg.Server, tool), tok); err != nil {
+			return err
+		}
 	}
-	if err := saveToken(mcpAccount(cfg.Server, tool), tok); err != nil {
-		return err
+	if len(kept) > 0 {
+		_, _ = fmt.Fprintf(a.out, "Signed in for %s with its own client %s.\n", tool, id)
+		for _, g := range kept {
+			_, _ = fmt.Fprintf(a.out, "Agent %s keeps its grant on the new client: %s\n", g.Name, dash(strings.Join(g.Allow, ", ")))
+		}
+		return nil
 	}
 	_, _ = fmt.Fprintf(a.out, "Signed in for %s with its own client %s.\n"+
 		"Without a grant it acts as you. To let it read and triage but not send, run:\n"+
 		"  fluyo agent grant %s --client %s --allow %s\n", tool, id, tool, id, agentDefault)
 	return nil
+}
+
+// renewMCPClient registers tool's client anew after Stalwart refused its scopes with
+// invalid_scope (the client was registered before calendars and contacts), signs the tool in with
+// it and saves the new client id and token. A grant is bound to the client id (the API keeps at
+// most one per client) and the new registration gets a new id, so the grant on the old id moves to
+// the new one. The order keeps the agent inside its grant at every step:
+//
+//  1. read the grants; when that fails, stop before changing anything;
+//  2. register the new client and run its device flow; when the sign-in fails, nothing has moved
+//     and the config still names the old client, so the next run starts over;
+//  3. move the grant; when that fails, it stays on the old id and no token is saved;
+//  4. save the new client id and the token, which takes the place of the old client's token.
+func (a *app) renewMCPClient(ctx context.Context, cfg config.Config, p oidc.Provider, tool, old string) (string, []audit.Grant, error) {
+	cl, err := a.apiClient(ctx, "")
+	var grants []audit.Grant
+	if err == nil {
+		grants, _, err = cl.Agents(ctx)
+	}
+	if err != nil {
+		if errors.Is(err, client.ErrUnauthorized) {
+			err = errors.New("not logged in or session expired; run `fluyo login`")
+		}
+		return "", nil, fmt.Errorf("%s's client %s has to be registered anew for calendars and contacts, "+
+			"and its agent grant could not be read: %w.\n"+
+			"A grant on %s does not carry over to a new client, and without a grant the agent acts as you, so nothing was changed. "+
+			"Once the Fluyo API answers, run `fluyo mcp login --tool %s` again: it moves the grant to the new client. "+
+			"Or grant the agent again yourself after that sign-in: fluyo agent grant <name> --client <new client id> --allow <op,...>",
+			tool, old, err, old, tool)
+	}
+	var kept []audit.Grant
+	for _, g := range grants {
+		if g.Client == old {
+			kept = append(kept, g)
+		}
+	}
+	id, err := a.register(ctx, p, mcpClientName(tool))
+	if err != nil {
+		return "", nil, err
+	}
+	tok, err := a.deviceFlow(ctx, a.oidc(p, id))
+	if err != nil {
+		return "", nil, fmt.Errorf("signing %s in with its new client %s: %w (its grants stay on %s; run `fluyo mcp login --tool %s` again)",
+			tool, id, err, old, tool)
+	}
+	for i, g := range kept {
+		g.Client = id
+		if _, _, err := cl.Grant(ctx, g); err != nil {
+			return "", nil, fmt.Errorf("registered %s anew as client %s, but agent %s's grant could not be moved to it: %w.\n"+
+				"%s is not signed in with the new client, and the grant stays on %s. Run `fluyo mcp login --tool %s` again once the Fluyo API answers",
+				tool, id, g.Name, loginErr(err), tool, old, tool)
+		}
+		kept[i] = g
+	}
+	if err := saveMCPClient(cfg, tool, id); err != nil {
+		return "", nil, err
+	}
+	if err := saveToken(mcpAccount(cfg.Server, tool), tok); err != nil {
+		return "", nil, err
+	}
+	return id, kept, nil
 }
 
 // mcpToken returns tool's access token, refreshed when it has expired.

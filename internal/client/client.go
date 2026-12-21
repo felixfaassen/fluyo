@@ -542,6 +542,10 @@ func (c *Client) apiError(status int, rid string, raw []byte, op, id string) err
 			agent = c.Name
 		}
 		return &Error{status, rid, fmt.Sprintf("agent %s may not %s", agent, op)}
+	case status == http.StatusNotFound && id != "" && strings.HasSuffix(op, "-event"):
+		return &Error{status, rid, "no event " + id}
+	case status == http.StatusNotFound && id != "" && strings.HasSuffix(op, "-contact"):
+		return &Error{status, rid, "no contact " + id}
 	case status == http.StatusNotFound && id != "":
 		return &Error{status, rid, "no message " + id}
 	}

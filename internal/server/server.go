@@ -1,4 +1,4 @@
-// Package server is the HTTP API of `fluyo serve`: a thin layer over internal/mail that writes
+// Package server is the HTTP API of `fluyo serve`: a thin layer over internal/mail and internal/calendar that writes
 // every operation to the audit log. Each request carries the caller's Stalwart access token, or
 // the session cookie of the web login (Web), which stands for a token the server keeps.
 package server
@@ -20,6 +20,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/calendar"
 	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
@@ -86,10 +87,12 @@ const prefix = "/api/v1/mail"
 
 // Config is what the API runs on. Only the OpenAPI document can be built from a zero Config.
 type Config struct {
-	Open   Opener
-	Who    Who
-	Log    *audit.Log
-	Grants *audit.Grants
+	Open Opener
+	// Calendar opens a user's calendars and contacts; nil answers those operations with 501.
+	Calendar CalendarOpener
+	Who      Who
+	Log      *audit.Log
+	Grants   *audit.Grants
 	// Settings holds each person's settings; nil serves the defaults and refuses changes.
 	Settings *audit.Settings
 	// Admins are the accounts that may set the signature for everyone.
@@ -158,6 +161,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerAudit(api, c)
 	registerSettings(api, c)
 	registerSignature(api, c)
+	registerCalendar(api, c)
 	if c.Web != nil {
 		c.Web.Register(mux)
 	}
@@ -596,8 +600,15 @@ func apiErr(ctx context.Context, err error) error {
 		return huma.Error401Unauthorized("access token rejected")
 	case errors.Is(err, mail.ErrNotFound):
 		return huma.Error404NotFound("message not found")
-	case errors.Is(err, mail.ErrInvalid):
+	case errors.Is(err, mail.ErrInvalid), errors.Is(err, calendar.ErrInvalid):
 		return huma.Error400BadRequest(err.Error())
+	case errors.Is(err, calendar.ErrNotFound):
+		return huma.Error404NotFound("not found")
+	case errors.Is(err, calendar.ErrForbidden):
+		return huma.Error403Forbidden("not allowed: the calendar or address book is shared with you read-only")
+	case errors.Is(err, calendar.ErrScope):
+		// The token predates calendars and contacts; a new sign-in asks for them.
+		return huma.Error401Unauthorized("sign in again to use calendars and contacts")
 	case errors.Is(err, jmap.ErrTooLarge):
 		return huma.NewError(http.StatusRequestEntityTooLarge, "The file is larger than the mail server takes.")
 	case errors.As(err, &busy):

@@ -33,6 +33,15 @@ type fakeStalwart struct {
 	// What the last API request carried and which mail operation it ran.
 	header http.Header
 	op     string
+	// Client registration: next is the client id the next registration gets (the recorded
+	// swc1.test-client when empty), stale the client ids /auth/device refuses with invalid_scope,
+	// as Stalwart does for a client registered before Fluyo asked for calendars and contacts.
+	next   string
+	stale  map[string]bool
+	issued map[string]bool
+	deny   bool // the user turns the device code down (access_denied)
+	// failGrant names an agent whose grant the API refuses to change (put-agent answers 500).
+	failGrant string
 }
 
 func newFake(t *testing.T) *fakeStalwart {
@@ -73,9 +82,22 @@ func (f *fakeStalwart) serve(w http.ResponseWriter, r *http.Request) {
 			oauthErr("invalid_client_metadata")
 			return
 		}
-		_, _ = w.Write(f.fixture("register.json"))
+		b := f.fixture("register.json")
+		if f.next != "" {
+			b = bytes.ReplaceAll(b, []byte("swc1.test-client"), []byte(f.next))
+			if f.issued == nil {
+				f.issued = map[string]bool{}
+			}
+			f.issued[f.next] = true
+		}
+		_, _ = w.Write(b)
 	case "/auth/device":
-		if r.Form.Get("client_id") != "swc1.test-client" {
+		id := r.Form.Get("client_id")
+		if f.stale[id] {
+			oauthErr("invalid_scope")
+			return
+		}
+		if id != "swc1.test-client" && !f.issued[id] {
 			oauthErr("invalid_client")
 			return
 		}
@@ -83,6 +105,10 @@ func (f *fakeStalwart) serve(w http.ResponseWriter, r *http.Request) {
 	case "/auth/token":
 		switch r.Form.Get("grant_type") {
 		case "urn:ietf:params:oauth:grant-type:device_code":
+			if f.deny {
+				oauthErr("access_denied")
+				return
+			}
 			if f.pend > 0 {
 				f.pend--
 				oauthErr("authorization_pending")
@@ -112,6 +138,11 @@ func (f *fakeStalwart) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = w.Write(f.fixture("session.json"))
 	default:
+		if f.failGrant != "" && r.Method == http.MethodPut && r.URL.Path == "/api/v1/agents/"+f.failGrant {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, `{"status":500,"title":"Internal Server Error"}`)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" {
 			f.header = r.Header.Clone()
 			f.api.ServeHTTP(w, r)
@@ -267,4 +298,32 @@ func TestConnectTo(t *testing.T) {
 func mustJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// TestLoginRegistersAnewOnStaleScope: Stalwart refuses the calendars and contacts scopes to a
+// client registered before Fluyo asked for them (invalid_scope). fluyo login then registers a
+// new client, saves its id and runs the device flow again.
+func TestLoginRegistersAnewOnStaleScope(t *testing.T) {
+	f, h := setup(t)
+	if err := config.Save(config.Config{Server: f.srv.URL, Clients: map[string]string{f.srv.URL: "swc1.old-client"}}); err != nil {
+		t.Fatal(err)
+	}
+	f.stale = map[string]bool{"swc1.old-client": true}
+	f.next = "swc1.new-client"
+	if code := h.run("login", "--server", f.srv.URL); code != 0 {
+		t.Fatalf("login exit %d: %s", code, h.err.String())
+	}
+	if cfg, _ := config.Load(); cfg.Clients[f.srv.URL] != "swc1.new-client" {
+		t.Errorf("new client id not saved: %+v", cfg.Clients)
+	}
+	calls := strings.Join(f.calls, "\n")
+	if n := strings.Count(calls, "POST /auth/register"); n != 1 {
+		t.Errorf("%d registrations, want 1:\n%s", n, calls)
+	}
+	if n := strings.Count(calls, "POST /auth/device"); n != 2 {
+		t.Errorf("%d device flows, want 2 (refused, then the new client):\n%s", n, calls)
+	}
+	if s, err := keyring.Get(keyringService, f.srv.URL); err != nil || !strings.Contains(s, "refresh-1") {
+		t.Errorf("token not in keychain: %v", err)
+	}
 }

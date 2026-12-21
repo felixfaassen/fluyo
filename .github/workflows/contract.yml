@@ -11,6 +11,7 @@ on:
       - internal/oidc/**
       - internal/jmap/**
       - internal/mail/**
+      - internal/calendar/**
       - internal/server/**
       - internal/audit/**
       - Dockerfile
@@ -55,6 +56,12 @@ jobs:
         env:
           FLUYO_CONTEXT: kind-fluyo
         run: go test -tags contract -v -count=1 ./internal/mail/...
+      # Calendars, invitations, free time and contacts with throwaway accounts, removed at the end.
+      # -p 1: suites in parallel trip Stalwart's rate limit on OIDC discovery (HTTP 429).
+      - name: Calendar contract tests
+        env:
+          FLUYO_CONTEXT: kind-fluyo
+        run: go test -tags contract -p 1 -v -count=1 ./internal/calendar/...
       # The container's cgroup gives the working set (usage minus inactive file cache, what
       # `kubectl top` reports) without installing metrics-server, which kind lacks.
       - name: Memory budget

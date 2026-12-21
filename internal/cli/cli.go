@@ -43,6 +43,8 @@ Commands:
   login --server <url>          sign in to the given server with the device flow
   logout                        revoke the session and forget the token
   mail <verb> [flags]           read, search, send and triage mail through the Fluyo API; see fluyo mail --help
+  calendar <verb> [flags]       your calendar: events, invitations and free time; see fluyo calendar --help
+  contacts <verb> [flags]       your contacts: list, search, add and edit; see fluyo contacts --help
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
@@ -120,6 +122,10 @@ func (a *app) run(ctx context.Context, args []string) int {
 		err = a.logout(ctx, args[1:])
 	case "mail":
 		err = a.mail(ctx, args[1:])
+	case "calendar":
+		err = a.verbs(ctx, "calendar", calendarVerbs, args[1:])
+	case "contacts":
+		err = a.verbs(ctx, "contacts", contactVerbs, args[1:])
 	case "doctor":
 		return a.doctor(ctx, args[1:])
 	case "version":
@@ -199,7 +205,7 @@ func (a *app) login(ctx context.Context, args []string) error {
 		_, _ = fmt.Fprintf(a.out, "OIDC issuer %s\n\n", p.Issuer)
 	}
 	oc := a.oidc(p, cfg.Clients[s])
-	if oc.ClientID == "" {
+	register := func() error {
 		if oc.ClientID, err = oc.Register(ctx); err != nil {
 			return err
 		}
@@ -207,12 +213,21 @@ func (a *app) login(ctx context.Context, args []string) error {
 			cfg.Clients = map[string]string{}
 		}
 		cfg.Clients[s] = oc.ClientID
-		if err := config.Save(cfg); err != nil {
+		return config.Save(cfg)
+	}
+	if oc.ClientID == "" {
+		if err := register(); err != nil {
 			return err
 		}
 	}
 	// shortcut: a client deleted on the server fails here with invalid_client; re-register on that error when it happens in practice.
 	tok, err := a.deviceFlow(ctx, oc)
+	if staleScope(err) {
+		if err := register(); err != nil {
+			return err
+		}
+		tok, err = a.deviceFlow(ctx, oc)
+	}
 	if err != nil {
 		return err
 	}
@@ -228,6 +243,13 @@ func (a *app) login(ctx context.Context, args []string) error {
 	}
 	_, _ = fmt.Fprintf(a.out, "Logged in to %s\n", s)
 	return nil
+}
+
+// staleScope: the client was registered before Fluyo asked for its current scopes (calendars and
+// contacts came later), and Stalwart refuses a scope the client did not list at registration.
+func staleScope(err error) bool {
+	var oe *oidc.Error
+	return errors.As(err, &oe) && oe.Code == "invalid_scope"
 }
 
 // deviceFlow shows the user the code to approve and waits for the token.

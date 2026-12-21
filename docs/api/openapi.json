@@ -80,6 +80,32 @@
         ],
         "type": "object"
       },
+      "Attendee": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "Mail address",
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name",
+            "type": "string"
+          },
+          "organizer": {
+            "description": "True for the person who organizes the event",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "needs-action (no answer yet), accepted, declined, tentative or delegated",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "status"
+        ],
+        "type": "object"
+      },
       "Before": {
         "additionalProperties": false,
         "properties": {
@@ -124,6 +150,71 @@
         ],
         "type": "object"
       },
+      "Busy": {
+        "additionalProperties": false,
+        "properties": {
+          "busy": {
+            "description": "Busy periods, by start",
+            "items": {
+              "$ref": "#/components/schemas/Period"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "email": {
+            "description": "Mail address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "busy"
+        ],
+        "type": "object"
+      },
+      "Cal": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "description": "Color as the calendar app set it, such as #3a87ad",
+            "type": "string"
+          },
+          "default": {
+            "description": "True for the calendar a new event goes to",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Calendar id; a calendar someone shared with you has its account in front: account.id",
+            "type": "string"
+          },
+          "mine": {
+            "description": "True for your own calendars",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "description": "Whose calendar it is: the account's name, an address or a group",
+            "type": "string"
+          },
+          "readOnly": {
+            "description": "True when you may read the calendar but not change its events",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "owner",
+          "mine",
+          "readOnly"
+        ],
+        "type": "object"
+      },
       "Compose-infoResponse": {
         "additionalProperties": false,
         "properties": {
@@ -147,6 +238,89 @@
           "people",
           "maxUpload"
         ],
+        "type": "object"
+      },
+      "Contact": {
+        "additionalProperties": false,
+        "properties": {
+          "emails": {
+            "description": "Mail addresses",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Contact id",
+            "type": "string"
+          },
+          "name": {
+            "description": "Full name",
+            "type": "string"
+          },
+          "organization": {
+            "description": "Organization",
+            "type": "string"
+          },
+          "phones": {
+            "description": "Phone numbers",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "emails",
+          "phones"
+        ],
+        "type": "object"
+      },
+      "ContactChange": {
+        "additionalProperties": false,
+        "properties": {
+          "emails": {
+            "description": "The mail addresses, replacing the old ones",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "New full name",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "organization": {
+            "description": "New organization; empty removes it",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "phones": {
+            "description": "The phone numbers, replacing the old ones",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Decide-senderRequest": {
@@ -449,6 +623,149 @@
         },
         "type": "object"
       },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "allDay": {
+            "description": "True for an event without a time of day",
+            "type": "boolean"
+          },
+          "attendees": {
+            "description": "Everyone invited, the organizer included",
+            "items": {
+              "$ref": "#/components/schemas/Attendee"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "calendarIds": {
+            "description": "The calendars it is in",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "Description, plain text",
+            "type": "string"
+          },
+          "end": {
+            "description": "End (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "Event id; an event in a calendar someone shared with you has its account in front: account.id. In a list with recurring events, an occurrence has an id of its own",
+            "type": "string"
+          },
+          "location": {
+            "description": "Where",
+            "type": "string"
+          },
+          "organizer": {
+            "description": "Address of the organizer, for an event with attendees",
+            "type": "string"
+          },
+          "privacy": {
+            "description": "public, private (others see busy time only) or secret (written by another app; counts as free time)",
+            "type": "string"
+          },
+          "recurring": {
+            "description": "True for an event that repeats",
+            "type": "boolean"
+          },
+          "start": {
+            "description": "Start (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "IANA time zone the event was planned in; empty for an all-day or floating event",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title; empty for a colleague's private event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "calendarIds",
+          "title",
+          "start",
+          "end",
+          "privacy"
+        ],
+        "type": "object"
+      },
+      "EventChange": {
+        "additionalProperties": false,
+        "properties": {
+          "addAttendees": {
+            "description": "People to invite as well; each gets an invitation",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "maxItems": 19,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "New description; empty removes it",
+            "maxLength": 100000,
+            "type": "string"
+          },
+          "end": {
+            "description": "New end (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "location": {
+            "description": "New location; empty removes it",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "private": {
+            "description": "true: busy time only for colleagues; false: public",
+            "type": "boolean"
+          },
+          "removeAttendees": {
+            "description": "Addresses to take off the event; each gets a cancellation",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "start": {
+            "description": "New start (RFC 3339); without end the event keeps its length",
+            "format": "date-time",
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "New IANA time zone",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "title": {
+            "description": "New title",
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "File": {
         "additionalProperties": false,
         "properties": {
@@ -587,6 +904,95 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "Free": {
+        "additionalProperties": false,
+        "properties": {
+          "people": {
+            "description": "Each person's busy time, you first",
+            "items": {
+              "$ref": "#/components/schemas/Busy"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "slots": {
+            "description": "Periods within the working day when everyone is free for at least minutes, earliest first, at most 50",
+            "items": {
+              "$ref": "#/components/schemas/Period"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "slots",
+          "people"
+        ],
+        "type": "object"
+      },
+      "FreeQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "Start of the period to search (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "before": {
+            "description": "End of the period to search (RFC 3339), at most 8 weeks after after",
+            "format": "date-time",
+            "type": "string"
+          },
+          "dayEnd": {
+            "description": "End of the working day, HH:MM; default 17:00",
+            "pattern": "^([01][0-9]|2[0-4]):[0-5][0-9]$",
+            "type": "string"
+          },
+          "dayStart": {
+            "description": "Start of the working day, HH:MM; default 09:00",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "type": "string"
+          },
+          "minutes": {
+            "description": "Length of the meeting in minutes; default 30",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 5,
+            "type": "integer"
+          },
+          "people": {
+            "description": "Addresses of colleagues on this instance; you are always included",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 19,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "timeZone": {
+            "description": "IANA time zone of the working day; default Europe/Amsterdam",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "weekends": {
+            "description": "true: Saturday and Sunday count as working days too",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "people",
+          "after",
+          "before"
         ],
         "type": "object"
       },
@@ -776,6 +1182,44 @@
         ],
         "type": "object"
       },
+      "List-calendarsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Your own first",
+            "items": {
+              "$ref": "#/components/schemas/Cal"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "List-contactsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "By name",
+            "items": {
+              "$ref": "#/components/schemas/Contact"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "List-draftsResponse": {
         "additionalProperties": false,
         "properties": {
@@ -783,6 +1227,25 @@
             "description": "Newest first",
             "items": {
               "$ref": "#/components/schemas/DraftSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "List-eventsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "By start",
+            "items": {
+              "$ref": "#/components/schemas/Event"
             },
             "type": [
               "array",
@@ -1156,6 +1619,110 @@
         ],
         "type": "object"
       },
+      "NewContact": {
+        "additionalProperties": false,
+        "properties": {
+          "emails": {
+            "description": "Mail addresses",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Full name",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "organization": {
+            "description": "Organization",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "phones": {
+            "description": "Phone numbers",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "NewEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "attendees": {
+            "description": "People to invite; each gets an invitation by mail and answers it",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "maxItems": 19,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "calendar": {
+            "description": "Calendar id from list-calendars; default: your default calendar",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "description": {
+            "description": "Description, plain text",
+            "maxLength": 100000,
+            "type": "string"
+          },
+          "end": {
+            "description": "End (RFC 3339), after start",
+            "format": "date-time",
+            "type": "string"
+          },
+          "location": {
+            "description": "Where",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "private": {
+            "description": "true: colleagues who see your calendar see busy time only",
+            "type": "boolean"
+          },
+          "start": {
+            "description": "Start (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "IANA time zone the event is planned in, such as Europe/Amsterdam (the default)",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "title": {
+            "description": "Title",
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
       "Outcome": {
         "additionalProperties": false,
         "properties": {
@@ -1170,6 +1737,30 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "Period": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "End (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "start": {
+            "description": "Start (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "description": "Busy time: the event's title, only where its calendar is shared with you and the event is not private",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
         ],
         "type": "object"
       },
@@ -1341,6 +1932,24 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "Respond-eventRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "description": "Your answer",
+            "enum": [
+              "accepted",
+              "declined",
+              "tentative"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
         ],
         "type": "object"
       },
@@ -2225,6 +2834,558 @@
         "summary": "Read the audit log",
         "tags": [
           "Audit"
+        ]
+      }
+    },
+    "/api/v1/calendar/calendars": {
+      "get": {
+        "operationId": "list-calendars",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List-calendarsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List calendars: your own and those shared with you",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar/events": {
+      "get": {
+        "description": "Every event between after and before in your own calendars and those shared with you, by start; recurring events as their occurrences. A colleague's private event comes back as busy time only: start, end and privacy, without title, location, description or attendees.",
+        "operationId": "list-events",
+        "parameters": [
+          {
+            "description": "Start of the period (RFC 3339)",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "required": true,
+            "schema": {
+              "description": "Start of the period (RFC 3339)",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of the period (RFC 3339), at most a year after after",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "required": true,
+            "schema": {
+              "description": "End of the period (RFC 3339), at most a year after after",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this calendar, by its id from list-calendars",
+            "explode": false,
+            "in": "query",
+            "name": "calendar",
+            "schema": {
+              "description": "Only this calendar, by its id from list-calendars",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List-eventsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List events in a period",
+        "tags": [
+          "Calendar"
+        ]
+      },
+      "post": {
+        "description": "You organize the event; every attendee gets an invitation by mail, with links to answer it, and an invitee on this instance finds it in their calendar at once. private makes it busy time only for colleagues.",
+        "operationId": "create-event",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create an event and invite its attendees",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar/events/{id}": {
+      "delete": {
+        "description": "For an event you organize, every attendee gets a cancellation by mail.",
+        "operationId": "delete-event",
+        "parameters": [
+          {
+            "description": "Event id, as list-events gives it",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Event id, as list-events gives it",
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete an event",
+        "tags": [
+          "Calendar"
+        ]
+      },
+      "get": {
+        "operationId": "read-event",
+        "parameters": [
+          {
+            "description": "Event id, as list-events gives it",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Event id, as list-events gives it",
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read an event",
+        "tags": [
+          "Calendar"
+        ]
+      },
+      "patch": {
+        "description": "Fields left out stay as they are; a new start without an end moves the event and keeps its length. The attendees get the update by mail. When the time changes, every attendee but the organizer is asked again (needs-action). An added attendee gets an invitation, a removed one a cancellation.",
+        "operationId": "update-event",
+        "parameters": [
+          {
+            "description": "Event id, as list-events gives it",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Event id, as list-events gives it",
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change or move an event",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar/events/{id}/respond": {
+      "post": {
+        "description": "Takes the invitation in your own calendar; the organizer gets the answer.",
+        "operationId": "respond-event",
+        "parameters": [
+          {
+            "description": "Event id, as list-events gives it",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Event id, as list-events gives it",
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Respond-eventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Answer an invitation",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar/free-time": {
+      "post": {
+        "description": "Reads the busy time of you and the given colleagues on this instance in one request, and returns the periods within the working day (09:00 to 17:00, Monday to Friday, Europe/Amsterdam by default) when everyone is free for at least minutes. Every colleague's busy time is readable; a title comes only from a calendar shared with you. Changes nothing.",
+        "operationId": "find-free-time",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreeQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Free"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Find when several people are free",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/api/v1/contacts": {
+      "get": {
+        "description": "The contacts in your own address books, by name; with q, those whose name, address, phone or organization holds it. A contact added a moment ago may take a second to show up in a search.",
+        "operationId": "list-contacts",
+        "parameters": [
+          {
+            "description": "Words to find",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words to find",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List-contactsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List or search contacts",
+        "tags": [
+          "Contacts"
+        ]
+      },
+      "post": {
+        "description": "Adds it to your default address book, which phone and desktop apps see over CardDAV.",
+        "operationId": "create-contact",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewContact"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add a contact",
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
+    "/api/v1/contacts/{id}": {
+      "get": {
+        "operationId": "read-contact",
+        "parameters": [
+          {
+            "description": "Contact id, as list-contacts gives it",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Contact id, as list-contacts gives it",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read a contact",
+        "tags": [
+          "Contacts"
+        ]
+      },
+      "patch": {
+        "description": "Fields left out stay as they are; a list given replaces the old one.",
+        "operationId": "update-contact",
+        "parameters": [
+          {
+            "description": "Contact id, as list-contacts gives it",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Contact id, as list-contacts gives it",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change a contact",
+        "tags": [
+          "Contacts"
         ]
       }
     },

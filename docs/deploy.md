@@ -125,6 +125,9 @@ What the install sets up:
 - **Domain** `<domain>` with automatic DKIM management, **hostname** `<hostname>` as the server's
   default host name, and a **console log tracer** in place of the default log file, so
   `kubectl --context rancher-desktop -n fluyo logs deploy/stalwart` shows the server log.
+- **Calendars**: directory queries on (`allowDirectoryQueries` in `x:Sharing`), so Fluyo finds a
+  colleague's calendar by address, and `httpRsvpUrl` in `x:CalendarScheduling` set to
+  `<public URL>/calendar/rsvp`, so the answer links in invitations open the instance.
 
 Read the admin password when you need it, for example for the web admin:
 

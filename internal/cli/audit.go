@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/calendar"
 	"github.com/felixfaassen/fluyo/internal/client"
 	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/jmap"
@@ -56,6 +57,9 @@ func (a *app) serveConfig(server, data string) (apiserver.Config, error) {
 		},
 		Open: func(tok string) apiserver.Mailer {
 			return mail.New(&jmap.Client{HTTP: a.http, Server: server, Token: tok}).WithStories(stories)
+		},
+		Calendar: func(tok string) apiserver.Calendar {
+			return calendar.New(&jmap.Client{HTTP: a.http, Server: server, Token: tok})
 		},
 		Who: who, Log: log, Grants: grants,
 	}, nil

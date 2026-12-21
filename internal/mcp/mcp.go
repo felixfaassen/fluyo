@@ -1,4 +1,4 @@
-// Package mcp serves the Fluyo API's Mail, Triage and Manage operations as MCP tools at /mcp. A tool
+// Package mcp serves the Fluyo API's mail, triage, calendar and contact operations as MCP tools at /mcp. A tool
 // call is an in-process request to the API with the caller's own token, so it is authenticated,
 // grant-checked and audited exactly like any other client's call, as client mcp.
 package mcp
@@ -132,6 +132,43 @@ var tools = []tool{
 	{name: "list_folder", ops: []string{"list-folder"}, readOnly: true, desc: "List a folder from list_folders by conversation, newest first, like list_stream."},
 	{name: "empty_trash", ops: []string{"empty-trash"}, desc: "Delete every message in the trash for good. There is no undo: only call it when the user " +
 		"asked to empty the trash in so many words, and say how many messages went."},
+	{name: "list_calendars", ops: []string{"list-calendars"}, readOnly: true, desc: "List the user's calendars and those colleagues shared " +
+		"with them, with owner and whether they may change it. Each id is what list_events and create_event take as calendar."},
+	{name: "list_events", ops: []string{"list-events"}, readOnly: true, desc: "List the events between after and before (RFC 3339) in every " +
+		"calendar the user can read, or one calendar, by start, with attendees and their answers. A colleague's private event comes back as " +
+		"busy time only, without title. Each id is what read_event, update_event, delete_event and respond_event take."},
+	{name: "read_event", ops: []string{"read-event"}, readOnly: true, desc: "Read one event by the id list_events gave."},
+	{name: "find_free_time", ops: []string{"find-free-time"}, readOnly: true, desc: "Find when the user and colleagues on this instance are " +
+		"all free, in one call: give their addresses (search_contacts finds an address by name), the period, and the meeting length in minutes. " +
+		"Returns the free periods within the working day (09:00 to 17:00, Monday to Friday, Europe/Amsterdam unless given) and each person's " +
+		"busy time. Use it before create_event to pick a time."},
+	{name: "create_event", ops: []string{"create-event"}, desc: "Create an event in the user's calendar. Every attendee gets an invitation " +
+		"by mail, so only invite whom the user asked for, at a time they agreed to or find_free_time showed free. private true makes it busy " +
+		"time only for colleagues. Times are RFC 3339; timeZone defaults to Europe/Amsterdam."},
+	{name: "update_event", ops: []string{"update-event"}, desc: "Change or move an event the user organizes: a new start without an end " +
+		"keeps its length. The attendees get the update by mail; when the time changes they are asked to answer again. addAttendees invites " +
+		"more people, removeAttendees cancels for them. Only change what the user asked for."},
+	{name: "delete_event", ops: []string{"delete-event"}, desc: "Delete an event; for one the user organizes every attendee gets a cancellation. " +
+		"Only when the user asked for it."},
+	{name: "respond_event", ops: []string{"respond-event"}, desc: "Answer an invitation in the user's calendar: accepted, declined or tentative. " +
+		"The organizer gets the answer. Only answer as the user said."},
+	{name: "search_contacts", ops: []string{"list-contacts"}, readOnly: true, desc: "Find the user's contacts by words in their name, address, " +
+		"phone or organization, by name; without q, list them all. Use it to turn a name into an address."},
+	{name: "read_contact", ops: []string{"read-contact"}, readOnly: true, desc: "Read one contact by the id search_contacts gave."},
+	{name: "add_contact", ops: []string{"create-contact"}, desc: "Add a contact to the user's address book. Only when the user asked for it."},
+	{name: "edit_contact", ops: []string{"update-contact"}, desc: "Change a contact; fields left out stay, a list given replaces the old one. " +
+		"Only when the user asked for it."},
+}
+
+// lister names the tool whose result holds the ids tool takes.
+func lister(tool string) string {
+	switch {
+	case strings.Contains(tool, "event"):
+		return "list_events"
+	case strings.Contains(tool, "contact"):
+		return "search_contacts"
+	}
+	return "list_stream or search"
 }
 
 // manageDesc completes the description of a tool that acts on whole conversations.
@@ -370,7 +407,7 @@ func (c Config) call(d def) sdk.ToolHandler {
 			}
 		}
 		if strings.Contains(path, "{") {
-			return instruction("%s needs an id. Call list_stream or search first and use an id from its result.", d.spec.name), nil
+			return instruction("%s needs an id. Call %s first and use an id from its result.", d.spec.name, lister(d.spec.name)), nil
 		}
 		if len(q) > 0 {
 			path += "?" + q.Encode()
@@ -422,7 +459,11 @@ func failure(name, rid string, rec *httptest.ResponseRecorder, args map[string]a
 			"may do with `fluyo agent grant`. Do not try another way.", name, rid)
 	case http.StatusNotFound:
 		if id, ok := args["id"]; ok {
-			return instruction("No message with id %v. Call list_stream or search first and use an id from its result.", id)
+			what := "message"
+			if l := lister(name); l != "list_stream or search" {
+				what = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(l, "list_"), "search_"), "s")
+			}
+			return instruction("No %s with id %v. Call %s first and use an id from its result.", what, id, lister(name))
 		}
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
 		var p struct {

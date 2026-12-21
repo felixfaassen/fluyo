@@ -18,7 +18,7 @@ import (
 
 // Scopes requested at registration and at device authorization; Stalwart refuses a scope at
 // /auth/device that the client did not list at registration.
-const Scopes = "openid offline_access urn:ietf:params:oauth:scope:mail"
+const Scopes = "openid offline_access urn:ietf:params:oauth:scope:mail urn:ietf:params:oauth:scope:calendars urn:ietf:params:oauth:scope:contacts"
 
 // WebScopes adds Stalwart's security scope for the server-held web session only: with it the
 // session creates the person's scheduler key (Remind me). CLI and agent tokens keep Scopes.

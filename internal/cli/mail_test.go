@@ -50,7 +50,8 @@ func newAPI(f *fakeStalwart) http.Handler {
 		f.t.Fatal(err)
 	}
 	c := apiserver.Config{
-		Open: func(tok string) apiserver.Mailer { return &stubMail{f, tok} },
+		Open:     func(tok string) apiserver.Mailer { return &stubMail{f, tok} },
+		Calendar: func(tok string) apiserver.Calendar { return &stubCal{f, tok} },
 		Who: func(context.Context, string) (apiserver.Identity, error) {
 			return apiserver.Identity{User: "bob@example.com", ClientID: "tester-client"}, nil
 		},
@@ -65,7 +66,7 @@ func newAPI(f *fakeStalwart) http.Handler {
 	// The tests send Fluyo-Agent: tester, so the token's client is bound to tester with every operation.
 	var all []string
 	for _, p := range api.OpenAPI().Paths {
-		for _, o := range []*huma.Operation{p.Get, p.Put, p.Post, p.Delete} {
+		for _, o := range []*huma.Operation{p.Get, p.Put, p.Post, p.Delete, p.Patch} {
 			if o != nil {
 				all = append(all, o.OperationID)
 			}

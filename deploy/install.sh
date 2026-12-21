@@ -117,6 +117,27 @@ if [ "$others" != "[]" ]; then
 fi
 [ "$stdout" -eq 0 ] || [ "$others" != "[]" ] || printf 'unchanged: tracer Stdout\n'
 
+# 7b. Calendars: colleagues find each other's principal by address (Fluyo's find-free-time looks a
+# colleague up with Principal/query), and the answer links in invitations point at the public URL
+# instead of the server hostname (docs/architecture.md, Calendar and contacts).
+RSVP_URL="$PUBLIC_URL/calendar/rsvp"
+r=$(jmap "$AUTH" '[["x:Sharing/get",{"ids":["singleton"],"properties":["allowDirectoryQueries"]},"0"]]')
+if [ "$(printf '%s' "$r" | jq -r '.methodResponses[0][1].list[0].allowDirectoryQueries')" = true ]; then
+  printf 'unchanged: directory queries\n'
+else
+  jmap "$AUTH" '[["x:Sharing/set",{"update":{"singleton":{"allowDirectoryQueries":true}}},"0"]]' >/dev/null
+  printf 'changed: directory queries on\n'
+  reload=yes
+fi
+r=$(jmap "$AUTH" '[["x:CalendarScheduling/get",{"ids":["singleton"],"properties":["httpRsvpUrl"]},"0"]]')
+if [ "$(printf '%s' "$r" | jq -r '.methodResponses[0][1].list[0].httpRsvpUrl // ""')" = "$RSVP_URL" ]; then
+  printf 'unchanged: RSVP URL %s\n' "$RSVP_URL"
+else
+  jmap "$AUTH" "$(jq -nc --arg u "$RSVP_URL" '[["x:CalendarScheduling/set",{"update":{"singleton":{"httpRsvpUrl":$u}}},"0"]]')" >/dev/null
+  printf 'changed: RSVP URL %s\n' "$RSVP_URL"
+  reload=yes
+fi
+
 if [ "$reload" = yes ]; then
   jmap "$AUTH" '[["x:Action/set",{"create":{"r":{"@type":"ReloadSettings"}}},"0"]]' >/dev/null
   printf 'reloaded: settings\n'

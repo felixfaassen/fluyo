@@ -1,0 +1,102 @@
+package client
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/felixfaassen/fluyo/internal/calendar"
+)
+
+// Calendars lists the user's own calendars and those shared with them.
+func (c *Client) Calendars(ctx context.Context) ([]calendar.Cal, []byte, error) {
+	var out struct{ Items []calendar.Cal }
+	raw, err := c.do(ctx, "list-calendars", "", http.MethodGet, "/calendar/calendars", nil, &out)
+	return out.Items, raw, err
+}
+
+// Events lists the events between after and before, in calendarID or in every calendar.
+func (c *Client) Events(ctx context.Context, after, before time.Time, calendarID string) ([]calendar.Event, []byte, error) {
+	q := url.Values{"after": {after.Format(time.RFC3339)}, "before": {before.Format(time.RFC3339)}}
+	if calendarID != "" {
+		q.Set("calendar", calendarID)
+	}
+	var out struct{ Items []calendar.Event }
+	raw, err := c.do(ctx, "list-events", "", http.MethodGet, "/calendar/events?"+q.Encode(), nil, &out)
+	return out.Items, raw, err
+}
+
+// Event reads one event.
+func (c *Client) Event(ctx context.Context, id string) (calendar.Event, []byte, error) {
+	var out calendar.Event
+	raw, err := c.do(ctx, "read-event", id, http.MethodGet, "/calendar/events/"+url.PathEscape(id), nil, &out)
+	return out, raw, err
+}
+
+// CreateEvent creates an event and invites its attendees.
+func (c *Client) CreateEvent(ctx context.Context, n calendar.NewEvent) (calendar.Event, []byte, error) {
+	var out calendar.Event
+	raw, err := c.do(ctx, "create-event", "", http.MethodPost, "/calendar/events", n, &out)
+	return out, raw, err
+}
+
+// UpdateEvent changes or moves an event.
+func (c *Client) UpdateEvent(ctx context.Context, id string, ch calendar.EventChange) (calendar.Event, []byte, error) {
+	var out calendar.Event
+	raw, err := c.do(ctx, "update-event", id, http.MethodPatch, "/calendar/events/"+url.PathEscape(id), ch, &out)
+	return out, raw, err
+}
+
+// DeleteEvent deletes an event; attendees get a cancellation.
+func (c *Client) DeleteEvent(ctx context.Context, id string) error {
+	_, err := c.do(ctx, "delete-event", id, http.MethodDelete, "/calendar/events/"+url.PathEscape(id), nil, nil)
+	return err
+}
+
+// Respond answers an invitation: accepted, declined or tentative.
+func (c *Client) Respond(ctx context.Context, id, status string) (calendar.Event, []byte, error) {
+	var out calendar.Event
+	raw, err := c.do(ctx, "respond-event", id, http.MethodPost, "/calendar/events/"+url.PathEscape(id)+"/respond",
+		map[string]string{"status": status}, &out)
+	return out, raw, err
+}
+
+// FreeTime finds when the user and the people are free together.
+func (c *Client) FreeTime(ctx context.Context, q calendar.FreeQuery) (calendar.Free, []byte, error) {
+	var out calendar.Free
+	raw, err := c.do(ctx, "find-free-time", "", http.MethodPost, "/calendar/free-time", q, &out)
+	return out, raw, err
+}
+
+// Contacts lists the contacts, or those holding text.
+func (c *Client) Contacts(ctx context.Context, text string) ([]calendar.Contact, []byte, error) {
+	path := "/contacts"
+	if text != "" {
+		path += "?" + url.Values{"q": {text}}.Encode()
+	}
+	var out struct{ Items []calendar.Contact }
+	raw, err := c.do(ctx, "list-contacts", "", http.MethodGet, path, nil, &out)
+	return out.Items, raw, err
+}
+
+// Contact reads one contact.
+func (c *Client) Contact(ctx context.Context, id string) (calendar.Contact, []byte, error) {
+	var out calendar.Contact
+	raw, err := c.do(ctx, "read-contact", id, http.MethodGet, "/contacts/"+url.PathEscape(id), nil, &out)
+	return out, raw, err
+}
+
+// AddContact adds a contact to the default address book.
+func (c *Client) AddContact(ctx context.Context, n calendar.NewContact) (calendar.Contact, []byte, error) {
+	var out calendar.Contact
+	raw, err := c.do(ctx, "create-contact", "", http.MethodPost, "/contacts", n, &out)
+	return out, raw, err
+}
+
+// EditContact changes a contact.
+func (c *Client) EditContact(ctx context.Context, id string, ch calendar.ContactChange) (calendar.Contact, []byte, error) {
+	var out calendar.Contact
+	raw, err := c.do(ctx, "update-contact", id, http.MethodPatch, "/contacts/"+url.PathEscape(id), ch, &out)
+	return out, raw, err
+}
