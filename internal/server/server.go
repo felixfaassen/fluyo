@@ -172,8 +172,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerOffers(api, c)
 	registerAdmin(api, c)
 	if c.Web != nil {
-		c.Web.admin = c.isAdmin
-		c.Web.Register(mux)
+		c.Web.Register(mux, c.isAdmin)
 	}
 	if c.Drive != nil {
 		mux.Handle("/dav/drive/", c.Drive)

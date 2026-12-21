@@ -37,7 +37,6 @@ type Web struct {
 	Who        Who
 	Now        func() time.Time
 
-	admin    func(user string) bool // New sets it: whether user may change the settings for everyone
 	mu       sync.Mutex
 	oc       *oidc.Client
 	pending  map[string]pendingLogin // by state
@@ -113,15 +112,15 @@ func (w *Web) setCookie(rw http.ResponseWriter, name, value, path string, maxAge
 	})
 }
 
-// Register adds the /auth routes to mux.
-func (w *Web) Register(mux *http.ServeMux) {
+// Register adds the /auth routes to mux; admin says whether a person is a Fluyo admin, for /auth/me.
+func (w *Web) Register(mux *http.ServeMux, admin func(user string) bool) {
 	if w.sessions == nil {
 		w.pending, w.sessions = map[string]pendingLogin{}, map[string]*session{}
 	}
 	mux.HandleFunc("GET /auth/login", w.login)
 	mux.HandleFunc("GET /auth/callback", w.callback)
 	mux.HandleFunc("POST /auth/logout", w.logout)
-	mux.HandleFunc("GET /auth/me", w.me)
+	mux.HandleFunc("GET /auth/me", func(rw http.ResponseWriter, r *http.Request) { w.me(rw, r, admin) })
 }
 
 func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
@@ -247,7 +246,7 @@ func (w *Web) token(r *http.Request) (string, string, bool) {
 	return s.tok.AccessToken, s.user, true
 }
 
-func (w *Web) me(rw http.ResponseWriter, r *http.Request) {
+func (w *Web) me(rw http.ResponseWriter, r *http.Request, admin func(string) bool) {
 	_, user, ok := w.token(r)
 	if !ok {
 		http.Error(rw, "not signed in", http.StatusUnauthorized)
@@ -255,7 +254,7 @@ func (w *Web) me(rw http.ResponseWriter, r *http.Request) {
 	}
 	rw.Header().Set("Content-Type", "application/json")
 	// admin only decides whether the web app shows the Admin page; every admin operation checks again.
-	_ = json.NewEncoder(rw).Encode(map[string]any{"user": user, "admin": w.admin != nil && w.admin(user)})
+	_ = json.NewEncoder(rw).Encode(map[string]any{"user": user, "admin": admin != nil && admin(user)})
 }
 
 func (w *Web) logout(rw http.ResponseWriter, r *http.Request) {
