@@ -16,7 +16,10 @@ async function stub(page: Page, admin: boolean) {
   const renderHTML = (h: HTMLSignature) => h.mode === "code" ? fill((h.code ?? "").replaceAll("{logo}", "/signature/logo?v=1")) : h.mode !== "blocks" ? "" :
     [...(h.lines ?? []).map((l) => (l.bold ? `<b>${fill(l.text)}</b>` : fill(l.text))), ...(h.links ?? []).map((k) => `<a href="${k.url}">${k.text}</a>`)].join("<br>");
   const body = () => ({ ...st, accountName: "Noor Bakker", email: "noor@x.test", signature: render(), signatureHtml: renderHTML(st.html), admin, people: ["daan@x.test"] });
-  await page.route("**/auth/me", (r) => json(r, { user: "noor@x.test" }));
+  await page.route("**/auth/me", (r) => json(r, { user: "noor@x.test", admin }));
+  await page.route("**/api/v1/admin/booking", (r) => admin
+    ? json(r, { allowed: true, maxAheadDays: 56, minNoticeMinutes: 0, outsideAgents: true })
+    : json(r, { detail: "only a Fluyo admin may read or change the settings for everyone" }, 403));
   await page.route("**/api/v1/mail/streams/*", (r) => json(r, { items: [] }));
   await page.route("**/api/v1/mail/folders", (r) => json(r, { items: [] }));
   await page.route("**/api/v1/mail/drafts**", (r) => (r.request().method() === "GET" ? json(r, { items: [] }) : json(r, { id: "d1" }, 201)));
@@ -42,7 +45,7 @@ async function stub(page: Page, admin: boolean) {
 
 test("the admin sets the template, a person fills in their role, New message shows the line and sends without it", async ({ page }) => {
   const s = await stub(page, true);
-  await page.goto("/settings/signature/everyone");
+  await page.goto("/admin/signature");
   await expect(page.getByRole("heading", { name: "Signature", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Plain text" }).click();
   const tpl = page.getByTestId("signature-template");
@@ -54,7 +57,9 @@ test("the admin sets the template, a person fills in their role, New message sho
   await page.getByRole("button", { name: "Save for everyone" }).click();
   await expect.poll(() => s.st.template).toBe("{name}\n{role} · Bakker Advies\n{phone}");
 
-  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Admin", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Admin", exact: true })).toBeVisible();
+  await page.goto("/settings/signature");
   await expect(page.getByRole("heading", { name: "Your signature" })).toBeVisible();
   await page.getByLabel("Role").fill("Adviseur mobiliteit");
   await expect(page.getByTestId("signature-preview")).toHaveText("Noor Bakker\nAdviseur mobiliteit · Bakker Advies");
@@ -76,7 +81,7 @@ test("the admin sets the template, a person fills in their role, New message sho
 test("the admin builds the HTML signature from blocks, New message shows it read-only, a person copies it", async ({ page, context }) => {
   const s = await stub(page, true);
   s.st.template = "{name}\n{role} · Bakker Advies";
-  await page.goto("/settings/signature/everyone");
+  await page.goto("/admin/signature");
   await expect(page.getByRole("heading", { name: "No HTML signature yet" })).toBeVisible();
   await page.getByRole("button", { name: "Start from the plain-text signature" }).click();
   await expect(page.getByRole("textbox", { name: "Line 1" })).toHaveValue("{name}");
@@ -150,16 +155,19 @@ test("a logo that is too large is not added, with the reason", async ({ page }) 
   s.st.html = { mode: "blocks", lines: [{ text: "{name}", bold: true }] };
   await page.route("**/api/v1/settings/signature/logo", (r) =>
     json(r, { detail: "It is 1400 KB, and a logo can be 200 KB at most." }, 413));
-  await page.goto("/settings/signature/everyone");
+  await page.goto("/admin/signature");
   await page.getByTestId("logo-file").setInputFiles("e2e/fixtures/picture.png");
   await expect(page.getByRole("alert")).toContainText("picture.png is not added. It is 1400 KB");
 });
 
 test("a person who is not an admin cannot change the signature for everyone", async ({ page }) => {
   await stub(page, false);
-  await page.goto("/settings/signature/everyone");
-  await expect(page.getByRole("heading", { name: "Only an admin can change this" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save for everyone" })).toHaveCount(0);
+  for (const path of ["/settings/signature/everyone", "/admin/signature"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Only an admin can change this" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save for everyone" })).toHaveCount(0);
+    await expect(page.getByTestId("admin-template")).toHaveCount(0);
+  }
 });
 
 test("on phone, Sign out shows on Your signature while it fails to load", async ({ page }) => {

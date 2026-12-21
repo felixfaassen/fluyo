@@ -130,7 +130,7 @@
 </script>
 
 <div class="column wide">
-  <nav aria-label="Breadcrumb" class="t-small muted"><a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="focus">Settings</a> · Signature for everyone</nav>
+  <nav aria-label="Breadcrumb" class="t-small muted"><a href="/admin" onclick={(e) => nav(e, "/admin")} class="focus">Admin</a> · Signature for everyone</nav>
   <header class="head">
     <div class="title">
       <h1 class="t-display-xl page-title">Signature</h1>

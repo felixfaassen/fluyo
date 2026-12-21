@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import type { Booking, Made } from "../src/lib/api";
+import type { Booking, Made, Policy } from "../src/lib/api";
 
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -111,10 +111,10 @@ test("an unknown or switched-off page says so without detail", async ({ page }) 
 });
 
 test("the host turns the page on, picks lengths and hours, and sees who booked", async ({ page }) => {
-  const st: Booking & { link: string; ready: boolean; name: string } = {
+  const st: Booking & { link: string; ready: boolean; name: string; policy: Policy } = {
     on: false, title: "", lengths: [30], timeZone: "Europe/Amsterdam", bufferBefore: 15, bufferAfter: 15, noticeMinutes: 1440, aheadDays: 28, maxPerDay: 3,
     hours: { mon: [{ start: "09:00", end: "17:00" }], tue: [{ start: "09:00", end: "17:00" }], wed: [], thu: [], fri: [], sat: [], sun: [] },
-    link: "", ready: false, name: "Noor Bakker",
+    link: "", ready: false, name: "Noor Bakker", policy: { allowed: true, maxAheadDays: 56, minNoticeMinutes: 0, outsideAgents: true },
   };
   const saves: Booking[] = [];
   const made: Made[] = [

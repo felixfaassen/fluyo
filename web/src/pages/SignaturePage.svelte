@@ -125,7 +125,7 @@
     {/if}
 
     <p class="muted t-small">{#if !s.signatureHtml}Writing from Thunderbird or Outlook? Paste the same signature there; <span class="mono">fluyo signature show</span> prints it.{/if}
-      {#if s.admin}<a href="/settings/signature/everyone" onclick={(e) => nav(e, "/settings/signature/everyone")} class="focus">Change the signature for everyone</a>{/if}</p>
+      {#if s.admin}<a href="/admin#adm-sig" onclick={(e) => nav(e, "/admin#adm-sig")} class="focus">Change the signature for everyone on the Admin page</a>{/if}</p>
     <p class="t-small"><a href="/settings/booking" onclick={(e) => nav(e, "/settings/booking")} class="focus" data-testid="booking-settings-link">Your booking link</a>
       <span class="muted">{s.booking ? "On: people pick a time from your free hours." : "Let people pick a time from your free hours."}</span></p>
   {/if}

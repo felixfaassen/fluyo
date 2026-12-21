@@ -283,6 +283,20 @@ export interface BookingPage extends Booking {
   link: string;
   ready: boolean;
   name: string;
+  /** The organisation's booking policy; aheadDays and noticeMinutes above are already cut to it. */
+  policy: Policy;
+}
+
+/** The organisation's booking policy, set on the Admin page (calendar.Policy). */
+export interface Policy {
+  /** People may make a booking link and offer times in a mail. */
+  allowed: boolean;
+  /** Longest booking window in days, at most 56. */
+  maxAheadDays: number;
+  /** Shortest notice in minutes. */
+  minNoticeMinutes: number;
+  /** Outside agents may book through the API. */
+  outsideAgents: boolean;
 }
 
 export interface Period {
@@ -485,7 +499,8 @@ async function pileOne(pile: Pile, id: string, on = true, at?: Date): Promise<Ma
 }
 
 export const api = {
-  me: () => call<{ user: string }>("/auth/me"),
+  /** Who is signed in; admin decides whether the Admin page shows (every admin operation checks again). */
+  me: () => call<{ user: string; admin?: boolean }>("/auth/me"),
   logout: () => call<void>("/auth/logout", { method: "POST" }),
   list: async (stream: Stream, limit = 50) =>
     (await call<{ items: Summary[] }>(`${mail}/streams/${stream}?limit=${limit}`)).items,
@@ -596,6 +611,10 @@ export const api = {
     call<Signature>("/api/v1/settings/signature/logo", { method: "PUT", body: f, headers: { "Content-Type": "application/octet-stream" } }),
   deleteSignatureLogo: () => call<Signature>("/api/v1/settings/signature/logo", { method: "DELETE" }),
   booking: () => call<BookingPage>("/api/v1/settings/booking"),
+  /** The booking policy for everyone; anyone but an admin gets 403. */
+  policy: () => call<Policy>("/api/v1/admin/booking"),
+  /** Replaces the booking policy for everyone; anyone but an admin gets 403. */
+  setPolicy: (p: Policy) => call<Policy>("/api/v1/admin/booking", { method: "PUT", body: JSON.stringify(p) }),
   /** Replaces the booking page's settings; turning it on the first time makes the key that books for visitors. */
   setBooking: (b: Booking) => call<BookingPage>("/api/v1/settings/booking", { method: "PUT", body: JSON.stringify(b) }),
   /** Gives the booking page a new link; the old one answers 404 from then on. */
