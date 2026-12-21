@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/discover"
 	"github.com/felixfaassen/fluyo/internal/mcp"
 )
@@ -145,5 +147,93 @@ func TestAgentDefaultLeavesOutUndo(t *testing.T) {
 			"compose-info", "list-drafts", "save-draft", "read-draft", "delete-draft", "upload-attachment":
 			t.Errorf("the default agent grant holds %s", op)
 		}
+	}
+}
+
+// staleMCPClient gives cursor a client registered before calendars and contacts: Stalwart
+// refuses it the new scopes, and the next registration gets swc1.new-cursor.
+func staleMCPClient(t *testing.T, f *fakeStalwart, api string) {
+	t.Helper()
+	cfg, _ := config.Load()
+	cfg.MCPClients = map[string]map[string]string{cfg.Server: {"cursor": "swc1.old-cursor"}}
+	if api != "" {
+		cfg.API = api
+	}
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	f.stale = map[string]bool{"swc1.old-cursor": true}
+	f.next = "swc1.new-cursor"
+	f.calls = nil
+}
+
+// TestMCPLoginKeepsGrantOnStaleScope: re-registering a tool's client gives it a new client id,
+// and grants are bound to the client id. fluyo mcp login moves the agent's grant to the new id,
+// so the agent keeps its limits instead of acting with the user's full rights.
+func TestMCPLoginKeepsGrantOnStaleScope(t *testing.T) {
+	f, h := loggedIn(t)
+	if code := h.run("agent", "grant", "cursor", "--client", "swc1.old-cursor", "--allow", "list-stream,read-message"); code != 0 {
+		t.Fatalf("agent grant exit %d: %s", code, h.err.String())
+	}
+	staleMCPClient(t, f, "")
+	if code := h.run("mcp", "login", "--tool", "cursor"); code != 0 {
+		t.Fatalf("mcp login exit %d: %s", code, h.err.String())
+	}
+	if out := h.out.String(); !strings.Contains(out, "Agent cursor keeps its grant on the new client: list-stream, read-message") ||
+		strings.Contains(out, "Without a grant") {
+		t.Errorf("mcp login output:\n%s", out)
+	}
+	if cfg, _ := config.Load(); cfg.MCPClients[cfg.Server]["cursor"] != "swc1.new-cursor" {
+		t.Errorf("new client id not saved: %+v", cfg.MCPClients)
+	}
+	calls := strings.Join(f.calls, "\n")
+	if strings.Count(calls, "POST /auth/register") != 1 || strings.Count(calls, "POST /auth/device") != 2 {
+		t.Errorf("want one registration and two device flows:\n%s", calls)
+	}
+	if _, err := loadToken(mcpAccount(f.srv.URL, "cursor")); err != nil {
+		t.Errorf("tool token not saved: %v", err)
+	}
+	if code := h.run("agent", "list", "--json"); code != 0 {
+		t.Fatalf("agent list exit %d: %s", code, h.err.String())
+	}
+	var grants []audit.Grant
+	if err := json.Unmarshal(h.out.Bytes(), &grants); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, g := range grants {
+		if g.Name == "cursor" {
+			found = true
+			if g.Client != "swc1.new-cursor" || strings.Join(g.Allow, ",") != "list-stream,read-message" {
+				t.Errorf("grant not moved: %+v", g)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("grant cursor gone: %+v", grants)
+	}
+}
+
+// TestMCPLoginStopsWhenGrantsUnreadable: when the grants cannot be read, a new client would lose
+// the agent's grant without anyone noticing, so fluyo mcp login changes nothing and says why.
+func TestMCPLoginStopsWhenGrantsUnreadable(t *testing.T) {
+	f, h := loggedIn(t)
+	staleMCPClient(t, f, "http://127.0.0.1:1")
+	if code := h.run("mcp", "login", "--tool", "cursor"); code != 1 {
+		t.Fatalf("mcp login exit %d, want 1: %s", code, h.out.String())
+	}
+	if e := h.err.String(); !strings.Contains(e, "does not carry over to a new client") ||
+		!strings.Contains(e, "the agent acts as you, so nothing was changed") || !strings.Contains(e, "fluyo mcp login --tool cursor") ||
+		!strings.Contains(e, "fluyo agent grant") {
+		t.Errorf("error does not explain the grant:\n%s", e)
+	}
+	if cfg, _ := config.Load(); cfg.MCPClients[cfg.Server]["cursor"] != "swc1.old-cursor" {
+		t.Errorf("client changed: %+v", cfg.MCPClients)
+	}
+	if strings.Contains(strings.Join(f.calls, "\n"), "/auth/register") {
+		t.Errorf("registered a new client: %v", f.calls)
+	}
+	if _, err := loadToken(mcpAccount(f.srv.URL, "cursor")); err == nil {
+		t.Error("tool signed in without its grant")
 	}
 }

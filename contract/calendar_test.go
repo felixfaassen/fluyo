@@ -95,3 +95,32 @@ func TestCalendarMCP(t *testing.T) {
 }
 
 func urlTime(t time.Time) string { return strings.ReplaceAll(t.Format(time.RFC3339), "+", "%2B") }
+
+// TestOldScopeAPI: a token from a client registered before calendars and contacts (mail scope
+// only), as every CLI, MCP and web session holds until the person signs in again. Mail keeps
+// working although every JMAP request names the calendar capabilities, and calendar and contact
+// operations answer 401 "sign in again".
+func TestOldScopeAPI(t *testing.T) {
+	hc := httpClient(t, instanceTLS(t))
+	name := "calsc-" + randHex(3)
+	tok, _ := loginScope(t, hc, name, createAccount(t, hc, adminAuth(t), name), "", "openid offline_access urn:ietf:params:oauth:scope:mail")
+
+	call(t, tok, nil, "GET", "/api/v1/mail/streams/inbox", nil, 200, nil)
+	call(t, tok, nil, "GET", "/api/v1/mail/search?q=anything", nil, 200, nil)
+	t.Log("OK mail works with a token without the calendars and contacts scopes")
+
+	now := time.Now()
+	for _, path := range []string{
+		"/api/v1/calendar/events?after=" + urlTime(now) + "&before=" + urlTime(now.Add(24*time.Hour)),
+		"/api/v1/calendar/events/b",
+		"/api/v1/calendar/calendars",
+		"/api/v1/contacts",
+	} {
+		var problem struct{ Detail string }
+		call(t, tok, nil, "GET", path, nil, 401, &problem)
+		if !strings.Contains(problem.Detail, "sign in again to use calendars and contacts") {
+			t.Errorf("GET %s: %q", path, problem.Detail)
+		}
+	}
+	t.Log("OK list-events, read-event, list-calendars and list-contacts answer 401 sign in again")
+}

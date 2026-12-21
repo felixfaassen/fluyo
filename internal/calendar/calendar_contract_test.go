@@ -153,9 +153,14 @@ func TestCalendarContract(t *testing.T) {
 	})
 	t.Log("OK move: the other attendees are back to needs-action, in the organizer's and their own copy")
 
-	// An added attendee receives the invitation.
-	if _, err := a.cal.Update(ctx, ev.ID, calendar.EventChange{AddAttendees: []jmap.Address{{Email: c.addr}}}); err != nil {
+	// An added attendee receives the invitation; the user's own address, added too, stays the
+	// organizer only.
+	added, err := a.cal.Update(ctx, ev.ID, calendar.EventChange{AddAttendees: []jmap.Address{{Email: c.addr}, {Email: strings.ToUpper(a.addr)}}})
+	if err != nil {
 		t.Fatalf("Update (add attendee): %v", err)
+	}
+	if n := len(slices.DeleteFunc(slices.Clone(added.Attendees), func(x calendar.Attendee) bool { return x.Email != a.addr })); n != 1 {
+		t.Fatalf("the organizer is on the event %d times: %+v", n, added.Attendees)
 	}
 	cev := copyOf(t, c, title, from, to)
 	if status(cev, c.addr) != "needs-action" {

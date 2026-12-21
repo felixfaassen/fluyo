@@ -103,7 +103,9 @@ to the mail server directly.
 
 `fluyo calendar` and `fluyo contacts` are clients of the same API, like `fluyo mail`: each verb is
 one API call, audited like any other. Times are typed as `"2026-12-15 10:00"`, `2026-12-15` or RFC
-3339, in this machine's time zone unless `--tz` names one.
+3339, in this machine's time zone unless `--tz` names one. A new event and the working hours of
+`calendar free` take that zone too; when Go does not know this machine's zone by its IANA name, the
+server's default (Europe/Amsterdam) applies.
 
 | Verb | API operation |
 | --- | --- |
@@ -180,7 +182,10 @@ It opens the device link in the browser; after Allow, `fluyo mail list` and `flu
   host and port only, beside the system's roots.
 - The first login on a server registers a public client at its registration endpoint (Stalwart
   requires dynamic registration) and keeps the client id in the config file.
-- Scopes: `openid offline_access urn:ietf:params:oauth:scope:mail urn:ietf:params:oauth:scope:calendars urn:ietf:params:oauth:scope:contacts`. A client registered before calendars and contacts is refused those scopes (`invalid_scope`); `fluyo login` and `fluyo mcp login` then register a new client and sign in again.
+- Scopes: `openid offline_access urn:ietf:params:oauth:scope:mail urn:ietf:params:oauth:scope:calendars urn:ietf:params:oauth:scope:contacts`. A client registered before calendars and contacts is refused those scopes (`invalid_scope`); `fluyo login` and `fluyo mcp login` then register a new client and sign in again. The new
+  client has a new client id, and an agent grant is bound to the client id, so `fluyo mcp login`
+  first moves every grant on the old id to the new one. When it cannot read the grants (the Fluyo
+  API does not answer), it stops before changing anything and says how to grant again.
 - An expired access token is refreshed with the refresh token on the next command. When the
   refresh fails, the command asks for `fluyo login` again.
 - `fluyo logout` revokes the grant: Stalwart's end-session endpoint revokes nothing, while

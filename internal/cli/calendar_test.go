@@ -98,12 +98,15 @@ func TestCalendarVerbs(t *testing.T) {
 		{[]string{"calendar", "show", "b"}, `Event "b"`, "Attendee:  ines@example.com  needs-action"},
 		{[]string{"calendar", "create", "--title", "Kickoff", "--start", "2026-12-15 10:00", "--minutes", "60", "--tz", "Europe/Amsterdam", "--attendee", "Ines <ines@example.com>", "--private"},
 			`Create {"title":"Kickoff","start":"2026-12-15T10:00:00+01:00","end":"2026-12-15T11:00:00+01:00","timeZone":"Europe/Amsterdam","private":true,"attendees":[{"name":"Ines","email":"ines@example.com"}]}`, "Id:        b"},
+		// Without --tz the event keeps this machine's zone.
+		{[]string{"calendar", "create", "--title", "Standup", "--start", "2026-12-15 09:00", "--minutes", "15"},
+			`Create {"title":"Standup","start":"2026-12-15T09:00:00Z","end":"2026-12-15T09:15:00Z","timeZone":"UTC"}`, "Id:        b"},
 		{[]string{"calendar", "move", "b", "--start", "2026-12-15 14:00"}, `Update b {"start":"2026-12-15T14:00:00Z"}`, "Title:     Kickoff"},
 		{[]string{"calendar", "move", "b", "--title", "Review", "--remove", "ines@example.com", "--private=false"}, `Update b {"title":"Review","private":false,"removeAttendees":["ines@example.com"]}`, ""},
 		{[]string{"calendar", "delete", "b"}, `Delete "b"`, "Deleted b"},
 		{[]string{"calendar", "respond", "b", "tentative"}, `Respond b "tentative"`, "Id:        b"},
 		{[]string{"calendar", "free", "ines@example.com", "ruben@example.com", "--from", "2026-12-14", "--to", "2026-12-19", "--minutes", "60"},
-			`FreeTime {"people":["ines@example.com","ruben@example.com"],"after":"2026-12-14T00:00:00Z","before":"2026-12-19T00:00:00Z","minutes":60,"dayStart":"09:00","dayEnd":"17:00"}`, "Tue 15 Dec 09:00–10:00"},
+			`FreeTime {"people":["ines@example.com","ruben@example.com"],"after":"2026-12-14T00:00:00Z","before":"2026-12-19T00:00:00Z","minutes":60,"timeZone":"UTC","dayStart":"09:00","dayEnd":"17:00"}`, "Tue 15 Dec 09:00–10:00"},
 		{[]string{"contacts", "list"}, `Contacts ""`, "k  Ines de Wit  ines@example.com"},
 		{[]string{"contacts", "search", "ines"}, `Contacts "ines"`, "Ines de Wit"},
 		{[]string{"contacts", "show", "k"}, `Contact "k"`, "Name:         Ines de Wit"},
@@ -167,5 +170,30 @@ func TestCalendarCoversAPI(t *testing.T) {
 	}
 	if n != 12 {
 		t.Errorf("spec has %d calendar and contact operations, want 12", n)
+	}
+}
+
+// TestZoneName: an event takes this machine's zone when Go knows its IANA name, and the
+// server's default when it does not.
+func TestZoneName(t *testing.T) {
+	loc := time.Local
+	t.Cleanup(func() { time.Local = loc })
+	lisbon, err := time.LoadLocation("Europe/Lisbon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		local    *time.Location
+		tz, want string
+	}{
+		{lisbon, "", "Europe/Lisbon"},
+		{lisbon, "Asia/Tokyo", "Asia/Tokyo"},
+		{time.FixedZone("Local", 3600), "", ""},
+		{time.FixedZone("+0100", 3600), "", ""},
+	} {
+		time.Local = tc.local
+		if got := zoneName(tc.tz); got != tc.want {
+			t.Errorf("zoneName(%q) with Local %s = %q, want %q", tc.tz, tc.local, got, tc.want)
+		}
 	}
 }

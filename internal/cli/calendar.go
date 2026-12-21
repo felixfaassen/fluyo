@@ -125,6 +125,21 @@ func (c *mailCmd) isSet(name string) bool {
 	return set
 }
 
+// zoneName is the time zone to send with an event or a free-time query: tz, or else this
+// machine's zone when Go knows it by its IANA name. Empty leaves the choice to the server
+// (Europe/Amsterdam).
+func zoneName(tz string) string {
+	if tz != "" {
+		return tz
+	}
+	if n := time.Local.String(); n != "Local" {
+		if _, err := time.LoadLocation(n); err == nil {
+			return n
+		}
+	}
+	return ""
+}
+
 // when reads a time as people type it, in tz (empty: this machine's zone): 2026-12-15 10:00,
 // 2026-12-15T10:00, 2026-12-15, or RFC 3339.
 func when(s, tz string) (time.Time, error) {
@@ -285,7 +300,7 @@ func (a *app) calendarCreate(ctx context.Context, c *mailCmd) error {
 		return err
 	}
 	e, raw, err := cl.CreateEvent(ctx, calendar.NewEvent{Calendar: *c.cal.calID, Title: *c.cal.title, Start: start, End: end,
-		TimeZone: *c.cal.tz, Location: *c.cal.location, Description: *c.cal.desc, Private: *c.cal.private, Attendees: c.to})
+		TimeZone: zoneName(*c.cal.tz), Location: *c.cal.location, Description: *c.cal.desc, Private: *c.cal.private, Attendees: c.to})
 	return a.printEvent(c, e, raw, err)
 }
 
@@ -359,7 +374,7 @@ func (a *app) calendarFree(ctx context.Context, c *mailCmd) error {
 		return err
 	}
 	f, raw, err := cl.FreeTime(ctx, calendar.FreeQuery{People: c.args, After: from, Before: to, Minutes: *c.cal.minutes,
-		TimeZone: *c.cal.tz, DayStart: *c.cal.dayStart, DayEnd: *c.cal.dayEnd, Weekends: *c.cal.weekends})
+		TimeZone: zoneName(*c.cal.tz), DayStart: *c.cal.dayStart, DayEnd: *c.cal.dayEnd, Weekends: *c.cal.weekends})
 	if err != nil || *c.json {
 		return a.printJSON(raw, err)
 	}

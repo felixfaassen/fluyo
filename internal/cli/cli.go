@@ -241,7 +241,6 @@ func (a *app) login(ctx context.Context, args []string) error {
 	return nil
 }
 
-// deviceFlow shows the user the code to approve and waits for the token.
 // staleScope: the client was registered before Fluyo asked for its current scopes (calendars and
 // contacts came later), and Stalwart refuses a scope the client did not list at registration.
 func staleScope(err error) bool {
@@ -249,6 +248,7 @@ func staleScope(err error) bool {
 	return errors.As(err, &oe) && oe.Code == "invalid_scope"
 }
 
+// deviceFlow shows the user the code to approve and waits for the token.
 func (a *app) deviceFlow(ctx context.Context, oc *oidc.Client) (oidc.Token, error) {
 	d, err := oc.StartDevice(ctx)
 	if err != nil {

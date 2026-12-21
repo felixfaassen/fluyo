@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/client"
 	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/discover"
 	"github.com/felixfaassen/fluyo/internal/mcp"
@@ -305,12 +307,9 @@ func (a *app) mcpLogin(ctx context.Context, tool string) error {
 		return err
 	}
 	tok, err := a.deviceFlow(ctx, a.oidc(p, id))
+	var kept []audit.Grant
 	if staleScope(err) {
-		delete(cfg.MCPClients[cfg.Server], tool) // registered before calendars and contacts; register anew
-		if err := config.Save(cfg); err != nil {
-			return err
-		}
-		if id, err = a.mcpClient(ctx, p, tool); err != nil {
+		if id, kept, err = a.renewMCPClient(ctx, cfg, p, tool, id); err != nil {
 			return err
 		}
 		tok, err = a.deviceFlow(ctx, a.oidc(p, id))
@@ -321,10 +320,67 @@ func (a *app) mcpLogin(ctx context.Context, tool string) error {
 	if err := saveToken(mcpAccount(cfg.Server, tool), tok); err != nil {
 		return err
 	}
+	if len(kept) > 0 {
+		_, _ = fmt.Fprintf(a.out, "Signed in for %s with its own client %s.\n", tool, id)
+		for _, g := range kept {
+			_, _ = fmt.Fprintf(a.out, "Agent %s keeps its grant on the new client: %s\n", g.Name, dash(strings.Join(g.Allow, ", ")))
+		}
+		return nil
+	}
 	_, _ = fmt.Fprintf(a.out, "Signed in for %s with its own client %s.\n"+
 		"Without a grant it acts as you. To let it read and triage but not send, run:\n"+
 		"  fluyo agent grant %s --client %s --allow %s\n", tool, id, tool, id, agentDefault)
 	return nil
+}
+
+// renewMCPClient registers tool's client anew after Stalwart refused its scopes with
+// invalid_scope: the client was registered before calendars and contacts. Grants are bound to
+// the client id and the new registration gets a new one, so every grant on the old id moves to
+// the new id before the tool signs in. When the grants cannot be read it stops before changing
+// anything, and when a grant cannot be moved it stops before the sign-in: in both cases the
+// agent would otherwise act with the user's full rights.
+func (a *app) renewMCPClient(ctx context.Context, cfg config.Config, p oidc.Provider, tool, old string) (string, []audit.Grant, error) {
+	cl, err := a.apiClient(ctx, "")
+	var grants []audit.Grant
+	if err == nil {
+		grants, _, err = cl.Agents(ctx)
+	}
+	if err != nil {
+		if errors.Is(err, client.ErrUnauthorized) {
+			err = errors.New("not logged in or session expired; run `fluyo login`")
+		}
+		return "", nil, fmt.Errorf("%s's client %s has to be registered anew for calendars and contacts, "+
+			"and its agent grant could not be read: %w.\n"+
+			"A grant on %s does not carry over to a new client, and without a grant the agent acts as you, so nothing was changed. "+
+			"Once the Fluyo API answers, run `fluyo mcp login --tool %s` again: it moves the grant to the new client. "+
+			"Or grant the agent again yourself after that sign-in: fluyo agent grant <name> --client <new client id> --allow <op,...>",
+			tool, old, err, old, tool)
+	}
+	var kept []audit.Grant
+	for _, g := range grants {
+		if g.Client == old {
+			kept = append(kept, g)
+		}
+	}
+	delete(cfg.MCPClients[cfg.Server], tool)
+	if err := config.Save(cfg); err != nil {
+		return "", nil, err
+	}
+	id, err := a.mcpClient(ctx, p, tool)
+	if err != nil {
+		return "", nil, err
+	}
+	for i, g := range kept {
+		g.Client = id
+		if _, _, err := cl.Grant(ctx, g); err != nil {
+			return "", nil, fmt.Errorf("registered %s anew as client %s, but agent %s's grant could not be moved to it: %w.\n"+
+				"The grant on %s no longer applies and %s is not signed in. Grant the agent again first, then sign in:\n"+
+				"  fluyo agent grant %s --client %s --allow %s\n  fluyo mcp login --tool %s",
+				tool, id, g.Name, loginErr(err), old, tool, g.Name, id, strings.Join(g.Allow, ","), tool)
+		}
+		kept[i] = g
+	}
+	return id, kept, nil
 }
 
 // mcpToken returns tool's access token, refreshed when it has expired.

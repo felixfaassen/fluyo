@@ -159,12 +159,18 @@ func newest(t *testing.T, tok, query string) audit.Entry {
 // client name (agent) to get a client id of its own; empty registers as the fluyo CLI.
 func login(t *testing.T, hc *http.Client, user, password, agent string) (string, string) {
 	t.Helper()
+	return loginScope(t, hc, user, password, agent, "")
+}
+
+// loginScope is login with a client that registers and asks for scope (empty: oidc.Scopes).
+func loginScope(t *testing.T, hc *http.Client, user, password, agent, scope string) (string, string) {
+	t.Helper()
 	ctx := context.Background()
 	p, err := oidc.Discover(ctx, hc, base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	oc := &oidc.Client{HTTP: hc, Provider: p, Sleep: oidc.SleepCtx, Now: time.Now}
+	oc := &oidc.Client{HTTP: hc, Provider: p, Sleep: oidc.SleepCtx, Now: time.Now, Scope: scope}
 	if agent == "" {
 		oc.ClientID, err = oc.Register(ctx)
 	} else {

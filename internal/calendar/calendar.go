@@ -609,19 +609,26 @@ func (c *Calendar) Update(ctx context.Context, id string, ch EventChange) (Event
 		if err != nil {
 			return Event{}, err
 		}
-		if len(e.Participants) == 0 { // the first attendee makes the user the organizer
+		var add []jmap.Address
+		for _, a := range ch.AddAttendees {
+			if err := validAddress(a); err != nil {
+				return Event{}, err
+			}
+			if slices.Contains(me, strings.ToLower(a.Email)) {
+				continue // the user is the organizer, or already on the event
+			}
+			if slices.ContainsFunc(slices.Collect(maps.Values(e.Participants)), func(p participant) bool { return p.email() == strings.ToLower(a.Email) }) {
+				continue
+			}
+			add = append(add, a)
+		}
+		if len(add) > 0 && len(e.Participants) == 0 { // the first attendee makes the user the organizer
 			patch["organizerCalendarAddress"] = "mailto:" + me[0]
 			patch["participants/p0"] = map[string]any{"@type": "Participant", "calendarAddress": "mailto:" + me[0],
 				"roles": map[string]bool{"owner": true, "attendee": true}, "participationStatus": "accepted"}
 		}
 		n := len(e.Participants) + 1
-		for _, a := range ch.AddAttendees {
-			if err := validAddress(a); err != nil {
-				return Event{}, err
-			}
-			if slices.ContainsFunc(slices.Collect(maps.Values(e.Participants)), func(p participant) bool { return p.email() == strings.ToLower(a.Email) }) {
-				continue
-			}
+		for _, a := range add {
 			for e.Participants[fmt.Sprintf("p%d", n)].CalendarAddress != "" {
 				n++
 			}
