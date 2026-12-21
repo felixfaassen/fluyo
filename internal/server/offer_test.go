@@ -205,4 +205,46 @@ func TestOfferLimits(t *testing.T) {
 	if rec := bookOffer(c, links[0], offerOptions[0], "y@example.com"); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("past the attempts per address: %d", rec.Code)
 	}
+
+	// One person holds at most maxOffers offers that have not ended; ended ones are dropped.
+	first, _ := c.Bookings.Offer(links[0])
+	c.Bookings.mu.Lock()
+	for i := range maxOffers {
+		o := first
+		o.Link, o.Options = fmt.Sprintf("full%022d", i), offerOptions[:1]
+		c.Bookings.offers[o.Link] = o
+	}
+	c.Bookings.mu.Unlock()
+	rec = b.do("POST", "/api/v1/calendar/offers", web, offerBody(time.Date(2026, 12, 28, 10, 0, 0, 0, ams)))
+	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), "not ended yet") {
+		t.Fatalf("past the cap: %d %s", rec.Code, rec.Body)
+	}
+	c.Bookings.Now = func() time.Time { return time.Date(2026, 12, 9, 0, 0, 0, 0, ams) }
+	if rec := b.do("POST", "/api/v1/calendar/offers", web, offerBody(time.Date(2026, 12, 28, 10, 0, 0, 0, ams))); rec.Code != http.StatusCreated {
+		t.Fatalf("after the filled offers ended: %d %s", rec.Code, rec.Body)
+	}
+	c.Bookings.mu.Lock()
+	n := len(c.Bookings.offers)
+	c.Bookings.mu.Unlock()
+	if n != len(links)+1 {
+		t.Fatalf("ended offers kept: %d offers", n)
+	}
+}
+
+// The host chose the times, so an option may cross midnight in the offer's time zone and still books.
+func TestOfferMidnight(t *testing.T) {
+	c, _, b := webBooking(t)
+	late := time.Date(2026, 12, 8, 23, 45, 0, 0, ams)
+	rec := b.do("POST", "/api/v1/calendar/offers", map[string]string{HeaderClient: "web"}, offerBody(late))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("offer at 23:45: %d %s", rec.Code, rec.Body)
+	}
+	o := decode[calendar.OfferMade](t, rec.Body.Bytes())
+	page := decode[calendar.OfferPage](t, call(c, "GET", "/api/v1/offer/"+o.Link, "", "", nil).Body.Bytes())
+	if len(page.Options) != 1 || !page.Options[0].Free {
+		t.Fatalf("page: %+v", page.Options)
+	}
+	if rec := bookOffer(c, o.Link, late, "t@example.com"); rec.Code != http.StatusCreated {
+		t.Fatalf("booking 23:45: %d %s", rec.Code, rec.Body)
+	}
 }

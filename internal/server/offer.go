@@ -20,7 +20,7 @@ import (
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
-// maxOffers is the most open offers of times one person holds; an offer ends with the day of its
+// maxOffers is the most offers of times that have not ended one person holds; an offer ends with the day of its
 // last option, so only a flood of offers reaches it.
 const maxOffers = 200
 
@@ -32,7 +32,7 @@ func (b *Bookings) Offer(link string) (calendar.Offer, bool) {
 	return o, ok
 }
 
-// addOffer stores o, dropping the offers that ended; false when its host holds maxOffers open ones.
+// addOffer stores o, dropping the offers that ended; false when its host holds maxOffers that have not ended.
 func (b *Bookings) addOffer(o calendar.Offer) (bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -172,7 +172,7 @@ func registerOffers(api huma.API, c Config) {
 			return nil, huma.Error500InternalServerError("offer not saved")
 		}
 		if !ok {
-			return nil, huma.Error429TooManyRequests("You have " + strconv.Itoa(maxOffers) + " open offers of times. Wait until some have ended.")
+			return nil, huma.Error429TooManyRequests("You have " + strconv.Itoa(maxOffers) + " offers of times that have not ended yet. Wait until some have ended.")
 		}
 		target(ctx, o.Link)
 		return &struct{ Body calendar.OfferMade }{o.Made()}, nil

@@ -503,7 +503,8 @@ reuses everything above: the booking key, `Booking.Free`, the host's lock, the l
   page's), and optionally the mail's subject and the guest's name and address. It answers the
   `calendar.OfferMade`: the link, one URL per time (`<public URL>/t/<link>/<n>`, `n` from 1), and
   the block as text and as HTML. The offer is kept in `bookings.json` beside the booking key, at
-  most 200 per host; ended ones are dropped when a new one is made. `read-offer`
+  most 200 per host that have not ended (booked or not; past that 429); ended ones are dropped when
+  a new one is made. `read-offer`
   (`fluyo booking offer-show`, `read_offer`) reads one of the person's own offers back. The person
   needs the booking key (one save of the booking page in the web app) and the install a public
   URL; without the key the answer is 409, without the URL 501.
@@ -513,8 +514,8 @@ reuses everything above: the booking key, `Booking.Free`, the host's lock, the l
   and gives the HTML part the block as a table of buttons (`mail.Block`), so the plain-text part
   keeps the written-out links. A draft that holds an offer shows it as a card again in the web app.
 - **One rule set.** Every time of an offer is checked with `Booking.Free` on a booking of the offer
-  itself: windows of the whole day, the offer's length, no buffers or daily cap, the reach of a
-  booking page. Whether the host's booking page is on does not matter. Nothing is held: a time the
+  itself: no hours window (the host chose the times, so a time may cross midnight in the offer's
+  time zone), the offer's length, no buffers or daily cap, the reach of a booking page. Whether the host's booking page is on does not matter. Nothing is held: a time the
   host's calendar filled since the mail answers taken.
 - **Public operations.** `get-offer` and `book-offer` (`/api/v1/offer/{link}`) carry no security,
   like the booking page. `get-offer` lists the times with free or taken only, plus the host's

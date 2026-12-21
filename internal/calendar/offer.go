@@ -105,15 +105,14 @@ func (o Offer) Expires() time.Time {
 // Has reports whether start is one of the options.
 func (o Offer) Has(start time.Time) bool { return slices.ContainsFunc(o.Options, start.Equal) }
 
-// Booking is the booking rules an option is checked and booked by: any time of day, no buffers,
-// notice or daily cap, the offer's one length, so Free answers whether the calendar is free then.
+// Booking is the booking rules an option is checked and booked by: any time of day, also across
+// midnight, no buffers, notice or daily cap, the offer's one length, so Free answers whether the
+// calendar is free then.
 // Book also checks the start is an option. The booked event carries the mail's subject.
 func (o Offer) Booking() Booking {
-	day := []Window{{"00:00", "24:00"}}
 	return Booking{
 		On: true, Title: cmpOr(o.Subject, "Meeting"), Lengths: []int{o.Minutes}, TimeZone: o.TimeZone, Ahead: MaxAhead,
-		Hours: Week{Mon: day, Tue: day, Wed: day, Thu: day, Fri: day, Sat: day, Sun: day},
-		note:  "Booked from the times you offered in your mail",
+		note: "Booked from the times you offered in your mail", anyHour: true,
 	}
 }
 
