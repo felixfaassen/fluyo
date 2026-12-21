@@ -6,6 +6,8 @@ flight where it was learned.
 
 ## Checks and reviews
 
+- **Run `npm --prefix web run budget` before pushing a web change.** `make check` does not run the
+  page-load budget; CI's `check` job does, and two PRs only found out there.
 - **Executors never use cmux-cua or any other computer-use tool.** A visual check renders the page
   headless with Playwright and reads the screenshot; driving the desktop takes the user's screen
   and proves nothing a headless render does not.
