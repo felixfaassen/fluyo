@@ -45,6 +45,7 @@ Commands:
   mail <verb> [flags]           read, search, send and triage mail through the Fluyo API; see fluyo mail --help
   calendar <verb> [flags]       your calendar: events, invitations and free time; see fluyo calendar --help
   contacts <verb> [flags]       your contacts: list, search, add and edit; see fluyo contacts --help
+  booking <verb> [flags]        your booking page: its hours, free times and bookings; see fluyo booking --help
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
@@ -126,6 +127,8 @@ func (a *app) run(ctx context.Context, args []string) int {
 		err = a.verbs(ctx, "calendar", calendarVerbs, args[1:])
 	case "contacts":
 		err = a.verbs(ctx, "contacts", contactVerbs, args[1:])
+	case "booking":
+		err = a.verbs(ctx, "booking", bookingVerbs, args[1:])
 	case "doctor":
 		return a.doctor(ctx, args[1:])
 	case "version":

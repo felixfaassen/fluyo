@@ -61,6 +61,12 @@ type user struct {
 // signIn false leaves it an account that never opened Fluyo.
 func newUser(t *testing.T, hc *http.Client, admin, name string, signIn bool) user {
 	t.Helper()
+	return newScopedUser(t, hc, admin, name, signIn, "")
+}
+
+// newScopedUser is newUser with the token's scope; empty is the CLI's (oidc.Scopes).
+func newScopedUser(t *testing.T, hc *http.Client, admin, name string, signIn bool, scope string) user {
+	t.Helper()
 	ctx := context.Background()
 	password := randHex(16)
 	var dom struct {
@@ -105,7 +111,7 @@ func newUser(t *testing.T, hc *http.Client, admin, name string, signIn bool) use
 	if err != nil {
 		t.Fatal(err)
 	}
-	oc := &oidc.Client{HTTP: hc, Provider: p, Sleep: oidc.SleepCtx, Now: time.Now}
+	oc := &oidc.Client{HTTP: hc, Provider: p, Sleep: oidc.SleepCtx, Now: time.Now, Scope: scope}
 	if oc.ClientID, err = oc.Register(ctx); err != nil {
 		t.Fatal(err)
 	}

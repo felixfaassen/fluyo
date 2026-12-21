@@ -17,6 +17,7 @@ type calCmd struct {
 	private, calendars, weekends                                              *bool
 	minutes, days                                                             *int
 	remove, emails, phones                                                    []string
+	book                                                                      bookCmd // fluyo booking
 }
 
 func splitList(dst *[]string) func(string) error {

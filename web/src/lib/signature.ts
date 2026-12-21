@@ -1,5 +1,5 @@
 /** The fields a signature template may hold, each as {field}. */
-export const signatureFields = ["name", "role", "phone", "email"] as const;
+export const signatureFields = ["name", "role", "phone", "email", "booking"] as const;
 
 /**
  * The signature as the server renders it (mail.Signature): each field filled in, a line with an
@@ -11,7 +11,7 @@ export function renderSignature(template: string, fields: Record<string, string>
     .split("\n")
     .flatMap((line) => {
       let empty = false;
-      const out = line.replace(/\{(name|role|phone|email)\}/g, (_, k: string) => {
+      const out = line.replace(/\{(name|role|phone|email|booking)\}/g, (_, k: string) => {
         const v = (fields[k] ?? "").replace(/\n/g, " ").trim();
         if (!v) empty = true;
         return v;

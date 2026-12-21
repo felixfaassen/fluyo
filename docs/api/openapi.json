@@ -150,6 +150,310 @@
         ],
         "type": "object"
       },
+      "Book-slotRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "The agent booking for the person, as it names itself, such as Assistant of Okafor Studio; the host sees it",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "email": {
+            "description": "Mail address of the person booking; the invitation goes there",
+            "maxLength": 320,
+            "minLength": 3,
+            "type": "string"
+          },
+          "minutes": {
+            "description": "Length in minutes, one of the page's lengths",
+            "format": "int64",
+            "maximum": 480,
+            "minimum": 5,
+            "type": "integer"
+          },
+          "name": {
+            "description": "Name of the person booking",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "start": {
+            "description": "Start (RFC 3339), on a 5-minute mark; a start the slot list gave is always one",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "minutes",
+          "name",
+          "email"
+        ],
+        "type": "object"
+      },
+      "BookRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "Mail address of the person booking; the invitation goes there",
+            "maxLength": 320,
+            "minLength": 3,
+            "type": "string"
+          },
+          "minutes": {
+            "description": "Length in minutes, one of the page's lengths",
+            "format": "int64",
+            "maximum": 480,
+            "minimum": 5,
+            "type": "integer"
+          },
+          "name": {
+            "description": "Name of the person booking",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          },
+          "start": {
+            "description": "Start (RFC 3339), on a 5-minute mark; a start the slot list gave is always one",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "minutes",
+          "name",
+          "email"
+        ],
+        "type": "object"
+      },
+      "Booked": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "The address the invitation went to",
+            "type": "string"
+          },
+          "end": {
+            "description": "End (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "event": {
+            "description": "Event id in your calendar; only in the answer to your own create-booking",
+            "type": "string"
+          },
+          "start": {
+            "description": "Start (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title of the event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "email",
+          "title"
+        ],
+        "type": "object"
+      },
+      "Booking": {
+        "additionalProperties": false,
+        "properties": {
+          "aheadDays": {
+            "description": "How far ahead: a booking starts within this many days from now",
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "bufferAfter": {
+            "description": "Minutes kept free after a booking",
+            "format": "int64",
+            "maximum": 240,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bufferBefore": {
+            "description": "Minutes kept free before a booking",
+            "format": "int64",
+            "maximum": 240,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hours": {
+            "$ref": "#/components/schemas/Week",
+            "description": "The hours offered per weekday, in timeZone"
+          },
+          "lengths": {
+            "description": "Meeting lengths a visitor can pick, in minutes (5 to 480, steps of 5)",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "maxPerDay": {
+            "description": "Most bookings through the link on one day; 0 is no limit",
+            "format": "int64",
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "noticeMinutes": {
+            "description": "Shortest notice: a booking starts at least this many minutes from now",
+            "format": "int64",
+            "maximum": 43200,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "on": {
+            "description": "The booking page takes bookings",
+            "type": "boolean"
+          },
+          "timeZone": {
+            "description": "IANA time zone of the hours, such as Europe/Amsterdam",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "title": {
+            "description": "Name on the page, such as Intro call with Noor; it is also the title of each booked event",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "title",
+          "lengths",
+          "hours",
+          "timeZone",
+          "bufferBefore",
+          "bufferAfter",
+          "noticeMinutes",
+          "aheadDays",
+          "maxPerDay"
+        ],
+        "type": "object"
+      },
+      "BookingPage": {
+        "additionalProperties": false,
+        "properties": {
+          "aheadDays": {
+            "description": "How far ahead: a booking starts within this many days from now",
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "bufferAfter": {
+            "description": "Minutes kept free after a booking",
+            "format": "int64",
+            "maximum": 240,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bufferBefore": {
+            "description": "Minutes kept free before a booking",
+            "format": "int64",
+            "maximum": 240,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hours": {
+            "$ref": "#/components/schemas/Week",
+            "description": "The hours offered per weekday, in timeZone"
+          },
+          "lengths": {
+            "description": "Meeting lengths a visitor can pick, in minutes (5 to 480, steps of 5)",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "link": {
+            "description": "Your booking page; the {booking} field of the signature. Empty until the page takes bookings",
+            "type": "string"
+          },
+          "maxPerDay": {
+            "description": "Most bookings through the link on one day; 0 is no limit",
+            "format": "int64",
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "Your name as the page shows it: the name of your signature, else of your mail identity",
+            "type": "string"
+          },
+          "noticeMinutes": {
+            "description": "Shortest notice: a booking starts at least this many minutes from now",
+            "format": "int64",
+            "maximum": 43200,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "on": {
+            "description": "The booking page takes bookings",
+            "type": "boolean"
+          },
+          "ready": {
+            "description": "fluyo serve holds the key that books for visitors; it is made when you turn the page on in the web app",
+            "type": "boolean"
+          },
+          "timeZone": {
+            "description": "IANA time zone of the hours, such as Europe/Amsterdam",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "title": {
+            "description": "Name on the page, such as Intro call with Noor; it is also the title of each booked event",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$",
+            "patternDescription": "one line",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link",
+          "ready",
+          "name",
+          "on",
+          "title",
+          "lengths",
+          "hours",
+          "timeZone",
+          "bufferBefore",
+          "bufferAfter",
+          "noticeMinutes",
+          "aheadDays",
+          "maxPerDay"
+        ],
+        "type": "object"
+      },
       "Busy": {
         "additionalProperties": false,
         "properties": {
@@ -484,7 +788,7 @@
             "type": "string"
           },
           "client": {
-            "description": "cli, mcp, web or api; scheduler for a Remind me message the scheduler of fluyo serve brought back",
+            "description": "cli, mcp, web or api; scheduler for a Remind me message the scheduler of fluyo serve brought back; booking for a booking through the public booking page or its API",
             "type": "string"
           },
           "clientId": {
@@ -504,7 +808,7 @@
             "type": "string"
           },
           "operation": {
-            "description": "OpenAPI operation id; create-scheduler-key when a first reminder created the account's scheduler key, return-remind when the scheduler brought a message back (targets: the old and the new message id)",
+            "description": "OpenAPI operation id; create-scheduler-key when a first reminder created the account's scheduler key, return-remind when the scheduler brought a message back (targets: the old and the new message id); create-booking-key when turning the booking page on created its key; book-slot for a visitor's booking on the public page (actor: the host; agent: the agent as it named itself; targets: the event id once booked, the guest's address and the start)",
             "type": "string"
           },
           "prev": {
@@ -1182,6 +1486,25 @@
         ],
         "type": "object"
       },
+      "List-bookingsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "By start",
+            "items": {
+              "$ref": "#/components/schemas/Made"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "List-calendarsResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1298,6 +1621,56 @@
           "url",
           "type",
           "size"
+        ],
+        "type": "object"
+      },
+      "Made": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When it was booked",
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "description": "page: the public page or API; or the client of your own call: web, cli, mcp or api",
+            "type": "string"
+          },
+          "email": {
+            "description": "Their address; the invitation went there",
+            "type": "string"
+          },
+          "end": {
+            "description": "End (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "event": {
+            "description": "Event id in your calendar",
+            "type": "string"
+          },
+          "name": {
+            "description": "Who booked",
+            "type": "string"
+          },
+          "start": {
+            "description": "Start (RFC 3339)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "via": {
+            "description": "The agent that booked for them, as it named itself; empty for a person on the page",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "start",
+          "end",
+          "name",
+          "email",
+          "by",
+          "at"
         ],
         "type": "object"
       },
@@ -1720,6 +2093,64 @@
           "title",
           "start",
           "end"
+        ],
+        "type": "object"
+      },
+      "Offers": {
+        "additionalProperties": false,
+        "properties": {
+          "lengths": {
+            "description": "Meeting lengths the page offers, in minutes",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "minutes": {
+            "description": "The length these slots are for",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Whose page it is",
+            "type": "string"
+          },
+          "slots": {
+            "description": "Free times to book, earliest first: start and end only",
+            "items": {
+              "$ref": "#/components/schemas/Period"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "timeZone": {
+            "description": "IANA time zone of the host's hours",
+            "type": "string"
+          },
+          "title": {
+            "description": "Name on the page; empty: none set",
+            "type": "string"
+          },
+          "until": {
+            "description": "The last moment a booking can start: how far ahead the page reaches",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "timeZone",
+          "lengths",
+          "minutes",
+          "until",
+          "slots"
         ],
         "type": "object"
       },
@@ -2201,6 +2632,10 @@
             "description": "You may change the template (set-signature-template)",
             "type": "boolean"
           },
+          "booking": {
+            "description": "Your booking page, the {booking} field; empty while the page is off (get-settings-booking)",
+            "type": "string"
+          },
           "email": {
             "description": "Your sending address, the {email} field",
             "type": "string"
@@ -2263,7 +2698,7 @@
             "type": "string"
           },
           "template": {
-            "description": "The signature for everyone, plain text with {name}, {role}, {phone} and {email}; empty: no signature",
+            "description": "The signature for everyone, plain text with {name}, {role}, {phone}, {email} and {booking}; empty: no signature",
             "type": "string"
           }
         },
@@ -2271,6 +2706,7 @@
           "template",
           "accountName",
           "email",
+          "booking",
           "signature",
           "admin",
           "html",
@@ -2594,6 +3030,120 @@
           "undo"
         ],
         "type": "object"
+      },
+      "Week": {
+        "additionalProperties": false,
+        "properties": {
+          "fri": {
+            "description": "Friday",
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "maxItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "mon": {
+            "description": "Monday",
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "maxItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sat": {
+            "description": "Saturday",
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "maxItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sun": {
+            "description": "Sunday",
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "maxItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "thu": {
+            "description": "Thursday",
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "maxItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tue": {
+            "description": "Tuesday",
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "maxItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "wed": {
+            "description": "Wednesday",
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "maxItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ],
+        "type": "object"
+      },
+      "Window": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "Until, HH:MM, later than start; 24:00 is midnight",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$|^24:00$",
+            "patternDescription": "HH:MM",
+            "type": "string"
+          },
+          "start": {
+            "description": "From, HH:MM",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "patternDescription": "HH:MM",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -2834,6 +3384,249 @@
         "summary": "Read the audit log",
         "tags": [
           "Audit"
+        ]
+      }
+    },
+    "/api/v1/book/{link}": {
+      "get": {
+        "description": "The free times a person's booking page offers, for one of its lengths, start and end only: the page shows free or taken and nothing of the calendar. Anyone with the link may call it, a person's browser or an outside agent; at most 60 calls per address per 10 minutes. An unknown link, or a page that is off, answers 404.",
+        "operationId": "get-booking-page",
+        "parameters": [
+          {
+            "description": "The page's link, the last part of its URL",
+            "in": "path",
+            "name": "link",
+            "required": true,
+            "schema": {
+              "description": "The page's link, the last part of its URL",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offers"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "A booking page's free times, without signing in",
+        "tags": [
+          "Booking"
+        ]
+      },
+      "post": {
+        "description": "Books one of the page's free times: it lands in the host's calendar and the address given gets an invitation by mail. An outside agent books here for its person with the same rules as the page, and names itself in agent. A time that is no longer free answers 409, and says nothing more. Limits: 10 attempts per address per hour, 3 bookings per guest address and 20 per page per day; beyond them 429 with Retry-After. Every attempt is in the host's audit log as book-slot.",
+        "operationId": "book-slot",
+        "parameters": [
+          {
+            "description": "The page's link, the last part of its URL",
+            "in": "path",
+            "name": "link",
+            "required": true,
+            "schema": {
+              "description": "The page's link, the last part of its URL",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Book-slotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booked"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Book a time on a booking page, without signing in",
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/api/v1/calendar/booking": {
+      "post": {
+        "description": "Books a time for the person named, by the same rules as your booking page: they get an invitation by mail. For your agent accepting a time someone picked. Works while the page is off too. A time that is not free answers 409.",
+        "operationId": "create-booking",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booked"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Book a time on your booking page for someone",
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/api/v1/calendar/booking/slots": {
+      "get": {
+        "description": "The free times your booking page offers now, by its rules, as a visitor sees them; your agent can offer these to someone. Works while the page is off too. Changes nothing.",
+        "operationId": "list-booking-slots",
+        "parameters": [
+          {
+            "description": "Meeting length in minutes, one the page offers; default its first",
+            "explode": false,
+            "in": "query",
+            "name": "minutes",
+            "schema": {
+              "description": "Meeting length in minutes, one the page offers; default its first",
+              "format": "int64",
+              "maximum": 480,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only slots starting at or after this time (RFC 3339); default now",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "Only slots starting at or after this time (RFC 3339); default now",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only slots starting before this time (RFC 3339); default the page's reach, at most 62 days after after",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only slots starting before this time (RFC 3339); default the page's reach, at most 62 days after after",
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offers"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the times your booking page offers",
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/api/v1/calendar/bookings": {
+      "get": {
+        "description": "Bookings from the page, the API and agents, coming ones and those of the last 30 days, by start.",
+        "operationId": "list-bookings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List-bookingsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List what was booked through your booking page",
+        "tags": [
+          "Booking"
         ]
       }
     },
@@ -5854,6 +6647,78 @@
         ]
       }
     },
+    "/api/v1/settings/booking": {
+      "get": {
+        "description": "Without a saved page: the defaults (weekdays 09:00 to 12:00 and 13:00 to 17:00, 30 minutes, off).",
+        "operationId": "get-settings-booking",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Your booking page: the hours, lengths and limits it offers, and its link",
+        "tags": [
+          "Booking"
+        ]
+      },
+      "put": {
+        "description": "Replaces the page's settings. Visitors book inside the hours, where your calendar is free with the buffers around it, at least noticeMinutes from now and within aheadDays; each booking lands in your calendar and the visitor gets an invitation. The first time the page is turned on, that save comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for your account that may only read your busy time and create events with their invitations, so it books while you are away; that is its own audit entry, create-booking-key. Before that key exists, turning the page on with a token answers 409; a web session from before booking pages answers 403 and signs in again. The link stays the same across saves.",
+        "operationId": "put-settings-booking",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Booking"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set up your booking page",
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
     "/api/v1/settings/mcp": {
       "get": {
         "description": "Off until you switch it on. The instance's administrator can also switch MCP off for everyone.",
@@ -6156,7 +7021,7 @@
     },
     "/api/v1/settings/signature/template": {
       "put": {
-        "description": "Plain text with the fields {name}, {role}, {phone} and {email}, filled from each person's own; a line with an empty field is left out. Empty: no signature. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
+        "description": "Plain text with the fields {name}, {role}, {phone}, {email} and {booking} (the person's booking page), filled from each person's own; a line with an empty field is left out. Empty: no signature. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
         "operationId": "set-signature-template",
         "requestBody": {
           "content": {

@@ -19,6 +19,8 @@
   import DraftsPage from "./pages/DraftsPage.svelte";
   import FilesPage from "./pages/FilesPage.svelte";
   import FolderPage from "./pages/FolderPage.svelte";
+  import BookingSettingsPage from "./pages/BookingSettingsPage.svelte";
+  import BookPage from "./pages/BookPage.svelte";
   import Login from "./pages/Login.svelte";
   import NewSendersPage from "./pages/NewSendersPage.svelte";
   import PilePage from "./pages/PilePage.svelte";
@@ -31,6 +33,10 @@
 
   const view = $derived.by(() => {
     if (route.path === "/login") return { page: "login" as const };
+    // A booking page is for visitors without an account; it never asks who is signed in.
+    const book = route.path.match(/^\/book\/([a-z2-7]+)$/);
+    if (book) return { page: "book" as const, link: book[1] };
+    if (route.path === "/settings/booking") return { page: "booking" as const };
     if (route.path === "/search") return { page: "search" as const };
     if (route.path === "/drafts") return { page: "drafts" as const };
     if (route.path === "/files") return { page: "files" as const };
@@ -55,7 +61,7 @@
     : view.page === "folder" ? view.id
     : view.page === "thread" ? (view.trash ? "trash" : view.focus ? "toreply" : "inbox")
     : view.page === "story" ? "updates"
-    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" ? view.page : view.page.startsWith("signature") ? "settings" : "",
+    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" ? view.page : view.page.startsWith("signature") || view.page === "booking" ? "settings" : "",
   );
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
@@ -253,6 +259,7 @@
 
   // Who is signed in decides between the login screen and the shell.
   $effect(() => {
+    if (untrack(() => view.page) === "book") return;
     api.me().then(
       (me) => {
         session.user = me.user;
@@ -290,7 +297,9 @@
 
 <svelte:window onkeydown={key} onfocusin={focusin} />
 
-{#if view.page === "login"}
+{#if view.page === "book"}
+  <BookPage link={view.link} />
+{:else if view.page === "login"}
   <Login reason={new URLSearchParams(route.search).get("error") ?? ""} />
 {:else if session.user}
   <div class="shell">
@@ -318,6 +327,8 @@
         <SignaturePage onlogout={logout} />
       {:else if view.page === "signature-everyone"}
         <SignatureAdminPage />
+      {:else if view.page === "booking"}
+        <BookingSettingsPage />
       {:else if view.page === "thread"}
         <ThreadPage id={view.id} focus={view.focus} trash={view.trash} onsent={announce} />
       {:else if view.page === "story"}

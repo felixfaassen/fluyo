@@ -49,7 +49,12 @@ func newAPI(f *fakeStalwart) http.Handler {
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	bookings, err := apiserver.OpenBookings(filepath.Join(dir, "bookings.json"), func() time.Time { return time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC) })
+	if err != nil {
+		f.t.Fatal(err)
+	}
 	c := apiserver.Config{
+		Bookings: bookings,
 		Open:     func(tok string) apiserver.Mailer { return &stubMail{f, tok} },
 		Calendar: func(tok string) apiserver.Calendar { return &stubCal{f, tok} },
 		Who: func(context.Context, string) (apiserver.Identity, error) {

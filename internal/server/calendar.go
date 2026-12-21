@@ -24,6 +24,9 @@ type Calendar interface {
 	Contact(ctx context.Context, id string) (calendar.Contact, error)
 	AddContact(ctx context.Context, n calendar.NewContact) (calendar.Contact, error)
 	EditContact(ctx context.Context, id string, ch calendar.ContactChange) (calendar.Contact, error)
+	Busy(ctx context.Context, after, before time.Time) ([]calendar.Period, error)
+	Book(ctx context.Context, b calendar.Booking, r calendar.BookRequest, booked []time.Time, now time.Time) (calendar.Event, error)
+	BookingKey(ctx context.Context) (string, error)
 }
 
 // CalendarOpener returns the calendars and contacts of the user who owns the access token.

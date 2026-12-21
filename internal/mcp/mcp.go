@@ -30,6 +30,7 @@ type tool struct {
 	name, desc string
 	ops        []string
 	readOnly   bool
+	conflict   string // the instruction for a 409; empty: the generic failure
 }
 
 const streams = "Streams: inbox (Inbox), newsenders (New senders: first mail from senders the user has not decided on), " +
@@ -152,6 +153,19 @@ var tools = []tool{
 		"Only when the user asked for it."},
 	{name: "respond_event", ops: []string{"respond-event"}, desc: "Answer an invitation in the user's calendar: accepted, declined or tentative. " +
 		"The organizer gets the answer. Only answer as the user said."},
+	{name: "booking_page", ops: []string{"get-settings-booking"}, readOnly: true, desc: "Read the user's booking page: its link (also " +
+		"under their signature), the hours and meeting lengths it offers, the buffers, the shortest notice and how far ahead. Share the link " +
+		"when someone should pick a time themselves."},
+	{name: "set_booking_page", ops: []string{"put-settings-booking"}, desc: "Change the user's booking page; it replaces every setting, so " +
+		"read booking_page first and send it back with only what the user asked to change. Turning the page on the first time is done in the web app."},
+	{name: "list_booking_slots", ops: []string{"list-booking-slots"}, readOnly: true, desc: "List the free times the user's booking page " +
+		"offers, for one of its meeting lengths in minutes, as a visitor would see them. Use it to offer times to someone in a mail."},
+	{name: "book_slot", ops: []string{"create-booking"}, desc: "Book a time on the user's booking page for someone who picked it, by the " +
+		"page's rules: it lands in the user's calendar and the person gets an invitation by mail. Only book a time the person chose, with " +
+		"their name and address. Take the start from list_booking_slots.",
+		conflict: "That time is no longer free on the user's booking page. Call list_booking_slots and offer the person another time; do not book one they did not pick."},
+	{name: "list_bookings", ops: []string{"list-bookings"}, readOnly: true, desc: "List what was booked through the user's booking page, " +
+		"by the page, the API or an agent: coming bookings and those of the last 30 days."},
 	{name: "search_contacts", ops: []string{"list-contacts"}, readOnly: true, desc: "Find the user's contacts by words in their name, address, " +
 		"phone or organization, by name; without q, list them all. Use it to turn a name into an address."},
 	{name: "read_contact", ops: []string{"read-contact"}, readOnly: true, desc: "Read one contact by the id search_contacts gave."},
@@ -445,13 +459,18 @@ func (c Config) call(d def) sdk.ToolHandler {
 		}
 		slog.Log(ctx, level, "mcp tool failed", "request_id", rid, "tool", d.spec.name, "operation", x.id,
 			"status", rec.Code, "body", rec.Body.String())
-		return failure(d.spec.name, rid, rec, args), nil
+		return failure(d.spec, rid, rec, args), nil
 	}
 }
 
 // failure is the instruction for a failed API call; it never carries the API's own text.
-func failure(name, rid string, rec *httptest.ResponseRecorder, args map[string]any) *sdk.CallToolResult {
+func failure(t tool, rid string, rec *httptest.ResponseRecorder, args map[string]any) *sdk.CallToolResult {
+	name := t.name
 	switch rec.Code {
+	case http.StatusConflict:
+		if t.conflict != "" {
+			return instruction("%s", t.conflict)
+		}
 	case http.StatusUnauthorized:
 		return instruction("Fluyo did not accept the sign-in (request id %s). Tell the user to sign in again with `fluyo mcp login`; do not retry.", rid)
 	case http.StatusForbidden:

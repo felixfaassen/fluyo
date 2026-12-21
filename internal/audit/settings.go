@@ -8,6 +8,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/felixfaassen/fluyo/internal/calendar"
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
@@ -30,6 +31,11 @@ type Setting struct {
 	Logo     []byte              `json:"logo,omitempty"`
 	LogoType string              `json:"logoType,omitempty"`
 	Pictures map[string]Picture  `json:"pictures,omitempty"`
+	// Booking is the person's booking page (#97); BookingLink the unguessable part of its URL, made
+	// once and kept, so the link under a signature stays valid; BookingName the name the page shows.
+	Booking     *calendar.Booking `json:"booking,omitempty"`
+	BookingLink string            `json:"bookingLink,omitempty"`
+	BookingName string            `json:"bookingName,omitempty"`
 }
 
 // Picture is a stored picture of the HTML signature: PNG, JPEG or GIF.
@@ -83,6 +89,21 @@ func (s *Settings) Put(person string, v Setting) error {
 		return err
 	}
 	return nil
+}
+
+// ByBookingLink returns the person whose booking page has link, and their settings.
+func (s *Settings) ByBookingLink(link string) (string, Setting, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if link == "" {
+		return "", Setting{}, false
+	}
+	for p, v := range s.all {
+		if p != Org && v.BookingLink == link {
+			return p, v, true
+		}
+	}
+	return "", Setting{}, false
 }
 
 // People returns the people who filled in a field of their signature, sorted.

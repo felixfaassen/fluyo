@@ -451,6 +451,56 @@ makes changes. Answer an invitation in the user's calendar: accepted, declined o
 | `id` | string | yes | maxLength 512 | Event id, as list-events gives it |
 | `status` | string | yes | `accepted`, `declined`, `tentative` | Your answer |
 
+## booking_page
+
+read-only. Read the user's booking page: its link (also under their signature), the hours and meeting lengths it offers, the buffers, the shortest notice and how far ahead. Share the link when someone should pick a time themselves.
+
+No arguments.
+
+## set_booking_page
+
+makes changes. Change the user's booking page; it replaces every setting, so read booking_page first and send it back with only what the user asked to change. Turning the page on the first time is done in the web app.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `aheadDays` | integer | yes | minimum 1; maximum 365 | How far ahead: a booking starts within this many days from now |
+| `bufferAfter` | integer | yes | minimum 0; maximum 240 | Minutes kept free after a booking |
+| `bufferBefore` | integer | yes | minimum 0; maximum 240 | Minutes kept free before a booking |
+| `hours` | object {fri, mon, sat, sun, thu, tue, wed} | yes |  |  |
+| `lengths` | array of integer | yes | minItems 1; maxItems 4 | Meeting lengths a visitor can pick, in minutes (5 to 480, steps of 5) |
+| `maxPerDay` | integer | yes | minimum 0; maximum 50 | Most bookings through the link on one day; 0 is no limit |
+| `noticeMinutes` | integer | yes | minimum 0; maximum 43200 | Shortest notice: a booking starts at least this many minutes from now |
+| `on` | boolean | yes |  | The booking page takes bookings |
+| `timeZone` | string | yes | maxLength 64 | IANA time zone of the hours, such as Europe/Amsterdam |
+| `title` | string | yes | maxLength 200 | Name on the page, such as Intro call with Noor; it is also the title of each booked event |
+
+## list_booking_slots
+
+read-only. List the free times the user's booking page offers, for one of its meeting lengths in minutes, as a visitor would see them. Use it to offer times to someone in a mail.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `after` | string | no |  | Only slots starting at or after this time (RFC 3339); default now |
+| `before` | string | no |  | Only slots starting before this time (RFC 3339); default the page's reach, at most 62 days after after |
+| `minutes` | integer | no | minimum 0; maximum 480 | Meeting length in minutes, one the page offers; default its first |
+
+## book_slot
+
+makes changes. Book a time on the user's booking page for someone who picked it, by the page's rules: it lands in the user's calendar and the person gets an invitation by mail. Only book a time the person chose, with their name and address. Take the start from list_booking_slots.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `email` | string | yes | minLength 3; maxLength 320 | Mail address of the person booking; the invitation goes there |
+| `minutes` | integer | yes | minimum 5; maximum 480 | Length in minutes, one of the page's lengths |
+| `name` | string | yes | minLength 1; maxLength 200 | Name of the person booking |
+| `start` | string | yes |  | Start (RFC 3339), on a 5-minute mark; a start the slot list gave is always one |
+
+## list_bookings
+
+read-only. List what was booked through the user's booking page, by the page, the API or an agent: coming bookings and those of the last 30 days.
+
+No arguments.
+
 ## search_contacts
 
 read-only. Find the user's contacts by words in their name, address, phone or organization, by name; without q, list them all. Use it to turn a name into an address.

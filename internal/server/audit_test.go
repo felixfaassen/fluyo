@@ -24,17 +24,22 @@ func entries(t *testing.T, c Config) []audit.Entry {
 }
 
 // TestEveryOperationWritesOneEntry walks the OpenAPI document, so a new endpoint that writes no
-// entry, or more than one, fails here.
+// entry, or more than one, fails here. The public booking page answers without signing in and
+// writes its own entries, one per booking attempt (TestBookingPage); viewing it writes none.
 func TestEveryOperationWritesOneEntry(t *testing.T) {
 	c := config(t, &fake{})
 	_, api := New(c)
-	n := 0
+	n, skipped := 0, 0
 	for path, item := range api.OpenAPI().Paths {
 		for method, op := range map[string]*huma.Operation{
 			http.MethodGet: item.Get, http.MethodPut: item.Put, http.MethodPost: item.Post,
 			http.MethodDelete: item.Delete, http.MethodPatch: item.Patch,
 		} {
 			if op == nil {
+				continue
+			}
+			if op.Metadata["public"] == true {
+				skipped++
 				continue
 			}
 			url := strings.NewReplacer("{stream}", "inbox", "{id}", "m1", "{name}", "triager").Replace(path)
@@ -50,8 +55,8 @@ func TestEveryOperationWritesOneEntry(t *testing.T) {
 			n = len(all)
 		}
 	}
-	if n != len(operations(api)) || n < 15 {
-		t.Fatalf("walked %d operations, the API has %d", n, len(operations(api)))
+	if n+skipped != len(operations(api)) || n < 15 || skipped != 2 {
+		t.Fatalf("walked %d operations and skipped %d public ones, the API has %d", n, skipped, len(operations(api)))
 	}
 }
 

@@ -22,7 +22,7 @@
   $effect(() => untrack(load));
 
   // The preview fills in as you type, as the server will: a line with an empty field drops out.
-  const preview = $derived(s ? renderSignature(s.template, { name: name || s.accountName, role, phone, email: s.email }) : "");
+  const preview = $derived(s ? renderSignature(s.template, { name: name || s.accountName, role, phone, email: s.email, booking: s.booking ?? "" }) : "");
 
   // Copies for Outlook, Apple Mail and Thunderbird (canvas row 17): the rendered signature, or its code.
   let copied = $state<"" | "rich" | "code">("");
@@ -126,6 +126,8 @@
 
     <p class="muted t-small">{#if !s.signatureHtml}Writing from Thunderbird or Outlook? Paste the same signature there; <span class="mono">fluyo signature show</span> prints it.{/if}
       {#if s.admin}<a href="/settings/signature/everyone" onclick={(e) => nav(e, "/settings/signature/everyone")} class="focus">Change the signature for everyone</a>{/if}</p>
+    <p class="t-small"><a href="/settings/booking" onclick={(e) => nav(e, "/settings/booking")} class="focus" data-testid="booking-settings-link">Your booking link</a>
+      <span class="muted">{s.booking ? "On: people pick a time from your free hours." : "Let people pick a time from your free hours."}</span></p>
   {/if}
   <!-- The avatar opens this page on phone, so Sign out shows here whatever the page's state. -->
   <p class="phone-only"><button type="button" class="btn btn-ghost btn-l press focus" onclick={onlogout}>Sign out</button></p>

@@ -252,6 +252,73 @@ export interface Signature {
   removed?: string[];
   /** Admins only: the accounts to preview the signature as. */
   people?: string[];
+  /** The person's booking page link, the {booking} field; empty while the page is off. */
+  booking: string;
+}
+
+/** A stretch of a weekday a booking page offers, as HH:MM clock times in its time zone. */
+export interface Window {
+  start: string;
+  end: string;
+}
+
+export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+
+/** How a person's booking page offers their time (calendar.Booking). */
+export interface Booking {
+  on: boolean;
+  title: string;
+  lengths: number[];
+  hours: Record<Weekday, Window[]>;
+  timeZone: string;
+  bufferBefore: number;
+  bufferAfter: number;
+  noticeMinutes: number;
+  aheadDays: number;
+  maxPerDay: number;
+}
+
+/** The booking page as its settings show it: the rules, the link and whether serve can book. */
+export interface BookingPage extends Booking {
+  link: string;
+  ready: boolean;
+  name: string;
+}
+
+export interface Period {
+  start: string;
+  end: string;
+}
+
+/** What a booking page offers for one length. */
+export interface Offers {
+  name: string;
+  title: string;
+  timeZone: string;
+  lengths: number[];
+  minutes: number;
+  until: string;
+  slots: Period[];
+}
+
+export interface Booked {
+  start: string;
+  end: string;
+  email: string;
+  title: string;
+  event?: string;
+}
+
+/** One booking made through the page, the API or an agent. */
+export interface Made {
+  event: string;
+  start: string;
+  end: string;
+  name: string;
+  email: string;
+  via?: string;
+  by: string;
+  at: string;
 }
 
 /** The HTML signature: built from blocks, or HTML code with fields and {logo}. */
@@ -391,6 +458,21 @@ export const api = {
   signatureLogo: (f: Blob) =>
     call<Signature>("/api/v1/settings/signature/logo", { method: "PUT", body: f, headers: { "Content-Type": "application/octet-stream" } }),
   deleteSignatureLogo: () => call<Signature>("/api/v1/settings/signature/logo", { method: "DELETE" }),
+  booking: () => call<BookingPage>("/api/v1/settings/booking"),
+  /** Replaces the booking page's settings; turning it on the first time makes the key that books for visitors. */
+  setBooking: (b: Booking) => call<BookingPage>("/api/v1/settings/booking", { method: "PUT", body: JSON.stringify(b) }),
+  bookings: async () => (await call<{ items: Made[] | null }>("/api/v1/calendar/bookings")).items ?? [],
+  /** A booking page's free times, without signing in; minutes 0 is the page's first length. */
+  bookingPage: (link: string, minutes = 0, after?: Date, before?: Date) => {
+    const p = new URLSearchParams();
+    if (minutes) p.set("minutes", String(minutes));
+    if (after) p.set("after", after.toISOString());
+    if (before) p.set("before", before.toISOString());
+    return call<Offers>(`/api/v1/book/${encodeURIComponent(link)}?${p}`);
+  },
+  /** Books a time on a booking page, without signing in; 409 means the time was taken meanwhile. */
+  book: (link: string, r: { start: string; minutes: number; name: string; email: string }) =>
+    call<Booked>(`/api/v1/book/${encodeURIComponent(link)}`, { method: "POST", body: JSON.stringify(r) }),
   audit: async (operation: string, since: Date) =>
     (await call<{ items: AuditEntry[] }>(`/api/v1/audit?operation=${operation}&since=${encodeURIComponent(since.toISOString())}&limit=1000`)).items,
 };

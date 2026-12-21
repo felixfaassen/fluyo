@@ -14,6 +14,7 @@ Commands:
   mail <verb> [flags]           read, search, send and triage mail through the Fluyo API; see fluyo mail --help
   calendar <verb> [flags]       your calendar: events, invitations and free time; see fluyo calendar --help
   contacts <verb> [flags]       your contacts: list, search, add and edit; see fluyo contacts --help
+  booking <verb> [flags]        your booking page: its hours, free times and bookings; see fluyo booking --help
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
@@ -959,6 +960,144 @@ Flags:
     	organization
   -phone number
     	phone number; repeat for more
+```
+
+## fluyo booking
+
+```
+Usage: fluyo booking <verb> [flags]
+
+Verbs:
+  show   your booking page: its link, the hours and lengths it offers and its limits
+  set    change your booking page; flags left out keep their value. Turn the page on in the web app the first time
+  slots  the free times your booking page offers, as a visitor sees them
+  book   book a time on your booking page for someone, by its rules; they get an invitation by mail
+  list   what was booked through your booking page: coming bookings and those of the last 30 days
+
+Every verb takes --json and --api <url>. `fluyo booking <verb> --help` shows its flags.
+```
+
+## fluyo booking show
+
+```
+Usage: fluyo booking show 
+
+your booking page: its link, the hours and lengths it offers and its limits.
+
+Example:
+  fluyo booking show
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo booking set
+
+```
+Usage: fluyo booking set [--on=true|false] [--title T] [--lengths 30,60] [--hours mon=09:00-12:00,13:00-17:00 ...] [--tz Z] [--before N] [--after N] [--notice N] [--ahead N] [--max-per-day N]
+
+change your booking page; flags left out keep their value. Turn the page on in the web app the first time.
+
+Example:
+  fluyo booking set --lengths 30,60 --hours fri= --notice 240
+
+Flags:
+  -after int
+    	minutes kept free after a booking (default -1)
+  -ahead int
+    	how far ahead, in days (default -1)
+  -api url
+    	Fluyo API url (default: config key "api")
+  -before int
+    	minutes kept free before a booking (default -1)
+  -hours day=HH:MM-HH:MM,...
+    	the hours of one weekday, day=HH:MM-HH:MM,... (mon to sun); day= offers nothing that day; repeat for more days
+  -json
+    	print the API's JSON
+  -lengths string
+    	meeting lengths a visitor can pick, in minutes, comma-separated
+  -max-per-day int
+    	most bookings on one day; 0 is no limit (default -1)
+  -notice int
+    	shortest notice in minutes (default -1)
+  -on string
+    	true: the page takes bookings; false: it is off
+  -title string
+    	name on the page, also the title of each booked event
+  -tz string
+    	IANA time zone of the hours, such as Europe/Amsterdam
+```
+
+## fluyo booking slots
+
+```
+Usage: fluyo booking slots [--minutes N] [--from T] [--to T]
+
+the free times your booking page offers, as a visitor sees them.
+
+Example:
+  fluyo booking slots --minutes 60
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -from string
+    	first start: "2026-12-14 09:00", 2026-12-14 or RFC 3339 (default: now)
+  -json
+    	print the API's JSON
+  -minutes int
+    	meeting length, one the page offers (default: its first)
+  -to string
+    	last start, like --from (default: as far ahead as the page reaches)
+  -tz string
+    	IANA time zone the times are in, such as Europe/Amsterdam (default: this machine's)
+```
+
+## fluyo booking book
+
+```
+Usage: fluyo booking book --start T --minutes N --name N --email <addr>
+
+book a time on your booking page for someone, by its rules; they get an invitation by mail.
+
+Example:
+  fluyo booking book --start "2026-12-14 10:30" --minutes 30 --name "Yara Haddad" --email yara@example.com
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -email addr
+    	their mail addr; the invitation goes there
+  -json
+    	print the API's JSON
+  -minutes int
+    	length in minutes, one the page offers
+  -name string
+    	name of the person you book for
+  -start string
+    	start: "2026-12-14 10:30" or RFC 3339
+  -tz string
+    	IANA time zone the times are in, such as Europe/Amsterdam (default: this machine's)
+```
+
+## fluyo booking list
+
+```
+Usage: fluyo booking list 
+
+what was booked through your booking page: coming bookings and those of the last 30 days.
+
+Example:
+  fluyo booking list
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
 ```
 
 ## fluyo doctor
