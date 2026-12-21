@@ -414,6 +414,13 @@ privacy filter. JMAP for Calendars is still an IETF draft, so the contract tests
 calendar method; the API then answers 401, and the next `fluyo login`, `fluyo mcp login` or web
 sign-in asks for the new scopes, registering a new client where Stalwart refuses them for the old one.
 
+**In the web app.** Calendar (`/calendar`), Plan a meeting (`/calendar/plan`) and Contacts
+(`/contacts`) call the same API (#96; [Web mail design](design.md), rows 19 to 22). The web app
+keeps no calendar state of its own: a colleague's calendar beside yours is a calendar shared with
+you, and the colleagues switched off are kept on the device. An invitation mail shows its card from
+the message's `text/calendar` part: the app reads the part, finds the event in the person's own
+calendar by start and title, and answers with `respond-event`.
+
 ## Drive
 
 The drive works like a company network drive: one tree that everybody recognises.

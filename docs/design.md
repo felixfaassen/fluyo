@@ -13,7 +13,7 @@ canvas rows, rendered headless; export them again when a row changes.
 
 ## Screens and issues
 
-The canvas has eighteen numbered rows. Each row maps to the issues that build it.
+The canvas has twenty-two numbered rows. Each row maps to the issues that build it.
 
 | Row on the canvas | Issues |
 | --- | --- |
@@ -35,6 +35,10 @@ The canvas has eighteen numbered rows. Each row maps to the issues that build it
 | 16. Updates as a magazine | #83: every story of a newsletter is an article, the calm header of Updates and Receipts |
 | 17. HTML signatures | #80: the HTML signature for everyone with a logo and links, next to the plain-text one |
 | 18. Dark mode | #61: every screen in dark, and the appearance switch |
+| 19. Calendar | #96: week and day, colleagues beside yours, an event open; the booking link is #97 |
+| 20. Plan a meeting | #96: colleagues side by side and a free time for everyone; offering times by mail is #103 |
+| 21. Invitations | #96: the invitation card in the mail with Going, Maybe and No |
+| 22. Contacts | #96: the list with the letter groups, search, one contact with recent mail; the Admin page is #105 |
 
 ## The rows
 
@@ -255,6 +259,102 @@ surface in both modes, so newsletters stay readable. HTML signatures show the sa
 ![Canvas row 18. The Inbox on a phone in dark](images/design/row-18-dark-mode-inbox-on-a-phone.png)
 
 ![Canvas row 18. The appearance switch](images/design/row-18-dark-mode-the-switch.png)
+
+### 19. Calendar
+
+Calendar in the sidebar (#96) opens your week: Monday to Friday, with Saturday and Sunday when an
+event falls on them, in a time grid from 08:00 to 18:00 that widens to any event outside it. Day
+shows one day with a column per person. The address holds the view, the day and the open event
+(`/calendar?view=day&date=2026-12-09&event=…`), and a phone starts on Day.
+
+Beside yours: the colleagues whose calendars are shared with you, each with a colour of their own.
+Switched on, they show as narrow bars next to your events in Week (their title on hover) and as
+columns of their own in Day. The choice is kept on the device. A private event shows as Busy with a
+lock to a colleague; its title, place and people stay hidden.
+
+An event opens in a panel on the right: whose calendar, the time, place and description, the
+Private switch, your answer (Going, Maybe or No) when you are invited, and everyone invited with
+their answer. The organiser can edit, move and delete it; moving it asks everyone again.
+
+Keys: ← and → a week or day, `t` today, `d` and `w` the view, `n` a new event, `j` and `k` the
+events, ↵ opens one, Esc closes it. Repeating events, rooms and attachments on events are later.
+
+![Canvas row 19. Week](images/design/row-19-calendar-week.png)
+
+![Canvas row 19. Day](images/design/row-19-calendar-day.png)
+
+![Canvas row 19. An event open](images/design/row-19-calendar-an-event-open.png)
+
+![Canvas row 19. Week in dark](images/design/row-19-calendar-week-in-dark.png)
+
+![Canvas row 19. An event open in dark](images/design/row-19-calendar-an-event-open-in-dark.png)
+
+![Canvas row 19. On a phone](images/design/row-19-calendar-on-a-phone.png)
+
+![Canvas row 19. On a phone in dark](images/design/row-19-calendar-on-a-phone-in-dark.png)
+
+![Canvas row 19. An event on a phone](images/design/row-19-calendar-an-event-on-a-phone.png)
+
+The time grid and the event details as components:
+
+![Canvas row 19. The time grid](images/design/row-19-calendar-time-grid.png)
+
+![Canvas row 19. Event details](images/design/row-19-calendar-event-details.png)
+
+### 20. Plan a meeting
+
+New event takes a title, the day and time, people, a place, a description and Private. With people
+in it, the dialog checks their free time for that hour and says "Free for all three" or "Not
+everyone is free then", with a link to see their days side by side.
+
+Plan a meeting (`/calendar/plan`) puts you and your colleagues side by side for a day and suggests
+the first three times in the next two weeks that suit everyone (`find-free-time`) for the length
+you pick. A click on the grid picks a time yourself. Send invitations creates the event; the
+invitations go out by mail. More options opens the full dialog.
+
+![Canvas row 20. New event](images/design/row-20-plan-a-meeting-new-event.png)
+
+![Canvas row 20. Plan a meeting](images/design/row-20-plan-a-meeting.png)
+
+![Canvas row 20. Plan a meeting in dark](images/design/row-20-plan-a-meeting-in-dark.png)
+
+### 21. Invitations
+
+An invitation mail (one with a `text/calendar` part) shows a card above the text: the day as a
+tile, who invites you, the title, time and place, who else is invited and their answers, and a
+clash with your own calendar on a small timeline. Going, Maybe and No answer it, and the answer
+goes to the organiser by mail. The same answer is in the event's panel in the calendar. Proposing
+another time and a note with the answer are later.
+
+![Canvas row 21. Invitations](images/design/row-21-invitations.png)
+
+![Canvas row 21. Invitations in dark](images/design/row-21-invitations-in-dark.png)
+
+![Canvas row 21. On a phone](images/design/row-21-invitations-on-a-phone.png)
+
+![Canvas row 21. The card](images/design/row-21-invitations-the-card.png)
+
+### 22. Contacts
+
+Contacts in the sidebar lists everyone by name, under their letter, with the company and address,
+and a Colleague tag for addresses at your own domain. The letter groups A–D to U–Z jump through
+the list; they hide while you search. Search looks at names, companies and addresses.
+
+A contact shows Write, Plan a meeting (for a colleague), Edit, the addresses and numbers, the next
+event together, and their recent mail: a mail search on the address, with All mail to see the
+rest. New contact and Edit take a name, a company, addresses and numbers. Keys: `j` and `k` the
+people, `/` search, `n` a new contact, `e` edit. Notes on contacts and contacts gathered from mail
+are later; the Admin page is #105.
+
+![Canvas row 22. Contacts](images/design/row-22-contacts.png)
+
+![Canvas row 22. Search](images/design/row-22-contacts-search.png)
+
+![Canvas row 22. Contacts in dark](images/design/row-22-contacts-in-dark.png)
+
+![Canvas row 22. On a phone](images/design/row-22-contacts-on-a-phone.png)
+
+![Canvas row 22. A contact on a phone](images/design/row-22-contacts-a-contact-on-a-phone.png)
 
 ## Tokens: one source
 
