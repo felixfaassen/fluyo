@@ -3,7 +3,6 @@
   import Avatar from "../components/Avatar.svelte";
   import DatePicker from "../components/DatePicker.svelte";
   import Icon from "../components/Icon.svelte";
-  import InviteCard, { isInvite } from "../components/InviteCard.svelte";
   import MailArticle from "../components/MailArticle.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
@@ -11,11 +10,14 @@
   import MoveMenu from "../components/MoveMenu.svelte";
   import SearchChip from "../components/SearchChip.svelte";
   import SignatureLine from "../components/SignatureLine.svelte";
-  import { api, type Action, type Address, type ApiError, type Folder, type Message } from "../lib/api";
+  import { api, type Action, type Address, type ApiError, type Attachment, type Folder, type Message } from "../lib/api";
   import { parseAddresses, replyTargets, unreadFrom } from "../lib/manage";
   import { andList, folded, fullTime, listTime, senderName, shortName } from "../lib/format";
   import { moment, nextInPile } from "../lib/remind";
   import { act, announce, go, handle, here, lists, load, markSeen, nameOf, refresh, remindFailed, route, session, undo } from "../lib/state.svelte";
+
+  /** An invitation travels as a text/calendar part (or an .ics file) in the mail. */
+  const isInvite = (a: Attachment) => a.type.toLowerCase().startsWith("text/calendar") || /\.ics$/i.test(a.name);
 
   // focus is the focused reply mode of To reply: one message at a time with the reply box open;
   // after sending, the message leaves To reply and the next one opens. trash shows the conversation's
@@ -536,7 +538,10 @@
       <span class="t-small muted">{fullTime(m.receivedAt, new Date())}</span>
       {@render messageMenu(m)}
     </div>
-    {#each (m.attachments ?? []).filter(isInvite).slice(0, 1) as ics (ics.blobId)}<InviteCard file={ics} from={senderName(m.from)} />{/each}
+    <!-- The invitation card loads as a chunk of its own, only for a mail that carries an invitation. -->
+    {#each (m.attachments ?? []).filter(isInvite).slice(0, 1) as ics (ics.blobId)}
+      {#await import("../components/InviteCard.svelte") then c}<c.default file={ics} from={senderName(m.from)} />{/await}
+    {/each}
     <MailArticle id={m.id} sender={m.from?.[0]?.email.toLowerCase() ?? ""} name={senderName(m.from)}>
       {#snippet fallback()}<div class="t-body-l text">{m.text}</div>{/snippet}
     </MailArticle>

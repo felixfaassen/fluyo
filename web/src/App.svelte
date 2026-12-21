@@ -13,9 +13,7 @@
     act, announce, cursor, decideSender, folderList, folders, go, handle, here, keySheet, last, lists, live, loadAll, loadFolders, nameOf, refresh, route,
     searchBack, selection, session, streams, toast, togglePile, barMenu, pageKeys,
   } from "./lib/state.svelte";
-  import CalendarPage from "./pages/CalendarPage.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
-  import ContactsPage from "./pages/ContactsPage.svelte";
   import ComposePage from "./pages/ComposePage.svelte";
   import DecidePage from "./pages/DecidePage.svelte";
   import DraftsPage from "./pages/DraftsPage.svelte";
@@ -24,7 +22,6 @@
   import Login from "./pages/Login.svelte";
   import NewSendersPage from "./pages/NewSendersPage.svelte";
   import PilePage from "./pages/PilePage.svelte";
-  import PlanPage from "./pages/PlanPage.svelte";
   import SearchPage from "./pages/SearchPage.svelte";
   import SignatureAdminPage from "./pages/SignatureAdminPage.svelte";
   import SignaturePage from "./pages/SignaturePage.svelte";
@@ -326,12 +323,13 @@
         <DraftsPage />
       {:else if view.page === "files"}
         <FilesPage />
+      <!-- Calendar, Plan a meeting and Contacts load as chunks of their own, on the first visit: the Inbox load stays in budget. -->
       {:else if view.page === "calendar"}
-        <CalendarPage />
+        {#await import("./pages/CalendarPage.svelte") then m}<m.default />{/await}
       {:else if view.page === "plan"}
-        <PlanPage />
+        {#await import("./pages/PlanPage.svelte") then m}<m.default />{/await}
       {:else if view.page === "contacts"}
-        <ContactsPage />
+        {#await import("./pages/ContactsPage.svelte") then m}<m.default />{/await}
       {:else if view.page === "signature"}
         <SignaturePage onlogout={logout} />
       {:else if view.page === "signature-everyone"}
