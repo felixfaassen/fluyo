@@ -6,7 +6,8 @@
   import KeySheet from "./components/KeySheet.svelte";
   import SelectionBar from "./components/SelectionBar.svelte";
   import Sidebar from "./components/Sidebar.svelte";
-  import { api, type Action, type Decision, type Stream, type Summary } from "./lib/api";
+  import { api, ApiError, type Action, type Decision, type Stream, type Summary } from "./lib/api";
+  import States from "./components/States.svelte";
   import { senderName } from "./lib/format";
   import { ignored, numbered, pick } from "./lib/keys";
   import {
@@ -299,6 +300,12 @@
 
 <svelte:window onkeydown={key} onfocusin={focusin} />
 
+<!-- A page chunk that does not load: an upgrade renamed it since this tab opened, or the connection dropped. A reload fetches the current app. -->
+{#snippet unloaded()}
+  <States title="This page did not load" text="Fluyo may have been updated since this tab opened, or the connection dropped. Try again to load the current version."
+    art="unplugged" error={new ApiError(0, "The page did not load.", "")} onretry={() => location.reload()} />
+{/snippet}
+
 {#if view.page === "login"}
   <Login reason={new URLSearchParams(route.search).get("error") ?? ""} />
 {:else if session.user}
@@ -325,11 +332,11 @@
         <FilesPage />
       <!-- Calendar, Plan a meeting and Contacts load as chunks of their own, on the first visit: the Inbox load stays in budget. -->
       {:else if view.page === "calendar"}
-        {#await import("./pages/CalendarPage.svelte") then m}<m.default />{/await}
+        {#await import("./pages/CalendarPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
       {:else if view.page === "plan"}
-        {#await import("./pages/PlanPage.svelte") then m}<m.default />{/await}
+        {#await import("./pages/PlanPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
       {:else if view.page === "contacts"}
-        {#await import("./pages/ContactsPage.svelte") then m}<m.default />{/await}
+        {#await import("./pages/ContactsPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
       {:else if view.page === "signature"}
         <SignaturePage onlogout={logout} />
       {:else if view.page === "signature-everyone"}

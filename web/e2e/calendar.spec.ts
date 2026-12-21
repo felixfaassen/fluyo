@@ -135,3 +135,16 @@ test.describe("in Amsterdam", () => {
     expect(s.responses).toEqual([{ who: "noor", id: "q", status: "accepted" }]);
   });
 });
+
+test("a page chunk that does not load shows the error state, and Try again loads the current version", async ({ page }) => {
+  await stub(page, server());
+  // As after an upgrade: the chunk the tab asks for is gone, or the connection drops.
+  await page.route("**/assets/CalendarPage-*.js", (r) => r.abort());
+  await page.goto("/calendar?view=week&date=2026-12-09");
+  const alert = page.getByRole("alert");
+  await expect(alert.getByRole("heading", { name: "This page did not load" })).toBeVisible();
+
+  await page.unroute("**/assets/CalendarPage-*.js");
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Week 50" })).toBeVisible();
+});

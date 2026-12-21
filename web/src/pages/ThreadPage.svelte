@@ -10,7 +10,7 @@
   import MoveMenu from "../components/MoveMenu.svelte";
   import SearchChip from "../components/SearchChip.svelte";
   import SignatureLine from "../components/SignatureLine.svelte";
-  import { api, type Action, type Address, type ApiError, type Attachment, type Folder, type Message } from "../lib/api";
+  import { api, ApiError, type Action, type Address, type Attachment, type Folder, type Message } from "../lib/api";
   import { parseAddresses, replyTargets, unreadFrom } from "../lib/manage";
   import { andList, folded, fullTime, listTime, senderName, shortName } from "../lib/format";
   import { moment, nextInPile } from "../lib/remind";
@@ -540,7 +540,10 @@
     </div>
     <!-- The invitation card loads as a chunk of its own, only for a mail that carries an invitation. -->
     {#each (m.attachments ?? []).filter(isInvite).slice(0, 1) as ics (ics.blobId)}
-      {#await import("../components/InviteCard.svelte") then c}<c.default file={ics} from={senderName(m.from)} />{/await}
+      {#await import("../components/InviteCard.svelte") then c}<c.default file={ics} from={senderName(m.from)} />{:catch}
+        <States title="The invitation did not load" text="Fluyo may have been updated since this tab opened, or the connection dropped. Try again to load the current version."
+          art="unplugged" error={new ApiError(0, "The invitation did not load.", "")} onretry={() => location.reload()} />
+      {/await}
     {/each}
     <MailArticle id={m.id} sender={m.from?.[0]?.email.toLowerCase() ?? ""} name={senderName(m.from)}>
       {#snippet fallback()}<div class="t-body-l text">{m.text}</div>{/snippet}
