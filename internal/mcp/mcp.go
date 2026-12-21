@@ -173,6 +173,12 @@ var tools = []tool{
 		"offer_times gave: its text, and the time booked once the recipient booked one."},
 	{name: "list_bookings", ops: []string{"list-bookings"}, readOnly: true, desc: "List what was booked through the user's booking page, " +
 		"by the page, the API or an agent: coming bookings and those of the last 30 days."},
+	{name: "booking_policy", ops: []string{"get-admin-booking"}, readOnly: true, desc: "Read the booking policy for everyone in the " +
+		"user's organisation: whether booking links are allowed, the longest window in days, the shortest notice in minutes and whether " +
+		"outside agents may book through the API. Only an admin may; for anyone else it fails."},
+	{name: "set_booking_policy", ops: []string{"set-admin-booking"}, desc: "Change the booking policy for everyone in the user's " +
+		"organisation; it applies at once to every booking page and offer of times. It replaces the whole policy, so read booking_policy " +
+		"first and send it back with only what the user asked to change. Only an admin may, and only when the user asked for it."},
 	{name: "search_contacts", ops: []string{"list-contacts"}, readOnly: true, desc: "Find the user's contacts by words in their name, address, " +
 		"phone or organization, by name; without q, list them all. Use it to turn a name into an address."},
 	{name: "read_contact", ops: []string{"read-contact"}, readOnly: true, desc: "Read one contact by the id search_contacts gave."},

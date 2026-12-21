@@ -208,3 +208,63 @@ func TestOfferTimesTool(t *testing.T) {
 		t.Fatalf("read_offer: %v %s", err, text(r))
 	}
 }
+
+// An admin's agent reads and changes the booking policy; for anyone else both tools fail, and every
+// call is audited.
+func TestBookingPolicyTools(t *testing.T) {
+	for _, admin := range []bool{true, false} {
+		dir := t.TempDir()
+		log, err := audit.Open(filepath.Join(dir, "audit.jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = log.Close() })
+		grants, _ := audit.OpenGrants(filepath.Join(dir, "grants.json"))
+		set, _ := audit.OpenSettings(filepath.Join(dir, "settings.json"))
+		if err := set.Put("bob@x.test", audit.Setting{MCP: true}); err != nil {
+			t.Fatal(err)
+		}
+		c := server.Config{
+			Open: func(string) server.Mailer { return &fake{} },
+			Who: func(context.Context, string) (server.Identity, error) {
+				return server.Identity{User: "bob@x.test", ClientID: "cli-client"}, nil
+			},
+			Log: log, Grants: grants, Settings: set,
+		}
+		if admin {
+			c.Admins = []string{"bob@x.test"}
+		}
+		mux, api := server.New(c)
+		h, err := Handler(Config{API: api, Handler: mux, Who: c.Who, Enabled: c.MCPEnabled, Version: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mux.Handle("/mcp", h)
+		srv := httptest.NewServer(mux)
+		t.Cleanup(srv.Close)
+		s := session(t, env{url: srv.URL + "/mcp"}, "tok")
+		ctx := context.Background()
+
+		r, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "booking_policy"})
+		if err != nil || r.IsError != !admin {
+			t.Fatalf("booking_policy, admin %v: %v %s", admin, err, text(r))
+		}
+		r, err = s.CallTool(ctx, &sdk.CallToolParams{Name: "set_booking_policy", Arguments: map[string]any{
+			"allowed": true, "maxAheadDays": 14, "minNoticeMinutes": 240, "outsideAgents": false}})
+		if err != nil || r.IsError != !admin {
+			t.Fatalf("set_booking_policy, admin %v: %v %s", admin, err, text(r))
+		}
+		p := set.Get(audit.Org).BookingPolicy
+		if admin && (p == nil || *p != calendar.Policy{Allowed: true, Ahead: 14, Notice: 240}) || !admin && p != nil {
+			t.Fatalf("stored policy, admin %v: %+v", admin, p)
+		}
+		all, _ := log.Entries(func(e audit.Entry) bool { return e.Operation == "set-admin-booking" })
+		want := http.StatusOK
+		if !admin {
+			want = http.StatusForbidden
+		}
+		if len(all) != 1 || all[0].Status != want || all[0].Client != "mcp" {
+			t.Fatalf("audit, admin %v: %+v", admin, all)
+		}
+	}
+}

@@ -55,7 +55,7 @@ Commands:
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
   signature show|fields set     your signature, and your own fields in it; see fluyo signature --help
-  admin signature show|set      the signature for everyone (admins only); see fluyo admin --help
+  admin booking|signature show|set  the booking policy and the signature for everyone (admins only); see fluyo admin --help
   tui [--api URL]               triage mail from the keyboard in a terminal UI
 `
 
@@ -313,7 +313,7 @@ func (a *app) serve(args []string) error {
 	server := fs.String("server", "", "Stalwart `url` (default: the server of the last fluyo login)")
 	data := fs.String("data", "", "directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)")
 	mcpMode := fs.String("mcp", "on", "serve MCP at /mcp: on or off")
-	admins := fs.String("admins", "", "comma-separated Stalwart account names (the login name) that may set the signature for everyone")
+	admins := fs.String("admins", "", "comma-separated Stalwart account names (the login name) that may change the settings for everyone: the signature and the booking policy")
 	public := fs.String("public-url", "", "origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)")
 	driveDir := fs.String("drive-dir", os.Getenv("FLUYO_DRIVE_DIR"), "directory of the drive prototype, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)")
 	driveFolders := fs.String("drive-folders", os.Getenv("FLUYO_DRIVE_FOLDERS"), "the drive's top-level folders and the Stalwart group that opens each, e.g. Team=team,Board=board (env FLUYO_DRIVE_FOLDERS)")

@@ -230,7 +230,7 @@ func TestToolsCoverAPI(t *testing.T) {
 				continue
 			}
 			if slices.Contains(o.Tags, "Mail") || slices.Contains(o.Tags, "Triage") || slices.Contains(o.Tags, "Manage") ||
-				slices.Contains(o.Tags, "Calendar") || slices.Contains(o.Tags, "Contacts") || slices.Contains(o.Tags, "Booking") {
+				slices.Contains(o.Tags, "Calendar") || slices.Contains(o.Tags, "Contacts") || slices.Contains(o.Tags, "Booking") || slices.Contains(o.Tags, "Admin") {
 				n++
 				if !slices.Contains(covered, o.OperationID) {
 					t.Errorf("operation %s has no MCP tool", o.OperationID)

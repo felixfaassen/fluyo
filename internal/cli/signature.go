@@ -21,7 +21,13 @@ Verbs:
   fields set [--name N] [--role R] [--phone P] [--api URL]  fill in your own fields; an empty field leaves its line out
 `
 
-const adminUsage = `Usage: fluyo admin signature <verb> [flags]
+const adminUsage = `Usage: fluyo admin <area> <verb> [flags]
+
+Settings for everyone; only the accounts fluyo serve names in --admins may read or change them.
+
+Areas:
+  booking show|set                    the booking policy every booking link keeps to; see fluyo admin booking --help
+  signature show|set                  the signature for everyone, below
 
 The signature for everyone: plain text with {name}, {role}, {phone} and {email}, filled from each
 person's own fields. A line with an empty field is left out. Only the accounts fluyo serve names in
@@ -111,11 +117,14 @@ func (a *app) signature(ctx context.Context, args []string) error {
 	return errUsage
 }
 
-// admin is `fluyo admin signature`: the signature for everyone.
+// admin is `fluyo admin`: the booking policy and the signature for everyone.
 func (a *app) admin(ctx context.Context, args []string) error {
 	if len(args) > 0 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
 		_, _ = fmt.Fprint(a.out, adminUsage)
 		return errHelp
+	}
+	if len(args) > 0 && args[0] == "booking" {
+		return a.verbs(ctx, "admin booking", adminBookingVerbs, args[1:])
 	}
 	if len(args) < 2 || args[0] != "signature" || (args[1] != "show" && args[1] != "set") {
 		_, _ = fmt.Fprint(a.errOut, adminUsage)
