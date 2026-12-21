@@ -330,6 +330,18 @@ func TestInvitationSeries(t *testing.T) {
 	if err := json.Unmarshal(res[0], &set); err != nil || set.Created["e"].ID == "" {
 		t.Fatalf("creating the series: %s", res[0])
 	}
+	// What Stalwart keeps and how it expands the series, for the log.
+	if res, err := a.jc.Call(ctx, jmap.Invocation{"CalendarEvent/get", map[string]any{"accountId": a.jc.AccountID(), "ids": []string{set.Created["e"].ID},
+		"properties": []string{"start", "duration", "timeZone", "recurrenceRules", "calendarIds"}}, "0"}); err == nil {
+		t.Logf("a's series as stored: %s", res[0])
+	}
+	if l, err := a.cal.Events(ctx, first.Add(-time.Hour), first.AddDate(0, 0, 60), ""); err == nil {
+		for _, e := range l {
+			t.Logf("a's occurrence: %s %v recurring=%v", e.Title, e.Start, e.Recurring)
+		}
+	} else {
+		t.Logf("a's events: %v", err)
+	}
 	next := first.AddDate(0, 0, 28)
 	if aev := copyOf(t, a, title, next.Add(-time.Hour), next.Add(time.Hour)); !aev.Recurring {
 		t.Fatalf("a's series: %+v", aev)
