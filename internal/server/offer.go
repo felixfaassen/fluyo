@@ -77,9 +77,10 @@ var offerLink = regexp.MustCompile(`/t/([a-z2-7]{26})/[0-9]+`)
 
 // withOffers gives d the HTML of each offer of times its text carries, of the sender's own: sent
 // through Fluyo, the mail's HTML part shows the block as buttons where the text has it as written.
-// A block the person edited stays as they wrote it.
+// A block the person edited stays as they wrote it. While the policy does not allow booking links
+// the text stays as written, without buttons that would lead to a 404.
 func withOffers(ctx context.Context, c Config, d mail.Draft) mail.Draft {
-	if c.Bookings == nil {
+	if c.Bookings == nil || !c.policy().Allowed {
 		return d
 	}
 	user := ctx.Value(identityKey{}).(Identity).User
