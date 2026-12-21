@@ -94,6 +94,27 @@ func (s *Settings) Put(person string, v Setting) error {
 	return nil
 }
 
+// Update changes person's settings with f under the settings lock, so two writers of one entry
+// (the booking policy and the signature, both in Org) never write back each other's old value. On a
+// write failure the old settings stay.
+func (s *Settings) Update(person string, f func(*Setting)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old, had := s.all[person]
+	v := old
+	f(&v)
+	s.all[person] = v
+	if err := writeAtomic(s.path, s.all); err != nil {
+		if had {
+			s.all[person] = old
+		} else {
+			delete(s.all, person)
+		}
+		return err
+	}
+	return nil
+}
+
 // ByBookingLink returns the person whose booking page has link, and their settings.
 func (s *Settings) ByBookingLink(link string) (string, Setting, bool) {
 	s.mu.Lock()

@@ -48,9 +48,9 @@ func registerAdmin(api huma.API, c Config) {
 		OperationID: "set-admin-booking", Method: http.MethodPut, Path: adminPrefix + "/booking",
 		Summary: "Set the booking policy for everyone (admins only)", Tags: []string{"Admin"},
 		Description: "Replaces the policy; it applies at once to every booking page and offer of times. A person's own window is cut " +
-			"to maxAheadDays and their notice raised to minNoticeMinutes; their own settings stay as they saved them, so a looser " +
-			"policy later gives them back. With allowed off, every booking page and offer answers 404, the {booking} line drops " +
-			"out of signatures, and turning a page on or offering times answers 403. With outsideAgents off, a booking through " +
+			"to maxAheadDays and their notice raised to minNoticeMinutes; their own settings stay as they saved them (own in get-settings-booking), " +
+			"so a looser policy later gives them back. With allowed off, every booking page and offer answers 404, the {booking} line drops " +
+			"out of signatures, and offering times answers 403; a person can still save their page, which stays off. With outsideAgents off, a booking through " +
 			"book-slot or book-offer that names an agent answers 403. Only the accounts fluyo serve names in --admins may set it; " +
 			"anyone else gets 403.",
 	}, func(ctx context.Context, in *struct{ Body calendar.Policy }) (*struct{ Body calendar.Policy }, error) {
@@ -60,10 +60,8 @@ func registerAdmin(api huma.API, c Config) {
 		if err := in.Body.Validate(); err != nil {
 			return nil, apiErr(ctx, err)
 		}
-		s := c.setting(audit.Org)
 		p := in.Body
-		s.BookingPolicy = &p
-		if err := c.put(audit.Org, s); err != nil {
+		if err := c.update(audit.Org, func(s *audit.Setting) { s.BookingPolicy = &p }); err != nil {
 			return nil, err
 		}
 		return out(), nil
