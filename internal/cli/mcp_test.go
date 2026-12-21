@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -235,5 +236,78 @@ func TestMCPLoginStopsWhenGrantsUnreadable(t *testing.T) {
 	}
 	if _, err := loadToken(mcpAccount(f.srv.URL, "cursor")); err == nil {
 		t.Error("tool signed in without its grant")
+	}
+}
+
+// TestMCPLoginKeepsGrantWhenSignInFails: the new client is registered but its sign-in fails (the
+// user turns the code down, or it expires). The grant has not moved: it stays on the old client
+// id, which the config still names, and no token is saved, so the agent never acts without it.
+func TestMCPLoginKeepsGrantWhenSignInFails(t *testing.T) {
+	f, h := loggedIn(t)
+	if code := h.run("agent", "grant", "cursor", "--client", "swc1.old-cursor", "--allow", "list-stream"); code != 0 {
+		t.Fatalf("agent grant exit %d: %s", code, h.err.String())
+	}
+	staleMCPClient(t, f, "")
+	f.deny = true
+	if code := h.run("mcp", "login", "--tool", "cursor"); code != 1 {
+		t.Fatalf("mcp login exit %d, want 1: %s", code, h.out.String())
+	}
+	if e := h.err.String(); !strings.Contains(e, "its grants stay on swc1.old-cursor") {
+		t.Errorf("error does not say where the grant is:\n%s", e)
+	}
+	calls := strings.Join(f.calls, "\n")
+	if strings.Count(calls, "POST /auth/register") != 1 || strings.Count(calls, "POST /auth/device") != 2 {
+		t.Errorf("want one registration and two device flows:\n%s", calls)
+	}
+	if cfg, _ := config.Load(); cfg.MCPClients[cfg.Server]["cursor"] != "swc1.old-cursor" {
+		t.Errorf("config names the new client before its sign-in: %+v", cfg.MCPClients)
+	}
+	if _, err := loadToken(mcpAccount(f.srv.URL, "cursor")); err == nil {
+		t.Error("a token was saved although the sign-in failed")
+	}
+	f.deny = false
+	if code := h.run("agent", "list", "--json"); code != 0 {
+		t.Fatalf("agent list exit %d: %s", code, h.err.String())
+	}
+	var grants []audit.Grant
+	if err := json.Unmarshal(h.out.Bytes(), &grants); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(grants, func(g audit.Grant) bool { return g.Name == "cursor" && g.Client == "swc1.old-cursor" }) {
+		t.Errorf("grant moved although the sign-in failed: %+v", grants)
+	}
+}
+
+// TestMCPLoginKeepsGrantWhenMoveFails: the new client signs in, but the API refuses to move the
+// grant. It stays on the old client id, which the config still names, and no token is saved.
+func TestMCPLoginKeepsGrantWhenMoveFails(t *testing.T) {
+	f, h := loggedIn(t)
+	if code := h.run("agent", "grant", "cursor", "--client", "swc1.old-cursor", "--allow", "list-stream"); code != 0 {
+		t.Fatalf("agent grant exit %d: %s", code, h.err.String())
+	}
+	staleMCPClient(t, f, "")
+	f.failGrant = "cursor"
+	if code := h.run("mcp", "login", "--tool", "cursor"); code != 1 {
+		t.Fatalf("mcp login exit %d, want 1: %s", code, h.out.String())
+	}
+	if e := h.err.String(); !strings.Contains(e, "agent cursor's grant could not be moved") || !strings.Contains(e, "the grant stays on swc1.old-cursor") {
+		t.Errorf("mcp login error:\n%s", e)
+	}
+	if cfg, _ := config.Load(); cfg.MCPClients[cfg.Server]["cursor"] != "swc1.old-cursor" {
+		t.Errorf("config names the new client: %+v", cfg.MCPClients)
+	}
+	if _, err := loadToken(mcpAccount(f.srv.URL, "cursor")); err == nil {
+		t.Error("a token was saved although the grant did not move")
+	}
+	f.failGrant = ""
+	if code := h.run("agent", "list", "--json"); code != 0 {
+		t.Fatalf("agent list exit %d: %s", code, h.err.String())
+	}
+	var grants []audit.Grant
+	if err := json.Unmarshal(h.out.Bytes(), &grants); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(grants, func(g audit.Grant) bool { return g.Name == "cursor" && g.Client == "swc1.old-cursor" }) {
+		t.Errorf("grant not on the old client: %+v", grants)
 	}
 }

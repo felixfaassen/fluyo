@@ -238,16 +238,26 @@ func (a *app) mcpClient(ctx context.Context, p oidc.Provider, tool string) (stri
 	if id := cfg.MCPClients[cfg.Server][tool]; id != "" {
 		return id, nil
 	}
+	id, err := a.register(ctx, p, mcpClientName(tool))
+	if err != nil {
+		return "", err
+	}
+	return id, saveMCPClient(cfg, tool, id)
+}
+
+// mcpClientName is the client name tool registers under: "Fluyo MCP (<the tool's name>)".
+func mcpClientName(tool string) string {
 	name := tool
 	for _, t := range discover.AITools("", "") {
 		if slug(t.Name) == tool {
 			name = t.Name
 		}
 	}
-	id, err := a.register(ctx, p, "Fluyo MCP ("+name+")")
-	if err != nil {
-		return "", err
-	}
+	return "Fluyo MCP (" + name + ")"
+}
+
+// saveMCPClient records id as tool's client on the server of the last login.
+func saveMCPClient(cfg config.Config, tool, id string) error {
 	if cfg.MCPClients == nil {
 		cfg.MCPClients = map[string]map[string]string{}
 	}
@@ -255,7 +265,7 @@ func (a *app) mcpClient(ctx context.Context, p oidc.Provider, tool string) (stri
 		cfg.MCPClients[cfg.Server] = map[string]string{}
 	}
 	cfg.MCPClients[cfg.Server][tool] = id
-	return id, config.Save(cfg)
+	return config.Save(cfg)
 }
 
 // register creates a public client named name; Stalwart derives the client id from the
@@ -309,16 +319,17 @@ func (a *app) mcpLogin(ctx context.Context, tool string) error {
 	tok, err := a.deviceFlow(ctx, a.oidc(p, id))
 	var kept []audit.Grant
 	if staleScope(err) {
-		if id, kept, err = a.renewMCPClient(ctx, cfg, p, tool, id); err != nil {
+		id, kept, err = a.renewMCPClient(ctx, cfg, p, tool, id)
+		if err != nil {
 			return err
 		}
-		tok, err = a.deviceFlow(ctx, a.oidc(p, id))
-	}
-	if err != nil {
-		return err
-	}
-	if err := saveToken(mcpAccount(cfg.Server, tool), tok); err != nil {
-		return err
+	} else {
+		if err != nil {
+			return err
+		}
+		if err := saveToken(mcpAccount(cfg.Server, tool), tok); err != nil {
+			return err
+		}
 	}
 	if len(kept) > 0 {
 		_, _ = fmt.Fprintf(a.out, "Signed in for %s with its own client %s.\n", tool, id)
@@ -334,11 +345,16 @@ func (a *app) mcpLogin(ctx context.Context, tool string) error {
 }
 
 // renewMCPClient registers tool's client anew after Stalwart refused its scopes with
-// invalid_scope: the client was registered before calendars and contacts. Grants are bound to
-// the client id and the new registration gets a new one, so every grant on the old id moves to
-// the new id before the tool signs in. When the grants cannot be read it stops before changing
-// anything, and when a grant cannot be moved it stops before the sign-in: in both cases the
-// agent would otherwise act with the user's full rights.
+// invalid_scope (the client was registered before calendars and contacts), signs the tool in with
+// it and saves the new client id and token. A grant is bound to the client id (the API keeps at
+// most one per client) and the new registration gets a new id, so the grant on the old id moves to
+// the new one. The order keeps the agent inside its grant at every step:
+//
+//  1. read the grants; when that fails, stop before changing anything;
+//  2. register the new client and run its device flow; when the sign-in fails, nothing has moved
+//     and the config still names the old client, so the next run starts over;
+//  3. move the grant; when that fails, it stays on the old id and no token is saved;
+//  4. save the new client id and the token, which takes the place of the old client's token.
 func (a *app) renewMCPClient(ctx context.Context, cfg config.Config, p oidc.Provider, tool, old string) (string, []audit.Grant, error) {
 	cl, err := a.apiClient(ctx, "")
 	var grants []audit.Grant
@@ -362,23 +378,29 @@ func (a *app) renewMCPClient(ctx context.Context, cfg config.Config, p oidc.Prov
 			kept = append(kept, g)
 		}
 	}
-	delete(cfg.MCPClients[cfg.Server], tool)
-	if err := config.Save(cfg); err != nil {
-		return "", nil, err
-	}
-	id, err := a.mcpClient(ctx, p, tool)
+	id, err := a.register(ctx, p, mcpClientName(tool))
 	if err != nil {
 		return "", nil, err
+	}
+	tok, err := a.deviceFlow(ctx, a.oidc(p, id))
+	if err != nil {
+		return "", nil, fmt.Errorf("signing %s in with its new client %s: %w (its grants stay on %s; run `fluyo mcp login --tool %s` again)",
+			tool, id, err, old, tool)
 	}
 	for i, g := range kept {
 		g.Client = id
 		if _, _, err := cl.Grant(ctx, g); err != nil {
 			return "", nil, fmt.Errorf("registered %s anew as client %s, but agent %s's grant could not be moved to it: %w.\n"+
-				"The grant on %s no longer applies and %s is not signed in. Grant the agent again first, then sign in:\n"+
-				"  fluyo agent grant %s --client %s --allow %s\n  fluyo mcp login --tool %s",
-				tool, id, g.Name, loginErr(err), old, tool, g.Name, id, strings.Join(g.Allow, ","), tool)
+				"%s is not signed in with the new client, and the grant stays on %s. Run `fluyo mcp login --tool %s` again once the Fluyo API answers",
+				tool, id, g.Name, loginErr(err), tool, old, tool)
 		}
 		kept[i] = g
+	}
+	if err := saveMCPClient(cfg, tool, id); err != nil {
+		return "", nil, err
+	}
+	if err := saveToken(mcpAccount(cfg.Server, tool), tok); err != nil {
+		return "", nil, err
 	}
 	return id, kept, nil
 }

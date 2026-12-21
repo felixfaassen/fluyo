@@ -39,6 +39,9 @@ type fakeStalwart struct {
 	next   string
 	stale  map[string]bool
 	issued map[string]bool
+	deny   bool // the user turns the device code down (access_denied)
+	// failGrant names an agent whose grant the API refuses to change (put-agent answers 500).
+	failGrant string
 }
 
 func newFake(t *testing.T) *fakeStalwart {
@@ -102,6 +105,10 @@ func (f *fakeStalwart) serve(w http.ResponseWriter, r *http.Request) {
 	case "/auth/token":
 		switch r.Form.Get("grant_type") {
 		case "urn:ietf:params:oauth:grant-type:device_code":
+			if f.deny {
+				oauthErr("access_denied")
+				return
+			}
 			if f.pend > 0 {
 				f.pend--
 				oauthErr("authorization_pending")
@@ -131,6 +138,11 @@ func (f *fakeStalwart) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = w.Write(f.fixture("session.json"))
 	default:
+		if f.failGrant != "" && r.Method == http.MethodPut && r.URL.Path == "/api/v1/agents/"+f.failGrant {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, `{"status":500,"title":"Internal Server Error"}`)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" {
 			f.header = r.Header.Clone()
 			f.api.ServeHTTP(w, r)
