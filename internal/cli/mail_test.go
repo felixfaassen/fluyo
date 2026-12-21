@@ -64,7 +64,7 @@ func newAPI(f *fakeStalwart) http.Handler {
 			return apiserver.Identity{User: "bob@example.com", ClientID: "tester-client"}, nil
 		},
 		Admins: []string{"admin@example.com"},
-		Log: log, Grants: grants, Settings: settings,
+		Log:    log, Grants: grants, Settings: settings,
 	}
 	mux, api := apiserver.New(c)
 	h, err := mcp.Handler(mcp.Config{API: api, Handler: mux, Who: c.Who, Enabled: c.MCPEnabled})
