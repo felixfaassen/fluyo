@@ -39,6 +39,7 @@ The canvas has twenty-two numbered rows. Each row maps to the issues that build 
 | 20. Plan a meeting | #96: colleagues side by side and a free time for everyone; offering times by mail is #103 |
 | 21. Invitations | #96: the invitation card in the mail with Going, Maybe and No |
 | 22. Contacts | #96: the list with the letter groups, search, one contact with recent mail; the Admin page is #105 |
+| 24. Admin | #105: the booking policy and the signature for everyone; the calendar section is #113 |
 
 ## The rows
 
@@ -356,6 +357,25 @@ are later; the Admin page is #105.
 ![Canvas row 22. On a phone](images/design/row-22-contacts-on-a-phone.png)
 
 ![Canvas row 22. A contact on a phone](images/design/row-22-contacts-a-contact-on-a-phone.png)
+
+### 24. Admin
+
+Admin sits in the sidebar above the account, for admins alone (`/auth/me` says `admin`); anyone else
+who opens `/admin` reads that only an admin can change this. The page loads as a chunk of its own.
+Booking links holds two switches (people may make a booking link, outside agents may book through
+the API) and two choices (the longest window and the shortest notice); every change saves at once.
+Signature for everyone holds the plain template, saved when the field loses focus, with a preview
+under the admin's own details and links to the full editor (`/admin/signature`, rows 8 and 17).
+Settings › Signature › Everyone moved here; its old address leads to this section. The canvas also
+draws a Calendar section; it waits for #113, so the page shows none of its controls.
+
+As built:
+
+![Canvas row 24. Admin](images/design/row-24-admin.png)
+
+![Canvas row 24. Admin in dark](images/design/row-24-admin-in-dark.png)
+
+![Canvas row 24. Admin on a phone](images/design/row-24-admin-on-a-phone.png)
 
 ### 25. Offer times
 

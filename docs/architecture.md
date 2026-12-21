@@ -489,6 +489,30 @@ signature for everyone, and its line drops out while the page is off.
 - **Agents.** The person's own agent uses `list_booking_slots` to offer times and `book_slot` to
   book the one someone picked; a time gone meanwhile comes back as an instruction to offer another.
 
+### Booking policy
+
+An admin sets one policy for every booking link (#105, canvas row 24), on the Admin page of the web
+app, with `fluyo admin booking show|set`, or with the `booking_policy` and `set_booking_policy`
+tools. `get-admin-booking` and `set-admin-booking` (`/api/v1/admin/booking`) answer 403 to anyone not
+in `fluyo serve --admins` and are audited like every call. The policy (`calendar.Policy`) lives in the
+organisation's entry of `settings.json`; without one it is the default: links allowed, 8 weeks, no
+notice of its own, outside agents allowed.
+
+- **Allowed.** Off: every booking page and offer answers 404, as a page that is off does, the
+  `{booking}` line drops out of signatures, and turning a page on or offering times answers 403.
+  The host's own `create-booking` and `list-booking-slots` keep working.
+- **Window and notice.** Every page and offer keeps to them through `Policy.Apply`: a person's
+  `aheadDays` is cut to `maxAheadDays` and their `noticeMinutes` raised to `minNoticeMinutes`. Their own
+  settings stay stored as they saved them, so a looser policy later gives them back;
+  `get-settings-booking` shows the values that apply and the policy itself. `offer-times` refuses a
+  time sooner than the notice or past the window (400), and an option of an offer made before the
+  policy changed is taken from then on.
+- **Outside agents.** Off: `book-slot` and `book-offer` with `agent` answer 403, and the refusal is in
+  the host's audit log like every attempt. A visitor on the page itself sends no agent.
+- **Calendar settings.** What colleagues see of each other's calendars and which calendars everyone
+  shares wait for #113: Fluyo acts with each person's own token and Stalwart holds no setting for the
+  whole organisation, so the Admin page shows no calendar section yet.
+
 ### Offered times
 
 While writing a mail a person can offer a few times (canvas row 25, #103): in the web app they draw
