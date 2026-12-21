@@ -322,8 +322,9 @@ invitations go out by mail. More options opens the full dialog.
 
 An invitation mail (one with a `text/calendar` part) shows a card above the text: the day as a
 tile, who invites you, the title, time and place, who else is invited and their answers, and a
-clash with your own calendar on a small timeline. Going, Maybe and No answer it, and the answer
-goes to the organiser by mail. The same answer is in the event's panel in the calendar. Proposing
+clash with your own calendar on a small timeline. Going, Maybe and No answer it. The answer goes
+to the organiser: by mail to someone outside, and straight into the event of a colleague on the same
+instance. The same answer is in the event's panel in the calendar. Proposing
 another time and a note with the answer are later.
 
 ![Canvas row 21. Invitations](images/design/row-21-invitations.png)

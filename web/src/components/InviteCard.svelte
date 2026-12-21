@@ -1,19 +1,13 @@
-<script lang="ts" module>
-  import type { Attachment } from "../lib/api";
-
-  /** An invitation travels as a text/calendar part (or an .ics file) in the mail. */
-  export const isInvite = (a: Attachment) => a.type.toLowerCase().startsWith("text/calendar") || /\.ics$/i.test(a.name);
-</script>
-
 <script lang="ts">
-  import { api, type Answer, type CalEvent } from "../lib/api";
+  import { api, type Answer, type Attachment, type CalEvent } from "../lib/api";
   import { answerText, clashes, clock, dateValue, dayTitle, me, parseInvite, sameDay, timeSpan, type Invite } from "../lib/calendar";
   import { andList } from "../lib/format";
   import { announce, go, handle, session } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
 
   // The invitation card of row 21, above the text of an invitation mail: the event, who else is
-  // invited, a clash with your calendar, and Going, Maybe or No. The answer goes to the organiser by mail.
+  // invited, a clash with your calendar, and Going, Maybe or No. The answer goes to the organiser: by
+  // mail to someone outside, straight into the event of a colleague on the same instance.
   let { file, from }: { file: Attachment; from: string } = $props();
 
   let invite = $state<Invite | null>(null);
@@ -67,7 +61,7 @@
     busy = true;
     try {
       event = await api.respond(event.id, status);
-      announce(`${answerText(status)}: your answer goes to ${from} by mail.`);
+      announce(`${answerText(status)}: your answer goes to ${from}.`);
     } catch (err) {
       handle(err);
       announce("Your answer was not sent. Try again in a moment.");
@@ -121,7 +115,7 @@
       {/if}
       <div class="links t-small"><a href={dayHref} onclick={(ev) => { ev.preventDefault(); go(dayHref); }}>Open {s.toLocaleDateString("en-GB", { weekday: "long" })}</a></div>
     </div>
-    <p class="t-small muted">The invitation is in your calendar as not answered until you choose. Your answer goes to {from} by mail.</p>
+    <p class="t-small muted">The invitation is in your calendar as not answered until you choose. Your answer goes to {from}.</p>
   </section>
 {/if}
 

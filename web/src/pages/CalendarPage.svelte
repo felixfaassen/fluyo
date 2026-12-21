@@ -39,7 +39,15 @@
 
   // Colleagues beside yours: the owners of the calendars shared with you. Who is switched off is kept on this device.
   const OFF = "fluyo-calendar-off";
-  let off = $state<string[]>(JSON.parse(localStorage.getItem(OFF) ?? "[]"));
+  const stored = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(OFF) ?? "[]");
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return []; // a damaged value: everyone beside yours again
+    }
+  };
+  let off = $state<string[]>(stored());
   function toggle(owner: string) {
     off = off.includes(owner) ? off.filter((x) => x !== owner) : [...off, owner];
     localStorage.setItem(OFF, JSON.stringify(off));
