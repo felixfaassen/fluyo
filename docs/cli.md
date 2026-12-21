@@ -130,7 +130,7 @@ server's default (Europe/Amsterdam) applies.
 | `calendar move <id> [--start T] [--end T] [--title T] [--location L] [--description D] [--private=true\|false] [--attendee <addr>...] [--remove <addr>...]` | `update-event`; a new start without `--end` keeps the length, and the attendees are asked again |
 | `calendar delete <id>` | `delete-event`; for an event you organize, the attendees get a cancellation |
 | `calendar respond <id> accepted\|declined\|tentative` | `respond-event` |
-| `calendar invitations` | `count-invitations`: how many invitations you have not answered yet; `calendar list` shows them, `calendar respond` answers one |
+| `calendar invitations` | `count-invitations`: how many invitations you have not answered yet, among your next 500 events; `calendar list` shows them, `calendar respond` answers one |
 | `calendar free <addr>... [--from T] [--to T] [--minutes N] [--day-start HH:MM] [--day-end HH:MM] [--weekends]` | `find-free-time`: the periods within the working day when you and these colleagues are all free |
 | `contacts list`, `contacts search <text>` | `list-contacts` |
 | `contacts show <id>` | `read-contact` |

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -109,5 +110,60 @@ func TestInvitations(t *testing.T) {
 	_ = json.Unmarshal(calls[1][1], &g)
 	if len(g.Properties) != 3 || g.IDs["resultOf"] != "q" {
 		t.Fatalf("get %s: want only status, organizer and participants, of the query's ids", calls[1][1])
+	}
+}
+
+// A series says it repeats when Stalwart gives its recurrenceRule (JSCalendar 2: one object), an
+// occurrence by its recurrenceId; an event whose rule is null is a single event.
+func TestEventRecurring(t *testing.T) {
+	events := map[string]map[string]any{
+		"series": {"id": "series", "start": "2026-12-01T10:00:00", "duration": "PT30M", "timeZone": "Europe/Amsterdam",
+			"recurrenceRule": map[string]any{"@type": "RecurrenceRule", "frequency": "weekly", "count": 8}},
+		"single": {"id": "single", "start": "2026-12-01T10:00:00", "duration": "PT30M", "timeZone": "Europe/Amsterdam", "recurrenceRule": nil},
+		"occurrence": {"id": "occurrence", "start": "2026-12-08T10:00:00", "duration": "PT30M", "timeZone": "Europe/Amsterdam",
+			"recurrenceId": "2026-12-08T10:00:00"},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/.well-known/jmap" {
+			_, _ = io.WriteString(w, `{"apiUrl":"`+"http://"+r.Host+`/api","primaryAccounts":{"urn:ietf:params:jmap:calendars":"a"},`+
+				`"accounts":{"a":{"name":"bob@x.test","accountCapabilities":{"urn:ietf:params:jmap:calendars":{}}}}}`)
+			return
+		}
+		var req struct {
+			MethodCalls [][3]json.RawMessage `json:"methodCalls"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		var out [][3]any
+		for _, c := range req.MethodCalls {
+			var name, id string
+			_ = json.Unmarshal(c[0], &name)
+			_ = json.Unmarshal(c[2], &id)
+			var args struct {
+				IDs        []string `json:"ids"`
+				Properties []string `json:"properties"`
+			}
+			_ = json.Unmarshal(c[1], &args)
+			if name != "CalendarEvent/get" || len(args.IDs) != 1 {
+				t.Errorf("unexpected call %s %s", name, c[1])
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			if !slices.Contains(args.Properties, "recurrenceRule") {
+				t.Errorf("the get asks for %v, without recurrenceRule", args.Properties)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			out = append(out, [3]any{name, map[string]any{"list": []any{events[args.IDs[0]]}}, id})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"methodResponses": out})
+	}))
+	defer srv.Close()
+
+	c := New(&jmap.Client{HTTP: srv.Client(), Server: srv.URL, Token: "key"})
+	for id, want := range map[string]bool{"series": true, "single": false, "occurrence": true} {
+		e, err := c.Event(context.Background(), id)
+		if err != nil || e.Recurring != want {
+			t.Errorf("%s: recurring %v, %v; want %v", id, e.Recurring, err, want)
+		}
 	}
 }

@@ -658,7 +658,7 @@ Verbs:
   move         move or change an event; a new start without --end keeps its length, and the attendees get the update and are asked again
   delete       delete an event; for one you organize, the attendees get a cancellation
   respond      answer an invitation; the organizer gets the answer
-  invitations  how many invitations you have not answered yet; list shows them, respond answers one
+  invitations  how many invitations you have not answered yet, among your next 500 events; list shows them, respond answers one
   free         when you and these colleagues are all free, from everyone's busy time in one request
 
 Every verb takes --json and --api <url>. `fluyo calendar <verb> --help` shows its flags.
@@ -821,7 +821,7 @@ Flags:
 ```
 Usage: fluyo calendar invitations 
 
-how many invitations you have not answered yet; list shows them, respond answers one.
+how many invitations you have not answered yet, among your next 500 events; list shows them, respond answers one.
 
 Example:
   fluyo calendar invitations
