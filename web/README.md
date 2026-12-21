@@ -9,8 +9,11 @@ login works is in [Architecture](../docs/architecture.md#web-app-and-web-login).
 Node's version is in [`.nvmrc`](.nvmrc) (`nvm use`); the lockfile pins every package.
 
 ```sh
-npm --prefix web ci
+npm --prefix web ci --include=dev
 ```
+
+`--include=dev` installs the dev dependencies (Vite, svelte-check and the other checks) even when
+your npm config sets `omit=dev` or `NODE_ENV=production`.
 
 ## Run it
 
