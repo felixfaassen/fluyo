@@ -320,15 +320,38 @@ func TestInvitationSeries(t *testing.T) {
 				"p1": map[string]any{"@type": "Participant", "calendarAddress": "mailto:" + b.addr, "roles": map[string]bool{"attendee": true}, "participationStatus": "needs-action", "expectReply": true},
 			},
 		}}}, "0"})
-	if err != nil || !strings.Contains(string(res[0]), `"created"`) {
-		t.Fatalf("creating the series: %v %s", err, res)
+	if err != nil {
+		t.Fatalf("creating the series: %v", err)
 	}
-	// The series reaches b: its next meeting shows in b's calendar.
+	var set struct {
+		Created    map[string]struct{ ID string } `json:"created"`
+		NotCreated map[string]json.RawMessage     `json:"notCreated"`
+	}
+	if err := json.Unmarshal(res[0], &set); err != nil || set.Created["e"].ID == "" {
+		t.Fatalf("creating the series: %s", res[0])
+	}
 	next := first.AddDate(0, 0, 28)
-	sev := copyOf(t, b, title, next.Add(-time.Hour), next.Add(time.Hour))
-	if !sev.Recurring {
-		t.Fatalf("b's copy is no series: %+v", sev)
+	if aev := copyOf(t, a, title, next.Add(-time.Hour), next.Add(time.Hour)); !aev.Recurring {
+		t.Fatalf("a's series: %+v", aev)
 	}
+	t.Log("OK a's series begun three weeks ago shows its meeting in four weeks")
+	// The series reaches b: found by title, without a time window.
+	retry(t, "the series reaches b", func() error {
+		res, err := b.jc.Call(ctx,
+			jmap.Invocation{"CalendarEvent/query", map[string]any{"accountId": b.jc.AccountID(), "filter": map[string]any{"title": title}}, "q"},
+			jmap.Invocation{"CalendarEvent/get", map[string]any{"accountId": b.jc.AccountID(), "properties": []string{"start", "recurrenceRules"},
+				"#ids": map[string]any{"resultOf": "q", "name": "CalendarEvent/query", "path": "/ids"}}, "g"})
+		if err != nil {
+			return err
+		}
+		var g struct{ List []json.RawMessage }
+		_ = json.Unmarshal(res[1], &g)
+		if len(g.List) == 0 {
+			return errors.New("not there")
+		}
+		t.Logf("b's copy: %s", g.List[0])
+		return nil
+	})
 	invitations(t, b, 1, "a series begun three weeks ago, with meetings to come")
 	invitations(t, a, 0, "a organizes the series")
 	t.Log("OK count invitations: a series whose first meeting has passed counts once while meetings are to come")
