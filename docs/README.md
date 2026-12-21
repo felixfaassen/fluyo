@@ -37,3 +37,5 @@ One line per document. Files marked *generated* come from the code: `make docs` 
 - [Drive spike](research/2026-12-drive-spike.md): the WebDAV drive prototype measured against the
   mount and speed promises, with the sign-in decision; its
   [manual script](research/2026-12-drive-spike-manual.md) covers Office, Windows, Finder and Android.
+- [Calendar spike](research/2026-12-calendar-spike.md): sharing, privacy, availability,
+  invitations and contacts checked on Stalwart, with JMAP or CalDAV per operation.
