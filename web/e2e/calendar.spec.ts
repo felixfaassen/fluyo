@@ -101,3 +101,37 @@ test("the keys move through the weeks and switch the view", async ({ page }) => 
   await page.keyboard.press("d");
   await expect(page.getByRole("heading", { level: 1, name: "Wednesday 9 December" })).toBeVisible();
 });
+
+test.describe("in Amsterdam", () => {
+  // The invitation names its zone; the browser reads it in Amsterdam whatever zone the machine is in.
+  test.use({ timezoneId: "Europe/Amsterdam" });
+
+  test("the invitation card in the mail: Stalwart's DURATION form, the clash, and Going answers", async ({ page }) => {
+    const s = server();
+    const t = (h: number, m = 0) => `2026-12-17T${String(h - 1).padStart(2, "0")}:${String(m).padStart(2, "0")}:00.000Z`; // Amsterdam is UTC+1 in December
+    s.meetings.push(
+      { id: "q", title: "Quarter figures", start: t(11), end: t(12), privacy: "public", organizer: "daan", attendees: [{ who: "daan", status: "accepted" }, { who: "noor", status: "needs-action" }] },
+      { id: "call", title: "Call with Thijs", start: t(11, 30), end: t(13), privacy: "public", organizer: "noor", attendees: [] },
+    );
+    // The invitation as Stalwart writes it: VTIMEZONE first, the start in its zone, DURATION in place of DTEND.
+    s.ics = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "METHOD:REQUEST",
+      "BEGIN:VTIMEZONE", "TZID:Europe/Amsterdam", "BEGIN:STANDARD", "DTSTART:19701025T030000", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "END:STANDARD", "END:VTIMEZONE",
+      "BEGIN:VEVENT", `DTSTART;TZID=Europe/Amsterdam:20261217T110000`, "DURATION:PT1H", "UID:q@bakker.test", "SUMMARY:Quarter figures",
+      "ORGANIZER;CN=Daan Mulder:mailto:daan@bakker.test", "ATTENDEE;JSID=a1;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:noor@bakker.test",
+      "END:VEVENT", "END:VCALENDAR",
+    ].join("\r\n");
+    await stub(page, s);
+    await page.goto("/message/invite");
+
+    const card = page.getByTestId("invite-card");
+    await expect(card.getByRole("heading", { name: "Quarter figures" })).toBeVisible();
+    await expect(card).toContainText("Invitation from Daan Mulder");
+    await expect(card).toContainText("Thursday 17 December, 11:00–12:00");
+    await expect(card.getByRole("note")).toContainText("Clashes with Call with Thijs, 11:30–13:00");
+    const going = card.getByRole("group", { name: "Your answer" }).getByRole("button", { name: "Going" });
+    await going.click();
+    await expect(going).toHaveAttribute("aria-pressed", "true");
+    expect(s.responses).toEqual([{ who: "noor", id: "q", status: "accepted" }]);
+  });
+});

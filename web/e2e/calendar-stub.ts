@@ -65,6 +65,16 @@ function find(s: Server, id: string): { m: Meeting; owner: Who } | undefined {
 
 let next = 1;
 
+function invitation(s: Server) {
+  const m = s.meetings[0];
+  const from = people[m?.organizer ?? "noor"];
+  return {
+    id: "invite", threadId: "invite", receivedAt: new Date().toISOString(), unread: false, streams: ["inbox"],
+    from: [from], to: [people[s.who]], cc: [], subject: `Invitation: ${m?.title ?? ""}`, preview: "You are invited.", text: "You are invited.",
+    attachments: [{ blobId: "ics1", name: "event.ics", type: "text/calendar", size: s.ics.length }],
+  };
+}
+
 export async function stub(page: Page, s: Server) {
   await page.route("**/auth/me", (r) => json(r, { user: people[s.who].email }));
   await page.route("**/api/v1/mail/streams/*", (r) => json(r, { items: [] }));
@@ -130,6 +140,13 @@ export async function stub(page: Page, s: Server) {
     }
     return json(r, view(m, owner, s.who));
   });
+  // One invitation mail from the organiser of the first meeting, whose text/calendar part is s.ics.
+  await page.route("**/api/v1/mail/messages/invite*", (r) => {
+    if (r.request().url().includes("/seen")) return r.fulfill({ status: 204 });
+    return json(r, invitation(s));
+  });
+  await page.route("**/api/v1/mail/threads/invite", (r) => json(r, { items: [invitation(s)], to: [], cc: [] }));
+  await page.route("**/api/v1/mail/files/**", (r) => r.fulfill({ status: 200, contentType: "text/calendar", body: s.ics }));
   // Everyone is free all of the asked period, within 09:00 to 17:00 of each day.
   await page.route("**/api/v1/calendar/free-time", (r) => {
     const b = r.request().postDataJSON();
