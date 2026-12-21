@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,6 +31,7 @@ type fakeStalwart struct {
 	grant bool   // whether the refresh token's grant exists
 	calls []string
 	api   http.Handler // the Fluyo API, see newAPI
+	admin atomic.Bool  // the API takes the caller for an admin (fluyo serve --admins), see newAPI
 	// What the last API request carried and which mail operation it ran.
 	header http.Header
 	op     string

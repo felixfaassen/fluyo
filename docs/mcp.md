@@ -522,6 +522,23 @@ read-only. List what was booked through the user's booking page, by the page, th
 
 No arguments.
 
+## booking_policy
+
+read-only. Read the booking policy for everyone in the user's organisation: whether booking links are allowed, the longest window in days, the shortest notice in minutes and whether outside agents may book through the API. Only an admin may; for anyone else it fails.
+
+No arguments.
+
+## set_booking_policy
+
+makes changes. Change the booking policy for everyone in the user's organisation; it applies at once to every booking page and offer of times. It replaces the whole policy, so read booking_policy first and send it back with only what the user asked to change. Only an admin may, and only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `allowed` | boolean | yes |  | People may make a booking link and offer times in a mail; off: every booking page and offer answers 404 |
+| `maxAheadDays` | integer | yes | minimum 1; maximum 56 | Longest booking window: no booking starts more than this many days from now, at most 8 weeks |
+| `minNoticeMinutes` | integer | yes | minimum 0; maximum 43200 | Shortest notice: no booking starts sooner than this many minutes from now |
+| `outsideAgents` | boolean | yes |  | Outside agents may book through the API (book-slot and book-offer with agent); off: such a booking answers 403 |
+
 ## search_contacts
 
 read-only. Find the user's contacts by words in their name, address, phone or organization, by name; without q, list them all. Use it to turn a name into an address.

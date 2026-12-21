@@ -116,6 +116,20 @@ func (c *Client) SetBooking(ctx context.Context, b calendar.Booking) (calendar.B
 	return out, raw, err
 }
 
+// BookingPolicy reads the booking policy for everyone; only an admin may.
+func (c *Client) BookingPolicy(ctx context.Context) (calendar.Policy, []byte, error) {
+	var out calendar.Policy
+	raw, err := c.do(ctx, "get-admin-booking", "", http.MethodGet, "/admin/booking", nil, &out)
+	return out, raw, err
+}
+
+// SetBookingPolicy replaces the booking policy for everyone; only an admin may.
+func (c *Client) SetBookingPolicy(ctx context.Context, p calendar.Policy) (calendar.Policy, []byte, error) {
+	var out calendar.Policy
+	raw, err := c.do(ctx, "set-admin-booking", "", http.MethodPut, "/admin/booking", p, &out)
+	return out, raw, err
+}
+
 // BookingSlots lists the times the booking page offers for minutes (0: its first length), between
 // after and before (zero: now and the page's reach).
 func (c *Client) BookingSlots(ctx context.Context, minutes int, after, before time.Time) (calendar.Offers, []byte, error) {

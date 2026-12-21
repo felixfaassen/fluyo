@@ -463,6 +463,14 @@
             "description": "The booking page takes bookings",
             "type": "boolean"
           },
+          "own": {
+            "$ref": "#/components/schemas/Limits",
+            "description": "The window and notice you saved; aheadDays and noticeMinutes above are the ones that apply. Send these back in put-settings-booking unless you change them, so a looser policy later gives them back"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy",
+            "description": "Your organisation's booking policy: aheadDays and noticeMinutes above are already cut to it, and with allowed off the page stays off"
+          },
           "ready": {
             "description": "fluyo serve holds the key that books for visitors; it is made when you turn the page on in the web app",
             "type": "boolean"
@@ -484,6 +492,8 @@
           "link",
           "ready",
           "name",
+          "policy",
+          "own",
           "on",
           "title",
           "lengths",
@@ -1528,6 +1538,26 @@
         ],
         "type": "object"
       },
+      "Limits": {
+        "additionalProperties": false,
+        "properties": {
+          "aheadDays": {
+            "description": "How far ahead, in days, as you saved it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "noticeMinutes": {
+            "description": "Shortest notice, in minutes, as you saved it",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "aheadDays",
+          "noticeMinutes"
+        ],
+        "type": "object"
+      },
       "List-auditResponse": {
         "additionalProperties": false,
         "properties": {
@@ -2468,6 +2498,40 @@
         "required": [
           "start",
           "end"
+        ],
+        "type": "object"
+      },
+      "Policy": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "People may make a booking link and offer times in a mail; off: every booking page and offer answers 404",
+            "type": "boolean"
+          },
+          "maxAheadDays": {
+            "description": "Longest booking window: no booking starts more than this many days from now, at most 8 weeks",
+            "format": "int64",
+            "maximum": 56,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minNoticeMinutes": {
+            "description": "Shortest notice: no booking starts sooner than this many minutes from now",
+            "format": "int64",
+            "maximum": 43200,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "outsideAgents": {
+            "description": "Outside agents may book through the API (book-slot and book-offer with agent); off: such a booking answers 403",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowed",
+          "maxAheadDays",
+          "minNoticeMinutes",
+          "outsideAgents"
         ],
         "type": "object"
       },
@@ -3437,6 +3501,78 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/booking": {
+      "get": {
+        "description": "Whether people may make a booking link and offer times in a mail, the longest window and the shortest notice every link keeps to, and whether outside agents may book through the API. Without a saved policy: links allowed, 8 weeks, no notice of its own, outside agents allowed. Only the accounts fluyo serve names in --admins may read it; anyone else gets 403. Each person reads the policy that applies to them in get-settings-booking.",
+        "operationId": "get-admin-booking",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The booking policy for everyone (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "put": {
+        "description": "Replaces the policy; it applies at once to every booking page and offer of times. A person's own window is cut to maxAheadDays and their notice raised to minNoticeMinutes; their own settings stay as they saved them (own in get-settings-booking), so a looser policy later gives them back. With allowed off, every booking page and offer answers 404, the {booking} line drops out of signatures, and offering times answers 403; a person can still save their page, which stays off. With outsideAgents off, a booking through book-slot or book-offer that names an agent answers 403. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
+        "operationId": "set-admin-booking",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Policy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the booking policy for everyone (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/agents": {
       "get": {
         "operationId": "list-agents",
@@ -7177,7 +7313,7 @@
         ]
       },
       "put": {
-        "description": "Replaces the page's settings. Visitors book inside the hours, where your calendar is free with the buffers around it, at least noticeMinutes from now and within aheadDays; each booking lands in your calendar and the visitor gets an invitation. The first time the page is turned on, that save comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for your account that may only read your calendars and busy time and create events with their invitations, so it books while you are away; that is its own audit entry, create-booking-key. Before that key exists, turning the page on with a token answers 409; a web session from before booking pages answers 403 and signs in again. The link stays the same across saves; new-booking-link gives the page a new one.",
+        "description": "Replaces the page's settings. Visitors book inside the hours, where your calendar is free with the buffers around it, at least noticeMinutes from now and within aheadDays; each booking lands in your calendar and the visitor gets an invitation. The first time the page is turned on, that save comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for your account that may only read your calendars and busy time and create events with their invitations, so it books while you are away; that is its own audit entry, create-booking-key. Before that key exists, turning the page on with a token answers 409; a web session from before booking pages answers 403 and signs in again. The link stays the same across saves; new-booking-link gives the page a new one. Send aheadDays and noticeMinutes from own back unless you change them: the values that apply may be cut by your organisation's policy. While the policy does not allow booking links the page can still be saved, on or off, and turning it on makes its key as always; it stays off until links are allowed.",
         "operationId": "put-settings-booking",
         "requestBody": {
           "content": {

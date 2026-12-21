@@ -143,7 +143,8 @@ func TestWebLogin(t *testing.T) {
 	if tokReq.Get("code_verifier") == "" || tokReq.Get("redirect_uri") != "https://fluyo.test/auth/callback" {
 		t.Fatalf("token request %v", tokReq)
 	}
-	if rec := b.do("GET", "/auth/me", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"user":"bob@x.test"`) || strings.Contains(rec.Body.String(), "tok-") {
+	if rec := b.do("GET", "/auth/me", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"user":"bob@x.test"`) ||
+		!strings.Contains(rec.Body.String(), `"admin":false`) || strings.Contains(rec.Body.String(), "tok-") {
 		t.Fatalf("me: %d %s", rec.Code, rec.Body)
 	}
 	// The cookie authenticates the API, and the entry names the client web.

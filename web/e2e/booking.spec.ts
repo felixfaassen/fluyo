@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import type { Booking, Made } from "../src/lib/api";
+import type { Booking, BookingPage, Made } from "../src/lib/api";
 
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -111,10 +111,11 @@ test("an unknown or switched-off page says so without detail", async ({ page }) 
 });
 
 test("the host turns the page on, picks lengths and hours, and sees who booked", async ({ page }) => {
-  const st: Booking & { link: string; ready: boolean; name: string } = {
+  const st: BookingPage = {
     on: false, title: "", lengths: [30], timeZone: "Europe/Amsterdam", bufferBefore: 15, bufferAfter: 15, noticeMinutes: 1440, aheadDays: 28, maxPerDay: 3,
     hours: { mon: [{ start: "09:00", end: "17:00" }], tue: [{ start: "09:00", end: "17:00" }], wed: [], thu: [], fri: [], sat: [], sun: [] },
-    link: "", ready: false, name: "Noor Bakker",
+    link: "", ready: false, name: "Noor Bakker", policy: { allowed: true, maxAheadDays: 56, minNoticeMinutes: 0, outsideAgents: true },
+    own: { aheadDays: 28, noticeMinutes: 1440 },
   };
   const saves: Booking[] = [];
   const made: Made[] = [
@@ -128,7 +129,7 @@ test("the host turns the page on, picks lengths and hours, and sees who booked",
     if (r.request().method() === "GET") return json(r, st);
     const b = r.request().postDataJSON() as Booking;
     saves.push(b);
-    Object.assign(st, b, b.on ? { link: `https://fluyo.test/book/${link}`, ready: true } : {});
+    Object.assign(st, b, { own: { aheadDays: b.aheadDays, noticeMinutes: b.noticeMinutes } }, b.on ? { link: `https://fluyo.test/book/${link}`, ready: true } : {});
     return json(r, st);
   });
   await page.route("**/api/v1/settings/booking/link", (r) => json(r, Object.assign(st, { link: "https://fluyo.test/book/newlinknewlinknewlinknewli" })));
@@ -151,4 +152,41 @@ test("the host turns the page on, picks lengths and hours, and sees who booked",
   await expect(page.getByRole("alertdialog")).toContainText("The old link stops working");
   await page.getByRole("alertdialog").getByRole("button", { name: "Get a new link" }).click();
   await expect(page.getByTestId("booking-link")).toHaveValue("https://fluyo.test/book/newlinknewlinknewlinknewli");
+});
+
+test("under the organisation's policy a buffer change saves, and sends back the person's own window and notice", async ({ page }) => {
+  // The person saved 4 weeks and a day's notice; the policy cuts them to a week and two days, and does not allow links now.
+  const st: BookingPage = {
+    on: true, title: "Intro call", lengths: [30], timeZone: "Europe/Amsterdam", bufferBefore: 15, bufferAfter: 15, noticeMinutes: 2880, aheadDays: 7, maxPerDay: 3,
+    hours: { mon: [{ start: "09:00", end: "17:00" }], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] },
+    link: "", ready: true, name: "Noor Bakker", policy: { allowed: false, maxAheadDays: 7, minNoticeMinutes: 2880, outsideAgents: true },
+    own: { aheadDays: 28, noticeMinutes: 1440 },
+  };
+  const saves: Booking[] = [];
+  await page.route("**/auth/me", (r) => json(r, { user: "noor@x.test" }));
+  await page.route("**/api/v1/mail/**", (r) => json(r, { items: [] }));
+  await page.route("**/api/v1/calendar/bookings", (r) => json(r, { items: [] }));
+  await page.route("**/api/v1/settings/booking", (r) => {
+    if (r.request().method() === "GET") return json(r, st);
+    const b = r.request().postDataJSON() as Booking;
+    saves.push(b);
+    st.bufferBefore = b.bufferBefore;
+    return json(r, st);
+  });
+  await page.goto("/settings/booking");
+  await expect(page.getByTestId("booking-not-allowed")).toBeVisible();
+  await expect(page.getByLabel("How far ahead")).toHaveValue("7");
+  await page.getByLabel("Free time before").selectOption({ label: "30 min" });
+  await expect.poll(() => saves.at(-1)).toMatchObject({ on: true, bufferBefore: 30, aheadDays: 28, noticeMinutes: 1440 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByLabel("How far ahead")).toHaveValue("7");
+  // Picking the window that applies now is a choice of its own: 1 week is stored, the notice stays the person's.
+  await page.getByLabel("How far ahead").selectOption({ label: "1 week" });
+  await expect.poll(() => saves.at(-1)).toMatchObject({ aheadDays: 7, noticeMinutes: 1440 });
+
+  // Links allowed again, the page on and its key not made yet: the page says how to finish.
+  Object.assign(st, { policy: { ...st.policy, allowed: true }, ready: false });
+  await page.reload();
+  await expect(page.getByTestId("booking-not-ready")).toHaveText("Save once in the web app to finish turning your page on.");
+  await expect(page.getByTestId("booking-not-allowed")).toHaveCount(0);
 });

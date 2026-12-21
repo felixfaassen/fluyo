@@ -24,7 +24,7 @@ Commands:
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
   signature show|fields set     your signature, and your own fields in it; see fluyo signature --help
-  admin signature show|set      the signature for everyone (admins only); see fluyo admin --help
+  admin booking|signature show|set  the booking policy and the signature for everyone (admins only); see fluyo admin --help
   tui [--api URL]               triage mail from the keyboard in a terminal UI
 ```
 
@@ -1219,7 +1219,7 @@ Usage: fluyo serve [flags]
 
 Flags:
   -admins string
-    	comma-separated Stalwart account names (the login name) that may set the signature for everyone
+    	comma-separated Stalwart account names (the login name) that may change the settings for everyone: the signature and the booking policy
   -data string
     	directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)
   -drive-dir string
@@ -1388,6 +1388,84 @@ Usage: fluyo mcp proxy [flags]
 Flags:
   -tool string
     	AI tool: claude-code, claude-desktop, cursor, codex-cli, vs-code
+```
+
+## fluyo admin
+
+```
+Usage: fluyo admin <area> <verb> [flags]
+
+Settings for everyone; only the accounts fluyo serve names in --admins may read or change them.
+
+Areas:
+  booking show|set                    the booking policy every booking link keeps to; see fluyo admin booking --help
+  signature show|set                  the signature for everyone, below
+
+The signature for everyone: plain text with {name}, {role}, {phone} and {email}, filled from each
+person's own fields. A line with an empty field is left out. Only the accounts fluyo serve names in
+--admins may set it.
+
+Verbs:
+  show [--html] [--api URL]           print the template; --html: the HTML signature, as JSON
+  set [--html] [--file F] [--api URL] set the template from file F, or from standard input; empty removes the signature
+
+With --html, set reads the HTML signature as JSON: {"mode":"code","code":"<b>{name}</b>"}, or
+{"mode":"blocks","colour":"#1f5f5b","lines":[{"text":"{name}","bold":true}],"links":[{"text":"Site","url":"https://…"}]}.
+{"mode":""} removes it. Fluyo takes scripts, forms, style sheets and outside fonts out of code, keeps a copy of each picture, and says what it left out.
+```
+
+## fluyo admin booking
+
+```
+Usage: fluyo admin booking <verb> [flags]
+
+Verbs:
+  show  the booking policy for everyone: whether booking links are allowed, the longest window, the shortest notice and outside agents
+  set   change the booking policy for everyone; flags left out keep their value. Every booking page and offer follows it at once
+
+Every verb takes --json and --api <url>. `fluyo admin booking <verb> --help` shows its flags.
+```
+
+## fluyo admin booking show
+
+```
+Usage: fluyo admin booking show 
+
+the booking policy for everyone: whether booking links are allowed, the longest window, the shortest notice and outside agents.
+
+Example:
+  fluyo admin booking show
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin booking set
+
+```
+Usage: fluyo admin booking set [--allowed=true|false] [--ahead DAYS] [--notice MINUTES] [--agents=true|false]
+
+change the booking policy for everyone; flags left out keep their value. Every booking page and offer follows it at once.
+
+Example:
+  fluyo admin booking set --ahead 14 --notice 240 --agents=false
+
+Flags:
+  -agents string
+    	true: outside agents may book through the API; false: they get 403
+  -ahead int
+    	longest booking window in days, 1 to 56; a person's own is cut to it (default -1)
+  -allowed string
+    	true: people may make a booking link and offer times; false: every page and offer answers 404
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -notice int
+    	shortest notice in minutes; a person's own is raised to it (default -1)
 ```
 
 ## fluyo tui

@@ -87,7 +87,7 @@ interface List {
   error: ApiError | null;
 }
 
-export const session = $state({ user: "", checked: false });
+export const session = $state({ user: "", admin: false, checked: false });
 
 export const lists = $state(
   Object.fromEntries(places.map((s) => [s.key, { items: [], loading: false, loaded: false, error: null }])) as unknown as Record<Stream, List>,

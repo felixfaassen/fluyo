@@ -137,11 +137,12 @@ type OfferPage struct {
 	Options  []Option  `json:"options" doc:"The times, earliest first"`
 }
 
-// Page is o as the public page shows it at now, with busy the host's busy time over the options.
-func (o Offer) Page(busy []Period, now time.Time) OfferPage {
+// Page is o as the public page shows it at now, with busy the host's busy time over the options and
+// pol the organisation's booking policy, whose notice and window an option keeps to.
+func (o Offer) Page(pol Policy, busy []Period, now time.Time) OfferPage {
 	p := OfferPage{Name: o.Name, Title: o.Title, Subject: o.Subject, Sent: o.Created, TimeZone: o.TimeZone, Minutes: o.Minutes,
 		Expires: o.Expires(), Booked: !o.Booked.IsZero(), Guest: o.Guest, Options: []Option{}}
-	b := o.Booking()
+	b := pol.Apply(o.Booking())
 	for _, s := range o.Options {
 		free := !p.Booked && b.Free(s, o.Length(), busy, nil, now) == nil
 		p.Options = append(p.Options, Option{Start: s, End: s.Add(o.Length()), Free: free})
