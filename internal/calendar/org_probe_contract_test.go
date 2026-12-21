@@ -121,13 +121,14 @@ func TestOrgCalendarProbe(t *testing.T) {
 	admin := adminAuth(t)
 	tag := randHex(3)
 	dom := domainID(t, hc, admin)
+	// Groups first, so their clean-up runs after the members are gone.
+	everyone := newPrincipal(t, hc, admin, map[string]any{"@type": "Group", "name": "orgp-" + tag + "-everyone", "domainId": dom})
+	shared := newPrincipal(t, hc, admin, map[string]any{"@type": "Group", "name": "orgp-" + tag + "-shared", "domainId": dom})
 	a := newUser(t, hc, admin, "orgp-"+tag+"-a", true)     // shares their calendar
 	b := newUser(t, hc, admin, "orgp-"+tag+"-b", true)     // a colleague
 	adm := newUser(t, hc, admin, "orgp-"+tag+"-adm", true) // a Fluyo admin
 	aID, bID, admID := accountID(t, hc, a), accountID(t, hc, b), accountID(t, hc, adm)
 
-	everyone := newPrincipal(t, hc, admin, map[string]any{"@type": "Group", "name": "orgp-" + tag + "-everyone", "domainId": dom})
-	shared := newPrincipal(t, hc, admin, map[string]any{"@type": "Group", "name": "orgp-" + tag + "-shared", "domainId": dom})
 	setGroups(t, hc, admin, aID, everyone)
 	setGroups(t, hc, admin, bID, everyone)
 	setGroups(t, hc, admin, admID, everyone, shared)
@@ -297,8 +298,10 @@ func TestOrgCalendarProbe(t *testing.T) {
 	// Q2/Q4: can a user join a group themselves?
 	t.Logf("PROBE b joins shared themselves: %s", userRaw(hc, b, jmap.Invocation{"x:Account/set", map[string]any{"update": map[string]any{bID: map[string]any{"memberGroupIds/" + shared: true}}}, "0"}))
 
-	// Q4: a key with account rights only; what else can it do?
-	keyRes := adminRaw(hc, admin, `["x:ApiKey/set",{"create":{"k":{"description":"orgp probe","permissions":{"@type":"Replace","permissions":{"authenticate":true,"sysAccountGet":true,"sysAccountQuery":true,"sysAccountUpdate":true}}}}},"0"]`)
+	// Q4: the admin's own rights minus password changes and deletion; what can it do? (A key with
+	// only authenticate and sysAccount{Get,Query,Update} may not update a user at all: it lacks the
+	// permissions the user holds.)
+	keyRes := adminRaw(hc, admin, `["x:ApiKey/set",{"create":{"k":{"description":"orgp probe","permissions":{"@type":"Disable","permissions":{"sysAccountPasswordUpdate":true,"sysAccountPasswordGet":true,"sysAccountDestroy":true}}}}},"0"]`)
 	var kr []json.RawMessage
 	var key struct {
 		Created map[string]struct{ ID, Secret string } `json:"created"`
