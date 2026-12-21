@@ -968,11 +968,12 @@ Flags:
 Usage: fluyo booking <verb> [flags]
 
 Verbs:
-  show   your booking page: its link, the hours and lengths it offers and its limits
-  set    change your booking page; flags left out keep their value. Turn the page on in the web app the first time
-  slots  the free times your booking page offers, as a visitor sees them
-  book   book a time on your booking page for someone, by its rules; they get an invitation by mail
-  list   what was booked through your booking page: coming bookings and those of the last 30 days
+  show      your booking page: its link, the hours and lengths it offers and its limits
+  set       change your booking page; flags left out keep their value. Turn the page on in the web app the first time
+  new-link  give your booking page a new link; the old one stops working, also in mail already sent
+  slots     the free times your booking page offers, as a visitor sees them
+  book      book a time on your booking page for someone, by its rules; they get an invitation by mail
+  list      what was booked through your booking page: coming bookings and those of the last 30 days
 
 Every verb takes --json and --api <url>. `fluyo booking <verb> --help` shows its flags.
 ```
@@ -1029,6 +1030,25 @@ Flags:
     	name on the page, also the title of each booked event
   -tz string
     	IANA time zone of the hours, such as Europe/Amsterdam
+```
+
+## fluyo booking new-link
+
+```
+Usage: fluyo booking new-link [--yes]
+
+give your booking page a new link; the old one stops working, also in mail already sent.
+
+Example:
+  fluyo booking new-link --yes
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -yes
+    	yes, replace the link
 ```
 
 ## fluyo booking slots

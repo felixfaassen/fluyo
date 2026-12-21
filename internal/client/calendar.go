@@ -147,3 +147,10 @@ func (c *Client) Bookings(ctx context.Context) ([]calendar.Made, []byte, error) 
 	raw, err := c.do(ctx, "list-bookings", "", http.MethodGet, "/calendar/bookings", nil, &out)
 	return out.Items, raw, err
 }
+
+// NewBookingLink gives the booking page a new link; the old one answers 404 from then on.
+func (c *Client) NewBookingLink(ctx context.Context) (calendar.BookingPage, []byte, error) {
+	var out calendar.BookingPage
+	raw, err := c.do(ctx, "new-booking-link", "", http.MethodPost, "/settings/booking/link", nil, &out)
+	return out, raw, err
+}

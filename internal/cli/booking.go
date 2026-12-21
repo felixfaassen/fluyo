@@ -37,6 +37,11 @@ var bookingVerbs = []mailVerb{
 			c.cal.book.ahead = c.Int("ahead", -1, "how far ahead, in days")
 			c.cal.book.cap = c.Int("max-per-day", -1, "most bookings on one day; 0 is no limit")
 		}, run: (*app).bookingSet},
+	{name: "new-link", args: "[--yes]", summary: "give your booking page a new link; the old one stops working, also in mail already sent",
+		example: "fluyo booking new-link --yes", ops: []string{"new-booking-link"},
+		flags: func(c *mailCmd) {
+			c.yes = c.Bool("yes", false, "yes, replace the link")
+		}, run: (*app).bookingNewLink},
 	{name: "slots", args: "[--minutes N] [--from T] [--to T]", summary: "the free times your booking page offers, as a visitor sees them",
 		example: "fluyo booking slots --minutes 60", ops: []string{"list-booking-slots"},
 		flags: func(c *mailCmd) {
@@ -188,6 +193,23 @@ func (a *app) bookingSet(ctx context.Context, c *mailCmd) error {
 	}
 	p, raw, err := cl.SetBooking(ctx, b)
 	return a.printBooking(c, p, raw, err)
+}
+
+func (a *app) bookingNewLink(ctx context.Context, c *mailCmd) error {
+	if !*c.yes {
+		_, _ = fmt.Fprintln(a.errOut, "fluyo booking new-link: the old link stops working, also in mail already sent; add --yes to go ahead")
+		return errUsage
+	}
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	p, raw, err := cl.NewBookingLink(ctx)
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	_, err = fmt.Fprintf(a.out, "New link: %s\n", cmpOr(p.Link, "(shows once the page is on)"))
+	return err
 }
 
 func (a *app) bookingSlots(ctx context.Context, c *mailCmd) error {

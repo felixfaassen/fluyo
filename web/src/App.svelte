@@ -19,8 +19,6 @@
   import DraftsPage from "./pages/DraftsPage.svelte";
   import FilesPage from "./pages/FilesPage.svelte";
   import FolderPage from "./pages/FolderPage.svelte";
-  import BookingSettingsPage from "./pages/BookingSettingsPage.svelte";
-  import BookPage from "./pages/BookPage.svelte";
   import Login from "./pages/Login.svelte";
   import NewSendersPage from "./pages/NewSendersPage.svelte";
   import PilePage from "./pages/PilePage.svelte";
@@ -30,6 +28,11 @@
   import StoryPage from "./pages/StoryPage.svelte";
   import StreamPage from "./pages/StreamPage.svelte";
   import ThreadPage from "./pages/ThreadPage.svelte";
+
+  // The booking page for visitors and its settings load as chunks of their own, so the mail app's
+  // first load carries neither (the page-load budget, scripts/budget.js).
+  const bookPage = () => import("./pages/BookPage.svelte");
+  const bookingSettings = () => import("./pages/BookingSettingsPage.svelte");
 
   const view = $derived.by(() => {
     if (route.path === "/login") return { page: "login" as const };
@@ -298,7 +301,7 @@
 <svelte:window onkeydown={key} onfocusin={focusin} />
 
 {#if view.page === "book"}
-  <BookPage link={view.link} />
+  {#await bookPage() then m}<m.default link={view.link} />{/await}
 {:else if view.page === "login"}
   <Login reason={new URLSearchParams(route.search).get("error") ?? ""} />
 {:else if session.user}
@@ -328,7 +331,7 @@
       {:else if view.page === "signature-everyone"}
         <SignatureAdminPage />
       {:else if view.page === "booking"}
-        <BookingSettingsPage />
+        {#await bookingSettings() then m}<m.default />{/await}
       {:else if view.page === "thread"}
         <ThreadPage id={view.id} focus={view.focus} trash={view.trash} onsent={announce} />
       {:else if view.page === "story"}

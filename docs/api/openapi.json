@@ -164,6 +164,8 @@
             "description": "Mail address of the person booking; the invitation goes there",
             "maxLength": 320,
             "minLength": 3,
+            "pattern": "^[^\\s,;@\u003c\u003e\"\\x00-\\x1f\\x7f]+@[^\\s,;@\u003c\u003e\"\\x00-\\x1f\\x7f]+$",
+            "patternDescription": "one mail address",
             "type": "string"
           },
           "minutes": {
@@ -202,6 +204,8 @@
             "description": "Mail address of the person booking; the invitation goes there",
             "maxLength": 320,
             "minLength": 3,
+            "pattern": "^[^\\s,;@\u003c\u003e\"\\x00-\\x1f\\x7f]+@[^\\s,;@\u003c\u003e\"\\x00-\\x1f\\x7f]+$",
+            "patternDescription": "one mail address",
             "type": "string"
           },
           "minutes": {
@@ -271,9 +275,9 @@
         "additionalProperties": false,
         "properties": {
           "aheadDays": {
-            "description": "How far ahead: a booking starts within this many days from now",
+            "description": "How far ahead: a booking starts within this many days from now, at most 8 weeks",
             "format": "int64",
-            "maximum": 365,
+            "maximum": 56,
             "minimum": 1,
             "type": "integer"
           },
@@ -357,9 +361,9 @@
         "additionalProperties": false,
         "properties": {
           "aheadDays": {
-            "description": "How far ahead: a booking starts within this many days from now",
+            "description": "How far ahead: a booking starts within this many days from now, at most 8 weeks",
             "format": "int64",
-            "maximum": 365,
+            "maximum": 56,
             "minimum": 1,
             "type": "integer"
           },
@@ -3402,6 +3406,41 @@
               "maxLength": 64,
               "type": "string"
             }
+          },
+          {
+            "description": "Meeting length in minutes, one the page offers; default its first",
+            "explode": false,
+            "in": "query",
+            "name": "minutes",
+            "schema": {
+              "description": "Meeting length in minutes, one the page offers; default its first",
+              "format": "int64",
+              "maximum": 480,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only slots starting at or after this time (RFC 3339); default now",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "Only slots starting at or after this time (RFC 3339); default now",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only slots starting before this time (RFC 3339); default the page's reach, at most 62 days after after",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only slots starting before this time (RFC 3339); default the page's reach, at most 62 days after after",
+              "format": "date-time",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3433,7 +3472,7 @@
         ]
       },
       "post": {
-        "description": "Books one of the page's free times: it lands in the host's calendar and the address given gets an invitation by mail. An outside agent books here for its person with the same rules as the page, and names itself in agent. A time that is no longer free answers 409, and says nothing more. Limits: 10 attempts per address per hour, 3 bookings per guest address and 20 per page per day; beyond them 429 with Retry-After. Every attempt is in the host's audit log as book-slot.",
+        "description": "Books one of the page's free times: it lands in the host's calendar and the address given gets an invitation by mail. An outside agent books here for its person with the same rules as the page, and names itself in agent. A time that is no longer free answers 409, and says nothing more. Limits: 10 attempts per address per hour, 3 bookings per guest address and 20 per page per day, counting only bookings that went through; beyond them 429 with Retry-After. Every attempt is in the host's audit log as book-slot.",
         "operationId": "book-slot",
         "parameters": [
           {
@@ -6679,7 +6718,7 @@
         ]
       },
       "put": {
-        "description": "Replaces the page's settings. Visitors book inside the hours, where your calendar is free with the buffers around it, at least noticeMinutes from now and within aheadDays; each booking lands in your calendar and the visitor gets an invitation. The first time the page is turned on, that save comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for your account that may only read your busy time and create events with their invitations, so it books while you are away; that is its own audit entry, create-booking-key. Before that key exists, turning the page on with a token answers 409; a web session from before booking pages answers 403 and signs in again. The link stays the same across saves.",
+        "description": "Replaces the page's settings. Visitors book inside the hours, where your calendar is free with the buffers around it, at least noticeMinutes from now and within aheadDays; each booking lands in your calendar and the visitor gets an invitation. The first time the page is turned on, that save comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for your account that may only read your calendars and busy time and create events with their invitations, so it books while you are away; that is its own audit entry, create-booking-key. Before that key exists, turning the page on with a token answers 409; a web session from before booking pages answers 403 and signs in again. The link stays the same across saves; new-booking-link gives the page a new one.",
         "operationId": "put-settings-booking",
         "requestBody": {
           "content": {
@@ -6714,6 +6753,38 @@
           }
         },
         "summary": "Set up your booking page",
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/api/v1/settings/booking/link": {
+      "post": {
+        "description": "Replaces the page's link with a new unguessable one, for a link that draws abuse. The old link answers 404 from then on, also in mail already sent; the {booking} field of your signature carries the new one. Bookings made stay.",
+        "operationId": "new-booking-link",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give your booking page a new link",
         "tags": [
           "Booking"
         ]

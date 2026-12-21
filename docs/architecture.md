@@ -426,14 +426,21 @@ signature for everyone, and its line drops out while the page is off.
   shortest notice, how far ahead and a daily cap (`calendar.Booking`) live in the person's entry of
   `settings.json`, with the link token, which is made once and kept when the page goes off and on.
   `get-settings-booking` and `put-settings-booking` in the API, `fluyo booking show|set`, and the
-  `booking_page` and `set_booking_page` tools.
+  `booking_page` and `set_booking_page` tools. A page reaches at most 8 weeks ahead, so one slot
+  list (at most 62 days, never cut short) always holds its whole reach; the web page asks for one
+  month at a time. `new-booking-link` (`fluyo booking new-link`, the web app) gives the page a new
+  link when the old one draws abuse; the old one answers 404, also in mail already sent. It has no
+  MCP tool: breaking the link in sent mail is the person's own call.
 - **One rule set.** `calendar.Booking.Slots` lists the bookable times and `Booking.Free` checks one
   start against the same rules: inside a window of the day in the host's time zone (a clock change
   included), the host's busy time from `Principal/getAvailability` clear with the buffers around
   it, at least the notice away, at most the reach ahead, room under the daily cap. The grid steps
   from each window's start by the length plus the larger buffer; `Free` takes any 5-minute start,
   so offered times in a mail can reuse it. Every way in books through `Calendar.Book`, which
-  checks again right before `CalendarEvent/set`.
+  checks again right before `CalendarEvent/set`. The event's title, which becomes the subject of
+  the invitation from the host's own address, holds the visitor's name with web addresses taken out
+  and cut to 60 characters. The visitor's address must be one address: one `@`, no whitespace,
+  control characters, `,` or `;`.
 - **The booking key.** Visitors come while the host is away, so `fluyo serve` books with a Stalwart
   API key per host, kept in `bookings.json` on the data volume (mode 0600, written atomically).
   The host's first save with the page on, in the web app, creates it: only the web session holds
@@ -441,8 +448,10 @@ signature for everyone, and its line drops out while the page is off.
   booking needs (`authenticate`, `jmapCalendarGet`, `jmapCalendarEventGet`,
   `jmapCalendarEventCreate`, `jmapPrincipalGetAvailability`, `jmapParticipantIdentityGet` and
   `calendarSchedulingSend`, which sends the invitation and is apart from `emailSend`). It is
-  separate from the scheduler's key, which stays unable to send. A key Stalwart refuses is
-  dropped and the page answers 404 until the host saves it on again.
+  separate from the scheduler's key, which stays unable to send. A key Stalwart refuses is tried
+  once more, so a short outage of Stalwart's sign-in leaves the page on; refused twice, it is
+  dropped and the page answers 404 until the host saves it on again. Making a key destroys the
+  account's older booking keys in the same `x:ApiKey/set`, so no dropped key stays usable.
 - **Booking as the host.** The event is the host's, with the visitor as attendee in needs-action
   and `expectReply`, sent with `sendSchedulingMessages`: Stalwart writes the invitation. Bookings
   for one host run one at a time, so two visitors cannot take the same time.
@@ -452,10 +461,15 @@ signature for everyone, and its line drops out while the page is off.
   Outside agents book through `book-slot` by the same rules and may name themselves in `agent`;
   the host sees that name in their list.
 - **Abuse limits.** In memory, per fixed window: 60 page views per address per 10 minutes and 600
-  per page per hour; 10 bookings per address per hour, 3 per visitor mail address per day, 20 per
-  page per day, and at most 100 coming bookings per page. Over a limit the answer is 429 with
-  `Retry-After`. The address is the connection's remote address; behind a proxy that is the proxy,
-  which then limits everyone together until Fluyo reads a trusted forwarded header.
+  per page per hour (counted once the link is known, so random links add nothing); 10 booking
+  attempts per address per hour; 3 bookings per visitor mail address and 20 per page per day,
+  counting only bookings that went through, so taken attempts cannot close a page or block an
+  address; and at most 100 coming bookings per page. Over a limit the answer is 429 with
+  `Retry-After`. The address is the connection's remote address, an IPv6 address by its /64; the
+  install keeps it with `externalTrafficPolicy: Local`. Behind a proxy it is the proxy's, which
+  then limits everyone together until Fluyo reads a trusted forwarded header (#19). The limiter
+  holds at most 100,000 keys: ended windows are swept at most once a minute, and while it is full a
+  new key is refused until the next sweep.
 - **Audit.** Every booking through the page writes a `book-slot` entry in the host's audit log,
   taken or not, with client `booking`, the agent's name when one gave it, and as targets the event,
   the visitor's address and the start. The host's own `create-booking` (`fluyo booking book`, the

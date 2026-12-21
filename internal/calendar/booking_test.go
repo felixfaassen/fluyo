@@ -145,6 +145,12 @@ func TestFreeAndCheck(t *testing.T) {
 		"off the 5 minutes":  {Start: at(10, 1), Minutes: 30, Name: "Y", Email: "y@example.com"},
 		"blank name":         {Start: at(10, 0), Minutes: 30, Name: "  ", Email: "y@example.com"},
 		"bad address":        {Start: at(10, 0), Minutes: 30, Name: "Y", Email: "yara"},
+		"line break":         {Start: at(10, 0), Minutes: 30, Name: "Y", Email: "y@example.com\r\nBcc: z@example.com"},
+		"tab":                {Start: at(10, 0), Minutes: 30, Name: "Y", Email: "y@exa\tmple.com"},
+		"two addresses":      {Start: at(10, 0), Minutes: 30, Name: "Y", Email: "y@example.com,z@example.com"},
+		"semicolon":          {Start: at(10, 0), Minutes: 30, Name: "Y", Email: "y@example.com;z@example.com"},
+		"second @":           {Start: at(10, 0), Minutes: 30, Name: "Y", Email: "y@z@example.com"},
+		"control character":  {Start: at(10, 0), Minutes: 30, Name: "Y", Email: "y\x00@example.com"},
 	} {
 		if err := bad.Check(b); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v, want ErrInvalid", name, err)
@@ -164,6 +170,7 @@ func TestValidateBooking(t *testing.T) {
 		"backwards":       func(b *Booking) { b.Hours.Mon = []Window{{"12:00", "09:00"}} },
 		"overlapping":     func(b *Booking) { b.Hours.Tue = []Window{{"09:00", "12:00"}, {"11:00", "13:00"}} },
 		"ahead too short": func(b *Booking) { b.Ahead = 0 },
+		"ahead too far":   func(b *Booking) { b.Ahead = MaxAhead + 1 },
 	} {
 		b := DefaultBooking()
 		change(&b)
@@ -179,5 +186,22 @@ func TestValidateBooking(t *testing.T) {
 	got := b.Slots(nil, nil, time.Hour, time.Date(2026, 12, 13, 0, 0, 0, 0, ams), time.Date(2026, 12, 14, 0, 0, 0, 0, ams), time.Date(2026, 12, 1, 0, 0, 0, 0, ams))
 	if c := clocks(got, ams); c != "Sun 13 20:00, Sun 13 21:15, Sun 13 22:30" {
 		t.Errorf("until midnight: %s", c)
+	}
+}
+
+// The visitor's name in the title and subject of the invitation carries no web address and no long text.
+func TestTitleName(t *testing.T) {
+	for in, want := range map[string]string{
+		"Yara Haddad":                       "Yara Haddad",
+		"  Yara   Haddad ":                  "Yara Haddad",
+		"Claim your refund at evil.example": "Claim your refund at",
+		"Win https://evil.example/x now":    "Win now",
+		"www.evil.example":                  "a visitor",
+		"J. de Wit":                         "J. de Wit",
+		strings.Repeat("a", 80):             strings.Repeat("a", maxTitleName-1) + "…",
+	} {
+		if got := titleName(in); got != want {
+			t.Errorf("titleName(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

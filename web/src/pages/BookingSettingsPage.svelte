@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import Avatar from "../components/Avatar.svelte";
+  import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
@@ -17,6 +18,23 @@
   let saveError = $state("");
   let editing = $state<Weekday | "">("");
   let copied = $state(false);
+  let asking = $state(false), renewing = $state(false);
+
+  // A new link for a link that draws abuse: the old one answers 404, also in mail already sent.
+  async function renew() {
+    renewing = true;
+    saveError = "";
+    try {
+      page = await api.newBookingLink();
+      copied = false;
+      announce("Your booking page has a new link. The old one no longer works.");
+    } catch (err) {
+      saveError = (err as ApiError).message;
+    } finally {
+      renewing = false;
+      asking = false;
+    }
+  }
 
   function load() {
     error = null;
@@ -96,6 +114,11 @@
   const minutesOf = (m: Made) => Math.round((new Date(m.end).getTime() - new Date(m.start).getTime()) / 60_000);
 </script>
 
+{#if asking}
+  <ConfirmDialog title="Get a new link?" text="The old link stops working, also in mail you already sent. Your signature carries the new one from now on. Bookings made stay."
+    confirm="Get a new link" icon="restore" busy={renewing} onconfirm={renew} oncancel={() => (asking = false)} />
+{/if}
+
 <div class="column wide">
   <nav aria-label="Breadcrumb" class="t-small muted"><a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="focus">Settings</a> · Booking link</nav>
   {#if error && !b}
@@ -122,7 +145,8 @@
             <label for="bl-url" class="t-small label">Your link</label>
             {#if page.link}
               <div class="row"><input id="bl-url" readonly value={page.link} class="input mono focus grow" data-testid="booking-link" /><button type="button" class="btn btn-l press focus" onclick={copy}><Icon name={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy"}</button></div>
-              <span class="muted t-small">Under your signature as {"{booking}"} when the signature for everyone holds it.</span>
+              <span class="muted t-small">Under your signature as {"{booking}"} when the signature for everyone holds it.
+                <button type="button" class="link t-small focus" onclick={() => (asking = true)}>Get a new link</button></span>
             {:else}
               <span class="muted t-small" id="bl-url">Turn the page on to get your link. It stays the same after that.</span>
             {/if}

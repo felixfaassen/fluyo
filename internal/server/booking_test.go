@@ -27,6 +27,7 @@ type fakeHost struct {
 	keys    int      // booking keys made
 	keyErr  error
 	busyErr error
+	refuse  int // Busy refuses the key this many times, then works
 }
 
 // bookCal is the host's calendar as one token sees it; Book follows calendar.Book's rules.
@@ -40,6 +41,10 @@ func (c bookCal) Busy(_ context.Context, after, before time.Time) ([]calendar.Pe
 	c.h.mu.Lock()
 	defer c.h.mu.Unlock()
 	c.h.tokens = append(c.h.tokens, c.tok)
+	if c.h.refuse > 0 {
+		c.h.refuse--
+		return nil, jmap.ErrUnauthorized
+	}
 	if c.h.busyErr != nil {
 		return nil, c.h.busyErr
 	}
@@ -303,7 +308,12 @@ func TestBookingLimits(t *testing.T) {
 		t.Fatalf("past the attempts per address: %d", code)
 	}
 
-	// Stalwart refuses the key: the page answers 404 and the key is dropped.
+	// Stalwart refuses the key once: the page tries again and keeps it.
+	h.refuse = 1
+	if rec := call(c, "GET", page, "", "", nil); rec.Code != 200 || c.Bookings.Key("bob@x.test") == "" {
+		t.Fatalf("one refusal: %d, key kept %v", rec.Code, c.Bookings.Key("bob@x.test") != "")
+	}
+	// Refused twice: the page answers 404 and the key is dropped.
 	h.busyErr = jmap.ErrUnauthorized
 	if rec := call(c, "GET", page, "", "", nil); rec.Code != 404 || c.Bookings.Key("bob@x.test") != "" {
 		t.Fatalf("refused key: %d, key kept %v", rec.Code, c.Bookings.Key("bob@x.test") != "")
@@ -323,5 +333,17 @@ func TestLimiter(t *testing.T) {
 	}
 	if ok, _ := l.allow("k", 2, time.Minute, now.Add(time.Minute)); !ok {
 		t.Fatal("a new window")
+	}
+
+	// room looks without counting; count counts.
+	if ok, _ := l.room("r", 1, time.Hour, now); !ok {
+		t.Fatal("room in a new window")
+	}
+	if ok, _ := l.room("r", 1, time.Hour, now); !ok {
+		t.Fatal("room counted the look")
+	}
+	l.count("r", time.Hour, now)
+	if ok, _ := l.room("r", 1, time.Hour, now); ok {
+		t.Fatal("no room after count")
 	}
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base32"
@@ -10,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,7 +30,7 @@ import (
 
 // Bookings holds what booking pages need while their hosts are away: a Stalwart API key per host,
 // which the host's first booking setup in the web app creates and which may only read the host's
-// busy time and create events with their invitations (calendar.BookingKey), and the bookings made
+// calendars and busy time and create events with their invitations (calendar.BookingKey), and the bookings made
 // through each page, for the daily cap, the cap on open bookings and the host's list. Both live in
 // one file on the data volume (mode 0600, written atomically), so a restart keeps them. The key is
 // apart from the scheduler's, so the scheduler's key stays unable to send.
@@ -186,10 +188,15 @@ const (
 	maxOpen         = 100
 )
 
-// limiter counts events per key in fixed windows; it lives in memory, so a restart resets it.
+// limiter counts events per key in fixed windows; it lives in memory, so a restart resets it. It
+// holds at most maxKeys keys: past that, ended windows are swept at most once a minute, and while it
+// is still full a key it does not hold yet is refused until the next sweep, so neither the map nor
+// the work per request grows with the number of callers.
 type limiter struct {
-	mu sync.Mutex
-	at map[string]window
+	mu    sync.Mutex
+	at    map[string]window
+	swept time.Time
+	max   int // 0: maxKeys
 }
 
 type window struct {
@@ -197,24 +204,43 @@ type window struct {
 	reset time.Time
 }
 
-// allow counts one event for key and reports whether it is within n per period; when not, how
-// long until the window resets.
-func (l *limiter) allow(key string, n int, per time.Duration, now time.Time) (bool, time.Duration) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+// maxKeys bounds the keys a limiter holds.
+const maxKeys = 100_000
+
+// window returns key's live window, or a fresh one; ok false means the map is full and key is new.
+// l.mu is held.
+func (l *limiter) window(key string, per time.Duration, now time.Time) (window, bool) {
 	if l.at == nil {
 		l.at = map[string]window{}
 	}
-	if len(l.at) > 100_000 {
-		for k, w := range l.at {
-			if !now.Before(w.reset) {
-				delete(l.at, k)
+	w, held := l.at[key]
+	if held && now.Before(w.reset) {
+		return w, true
+	}
+	if !held && len(l.at) >= cmp.Or(l.max, maxKeys) {
+		if now.Sub(l.swept) >= time.Minute {
+			l.swept = now
+			for k, x := range l.at {
+				if !now.Before(x.reset) {
+					delete(l.at, k)
+				}
 			}
 		}
+		if len(l.at) >= cmp.Or(l.max, maxKeys) {
+			return window{}, false
+		}
 	}
-	w := l.at[key]
-	if !now.Before(w.reset) {
-		w = window{reset: now.Add(per)}
+	return window{reset: now.Add(per)}, true
+}
+
+// allow counts one event for key and reports whether it is within n per period; when not, how
+// long until it may try again.
+func (l *limiter) allow(key string, n int, per time.Duration, now time.Time) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w, ok := l.window(key, per, now)
+	if !ok {
+		return false, time.Minute
 	}
 	if w.n >= n {
 		return false, w.reset.Sub(now)
@@ -222,6 +248,31 @@ func (l *limiter) allow(key string, n int, per time.Duration, now time.Time) (bo
 	w.n++
 	l.at[key] = w
 	return true, 0
+}
+
+// room reports whether key has room for one more event within n per period, without counting it;
+// count counts it once the event happened.
+func (l *limiter) room(key string, n int, per time.Duration, now time.Time) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w, ok := l.window(key, per, now)
+	if !ok {
+		return false, time.Minute
+	}
+	if w.n >= n {
+		return false, w.reset.Sub(now)
+	}
+	return true, 0
+}
+
+// count counts one event for key, as allow does, also past n.
+func (l *limiter) count(key string, per time.Duration, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if w, ok := l.window(key, per, now); ok {
+		w.n++
+		l.at[key] = w
+	}
 }
 
 // newLink returns a fresh unguessable booking link: 128 random bits, lower-case base32.
@@ -252,21 +303,21 @@ func (c Config) bookingURL(ctx context.Context, person string) string {
 }
 
 // slotRange reads the range of a slot list: after defaults to now, before to the page's reach, at
-// most 62 days per call.
+// most calendar.MaxRange per call, which holds the whole reach.
 func slotRange(b calendar.Booking, after, before, now time.Time) (time.Time, time.Time, time.Time) {
 	tz, _ := time.LoadLocation(b.TimeZone)
 	if tz == nil {
 		tz = time.UTC
 	}
-	until := now.In(tz).AddDate(0, 0, b.Ahead)
+	until := now.In(tz).AddDate(0, 0, min(b.Ahead, calendar.MaxAhead))
 	if after.IsZero() || after.Before(now) {
 		after = now
 	}
 	if before.IsZero() || before.After(until) {
 		before = until
 	}
-	if before.Sub(after) > 62*24*time.Hour {
-		before = after.Add(62 * 24 * time.Hour)
+	if before.Sub(after) > calendar.MaxRange {
+		before = after.Add(calendar.MaxRange)
 	}
 	return after, before, until
 }
@@ -310,15 +361,31 @@ var public = map[string]any{"public": true}
 
 func isPublic(ctx huma.Context) bool { return ctx.Operation().Metadata["public"] == true }
 
-// withClientIP keeps the caller's address for the abuse limits: the peer of the connection.
-// shortcut: behind a proxy every visitor shares its address, and the per-page limits carry the load; trust X-Forwarded-For once the deployment puts a known proxy in front.
+// withClientIP keeps the caller for the abuse limits: the peer of the connection, an IPv6 address by
+// its /64, the block one subscriber gets, so its addresses count as one. The install keeps the
+// visitor's address up to fluyo serve (externalTrafficPolicy: Local, docs/deploy.md).
+// shortcut: behind a proxy every visitor shares the proxy's address; read a forwarded header from a configured trusted proxy once the deployment puts one in front (#19).
 func withClientIP(ctx huma.Context, next func(huma.Context)) {
 	r, _ := humago.Unwrap(ctx)
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	next(huma.WithValue(ctx, clientIPKey{}, clientKey(r.RemoteAddr)))
+}
+
+// clientKey is the limit key of a remote address: an IPv4 address, or an IPv6 address's /64.
+func clientKey(remote string) string {
+	host, _, err := net.SplitHostPort(remote)
 	if err != nil {
-		ip = r.RemoteAddr
+		host = remote
 	}
-	next(huma.WithValue(ctx, clientIPKey{}, ip))
+	a, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	a = a.Unmap()
+	if a.Is4() {
+		return a.String()
+	}
+	p, _ := a.Prefix(64)
+	return p.String()
 }
 
 func tooMany(msg string, after time.Duration) error {
@@ -364,10 +431,10 @@ func registerBooking(api huma.API, c Config) {
 		Description: "Replaces the page's settings. Visitors book inside the hours, where your calendar is free with the buffers around " +
 			"it, at least noticeMinutes from now and within aheadDays; each booking lands in your calendar and the visitor gets an " +
 			"invitation. The first time the page is turned on, that save comes from the web app (session cookie): fluyo serve then " +
-			"creates a Stalwart API key for your account that may only read your busy time and create events with their invitations, " +
+			"creates a Stalwart API key for your account that may only read your calendars and busy time and create events with their invitations, " +
 			"so it books while you are away; that is its own audit entry, create-booking-key. Before that key exists, turning the page " +
 			"on with a token answers 409; a web session from before booking pages answers 403 and signs in again. The link stays the " +
-			"same across saves.",
+			"same across saves; new-booking-link gives the page a new one.",
 	}, func(ctx context.Context, in *struct{ Body calendar.Booking }) (*struct{ Body calendar.BookingPage }, error) {
 		if err := need(); err != nil {
 			return nil, err
@@ -403,6 +470,24 @@ func registerBooking(api huma.API, c Config) {
 		return show(ctx), nil
 	})
 
+	huma.Register(api, huma.Operation{
+		OperationID: "new-booking-link", Method: http.MethodPost, Path: "/api/v1/settings/booking/link", Middlewares: huma.Middlewares{withOrigin},
+		Summary: "Give your booking page a new link", Tags: []string{"Booking"},
+		Description: "Replaces the page's link with a new unguessable one, for a link that draws abuse. The old link answers 404 from " +
+			"then on, also in mail already sent; the {booking} field of your signature carries the new one. Bookings made stay.",
+	}, func(ctx context.Context, _ *struct{}) (*struct{ Body calendar.BookingPage }, error) {
+		if err := need(); err != nil {
+			return nil, err
+		}
+		user := me(ctx)
+		s := c.setting(user)
+		s.BookingLink = newLink()
+		if err := c.put(user, s); err != nil {
+			return nil, err
+		}
+		return show(ctx), nil
+	})
+
 	slotsOut := func(ctx context.Context, host string, cal Calendar, minutes int, after, before time.Time) (*struct{ Body calendar.Offers }, error) {
 		b, s := settingsOf(host)
 		if minutes == 0 {
@@ -431,7 +516,7 @@ func registerBooking(api huma.API, c Config) {
 		Summary: "List the times your booking page offers", Tags: []string{"Booking"},
 		Description: "The free times your booking page offers now, by its rules, as a visitor sees them; your agent can offer these to " +
 			"someone. Works while the page is off too. Changes nothing.",
-	}, func(ctx context.Context, in *slotQuery) (*struct{ Body calendar.Offers }, error) {
+	}, func(ctx context.Context, in *SlotQuery) (*struct{ Body calendar.Offers }, error) {
 		if err := need(); err != nil {
 			return nil, err
 		}
@@ -499,14 +584,20 @@ func registerBooking(api huma.API, c Config) {
 		}
 		return person, *s.Booking, key, nil
 	}
-	// refused turns a key Stalwart no longer accepts into a page that is off, and drops the key.
-	refused := func(person string, err error) error {
-		if errors.Is(err, jmap.ErrUnauthorized) {
-			slog.Warn("bookings: Stalwart refused the booking key; the page is off until its host turns it on in the web app again", "host", person)
-			c.Bookings.drop(person)
-			return huma.Error404NotFound("No booking page here.")
+	// withKey runs f with the host's key; when Stalwart refuses the key it tries once more, so a short
+	// outage of Stalwart's sign-in does not turn the page off. Refused twice, the key is dropped and
+	// the page answers 404 until its host turns it on in the web app again, which destroys the old key.
+	withKey := func(person string, f func() error) error {
+		err := f()
+		if !errors.Is(err, jmap.ErrUnauthorized) {
+			return err
 		}
-		return err
+		if err = f(); !errors.Is(err, jmap.ErrUnauthorized) {
+			return err
+		}
+		slog.Warn("bookings: Stalwart refused the booking key twice; the page is off until its host turns it on in the web app again", "host", person)
+		c.Bookings.drop(person)
+		return huma.Error404NotFound("No booking page here.")
 	}
 
 	huma.Register(api, huma.Operation{
@@ -518,25 +609,31 @@ func registerBooking(api huma.API, c Config) {
 			strconv.Itoa(viewsPerIP) + " calls per address per 10 minutes. An unknown link, or a page that is off, answers 404.",
 	}, func(ctx context.Context, in *struct {
 		Link string `path:"link" maxLength:"64" doc:"The page's link, the last part of its URL"`
-		slotQuery
+		SlotQuery
 	}) (*struct{ Body calendar.Offers }, error) {
-		if c.Bookings != nil {
-			now := c.Bookings.Now()
-			ip, _ := ctx.Value(clientIPKey{}).(string)
-			if ok, after := c.Bookings.limits.allow("view-ip:"+ip, viewsPerIP, 10*time.Minute, now); !ok {
-				return nil, tooMany("Too many requests from your address. Try again in a few minutes.", after)
-			}
-			if ok, after := c.Bookings.limits.allow("view-page:"+in.Link, viewsPerPage, time.Hour, now); !ok {
-				return nil, tooMany("This page is busy. Try again in a while.", after)
-			}
+		if c.Bookings == nil {
+			return nil, huma.Error404NotFound("No booking page here.")
+		}
+		now := c.Bookings.Now()
+		ip, _ := ctx.Value(clientIPKey{}).(string)
+		if ok, after := c.Bookings.limits.allow("view-ip:"+ip, viewsPerIP, 10*time.Minute, now); !ok {
+			return nil, tooMany("Too many requests from your address. Try again in a few minutes.", after)
 		}
 		person, _, key, err := host(in.Link)
 		if err != nil {
 			return nil, err
 		}
-		out, err := slotsOut(ctx, person, c.Calendar(key), in.Minutes, in.After, in.Before)
+		// Counted once the page is known, so random links add no keys.
+		if ok, after := c.Bookings.limits.allow("view-page:"+in.Link, viewsPerPage, time.Hour, now); !ok {
+			return nil, tooMany("This page is busy. Try again in a while.", after)
+		}
+		var out *struct{ Body calendar.Offers }
+		err = withKey(person, func() (err error) {
+			out, err = slotsOut(ctx, person, c.Calendar(key), in.Minutes, in.After, in.Before)
+			return err
+		})
 		if err != nil {
-			return nil, apiErr(ctx, refused(person, err))
+			return nil, apiErr(ctx, err)
 		}
 		return out, nil
 	})
@@ -548,7 +645,8 @@ func registerBooking(api huma.API, c Config) {
 		Description: "Books one of the page's free times: it lands in the host's calendar and the address given gets an invitation by mail. " +
 			"An outside agent books here for its person with the same rules as the page, and names itself in agent. A time that is no longer " +
 			"free answers 409, and says nothing more. Limits: " + strconv.Itoa(bookingsPerIP) + " attempts per address per hour, " +
-			strconv.Itoa(bookingsPerMail) + " bookings per guest address and " + strconv.Itoa(bookingsPerPage) + " per page per day; " +
+			strconv.Itoa(bookingsPerMail) + " bookings per guest address and " + strconv.Itoa(bookingsPerPage) + " per page per day, " +
+			"counting only bookings that went through; " +
 			"beyond them 429 with Retry-After. Every attempt is in the host's audit log as book-slot.",
 	}, func(ctx context.Context, in *struct {
 		Link string `path:"link" maxLength:"64" doc:"The page's link, the last part of its URL"`
@@ -592,23 +690,32 @@ func registerBooking(api huma.API, c Config) {
 		if err := in.Body.Check(b); err != nil {
 			return fail(apiErr(ctx, err))
 		}
-		if ok, after := c.Bookings.limits.allow("book-mail:"+email, bookingsPerMail, 24*time.Hour, now); !ok {
+		// The guest address and page limits guard the invitations, so they count bookings that went
+		// through; a refused or taken attempt counts only against the caller's address above.
+		if ok, after := c.Bookings.limits.room("book-mail:"+email, bookingsPerMail, 24*time.Hour, now); !ok {
 			return fail(tooMany("This address has booked enough for today. Try again tomorrow.", after))
 		}
-		if ok, after := c.Bookings.limits.allow("book-page:"+in.Link, bookingsPerPage, 24*time.Hour, now); !ok {
+		if ok, after := c.Bookings.limits.room("book-page:"+in.Link, bookingsPerPage, 24*time.Hour, now); !ok {
 			return fail(tooMany("This page takes no more bookings today. Try again tomorrow.", after))
 		}
-		ev, err := c.book(ctx, person, b, c.Calendar(key), in.Body.BookRequest, in.Body.Agent, "page")
+		var ev calendar.Event
+		err = withKey(person, func() (err error) {
+			ev, err = c.book(ctx, person, b, c.Calendar(key), in.Body.BookRequest, in.Body.Agent, "page")
+			return err
+		})
 		if err != nil {
-			return fail(bookingErr(ctx, refused(person, err)))
+			return fail(bookingErr(ctx, err))
 		}
+		c.Bookings.limits.count("book-mail:"+email, 24*time.Hour, now)
+		c.Bookings.limits.count("book-page:"+in.Link, 24*time.Hour, now)
 		e.Status, e.Targets = http.StatusCreated, append([]string{ev.ID}, e.Targets...)
 		return &struct{ Body calendar.Booked }{calendar.Booked{Start: ev.Start, End: ev.End, Email: email, Title: ev.Title}}, nil
 	})
 }
 
-// slotQuery is the query of a slot list; exported fields because huma reads them.
-type slotQuery struct {
+// SlotQuery is the query of a slot list. Exported, because huma reads the query parameters of an
+// embedded struct only when the struct type itself is exported.
+type SlotQuery struct {
 	Minutes int       `query:"minutes" minimum:"0" maximum:"480" doc:"Meeting length in minutes, one the page offers; default its first"`
 	After   time.Time `query:"after" doc:"Only slots starting at or after this time (RFC 3339); default now"`
 	Before  time.Time `query:"before" doc:"Only slots starting before this time (RFC 3339); default the page's reach, at most 62 days after after"`

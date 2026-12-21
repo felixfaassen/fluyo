@@ -54,6 +54,15 @@ export function byDay(slots: Period[], tz: string): Map<string, Slot[]> {
   return out;
 }
 
+/**
+ * The stretch to ask the slots of a month for: from a day before its first to a day after its last
+ * in UTC, which holds the whole month in any time zone; the page keeps the days of the month.
+ */
+export function monthSpan(year: number, month: number): [Date, Date] {
+  const day = 86_400_000;
+  return [new Date(Date.UTC(year, month, 1) - day), new Date(Date.UTC(year, month + 1, 1) + day)];
+}
+
 /** A month as rows of seven days from Monday; null pads the first and last week. */
 export function monthGrid(year: number, month: number): (string | null)[] {
   const first = new Date(Date.UTC(year, month, 1));

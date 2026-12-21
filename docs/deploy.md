@@ -103,8 +103,13 @@ What the install sets up:
   days left, or missing a name, replaces CA and certificate together. Stalwart serves it as its
   default certificate.
 - **The Fluyo API:** Deployment `fluyo` (one replica, `Recreate`, as one process writes the
-  audit log), volume `fluyo-data` for the audit log, the agent grants and each person's settings,
-  NodePort 31880, probes on `/healthz`. It serves MCP for AI tools at
+  audit log), volume `fluyo-data` for the audit log, the agent grants, each person's settings and
+  the booking pages' keys and bookings, NodePort 31880 with `externalTrafficPolicy: Local`, probes
+  on `/healthz`. `Local` keeps each visitor's address up to `fluyo serve`, where the booking page's
+  limits per address count it; the port then answers only on the node that runs the pod. A proxy or
+  load balancer in front of the API hands every visitor its own address, so all visitors share one
+  limit until `fluyo serve` reads a forwarded header from a trusted proxy. That header is still to
+  come, with the EU cluster (#19). It serves MCP for AI tools at
   `http://127.0.0.1:31880/mcp`; `--mcp=off` in [`deploy/fluyo/fluyo.yaml`](../deploy/fluyo/fluyo.yaml)
   switches that off for everyone. See [Audit and agents](cli.md#audit-and-agents) and
   [MCP](cli.md#mcp).

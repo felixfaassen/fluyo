@@ -461,6 +461,8 @@ export const api = {
   booking: () => call<BookingPage>("/api/v1/settings/booking"),
   /** Replaces the booking page's settings; turning it on the first time makes the key that books for visitors. */
   setBooking: (b: Booking) => call<BookingPage>("/api/v1/settings/booking", { method: "PUT", body: JSON.stringify(b) }),
+  /** Gives the booking page a new link; the old one answers 404 from then on. */
+  newBookingLink: () => call<BookingPage>("/api/v1/settings/booking/link", { method: "POST" }),
   bookings: async () => (await call<{ items: Made[] | null }>("/api/v1/calendar/bookings")).items ?? [],
   /** A booking page's free times, without signing in; minutes 0 is the page's first length. */
   bookingPage: (link: string, minutes = 0, after?: Date, before?: Date) => {

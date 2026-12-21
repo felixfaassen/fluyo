@@ -42,6 +42,7 @@ func TestBookingVerbs(t *testing.T) {
 		{[]string{"booking", "book", "--start", "2026-12-12 10:00", "--minutes", "30", "--name", "Yara Haddad", "--email", "yara@example.com"},
 			`Book {"start":"2026-12-12T10:00:00Z","minutes":30,"name":"Yara Haddad","email":"yara@example.com"}`, "Booked Sat 12 Dec 10:00–10:30: Intro call: Yara Haddad; the invitation went to yara@example.com (event bk)"},
 		{[]string{"booking", "list"}, "", "Yara Haddad <yara@example.com>"},
+		{[]string{"booking", "new-link", "--yes"}, "", "New link: (shows once the page is on)"},
 	} {
 		f.op = ""
 		h.out.Reset()
@@ -65,6 +66,7 @@ func TestBookingVerbs(t *testing.T) {
 		{"booking", "set", "--hours", "someday=09:00-10:00"},
 		{"booking", "set", "--lengths", "half an hour"},
 		{"booking", "book", "--start", "2026-12-12 10:00"},
+		{"booking", "new-link"},
 	} {
 		if code := h.run(bad...); code != 2 {
 			t.Errorf("%v: exit %d, want 2", bad, code)
@@ -104,7 +106,7 @@ func TestBookingCoversAPI(t *testing.T) {
 			}
 		}
 	}
-	if n != 5 {
-		t.Errorf("spec has %d booking operations for the host, want 5", n)
+	if n != 6 {
+		t.Errorf("spec has %d booking operations for the host, want 6", n)
 	}
 }

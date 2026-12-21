@@ -5,7 +5,7 @@
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import { api, type ApiError, type Booked, type Offers } from "../lib/api";
-  import { byDay, city, clock, dayHeading, dayLong, dayOf, lengthLabel, monthGrid, monthName, weekdays, type Slot } from "../lib/booking";
+  import { byDay, city, clock, dayHeading, dayLong, dayOf, lengthLabel, monthGrid, monthName, monthSpan, weekdays, type Slot } from "../lib/booking";
 
   // A person's booking page, canvas row 23, for visitors without an account: pick a length, a day
   // and a time from the host's free times, then a name and address; the host's calendar gets the
@@ -15,7 +15,10 @@
   let offers = $state<Offers | null>(null);
   let error = $state<ApiError | null>(null);
   let minutes = $state(0);
-  let year = $state(0), month = $state(0);
+  // The month shown; it starts at this month by the browser's clock, a day either side of which
+  // covers the host's month whatever their zone.
+  const today = new Date();
+  let year = $state(today.getUTCFullYear()), month = $state(today.getUTCMonth());
   let day = $state(""), picked = $state<Slot | null>(null);
   let step = $state<"pick" | "details">("pick");
   let taken = $state(""); // the time that was booked by someone else meanwhile
@@ -28,21 +31,21 @@
   const host = $derived(offers?.name ?? "");
   const first = $derived(host.split(" ")[0]);
 
-  function load(keep = false) {
+  // Loads the free times of the shown month, one month per request, so the answer always holds
+  // all of it. A first visit to a month without free times moves on to the next one the page reaches.
+  function load(keep = false, advance = false) {
     error = null;
-    api.bookingPage(link, minutes).then((o) => {
+    const ym = `${year}-${String(month + 1).padStart(2, "0")}`;
+    api.bookingPage(link, minutes, ...monthSpan(year, month)).then((o) => {
       offers = o;
       minutes = o.minutes;
-      const ds = [...byDay(o.slots, o.timeZone).keys()];
+      const ds = [...byDay(o.slots, o.timeZone).keys()].filter((d) => d.startsWith(ym));
       if (!keep || !ds.includes(day)) day = ds[0] ?? "";
-      if (!keep || !year) {
-        const d = day || dayOf(new Date().toISOString(), o.timeZone);
-        [year, month] = [Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1];
-      }
       if (picked && !byDay(o.slots, o.timeZone).get(day)?.some((s) => s.start === picked?.start)) picked = null;
+      if (advance && !ds.length && ym < dayOf(o.until, o.timeZone).slice(0, 7)) shift(1);
     }, (e) => (error = e));
   }
-  $effect(() => untrack(() => load()));
+  $effect(() => untrack(() => load(false, true)));
   $effect(() => {
     if (offers?.title || host) document.title = `${offers?.title || `Book a time with ${host}`}`;
   });
@@ -56,6 +59,8 @@
   function shift(by: number) {
     const d = new Date(Date.UTC(year, month + by, 1));
     [year, month] = [d.getUTCFullYear(), d.getUTCMonth()];
+    picked = null;
+    load();
   }
   const thisMonth = $derived(dayOf(new Date().toISOString(), tz).slice(0, 7));
   const lastMonth = $derived(offers ? dayOf(offers.until, tz).slice(0, 7) : "");
@@ -176,7 +181,7 @@
                   {:else}<span></span>{/if}
                 {/each}
               </div>
-              {#if !offers.slots.length}<p class="muted t-small">No free times in the coming weeks. Try again later, or write to {first}.</p>{/if}
+              {#if !day}<p class="muted t-small">No free times this month. Try the next one, or write to {first}.</p>{/if}
             </div>
             <div class="times">
               {#if taken}

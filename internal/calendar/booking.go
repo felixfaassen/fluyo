@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -51,7 +52,7 @@ type Booking struct {
 	Before   int    `json:"bufferBefore" minimum:"0" maximum:"240" doc:"Minutes kept free before a booking"`
 	After    int    `json:"bufferAfter" minimum:"0" maximum:"240" doc:"Minutes kept free after a booking"`
 	Notice   int    `json:"noticeMinutes" minimum:"0" maximum:"43200" doc:"Shortest notice: a booking starts at least this many minutes from now"`
-	Ahead    int    `json:"aheadDays" minimum:"1" maximum:"365" doc:"How far ahead: a booking starts within this many days from now"`
+	Ahead    int    `json:"aheadDays" minimum:"1" maximum:"56" doc:"How far ahead: a booking starts within this many days from now, at most 8 weeks"`
 	PerDay   int    `json:"maxPerDay" minimum:"0" maximum:"50" doc:"Most bookings through the link on one day; 0 is no limit"`
 }
 
@@ -82,7 +83,7 @@ func (b Booking) Validate() error {
 			return fmt.Errorf("%w: %d minutes is listed twice", ErrInvalid, n)
 		}
 	}
-	if b.Ahead < 1 || b.Ahead > 365 || b.Before < 0 || b.After < 0 || b.Notice < 0 || b.PerDay < 0 {
+	if b.Ahead < 1 || b.Ahead > MaxAhead || b.Before < 0 || b.After < 0 || b.Notice < 0 || b.PerDay < 0 {
 		return fmt.Errorf("%w: buffers, notice and the daily cap are not negative, and ahead is 1 to 365 days", ErrInvalid)
 	}
 	for d := time.Sunday; d <= time.Saturday; d++ {
@@ -149,8 +150,16 @@ func (b Booking) Free(start time.Time, length time.Duration, busy []Period, book
 	return nil
 }
 
-// maxOffers bounds the slots of one answer: about eight weeks of a full working week in half hours.
-const maxOffers = 500
+// MaxAhead is how far ahead a page may reach, in days. One slot list covers up to MaxRange, so it
+// always holds the whole reach.
+const MaxAhead = 56
+
+// MaxRange is the longest stretch one slot list covers.
+const MaxRange = 62 * 24 * time.Hour
+
+// maxOffers bounds the slots of one answer: a start every 5 minutes, day and night, for MaxRange,
+// so a list over MaxRange is never cut short, whatever the hours and lengths.
+const maxOffers = int(MaxRange / (5 * time.Minute))
 
 // Slots lists the times the page offers for a meeting of length that start between from and
 // before, earliest first. Each window is cut into slots from its start, one every length plus the
@@ -227,7 +236,7 @@ type BookRequest struct {
 	Start   time.Time `json:"start" doc:"Start (RFC 3339), on a 5-minute mark; a start the slot list gave is always one"`
 	Minutes int       `json:"minutes" minimum:"5" maximum:"480" doc:"Length in minutes, one of the page's lengths"`
 	Name    string    `json:"name" minLength:"1" maxLength:"200" pattern:"^[^\\r\\n]*$" patternDescription:"one line" doc:"Name of the person booking"`
-	Email   string    `json:"email" minLength:"3" maxLength:"320" doc:"Mail address of the person booking; the invitation goes there"`
+	Email   string    `json:"email" minLength:"3" maxLength:"320" pattern:"^[^\\s,;@<>\"\\x00-\\x1f\\x7f]+@[^\\s,;@<>\"\\x00-\\x1f\\x7f]+$" patternDescription:"one mail address" doc:"Mail address of the person booking; the invitation goes there"`
 }
 
 // Check validates the request against the page, without looking at the calendar.
@@ -241,7 +250,32 @@ func (r BookRequest) Check(b Booking) error {
 	if strings.TrimSpace(r.Name) == "" {
 		return fmt.Errorf("%w: give a name", ErrInvalid)
 	}
-	return validAddress(jmap.Address{Email: strings.TrimSpace(r.Email)})
+	if !bookAddress.MatchString(strings.TrimSpace(r.Email)) {
+		return fmt.Errorf("%w: give one mail address", ErrInvalid)
+	}
+	return nil
+}
+
+// bookAddress is a mail address a visitor may book with: one @, and no whitespace, control
+// characters, commas, semicolons, angle brackets or quotes, so it goes into the invitation as one
+// address and nothing more. The schema of BookRequest holds the same pattern.
+var bookAddress = regexp.MustCompile(`^[^\s,;@<>"\x00-\x1f\x7f]+@[^\s,;@<>"\x00-\x1f\x7f]+$`)
+
+// maxTitleName is the longest name a booked event's title holds.
+const maxTitleName = 60
+
+// webAddress matches what reads as a web address in a name: a scheme, www., or a dotted host name.
+var webAddress = regexp.MustCompile(`(?i)\S*(?:://|www\.)\S*|\S+\.[a-z]{2,}\S*`)
+
+// titleName is the visitor's name as the event's title and the invitation's subject carry it, both
+// sent from the host's own address: web addresses taken out and at most maxTitleName characters, so
+// the subject cannot carry a link or a long text.
+func titleName(name string) string {
+	n := strings.Join(strings.Fields(webAddress.ReplaceAllString(name, " ")), " ")
+	if r := []rune(n); len(r) > maxTitleName {
+		n = strings.TrimSpace(string(r[:maxTitleName-1])) + "…"
+	}
+	return cmpOr(n, "a visitor")
 }
 
 func joinInts(ns []int) string {
@@ -302,12 +336,38 @@ func (c *Calendar) Book(ctx context.Context, b Booking, r BookRequest, booked []
 	if err := b.Free(r.Start, length, busy, booked, now); err != nil {
 		return Event{}, err
 	}
-	name, email := strings.TrimSpace(r.Name), strings.TrimSpace(r.Email)
+	name, email := titleName(r.Name), strings.TrimSpace(r.Email)
 	return c.Create(ctx, NewEvent{
 		Title: cmpOr(b.Title, "Meeting") + ": " + name, Start: r.Start, End: r.Start.Add(length), TimeZone: b.TimeZone,
 		Description: "Booked through your Fluyo booking link by " + name + " <" + email + ">.",
 		Attendees:   []jmap.Address{{Name: name, Email: email}},
 	})
+}
+
+// bookingKeyName is the description of every booking key in Stalwart, by which BookingKey finds
+// the old ones.
+const bookingKeyName = "Fluyo booking link: reads your calendars and busy time and books the times visitors pick"
+
+// bookingKeys returns the ids of the account's booking keys; a failure to list them returns none,
+// and the new key is made all the same.
+func (c *Calendar) bookingKeys(ctx context.Context) []string {
+	res, err := c.call(ctx, jmap.Invocation{"x:ApiKey/get", map[string]any{"properties": []string{"id", "description"}}, "0"})
+	if err != nil {
+		return nil
+	}
+	var g struct {
+		List []struct{ ID, Description string } `json:"list"`
+	}
+	if json.Unmarshal(res[0], &g) != nil {
+		return nil
+	}
+	var out []string
+	for _, k := range g.List {
+		if strings.HasPrefix(k.Description, "Fluyo booking link") {
+			out = append(out, k.ID)
+		}
+	}
+	return out
 }
 
 // bookingPermissions are all a booking key may do: read the host's own calendars and busy time,
@@ -324,15 +384,22 @@ var bookingPermissions = []string{
 // own, also while the host is signed out. It is a key of its own, apart from the scheduler's.
 // Stalwart-specific: x:ApiKey is Stalwart's own object, and a token needs the scope in
 // oidc.WebScopes for it; without it BookingKey returns ErrForbidden.
+//
+// A booking key made before, which fluyo serve dropped or never stored, is destroyed in the same
+// request, so no key of an old page stays usable in Stalwart.
 func (c *Calendar) BookingKey(ctx context.Context) (string, error) {
 	perms := map[string]bool{}
 	for _, p := range bookingPermissions {
 		perms[p] = true
 	}
-	res, err := c.call(ctx, jmap.Invocation{"x:ApiKey/set", map[string]any{"create": map[string]any{"k": map[string]any{
-		"description": "Fluyo booking link: reads your busy time and books the times visitors pick",
+	set := map[string]any{"create": map[string]any{"k": map[string]any{
+		"description": bookingKeyName,
 		"permissions": map[string]any{"@type": "Replace", "permissions": perms},
-	}}}, "0"})
+	}}}
+	if old := c.bookingKeys(ctx); len(old) > 0 {
+		set["destroy"] = old
+	}
+	res, err := c.call(ctx, jmap.Invocation{"x:ApiKey/set", set, "0"})
 	if err != nil {
 		return "", err
 	}

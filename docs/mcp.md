@@ -463,7 +463,7 @@ makes changes. Change the user's booking page; it replaces every setting, so rea
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `aheadDays` | integer | yes | minimum 1; maximum 365 | How far ahead: a booking starts within this many days from now |
+| `aheadDays` | integer | yes | minimum 1; maximum 56 | How far ahead: a booking starts within this many days from now, at most 8 weeks |
 | `bufferAfter` | integer | yes | minimum 0; maximum 240 | Minutes kept free after a booking |
 | `bufferBefore` | integer | yes | minimum 0; maximum 240 | Minutes kept free before a booking |
 | `hours` | object {fri, mon, sat, sun, thu, tue, wed} | yes |  |  |

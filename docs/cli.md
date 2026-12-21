@@ -146,6 +146,7 @@ you are away. After that every setting can change here too.
 | --- | --- |
 | `booking show` | `get-settings-booking`: the link, the hours per weekday, the lengths, the buffers, the shortest notice, how far ahead and the daily cap |
 | `booking set [--on=true\|false] [--title T] [--lengths 30,60] [--hours mon=09:00-12:00,13:00-17:00 ...] [--tz Z] [--before N] [--after N] [--notice N] [--ahead N] [--max-per-day N]` | `put-settings-booking`; flags left out keep their value, `--hours fri=` offers nothing on Friday |
+| `booking new-link --yes` | `new-booking-link`: a new link for the page; the old one stops working, also in mail already sent |
 | `booking slots [--minutes N] [--from T] [--to T]` | `list-booking-slots`: the free times the page offers, as a visitor sees them |
 | `booking book --start T --minutes N --name N --email <addr>` | `create-booking`: books a time by the page's rules; the person gets an invitation. A time taken meanwhile answers 409 |
 | `booking list` | `list-bookings`: coming bookings and those of the last 30 days, with who made them |

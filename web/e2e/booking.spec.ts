@@ -12,15 +12,20 @@ async function visitorStub(page: Page) {
   const free = new Set(["2026-12-14T08:00:00Z", "2026-12-14T08:45:00Z", "2026-12-14T09:30:00Z", "2026-12-14T12:00:00Z", "2026-12-15T08:00:00Z"]);
   const takenByOthers = new Set(["2026-12-14T08:45:00Z"]);
   const booked: { start: string; name: string; email: string }[] = [];
+  const asked: string[] = []; // the months asked for, as after..before
   let signIns = 0;
   await page.route("**/auth/me", (r) => { signIns++; return json(r, { detail: "sign in" }, 401); });
   await page.route(`**/api/v1/book/${link}**`, (r) => {
     const req = r.request();
-    const minutes = Number(new URL(req.url()).searchParams.get("minutes")) || 30;
+    const q = new URL(req.url()).searchParams;
+    const minutes = Number(q.get("minutes")) || 30;
     if (req.method() === "GET") {
+      asked.push(`${q.get("after")}..${q.get("before")}`);
+      const [after, before] = [new Date(q.get("after") ?? 0), new Date(q.get("before") ?? "2100-01-01")];
       return json(r, {
-        name: "Noor Bakker", title: "Intro call with Noor", timeZone: "Europe/Amsterdam", lengths: [30, 60], minutes, until: "2026-12-29T00:00:00Z",
-        slots: [...free].sort().map((start) => ({ start, end: new Date(new Date(start).getTime() + minutes * 60_000).toISOString() })),
+        name: "Noor Bakker", title: "Intro call with Noor", timeZone: "Europe/Amsterdam", lengths: [30, 60], minutes, until: "2027-01-20T00:00:00Z",
+        slots: [...free].sort().filter((start) => new Date(start) >= after && new Date(start) < before)
+          .map((start) => ({ start, end: new Date(new Date(start).getTime() + minutes * 60_000).toISOString() })),
       });
     }
     const b = req.postDataJSON();
@@ -33,7 +38,7 @@ async function visitorStub(page: Page) {
     booked.push(b);
     return json(r, { start: b.start, end: new Date(new Date(b.start).getTime() + b.minutes * 60_000).toISOString(), email: b.email, title: `Intro call with Noor: ${b.name}` }, 201);
   });
-  return { booked, free, signIns: () => signIns };
+  return { booked, free, asked, signIns: () => signIns };
 }
 
 test.beforeEach(async ({ page }) => {
@@ -50,6 +55,14 @@ test("a visitor without an account books a time; a taken time is said plainly an
   await expect(page.getByRole("button", { name: "Monday 14 December, picked" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Tuesday 15 December" })).toBeVisible();
   await expect(page.getByRole("button", { name: "13", exact: true })).toHaveCount(0); // no free time that day
+  // One month per request, a day to spare on either side; Next month asks for January.
+  expect(s.asked[0]).toBe("2026-11-30T00:00:00.000Z..2027-01-02T00:00:00.000Z");
+  await page.getByRole("button", { name: "Next month" }).click();
+  await expect(page.getByRole("heading", { name: "January 2027" })).toBeVisible();
+  await expect(page.getByText("No free times this month.")).toBeVisible();
+  expect(s.asked.at(-1)).toBe("2026-12-31T00:00:00.000Z..2027-02-02T00:00:00.000Z");
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(page.getByRole("button", { name: "Monday 14 December, picked" })).toBeVisible();
 
   // Times in Amsterdam: 09:00, 09:45, 10:30 in the morning, 13:00 in the afternoon.
   for (const t of ["09:00", "09:45", "10:30", "13:00"]) await expect(page.getByRole("button", { name: t, exact: true })).toBeVisible();
@@ -118,6 +131,7 @@ test("the host turns the page on, picks lengths and hours, and sees who booked",
     Object.assign(st, b, b.on ? { link: `https://fluyo.test/book/${link}`, ready: true } : {});
     return json(r, st);
   });
+  await page.route("**/api/v1/settings/booking/link", (r) => json(r, Object.assign(st, { link: "https://fluyo.test/book/newlinknewlinknewlinknewli" })));
   await page.goto("/settings/booking");
   await expect(page.getByRole("heading", { name: "Booking link", exact: true })).toBeVisible();
   await expect(page.getByText("Turn the page on to get your link.")).toBeVisible();
@@ -131,4 +145,10 @@ test("the host turns the page on, picks lengths and hours, and sees who booked",
   await expect(page.getByText("Assistant of Okafor Studio")).toBeVisible();
   await expect(page.getByText("Booked for Jasper Okafor")).toBeVisible();
   await expect(page.getByRole("link", { name: "See your page as a visitor" })).toHaveAttribute("href", `https://fluyo.test/book/${link}`);
+
+  // A new link, after a confirmation that the old one stops working.
+  await page.getByRole("button", { name: "Get a new link" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("The old link stops working");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Get a new link" }).click();
+  await expect(page.getByTestId("booking-link")).toHaveValue("https://fluyo.test/book/newlinknewlinknewlinknewli");
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aheadLabel, byDay, choices, city, clock, dayHeading, dayLong, lengthLabel, monthGrid, monthName, noticeLabel } from "./booking";
+import { aheadLabel, byDay, choices, city, clock, dayHeading, dayLong, lengthLabel, monthGrid, monthName, monthSpan, noticeLabel } from "./booking";
 
 describe("booking", () => {
   it("reads lengths, notice and reach as people say them", () => {
@@ -33,5 +33,11 @@ describe("booking", () => {
     expect(monthName(2026, 11)).toBe("December 2026");
     expect(dayHeading("2026-12-14")).toBe("Monday 14");
     expect(dayLong("2026-12-15")).toBe("Tuesday 15 December");
+  });
+
+  it("asks a month's slots with a day to spare on either side", () => {
+    const [after, before] = monthSpan(2026, 11);
+    expect(after.toISOString()).toBe("2026-11-30T00:00:00.000Z");
+    expect(before.toISOString()).toBe("2027-01-02T00:00:00.000Z");
   });
 });
