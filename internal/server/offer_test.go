@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/calendar"
 )
 
@@ -73,6 +74,20 @@ func TestOfferTimes(t *testing.T) {
 	}
 	if len(f.blocks) != 1 || len(f.blocks[0]) != 1 || f.blocks[0][0].Text != o.Text || f.blocks[0][0].HTML != o.HTML {
 		t.Fatalf("blocks sent: %+v", f.blocks)
+	}
+
+	// While the policy does not allow booking links, the same mail goes out without buttons that lead to a 404.
+	if err := c.Settings.Put(audit.Org, audit.Setting{BookingPolicy: &calendar.Policy{Ahead: calendar.MaxAhead}}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(c, "POST", "/api/v1/mail/messages", "tok", mail, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("send while links are off: %d %s", rec.Code, rec.Body)
+	}
+	if len(f.blocks) != 2 || len(f.blocks[1]) != 0 {
+		t.Fatalf("blocks sent while links are off: %+v", f.blocks)
+	}
+	if err := c.Settings.Put(audit.Org, audit.Setting{}); err != nil {
+		t.Fatal(err)
 	}
 
 	// The public page: free or taken and nothing more, the guest filled in.

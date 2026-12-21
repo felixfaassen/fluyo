@@ -201,7 +201,8 @@ type mailCmd struct {
 	attach         []string // files for send
 	kind, query    *string  // files filters
 	cursor, output *string
-	cal            calCmd // fluyo calendar and fluyo contacts
+	cal            calCmd    // fluyo calendar and fluyo contacts
+	policy         policyCmd // fluyo admin booking
 }
 
 func (c *mailCmd) pageFlags() {

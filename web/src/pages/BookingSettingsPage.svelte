@@ -49,10 +49,19 @@
     return structuredClone({ on, title, lengths, hours, timeZone, bufferBefore, bufferAfter, noticeMinutes, aheadDays, maxPerDay });
   };
 
+  // Whether the person picked the window or the notice themselves; an untouched one sends back their own.
+  let touched = { ahead: false, notice: false };
+
   let saving: Promise<void> = Promise.resolve();
   function save(say = "Saved.") {
     if (!b) return;
     const next = $state.snapshot(b) as Booking;
+    // A window or notice the person did not pick sends back their own, which the policy may have cut,
+    // so a looser policy later gives it back.
+    if (page?.own) {
+      if (!touched.ahead) next.aheadDays = page.own.aheadDays;
+      if (!touched.notice) next.noticeMinutes = page.own.noticeMinutes;
+    }
     saving = saving.then(async () => {
       saveError = "";
       try {
@@ -61,6 +70,7 @@
       } catch (err) {
         saveError = (err as ApiError).message;
         if (page) b = strip(page);
+        touched = { ahead: false, notice: false };
       }
     });
   }
@@ -111,6 +121,9 @@
     const d = new Date(`${dayOf(m.start, tz)}T12:00:00Z`);
     return `${new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(d)}, ${clock(m.start, tz)}`;
   };
+  // The organisation's policy bounds the choices: no window past its longest, no notice under its shortest.
+  const minNotice = $derived(page?.policy?.minNoticeMinutes ?? 0);
+  const maxAhead = $derived(page?.policy?.maxAheadDays ?? 56);
   const minutesOf = (m: Made) => Math.round((new Date(m.end).getTime() - new Date(m.start).getTime()) / 60_000);
 </script>
 
@@ -136,6 +149,8 @@
       </span>
     </header>
     {#if saveError}<p class="error t-small" role="alert">Not saved. {saveError}</p>{/if}
+    {#if page.policy && !page.policy.allowed}<p class="muted t-small" data-testid="booking-not-allowed">Your organisation does not allow booking links now, so the page stays off. An admin can allow them on the Admin page.</p>
+    {:else if b.on && !page.ready}<p class="muted t-small" data-testid="booking-not-ready">Save once in the web app to finish turning your page on.</p>{/if}
 
     <div class="cards">
       <div class="stack">
@@ -204,9 +219,9 @@
             <label class="field t-small label">Free time after
               <select bind:value={b.bufferAfter} class="input focus" onchange={() => save()}>{#each choices([0, 5, 10, 15, 30], b.bufferAfter) as m (m)}<option value={m}>{m ? `${m} min` : "None"}</option>{/each}</select></label>
             <label class="field t-small label">Shortest notice
-              <select bind:value={b.noticeMinutes} class="input focus" onchange={() => save()}>{#each choices([240, 1440, 2880], b.noticeMinutes) as m (m)}<option value={m}>{noticeLabel(m)}</option>{/each}</select></label>
+              <select bind:value={b.noticeMinutes} class="input focus" onchange={() => { touched.notice = true; save(); }}>{#each choices([240, 1440, 2880], b.noticeMinutes).filter((m) => m >= minNotice) as m (m)}<option value={m}>{noticeLabel(m)}</option>{/each}</select></label>
             <label class="field t-small label">How far ahead
-              <select bind:value={b.aheadDays} class="input focus" onchange={() => save()}>{#each choices([7, 14, 28, 56], b.aheadDays) as d (d)}<option value={d}>{aheadLabel(d)}</option>{/each}</select></label>
+              <select bind:value={b.aheadDays} class="input focus" onchange={() => { touched.ahead = true; save(); }}>{#each choices([7, 14, 28, 56], b.aheadDays).filter((d) => d <= maxAhead) as d (d)}<option value={d}>{aheadLabel(d)}</option>{/each}</select></label>
             <label class="field t-small label">Most bookings a day
               <select bind:value={b.maxPerDay} class="input focus" onchange={() => save()}>{#each [...choices([1, 2, 3, 5], b.maxPerDay).filter((n) => n), 0] as n (n)}<option value={n}>{n || "No limit"}</option>{/each}</select></label>
           </div>

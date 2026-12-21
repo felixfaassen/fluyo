@@ -77,9 +77,10 @@ var offerLink = regexp.MustCompile(`/t/([a-z2-7]{26})/[0-9]+`)
 
 // withOffers gives d the HTML of each offer of times its text carries, of the sender's own: sent
 // through Fluyo, the mail's HTML part shows the block as buttons where the text has it as written.
-// A block the person edited stays as they wrote it.
+// A block the person edited stays as they wrote it. While the policy does not allow booking links
+// the text stays as written, without buttons that would lead to a 404.
 func withOffers(ctx context.Context, c Config, d mail.Draft) mail.Draft {
-	if c.Bookings == nil {
+	if c.Bookings == nil || !c.policy().Allowed {
 		return d
 	}
 	user := ctx.Value(identityKey{}).(Identity).User
@@ -137,6 +138,10 @@ func registerOffers(api huma.API, c Config) {
 		if err := need(); err != nil {
 			return nil, err
 		}
+		pol := c.policy()
+		if !pol.Allowed {
+			return nil, errLinksOff()
+		}
 		user, tok := me(ctx), ctx.Value(tokenKey{}).(string)
 		r := in.Body
 		s := c.setting(user)
@@ -146,6 +151,9 @@ func registerOffers(api huma.API, c Config) {
 		r.TimeZone = cmp.Or(r.TimeZone, calendar.DefaultTimeZone)
 		now := c.Bookings.Now()
 		if err := r.Check(now); err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		if err := pol.CheckStarts(r.Starts, now); err != nil {
 			return nil, apiErr(ctx, err)
 		}
 		if err := bookingKey(ctx, c, user); err != nil {
@@ -203,7 +211,7 @@ func registerOffers(api huma.API, c Config) {
 		}
 		o, ok := c.Bookings.Offer(link)
 		key := c.Bookings.Key(o.Host)
-		if !ok || key == "" {
+		if !ok || key == "" || !c.policy().Allowed {
 			return calendar.Offer{}, "", huma.Error404NotFound("No such times here.")
 		}
 		if !c.Bookings.Now().Before(o.Expires()) {
@@ -214,13 +222,13 @@ func registerOffers(api huma.API, c Config) {
 	page := func(ctx context.Context, o calendar.Offer, cal Calendar) (calendar.OfferPage, error) {
 		now := c.Bookings.Now()
 		if !o.Booked.IsZero() {
-			return o.Page(nil, now), nil
+			return o.Page(c.policy(), nil, now), nil
 		}
 		busy, err := cal.Busy(ctx, o.Options[0], o.Options[len(o.Options)-1].Add(o.Length()))
 		if err != nil {
 			return calendar.OfferPage{}, err
 		}
-		return o.Page(busy, now), nil
+		return o.Page(c.policy(), busy, now), nil
 	}
 
 	huma.Register(api, huma.Operation{
@@ -310,10 +318,13 @@ func registerOffers(api huma.API, c Config) {
 			}
 			return nil, err
 		}
+		if in.Body.Agent != "" && !c.policy().Agents {
+			return fail(errNoAgents())
+		}
 		if !o.Has(in.Body.Start) {
 			return fail(huma.Error422UnprocessableEntity("That is not one of the times offered."))
 		}
-		b := o.Booking()
+		b := c.policy().Apply(o.Booking())
 		r := calendar.BookRequest{Start: in.Body.Start, Minutes: o.Minutes, Name: in.Body.Name, Email: in.Body.Email}
 		if err := r.Check(b); err != nil {
 			return fail(apiErr(ctx, err))

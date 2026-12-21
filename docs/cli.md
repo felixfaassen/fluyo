@@ -20,7 +20,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
 | `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
-| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off] [--admins A,B]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants, settings, scheduler keys and booking keys in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. `--admins` lists the Stalwart account names (the login name, such as `felix`) that may set the signature for everyone. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
+| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off] [--admins A,B]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants, settings, scheduler keys and booking keys in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. `--admins` lists the Stalwart account names (the login name, such as `felix`) that may change the settings for everyone: the signature and the booking policy. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
 | `fluyo audit [--since T] [--until T] [--agent A] [--operation OP] [--limit N] [--json] [--api URL]` | Your audit log, newest first: time, actor, agent, the person it acted for, client, operation, status, targets, instruction. `T` is RFC 3339. `--json` prints the API's entries. See [Audit and agents](#audit-and-agents) |
 | `fluyo agent grant <name> --allow <op,...> --client <id> [--api URL]` | Lets agent `<name>` call the listed operation ids for you, with tokens issued to OIDC client `<id>`. Replaces an earlier grant of that name |
 | `fluyo agent list [--json] [--api URL]` | Your agents and what each may do |
@@ -33,6 +33,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo signature show [--html] [--api URL]` | Prints your signature as Fluyo adds it, ready to paste into another mail client; `--html` prints the HTML signature, the logo by its Fluyo URL; see [Signature](#signature) |
 | `fluyo signature fields set [--name N] [--role R] [--phone P] [--api URL]` | Sets your own fields in the signature; a flag left out keeps its value, an empty one clears it |
 | `fluyo admin signature show \| set [--html] [--file F] [--api URL]` | Prints or sets the signature for everyone, read from `F` or stdin; with `--html` the HTML signature as JSON, and `set` prints what Fluyo left out of the code; admins only |
+| `fluyo admin booking show \| set [--allowed=true\|false] [--ahead DAYS] [--notice MINUTES] [--agents=true\|false]` | Prints or changes the booking policy for everyone; admins only; see [Booking page](#booking-page) |
 | `fluyo tui [--api URL]` | Triages mail from the keyboard in a terminal UI; see [Terminal UI](#terminal-ui) |
 | `fluyo drive mount \| token` | The drive spike's prototype; see [Drive (spike prototype)](#drive-spike-prototype) |
 
@@ -153,6 +154,15 @@ you are away. After that every setting can change here too.
 | `booking list` | `list-bookings`: coming bookings and those of the last 30 days, with who made them |
 | `booking offer --minutes N --at T [--at T ...] [--title T] [--subject S] [--name N] [--email <addr>] [--tz Z]` | `offer-times`: offers up to 12 times for one mail and prints the block to put in it, one link per time; the first time booked releases the others (see [Offered times](architecture.md#offered-times)) |
 | `booking offer-show <link>` | `read-offer`: an offer you made, its block and, once booked, the time chosen |
+
+An admin sets the policy every booking page and offer keeps to (see
+[Booking policy](architecture.md#booking-policy)), on the Admin page of the web app or here. Both
+operations answer 403 to anyone not in `fluyo serve --admins`, and both land in the audit log.
+
+| Verb | API operation |
+| --- | --- |
+| `admin booking show` | `get-admin-booking`: whether booking links are allowed, the longest window, the shortest notice and whether outside agents may book |
+| `admin booking set [--allowed=true\|false] [--ahead DAYS] [--notice MINUTES] [--agents=true\|false]` | `set-admin-booking`; flags left out keep their value |
 
 ## Terminal UI
 
@@ -304,7 +314,8 @@ printf '{name}\n{role} · Bakker Advies\n{phone}\n' | fluyo admin signature set
 ```
 
 The web app has the same: your details at Settings (the account in the sidebar), and for admins
-"Change the signature for everyone". Setting the template is admin-only (403 for anyone else) and
+the signature for everyone on the Admin page (`/admin`; the old `/settings/signature/everyone`
+leads there). Setting the template is admin-only (403 for anyone else) and
 lands in the audit log as `set-signature-template`. The admins are the accounts in `fluyo serve
 --admins`; see [Deploy](deploy.md#install).
 

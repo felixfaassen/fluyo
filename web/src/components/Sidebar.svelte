@@ -64,12 +64,15 @@
     </div>
   {/if}
 
-  <div class="me">
-    <a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="account press focus" aria-label={`Settings for ${session.user}`} aria-current={active === "settings" ? "page" : undefined}>
-      <Avatar person={session.user} size="m" self />
-      <span class="who t-ui ellipsis">{session.user}</span>
-    </a>
-    <button type="button" class="btn btn-ghost btn-s press focus" onclick={onlogout}>Sign out</button>
+  <div class="end">
+    {#if session.admin}<div class="items"><NavItem href="/admin" icon="admin" label="Admin" current={active === "admin"} /></div>{/if}
+    <div class="me">
+      <a href="/settings/signature" onclick={(e) => nav(e, "/settings/signature")} class="account press focus" aria-label={`Settings for ${session.user}`} aria-current={active === "settings" ? "page" : undefined}>
+        <Avatar person={session.user} size="m" self />
+        <span class="who t-ui ellipsis">{session.user}</span>
+      </a>
+      <button type="button" class="btn btn-ghost btn-s press focus" onclick={onlogout}>Sign out</button>
+    </div>
   </div>
 </nav>
 
@@ -86,7 +89,8 @@
   .group { display: flex; flex-direction: column; gap: var(--space-2); }
   .label { padding: 0 var(--space-3); }
   .items { display: flex; flex-direction: column; gap: var(--hairline); }
-  .me { margin-top: auto; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1); }
+  .end { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-4); }
+  .me { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1); }
   .who { flex: 1; min-width: 0; }
   .account {
     flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1);

@@ -58,9 +58,13 @@ func newAPI(f *fakeStalwart) http.Handler {
 		Open:     func(tok string) apiserver.Mailer { return &stubMail{f, tok} },
 		Calendar: func(tok string) apiserver.Calendar { return &stubCal{f, tok} },
 		Who: func(context.Context, string) (apiserver.Identity, error) {
+			if f.admin.Load() {
+				return apiserver.Identity{User: "admin@example.com", ClientID: "tester-client"}, nil
+			}
 			return apiserver.Identity{User: "bob@example.com", ClientID: "tester-client"}, nil
 		},
-		Log: log, Grants: grants, Settings: settings,
+		Admins: []string{"admin@example.com"},
+		Log:    log, Grants: grants, Settings: settings,
 	}
 	mux, api := apiserver.New(c)
 	h, err := mcp.Handler(mcp.Config{API: api, Handler: mux, Who: c.Who, Enabled: c.MCPEnabled})

@@ -56,13 +56,15 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}
-		s := c.setting(audit.Org)
-		t, s.Pictures, removed = storePictures(ctx, t, s.Pictures, removed)
-		s.HTML = &t
-		if t.Mode == "" {
-			s.HTML = nil
-		}
-		if err := c.put(audit.Org, s); err != nil {
+		// The pictures are fetched outside the settings lock; the entry is written under it.
+		var pics map[string]audit.Picture
+		t, pics, removed = storePictures(ctx, t, c.setting(audit.Org).Pictures, removed)
+		if err := c.update(audit.Org, func(s *audit.Setting) {
+			s.Pictures, s.HTML = pics, &t
+			if t.Mode == "" {
+				s.HTML = nil
+			}
+		}); err != nil {
 			return nil, err
 		}
 		out, err := show(ctx)
@@ -144,9 +146,8 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 		if err != nil {
 			return nil, err
 		}
-		s := c.setting(audit.Org)
-		s.Logo, s.LogoType = bytes.Clone(in.RawBody), typ // huma reuses RawBody's buffer for later requests
-		if err := c.put(audit.Org, s); err != nil {
+		logo := bytes.Clone(in.RawBody) // huma reuses RawBody's buffer for later requests
+		if err := c.update(audit.Org, func(s *audit.Setting) { s.Logo, s.LogoType = logo, typ }); err != nil {
 			return nil, err
 		}
 		return show(ctx)
@@ -160,9 +161,7 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 		if err := admin(ctx); err != nil {
 			return nil, err
 		}
-		s := c.setting(audit.Org)
-		s.Logo, s.LogoType = nil, ""
-		if err := c.put(audit.Org, s); err != nil {
+		if err := c.update(audit.Org, func(s *audit.Setting) { s.Logo, s.LogoType = nil, "" }); err != nil {
 			return nil, err
 		}
 		return show(ctx)

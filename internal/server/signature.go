@@ -121,9 +121,8 @@ func registerSignature(api huma.API, c Config) {
 		if err := mail.ValidSignature(in.Body.Template); err != nil {
 			return nil, apiErr(ctx, err)
 		}
-		s := c.setting(audit.Org)
-		s.Signature = strings.TrimSpace(strings.ReplaceAll(in.Body.Template, "\r\n", "\n"))
-		if err := c.put(audit.Org, s); err != nil {
+		tpl := strings.TrimSpace(strings.ReplaceAll(in.Body.Template, "\r\n", "\n"))
+		if err := c.update(audit.Org, func(s *audit.Setting) { s.Signature = tpl }); err != nil {
 			return nil, err
 		}
 		return show(ctx)
@@ -145,6 +144,18 @@ func (c Config) setting(person string) audit.Setting {
 		return audit.Setting{}
 	}
 	return c.Settings.Get(person)
+}
+
+// update changes person's settings with f under the settings lock; see audit.Settings.Update.
+func (c Config) update(person string, f func(*audit.Setting)) error {
+	if c.Settings == nil {
+		return huma.Error500InternalServerError("setting not saved")
+	}
+	if err := c.Settings.Update(person, f); err != nil {
+		slog.Error("saving a setting", "err", err)
+		return huma.Error500InternalServerError("setting not saved")
+	}
+	return nil
 }
 
 func (c Config) put(person string, s audit.Setting) error {

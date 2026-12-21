@@ -10,7 +10,7 @@
   import { senderName } from "./lib/format";
   import { ignored, numbered, pick } from "./lib/keys";
   import {
-    act, announce, cursor, decideSender, folderList, folders, go, handle, here, keySheet, last, lists, live, loadAll, loadFolders, nameOf, refresh, route,
+    act, announce, cursor, decideSender, folderList, folders, go, handle, here, keySheet, last, lists, live, loadAll, loadFolders, nameOf, refresh, replace, route,
     searchBack, selection, session, streams, toast, togglePile, barMenu, pageKeys,
   } from "./lib/state.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
@@ -22,7 +22,6 @@
   import NewSendersPage from "./pages/NewSendersPage.svelte";
   import PilePage from "./pages/PilePage.svelte";
   import SearchPage from "./pages/SearchPage.svelte";
-  import SignatureAdminPage from "./pages/SignatureAdminPage.svelte";
   import SignaturePage from "./pages/SignaturePage.svelte";
   import StoryPage from "./pages/StoryPage.svelte";
   import StreamPage from "./pages/StreamPage.svelte";
@@ -44,7 +43,9 @@
     if (route.path === "/calendar/plan") return { page: "plan" as const };
     if (route.path === "/contacts") return { page: "contacts" as const };
     if (route.path === "/settings/signature") return { page: "signature" as const };
-    if (route.path === "/settings/signature/everyone") return { page: "signature-everyone" as const };
+    // The signature for everyone moved to the Admin page; its old address lands there.
+    if (route.path === "/admin" || route.path === "/settings/signature/everyone") return { page: "admin" as const };
+    if (route.path === "/admin/signature") return { page: "admin-signature" as const };
     const draft = route.path.match(/^\/compose(?:\/(.+))?$/);
     if (draft) return { page: "compose" as const, id: draft[1] ? decodeURIComponent(draft[1]) : "" };
     const m = route.path.match(/^\/(message|reply)\/(.+)$/);
@@ -65,7 +66,8 @@
     : view.page === "thread" ? (view.trash ? "trash" : view.focus ? "toreply" : "inbox")
     : view.page === "story" ? "updates"
     : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" || view.page === "calendar" || view.page === "contacts" ? view.page
-    : view.page === "plan" ? "calendar" : view.page.startsWith("signature") || view.page === "booking" ? "settings" : "",
+    : view.page === "plan" ? "calendar" : view.page.startsWith("admin") ? "admin"
+    : view.page.startsWith("signature") || view.page === "booking" ? "settings" : "",
   );
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
@@ -266,12 +268,18 @@
     }
   }
 
+  // Settings › Signature › Everyone moved to the Admin page: an old link or bookmark lands on its section.
+  $effect(() => {
+    if (route.path === "/settings/signature/everyone") replace("/admin#adm-sig");
+  });
+
   // Who is signed in decides between the login screen and the shell.
   $effect(() => {
     if (untrack(() => view.page) === "book") return;
     api.me().then(
       (me) => {
         session.user = me.user;
+        session.admin = !!me.admin;
         session.checked = true;
         if (route.path === "/login") go("/");
         loadAll(view.page === "stream" ? view.stream : view.page === "sender" ? "newsenders" : "inbox");
@@ -348,8 +356,11 @@
         {#await import("./pages/ContactsPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
       {:else if view.page === "signature"}
         <SignaturePage onlogout={logout} />
-      {:else if view.page === "signature-everyone"}
-        <SignatureAdminPage />
+      <!-- Admin and its signature editor load as chunks of their own: only admins open them. -->
+      {:else if view.page === "admin"}
+        {#await import("./pages/AdminPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
+      {:else if view.page === "admin-signature"}
+        {#await import("./pages/SignatureAdminPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
       {:else if view.page === "booking"}
         {#await import("./pages/BookingSettingsPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
       {:else if view.page === "thread"}
