@@ -339,7 +339,99 @@ export interface AuditEntry {
   status: number;
 }
 
+/** A calendar: the person's own or one shared with them; owner names whose it is. */
+export interface Calendar {
+  id: string;
+  name: string;
+  owner: string;
+  mine: boolean;
+  readOnly: boolean;
+  default?: boolean;
+  color?: string;
+}
+
+/** An answer to an invitation, as the API spells it. */
+export type Answer = "accepted" | "declined" | "tentative";
+
+export interface Attendee {
+  email: string;
+  name?: string;
+  organizer?: boolean;
+  /** needs-action (no answer yet), accepted, declined, tentative or delegated. */
+  status: string;
+}
+
+/** An event; a colleague's private one comes without a title, with start and end only. */
+export interface CalEvent {
+  id: string;
+  calendarIds: string[] | null;
+  title: string;
+  start: string;
+  end: string;
+  privacy: "public" | "private" | "secret" | string;
+  allDay?: boolean;
+  timeZone?: string;
+  location?: string;
+  description?: string;
+  organizer?: string;
+  attendees?: Attendee[] | null;
+  recurring?: boolean;
+}
+
+export interface NewEvent {
+  title: string;
+  start: string;
+  end: string;
+  timeZone?: string;
+  location?: string;
+  description?: string;
+  private?: boolean;
+  attendees?: Address[];
+  calendar?: string;
+}
+
+export interface EventChange {
+  title?: string;
+  start?: string;
+  end?: string;
+  timeZone?: string;
+  location?: string;
+  description?: string;
+  private?: boolean;
+  addAttendees?: Address[];
+  removeAttendees?: string[];
+}
+
+/** A period of busy or free time; title only where a shared calendar shows it. */
+export interface Period {
+  start: string;
+  end: string;
+  title?: string;
+}
+
+/** find-free-time: the common free periods, and each person's busy time, you first. */
+export interface Free {
+  slots: Period[] | null;
+  people: { email: string; busy: Period[] | null }[] | null;
+}
+
+export interface Contact {
+  id: string;
+  name: string;
+  emails: string[] | null;
+  phones: string[] | null;
+  organization?: string;
+}
+
+export interface ContactFields {
+  name: string;
+  emails: string[];
+  phones: string[];
+  organization: string;
+}
+
 const mail = "/api/v1/mail";
+const cal = "/api/v1/calendar";
 const post = (body?: unknown) =>
   ({ method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }) as RequestInit;
 
@@ -426,6 +518,17 @@ export const api = {
   },
   /** Where a file downloads: the session cookie signs a plain link in. */
   fileHref: (f: Pick<MailFile, "blobId" | "name" | "type">) => `${mail}/files/${encodeURIComponent(f.blobId)}?${new URLSearchParams({ name: f.name, type: f.type })}`,
+  /** A file of a message as text, such as the invitation (text/calendar) in an invitation mail. */
+  fileText: async (f: Pick<MailFile, "blobId" | "name" | "type">) => {
+    let res: Response;
+    try {
+      res = await fetch(api.fileHref(f), { credentials: "same-origin", headers: { "Fluyo-Client": "web" } });
+    } catch {
+      throw new ApiError(0, "Fluyo could not be reached.", "");
+    }
+    if (!res.ok) throw new ApiError(res.status, res.statusText, res.headers.get("Fluyo-Request-Id") ?? "");
+    return res.text();
+  },
   /** The stories in Updates, newest newsletter first; offset and limit count stories. */
   stories: async (offset: number, limit = 30) => (await call<{ items: Story[] }>(`${mail}/updates/stories?offset=${offset}&limit=${limit}`)).items,
   /** Every story of one newsletter, with its text. */
@@ -475,6 +578,31 @@ export const api = {
   /** Books a time on a booking page, without signing in; 409 means the time was taken meanwhile. */
   book: (link: string, r: { start: string; minutes: number; name: string; email: string }) =>
     call<Booked>(`/api/v1/book/${encodeURIComponent(link)}`, { method: "POST", body: JSON.stringify(r) }),
+  /** Your calendars, then those shared with you. */
+  calendars: async () => (await call<{ items: Calendar[] | null }>(`${cal}/calendars`)).items ?? [],
+  /** The events from after to before in every calendar you see, by start. */
+  events: async (after: Date, before: Date, signal?: AbortSignal) => {
+    const p = new URLSearchParams({ after: after.toISOString(), before: before.toISOString() });
+    return (await call<{ items: CalEvent[] | null }>(`${cal}/events?${p}`, { signal })).items ?? [];
+  },
+  event: (id: string) => call<CalEvent>(`${cal}/events/${encodeURIComponent(id)}`),
+  /** Creates an event; every attendee gets an invitation by mail. */
+  createEvent: (e: NewEvent) => call<CalEvent>(`${cal}/events`, post(e)),
+  /** Changes or moves an event; a new time asks every attendee again. */
+  updateEvent: (id: string, c: EventChange) => call<CalEvent>(`${cal}/events/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(c) }),
+  /** Deletes an event; for one you organise, the attendees get a cancellation. */
+  deleteEvent: (id: string) => call<void>(`${cal}/events/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  respond: (id: string, status: Answer) => call<CalEvent>(`${cal}/events/${encodeURIComponent(id)}/respond`, post({ status })),
+  /** When you and people are all free for minutes, within the working day, from after to before. */
+  freeTime: (q: { people: string[]; after: Date; before: Date; minutes: number; timeZone?: string }, signal?: AbortSignal) =>
+    call<Free>(`${cal}/free-time`, { ...post({ ...q, after: q.after.toISOString(), before: q.before.toISOString() }), signal }),
+  /** Your contacts by name; with q, those whose name, company or address holds it. */
+  contacts: async (q = "", signal?: AbortSignal) =>
+    (await call<{ items: Contact[] | null }>(`/api/v1/contacts${q ? `?${new URLSearchParams({ q })}` : ""}`, { signal })).items ?? [],
+  contact: (id: string) => call<Contact>(`/api/v1/contacts/${encodeURIComponent(id)}`),
+  createContact: (c: ContactFields) => call<Contact>("/api/v1/contacts", post(c)),
+  /** Changes a contact; emails and phones replace the old ones. */
+  updateContact: (id: string, c: ContactFields) => call<Contact>(`/api/v1/contacts/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(c) }),
   audit: async (operation: string, since: Date) =>
     (await call<{ items: AuditEntry[] }>(`/api/v1/audit?operation=${operation}&since=${encodeURIComponent(since.toISOString())}&limit=1000`)).items,
 };

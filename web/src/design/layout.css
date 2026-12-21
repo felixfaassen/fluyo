@@ -38,4 +38,7 @@
   /* The booking page for visitors (row 23): the frame of a phone, the card's padding smaller. */
   .book-ground { padding: var(--space-6) var(--space-4) var(--space-8) !important; }
   .book-box { padding: var(--space-5) var(--space-4) !important; }
+  /* The calendar (row 19): the controls take the whole width, the day and week switch at the right. */
+  main .calendar-controls { width: 100%; }
+  main .calendar-controls .seg { margin-left: auto; }
 }

@@ -38,6 +38,14 @@
   </div>
 
   <div class="group">
+    <span class="section-title label">Plan</span>
+    <div class="items">
+      <NavItem href="/calendar" icon="calendar" label="Calendar" current={active === "calendar"} />
+      <NavItem href="/contacts" icon="contacts" label="Contacts" current={active === "contacts"} />
+    </div>
+  </div>
+
+  <div class="group">
     <span class="section-title label">Find</span>
     <div class="items">
       <NavItem href="/files" icon="attach" label="Files" current={active === "files"} />

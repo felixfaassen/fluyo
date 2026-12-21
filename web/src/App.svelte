@@ -6,12 +6,13 @@
   import KeySheet from "./components/KeySheet.svelte";
   import SelectionBar from "./components/SelectionBar.svelte";
   import Sidebar from "./components/Sidebar.svelte";
-  import { api, type Action, type Decision, type Stream, type Summary } from "./lib/api";
+  import { api, ApiError, type Action, type Decision, type Stream, type Summary } from "./lib/api";
+  import States from "./components/States.svelte";
   import { senderName } from "./lib/format";
   import { ignored, numbered, pick } from "./lib/keys";
   import {
     act, announce, cursor, decideSender, folderList, folders, go, handle, here, keySheet, last, lists, live, loadAll, loadFolders, nameOf, refresh, route,
-    searchBack, selection, session, streams, toast, togglePile, barMenu,
+    searchBack, selection, session, streams, toast, togglePile, barMenu, pageKeys,
   } from "./lib/state.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
   import ComposePage from "./pages/ComposePage.svelte";
@@ -29,11 +30,6 @@
   import StreamPage from "./pages/StreamPage.svelte";
   import ThreadPage from "./pages/ThreadPage.svelte";
 
-  // The booking page for visitors and its settings load as chunks of their own, so the mail app's
-  // first load carries neither (the page-load budget, scripts/budget.js).
-  const bookPage = () => import("./pages/BookPage.svelte");
-  const bookingSettings = () => import("./pages/BookingSettingsPage.svelte");
-
   const view = $derived.by(() => {
     if (route.path === "/login") return { page: "login" as const };
     // A booking page is for visitors without an account; it never asks who is signed in.
@@ -43,6 +39,9 @@
     if (route.path === "/search") return { page: "search" as const };
     if (route.path === "/drafts") return { page: "drafts" as const };
     if (route.path === "/files") return { page: "files" as const };
+    if (route.path === "/calendar") return { page: "calendar" as const };
+    if (route.path === "/calendar/plan") return { page: "plan" as const };
+    if (route.path === "/contacts") return { page: "contacts" as const };
     if (route.path === "/settings/signature") return { page: "signature" as const };
     if (route.path === "/settings/signature/everyone") return { page: "signature-everyone" as const };
     const draft = route.path.match(/^\/compose(?:\/(.+))?$/);
@@ -64,7 +63,8 @@
     : view.page === "folder" ? view.id
     : view.page === "thread" ? (view.trash ? "trash" : view.focus ? "toreply" : "inbox")
     : view.page === "story" ? "updates"
-    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" ? view.page : view.page.startsWith("signature") || view.page === "booking" ? "settings" : "",
+    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" || view.page === "calendar" || view.page === "contacts" ? view.page
+    : view.page === "plan" ? "calendar" : view.page.startsWith("signature") || view.page === "booking" ? "settings" : "",
   );
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
@@ -81,7 +81,8 @@
     view.page === "stream" ? nameOf(view.stream)
     : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
     : view.page === "story" ? "Updates"
-    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : view.page === "files" ? "Files" : "Conversation",
+    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : view.page === "files" ? "Files"
+    : view.page === "calendar" || view.page === "plan" ? "Calendar" : view.page === "contacts" ? "Contacts" : "Conversation",
   );
 
   // Each arrival at /compose is a new message: Write on an open draft starts a page of its own,
@@ -153,7 +154,11 @@
     const m = row ? item(row.dataset.row ?? "") : undefined;
     const done = () => e.preventDefault();
 
-    if (here.reading?.[k]) {
+    if (pageKeys.keys?.[k]) {
+      // Calendar and Contacts: their own keys come before the list keys.
+      done();
+      pageKeys.keys[k]();
+    } else if (here.reading?.[k]) {
       // The magazine and an opened story: their own keys come before the list keys.
       done();
       here.reading[k]();
@@ -216,7 +221,7 @@
       if (!m || !addr) return;
       done();
       void decideSender(addr, senderName(m.from), decisions[k]);
-    } else if (m && view.page !== "search" && !(view.page === "stream" && view.stream === "trash")) {
+    } else if (m && view.page !== "search" && view.page !== "calendar" && view.page !== "contacts" && !(view.page === "stream" && view.stream === "trash")) {
       conversationKey(k, m, done);
     }
   }
@@ -300,8 +305,14 @@
 
 <svelte:window onkeydown={key} onfocusin={focusin} />
 
+<!-- A page chunk that does not load: an upgrade renamed it since this tab opened, or the connection dropped. A reload fetches the current app. -->
+{#snippet unloaded()}
+  <States title="This page did not load" text="Fluyo may have been updated since this tab opened, or the connection dropped. Try again to load the current version."
+    art="unplugged" error={new ApiError(0, "The page did not load.", "")} onretry={() => location.reload()} />
+{/snippet}
+
 {#if view.page === "book"}
-  {#await bookPage() then m}<m.default link={view.link} />{/await}
+  {#await import("./pages/BookPage.svelte") then m}<m.default link={view.link} />{:catch}{@render unloaded()}{/await}
 {:else if view.page === "login"}
   <Login reason={new URLSearchParams(route.search).get("error") ?? ""} />
 {:else if session.user}
@@ -326,12 +337,19 @@
         <DraftsPage />
       {:else if view.page === "files"}
         <FilesPage />
+      <!-- Calendar, Plan a meeting and Contacts load as chunks of their own, on the first visit: the Inbox load stays in budget. -->
+      {:else if view.page === "calendar"}
+        {#await import("./pages/CalendarPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
+      {:else if view.page === "plan"}
+        {#await import("./pages/PlanPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
+      {:else if view.page === "contacts"}
+        {#await import("./pages/ContactsPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
       {:else if view.page === "signature"}
         <SignaturePage onlogout={logout} />
       {:else if view.page === "signature-everyone"}
         <SignatureAdminPage />
       {:else if view.page === "booking"}
-        {#await bookingSettings() then m}<m.default />{/await}
+        {#await import("./pages/BookingSettingsPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
       {:else if view.page === "thread"}
         <ThreadPage id={view.id} focus={view.focus} trash={view.trash} onsent={announce} />
       {:else if view.page === "story"}

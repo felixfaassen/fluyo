@@ -1,4 +1,4 @@
-import { api, ApiError, type Action, type Before, type Decision, type DraftSummary, type Folder, type Pile, type Stream, type Summary } from "./api";
+import { api, ApiError, type Action, type Address, type Before, type Decision, type DraftSummary, type Folder, type Pile, type Stream, type Summary } from "./api";
 import { doneText, outcome, pileText } from "./manage";
 import { moment } from "./remind";
 import { decisionText, isFrom } from "./triage";
@@ -57,6 +57,12 @@ export const keySheet = $state({ open: false });
 
 /** What the open conversation, or an opened story of Updates, does on a key, set by that page while it shows. */
 export const here: { thread: Record<string, () => void> | null; reading: Record<string, () => void> | null; reply: boolean } = { thread: null, reading: null, reply: false };
+
+/** The keys of the open Calendar or Contacts page, set by that page while it shows; they come before the list keys. */
+export const pageKeys: { keys: Record<string, () => void> | null } = { keys: null };
+
+/** Who and what a Write from a contact or an event starts New message with; New message takes it once. */
+export const startWith: { to: Address[]; subject: string } = { to: [], subject: "" };
 
 export const streams: { key: Stream; name: string }[] = [
   { key: "inbox", name: "Inbox" },

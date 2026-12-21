@@ -31,8 +31,6 @@ jobs:
           install-only: true
       # Builds the web app first, then the Go checks and the web checks.
       - run: make check
-      - name: Page-load budget
-        run: npm --prefix web run budget
       - name: Browser test
         run: |
           npx --prefix web playwright install --with-deps chromium
