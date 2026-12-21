@@ -22,9 +22,10 @@ terms:
 	sh scripts/check-terms.sh
 
 # The web app (web/): dependencies from the lockfile, then the static build in web/dist that the
-# binary embeds. Node's version is in web/.nvmrc.
+# binary embeds. Node's version is in web/.nvmrc. --include=dev overrides an npm config with
+# omit=dev (or NODE_ENV=production): the build and the checks need the dev dependencies.
 web/node_modules/.package-lock.json: web/package-lock.json
-	npm --prefix web ci
+	npm --prefix web ci --include=dev
 
 web: web/node_modules/.package-lock.json
 	npm --prefix web run build
