@@ -179,8 +179,9 @@ func TestBookingPolicy(t *testing.T) {
 		t.Errorf("the page after a save while links are off: %d", rec.Code)
 	}
 	if n := len(ops(t, c, "create-booking-key")); n != keys {
-		t.Errorf("a key made while links are off: %d entries, was %d", n, keys)
+		t.Errorf("the page already has its key; a save made another: %d entries, was %d", n, keys)
 	}
+
 	if rec := call(c, "PUT", "/api/v1/settings/booking", "tok", strings.Replace(pageOn, `"on":true`, `"on":false`, 1), nil); rec.Code != 200 {
 		t.Errorf("saving the page off while links are off: %d %s", rec.Code, rec.Body)
 	}
@@ -190,5 +191,43 @@ func TestBookingPolicy(t *testing.T) {
 	type sigBody struct{ Booking, Signature string }
 	if s := decode[sigBody](t, call(c, "GET", "/api/v1/settings/signature", "tok", "", nil).Body.Bytes()); s.Booking != "" || s.Signature != "Noor Bakker" {
 		t.Errorf("signature while links are off: %+v", s)
+	}
+}
+
+// A page turned on while links are off gets its key from the web app as always, so it answers as
+// soon as an admin allows links; a token turning a page on without its key answers 409, policy or not.
+func TestBookingKeyWhileLinksOff(t *testing.T) {
+	c, _, b := webBooking(t)
+	c.Admins = []string{"bob@x.test"}
+	if rec := call(c, "PUT", "/api/v1/admin/booking", "tok", `{"allowed":false,"maxAheadDays":56,"minNoticeMinutes":0,"outsideAgents":true}`, nil); rec.Code != 200 {
+		t.Fatalf("links off: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(c, "PUT", "/api/v1/settings/booking", "alice", pageOn, nil); rec.Code != http.StatusConflict {
+		t.Errorf("a token turning a page on without its key: %d %s", rec.Code, rec.Body)
+	}
+	if c.Bookings.Key("alice@x.test") != "" {
+		t.Error("a key made from a token")
+	}
+	if rec := b.do("PUT", "/api/v1/settings/booking", map[string]string{HeaderClient: "web"}, pageOn); rec.Code != 200 {
+		t.Fatalf("web save with on while links are off: %d %s", rec.Code, rec.Body)
+	}
+	if es := ops(t, c, "create-booking-key"); len(es) != 1 || es[0].Status != http.StatusCreated || c.Bookings.Key("bob@x.test") == "" {
+		t.Fatalf("the key while links are off: %+v", es)
+	}
+	page := "/api/v1/book/" + c.Settings.Get("bob@x.test").BookingLink
+	if rec := call(c, "GET", page, "", "", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("the page while links are off: %d", rec.Code)
+	}
+	if got := decode[calendar.BookingPage](t, call(c, "GET", "/api/v1/settings/booking", "tok", "", nil).Body.Bytes()); !got.On || !got.Ready || got.Link != "" {
+		t.Errorf("the settings while links are off: on %v ready %v link %q", got.On, got.Ready, got.Link)
+	}
+	if rec := call(c, "PUT", "/api/v1/admin/booking", "tok", `{"allowed":true,"maxAheadDays":56,"minNoticeMinutes":0,"outsideAgents":true}`, nil); rec.Code != 200 {
+		t.Fatalf("links on: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(c, "GET", page, "", "", nil); rec.Code != 200 {
+		t.Errorf("the page once links are allowed: %d %s", rec.Code, rec.Body)
+	}
+	if got := decode[calendar.BookingPage](t, call(c, "GET", "/api/v1/settings/booking", "tok", "", nil).Body.Bytes()); got.Link == "" {
+		t.Error("no link once links are allowed")
 	}
 }

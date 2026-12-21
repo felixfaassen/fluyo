@@ -180,4 +180,13 @@ test("under the organisation's policy a buffer change saves, and sends back the 
   await expect.poll(() => saves.at(-1)).toMatchObject({ on: true, bufferBefore: 30, aheadDays: 28, noticeMinutes: 1440 });
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByLabel("How far ahead")).toHaveValue("7");
+  // Picking the window that applies now is a choice of its own: 1 week is stored, the notice stays the person's.
+  await page.getByLabel("How far ahead").selectOption({ label: "1 week" });
+  await expect.poll(() => saves.at(-1)).toMatchObject({ aheadDays: 7, noticeMinutes: 1440 });
+
+  // Links allowed again, the page on and its key not made yet: the page says how to finish.
+  Object.assign(st, { policy: { ...st.policy, allowed: true }, ready: false });
+  await page.reload();
+  await expect(page.getByTestId("booking-not-ready")).toHaveText("Save once in the web app to finish turning your page on.");
+  await expect(page.getByTestId("booking-not-allowed")).toHaveCount(0);
 });

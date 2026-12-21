@@ -547,7 +547,7 @@ func registerBooking(api huma.API, c Config) {
 			"on with a token answers 409; a web session from before booking pages answers 403 and signs in again. The link stays the " +
 			"same across saves; new-booking-link gives the page a new one. Send aheadDays and noticeMinutes from own back unless you change " +
 			"them: the values that apply may be cut by your organisation's policy. While the policy does not allow booking links the " +
-			"page can still be saved, on or off; it stays off until links are allowed, and its key is made by the first save after that.",
+			"page can still be saved, on or off, and turning it on makes its key as always; it stays off until links are allowed.",
 	}, func(ctx context.Context, in *struct{ Body calendar.Booking }) (*struct{ Body calendar.BookingPage }, error) {
 		if err := need(); err != nil {
 			return nil, err
@@ -558,8 +558,9 @@ func registerBooking(api huma.API, c Config) {
 			return nil, apiErr(ctx, err)
 		}
 		user := me(ctx)
-		// While links are not allowed the page stays off whatever it says; its key waits until they are.
-		if b.On && c.policy().Allowed {
+		// The key is made whatever the policy says: only this web session can make it, and the policy
+		// alone decides whether the page answers (bookingURL and the public lookup).
+		if b.On {
 			if err := bookingKey(ctx, c, user); err != nil {
 				return nil, err
 			}

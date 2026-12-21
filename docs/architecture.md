@@ -502,14 +502,15 @@ writer changes its own field under the settings lock (`Settings.Update`).
 - **Allowed.** Off: every booking page and offer answers 404, as a page that is off does, the
   `{booking}` line drops out of signatures, offering times answers 403, and a mail that still carries
   an older offer goes out without its buttons. A person still saves their page, on or off: it stays
-  off by policy, and a page turned on for the first time gets its key with the first save from the
-  web app once links are allowed. The host's own `create-booking` and `list-booking-slots` keep working.
+  off by policy. Turning it on makes its key as always (from the web app; a token without a key
+  answers 409), so the page answers as soon as links are allowed. A page that is on without its key
+  says "Save once in the web app to finish turning your page on." The host's own `create-booking` and `list-booking-slots` keep working.
 - **Window and notice.** Every page and offer keeps to them through `Policy.Apply`: a person's
   `aheadDays` is cut to `maxAheadDays` and their `noticeMinutes` raised to `minNoticeMinutes`. Their own
   settings stay stored as they saved them, so a looser policy later gives them back:
   `get-settings-booking` shows the values that apply, the policy, and under `own` the window and
   notice the person saved, and the web app and `fluyo booking set` send `own` back unless the person
-  changes them. `offer-times` refuses a
+  picks a window or notice themselves. `offer-times` refuses a
   time sooner than the notice or past the window (400), and an option of an offer made before the
   policy changed is taken from then on.
 - **Outside agents.** Off: `book-slot` and `book-offer` with `agent` answer 403, and the refusal is in
