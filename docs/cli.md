@@ -32,12 +32,24 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo signature fields set [--name N] [--role R] [--phone P] [--api URL]` | Sets your own fields in the signature; a flag left out keeps its value, an empty one clears it |
 | `fluyo admin signature show \| set [--html] [--file F] [--api URL]` | Prints or sets the signature for everyone, read from `F` or stdin; with `--html` the HTML signature as JSON, and `set` prints what Fluyo left out of the code; admins only |
 | `fluyo tui [--api URL]` | Triages mail from the keyboard in a terminal UI; see [Terminal UI](#terminal-ui) |
+| `fluyo drive mount \| token` | The drive spike's prototype; see [Drive (spike prototype)](#drive-spike-prototype) |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error.
 
 `fluyo` without arguments, `fluyo --help` and `fluyo version` greet you with the Fluyo wordmark
 when stdout is a terminal, in the accent colour on terminals with 24-bit colour (`COLORTERM`
 `truecolor` or `24bit`) unless `NO_COLOR` is set. It never shows in a pipe or with `--json`.
+
+## Drive (spike prototype)
+
+The drive is the prototype from the [drive spike](research/2026-12-drive-spike.md), off by default.
+`fluyo serve --drive-dir DIR --drive-folders Team=team,Board=board` (env `FLUYO_DRIVE_DIR`,
+`FLUYO_DRIVE_FOLDERS`) switches it on: files in `DIR`, WebDAV at `/dav/drive/`, and each top-level
+folder open to the members of the Stalwart group after `=`. `fluyo drive mount [--api URL] [--user
+U] <mountpoint>` mounts it with rclone (NFS on macOS, FUSE on Linux, WinFsp on Windows) and signs in
+with the token of `fluyo login`, or as `U` with the app password in `FLUYO_DRIVE_PASSWORD`. The mount
+exists only in a build with `-tags drivemount`; the default binary answers with how to get it.
+`fluyo drive token` prints the access token rclone signs in with.
 
 ## Mail
 

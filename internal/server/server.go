@@ -98,6 +98,8 @@ type Config struct {
 	Web *Web
 	// Scheduler returns Remind me messages; nil sets reminders without creating a scheduler key.
 	Scheduler *Scheduler
+	// Drive serves /dav/drive/ and /api/v1/drive/ (the drive spike, `fluyo serve --drive-dir`); nil serves neither.
+	Drive http.Handler
 
 	follows *followTimes // New sets it: when list-stream last applied Follow, per person
 }
@@ -158,6 +160,10 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerSignature(api, c)
 	if c.Web != nil {
 		c.Web.Register(mux)
+	}
+	if c.Drive != nil {
+		mux.Handle("/dav/drive/", c.Drive)
+		mux.Handle("/api/v1/drive/", c.Drive)
 	}
 	mux.HandleFunc("GET "+logoPath, c.serveLogo)
 	mux.HandleFunc("GET "+picturePath+"{id}", c.serveLogo)
