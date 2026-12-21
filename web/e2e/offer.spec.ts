@@ -212,4 +212,18 @@ test.describe("Daan, a colleague in Fluyo", () => {
     await expect(card.getByRole("status")).toContainText("Booked: Wednesday 2 December, 10:30–11:00.");
     expect(v.booked).toEqual([{ start: "2026-12-02T09:30:00Z", name: "Daan Mulder", email: "daan@bakker.test" }]);
   });
+
+  test("Noor's own sent copy shows the times as links, without a card to book herself", async ({ page }) => {
+    await stub(page, server());
+    await page.route("**/auth/me", (r) => json(r, { user: people.noor.email }));
+    const mail = {
+      id: "sent", threadId: "sent", receivedAt: "2026-12-01T07:30:00Z", unread: false, streams: [], from: [people.noor], to: [people.daan], cc: [],
+      subject: "Kitchen plans", preview: "Pick a time", text: `Hi Daan,\n\n10:00  ${origin}/t/${link}/1\n\nOne click books it.`, attachments: [],
+    };
+    await page.route("**/api/v1/mail/messages/sent*", (r) => (r.request().url().includes("/seen") ? r.fulfill({ status: 204 }) : json(r, mail)));
+    await page.route("**/api/v1/mail/threads/sent", (r) => json(r, { items: [mail], to: [], cc: [] }));
+    await page.goto("/message/sent");
+    await expect(page.getByText(`${origin}/t/${link}/1`)).toBeVisible();
+    await expect(page.getByTestId("offer-card")).toHaveCount(0);
+  });
 });

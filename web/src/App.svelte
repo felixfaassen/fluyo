@@ -3,7 +3,6 @@
   import AppearanceMenu from "./components/AppearanceMenu.svelte";
   import Avatar from "./components/Avatar.svelte";
   import Icon from "./components/Icon.svelte";
-  import KeySheet from "./components/KeySheet.svelte";
   import SelectionBar from "./components/SelectionBar.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import { api, ApiError, type Action, type Decision, type Stream, type Summary } from "./lib/api";
@@ -15,7 +14,6 @@
     searchBack, selection, session, streams, toast, togglePile, barMenu, pageKeys,
   } from "./lib/state.svelte";
   import ClearablePage from "./pages/ClearablePage.svelte";
-  import ComposePage from "./pages/ComposePage.svelte";
   import DecidePage from "./pages/DecidePage.svelte";
   import DraftsPage from "./pages/DraftsPage.svelte";
   import FilesPage from "./pages/FilesPage.svelte";
@@ -334,8 +332,9 @@
       {#if selectable}<div class="selection"><SelectionBar items={selectable.items} kind={selectable.kind} /></div>{/if}
       {#if view.page === "search"}
         <SearchPage />
+      <!-- A new message and the key sheet load as chunks of their own: the Inbox never shows them. -->
       {:else if view.page === "compose"}
-        {#key composeKey}<ComposePage id={view.id} />{/key}
+        {#key composeKey}{#await import("./pages/ComposePage.svelte") then m}<m.default id={view.id} />{:catch}{@render unloaded()}{/await}{/key}
       {:else if view.page === "drafts"}
         <DraftsPage />
       {:else if view.page === "files"}
@@ -387,7 +386,7 @@
         <span class="sr" data-testid="selection-said">{live.text}</span>
       </div>
     </main>
-    {#if keySheet.open}<KeySheet onclose={() => (keySheet.open = false)} />{/if}
+    {#if keySheet.open}{#await import("./components/KeySheet.svelte") then m}<m.default onclose={() => (keySheet.open = false)} />{:catch}{@render unloaded()}{/await}{/if}
     <nav aria-label="Main" class="tabbar phone-only">
       {#each tabs as t (t.key)}
         <a href={t.href} onclick={(e) => nav(e, t.href)} aria-current={active === t.key ? "page" : undefined} class="tab press focus" class:on={active === t.key}>

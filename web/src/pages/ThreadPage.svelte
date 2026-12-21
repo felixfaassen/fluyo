@@ -546,8 +546,8 @@
           art="unplugged" error={new ApiError(0, "The invitation did not load.", "")} onretry={() => location.reload()} />
       {/await}
     {/each}
-    <!-- Times offered in the mail show as a card with Book buttons; it loads as a chunk of its own, only for such a mail. -->
-    {#each offerLinks(m.text ?? "", location.origin).slice(0, 1) as o (o.link)}
+    <!-- Times offered in the mail show as a card with Book buttons; it loads as a chunk of its own, only for such a mail, and never on the sender's own copy. -->
+    {#each m.from?.some((a) => a.email.toLowerCase() === session.user.toLowerCase()) ? [] : offerLinks(m.text ?? "", location.origin).slice(0, 1) as o (o.link)}
       {#await import("../components/OfferCard.svelte") then c}
         <c.default link={o.link} from={senderName(m.from)} to={m.to} />
       {:catch}
