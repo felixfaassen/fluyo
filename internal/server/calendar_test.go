@@ -32,6 +32,11 @@ func (f *fakeCal) FreeTime(_ context.Context, q calendar.FreeQuery) (calendar.Fr
 	return calendar.Free{Slots: []calendar.Period{}}, f.err
 }
 
+func (f *fakeCal) Invitations(_ context.Context, now time.Time) (int, error) {
+	f.got = now
+	return 2, f.err
+}
+
 func TestCalendarRoutes(t *testing.T) {
 	f := &fakeCal{}
 	c := config(t, &fake{})
@@ -57,6 +62,21 @@ func TestCalendarRoutes(t *testing.T) {
 	if e := entries(t, c)[0]; e.Operation != "find-free-time" || !slices.Equal(e.Targets, []string{"b@x.test", "c@x.test"}) {
 		t.Fatalf("audit entry %+v", e)
 	}
+
+	before := time.Now()
+	rec = call(c, "GET", "/api/v1/calendar/invitations/count", "tok", "", nil)
+	var count struct{ Count int }
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &count) != nil || count.Count != 2 {
+		t.Fatalf("count-invitations: %d %s", rec.Code, rec.Body)
+	}
+	if now := f.got.(time.Time); now.Before(before) || now.After(time.Now()) {
+		t.Fatalf("count-invitations counted from %v, want now", now)
+	}
+	f.err = calendar.ErrScope
+	if rec := call(c, "GET", "/api/v1/calendar/invitations/count", "tok", "", nil); rec.Code != http.StatusUnauthorized {
+		t.Errorf("count-invitations with a token without calendars: %d", rec.Code)
+	}
+	f.err = nil
 
 	for err, want := range map[error]int{
 		calendar.ErrNotFound: http.StatusNotFound, calendar.ErrInvalid: http.StatusBadRequest,

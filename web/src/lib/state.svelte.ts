@@ -145,10 +145,30 @@ export async function loadDrafts() {
   }
 }
 
+/** The invitations not answered yet: the count beside Calendar in the sidebar, like unread mail. */
+export const invites = $state({ count: 0, loaded: false });
+
+export async function loadInvites() {
+  try {
+    invites.count = await api.invitations();
+    invites.loaded = true;
+  } catch {
+    // The sidebar goes without the count until the next load. No handle(): a token without the
+    // calendar scopes answers 401 here, and a mail page should not sign out for a count; an ended
+    // session shows on the lists' own loads.
+  }
+}
+
+/** An invitation was answered: the count drops at once, when it had no answer before. */
+export function answered(before: string | undefined) {
+  if (before === "needs-action") invites.count = Math.max(0, invites.count - 1);
+}
+
 /** Loads every list that was loaded before, one by one: after an action or its undo, each may have changed. */
 export async function refresh() {
   for (const p of places) if (lists[p.key].loaded && session.user) await load(p.key);
   if (folderList.loaded && folderList.id) await loadFolder(folderList.id);
+  if (invites.loaded && session.user) await loadInvites();
 }
 
 const failure = (e: ApiError, what: string) => `Fluyo could not ${what}. Try again in a moment.${e.requestId ? ` Request id ${e.requestId}.` : ""}`;
@@ -247,6 +267,7 @@ export async function loadAll(first: Stream) {
   }
   if (session.user) await loadFolders();
   if (session.user) await loadDrafts();
+  if (session.user) await loadInvites();
 }
 
 /** The status bar at the foot of the page: a short confirmation, with a button (Undo, or label) when undo is given. */

@@ -19,6 +19,7 @@ type Calendar interface {
 	Update(ctx context.Context, id string, ch calendar.EventChange) (calendar.Event, error)
 	Delete(ctx context.Context, id string) error
 	Respond(ctx context.Context, id, status string) (calendar.Event, error)
+	Invitations(ctx context.Context, now time.Time) (int, error)
 	FreeTime(ctx context.Context, q calendar.FreeQuery) (calendar.Free, error)
 	Contacts(ctx context.Context, text string) ([]calendar.Contact, error)
 	Contact(ctx context.Context, id string) (calendar.Contact, error)
@@ -204,6 +205,34 @@ func registerCalendar(api huma.API, c Config) {
 		}
 		e, err := x.Respond(ctx, in.ID, in.Body.Status)
 		return event(ctx, e, err)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "count-invitations", Method: http.MethodGet, Path: calPrefix + "/invitations/count",
+		Summary: "Count the invitations you have not answered", Tags: []string{"Calendar"},
+		Description: "The events in your own calendar that have not ended and are not cancelled, organized by someone else, where you have not " +
+			"answered yet (needs-action): like unread mail, the number drops when you answer with respond-event. A recurring " +
+			"event counts once.",
+	}, func(ctx context.Context, _ *struct{}) (*struct {
+		Body struct {
+			Count int `json:"count" doc:"Invitations without an answer"`
+		}
+	}, error) {
+		x, err := open(ctx)
+		if err != nil {
+			return nil, err
+		}
+		n, err := x.Invitations(ctx, time.Now())
+		if err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		out := &struct {
+			Body struct {
+				Count int `json:"count" doc:"Invitations without an answer"`
+			}
+		}{}
+		out.Body.Count = n
+		return out, nil
 	})
 
 	huma.Register(api, huma.Operation{

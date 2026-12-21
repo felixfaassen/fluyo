@@ -34,7 +34,7 @@ Tools: claude-code, claude-desktop, cursor, codex-cli, vs-code
 `
 
 // agentDefault is what the grant hint lets an AI tool do: read and triage, never send.
-const agentDefault = "list-stream,search,list-files,read-message,read-thread,read-updates,list-stories,read-stories,list-hidden,mark-read,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,list-calendars,list-events,read-event,find-free-time,list-contacts,read-contact"
+const agentDefault = "list-stream,search,list-files,read-message,read-thread,read-updates,list-stories,read-stories,list-hidden,mark-read,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,list-calendars,list-events,read-event,count-invitations,find-free-time,list-contacts,read-contact"
 
 func slug(name string) string { return strings.ToLower(strings.ReplaceAll(name, " ", "-")) }
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Stream } from "../lib/api";
-  import { drafts, folders, go, lists, nav, session } from "../lib/state.svelte";
+  import { drafts, folders, go, invites, lists, nav, session } from "../lib/state.svelte";
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
   import NavItem from "./NavItem.svelte";
@@ -40,7 +40,7 @@
   <div class="group">
     <span class="section-title label">Plan</span>
     <div class="items">
-      <NavItem href="/calendar" icon="calendar" label="Calendar" current={active === "calendar"} />
+      <NavItem href="/calendar" icon="calendar" label="Calendar" current={active === "calendar"} count={invites.count} />
       <NavItem href="/contacts" icon="contacts" label="Contacts" current={active === "contacts"} />
     </div>
   </div>

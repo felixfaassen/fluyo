@@ -636,6 +636,8 @@ export const api = {
   updateEvent: (id: string, c: EventChange) => call<CalEvent>(`${cal}/events/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(c) }),
   /** Deletes an event; for one you organise, the attendees get a cancellation. */
   deleteEvent: (id: string) => call<void>(`${cal}/events/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** How many invitations you have not answered yet: coming events organised by someone else, without Going, Maybe or No. */
+  invitations: async () => (await call<{ count: number }>(`${cal}/invitations/count`)).count,
   respond: (id: string, status: Answer) => call<CalEvent>(`${cal}/events/${encodeURIComponent(id)}/respond`, post({ status })),
   /** When you and people are all free for minutes, within the working day, from after to before. */
   freeTime: (q: { people: string[]; after: Date; before: Date; minutes: number; timeZone?: string }, signal?: AbortSignal) =>

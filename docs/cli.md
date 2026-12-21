@@ -129,6 +129,7 @@ server's default (Europe/Amsterdam) applies.
 | `calendar move <id> [--start T] [--end T] [--title T] [--location L] [--description D] [--private=true\|false] [--attendee <addr>...] [--remove <addr>...]` | `update-event`; a new start without `--end` keeps the length, and the attendees are asked again |
 | `calendar delete <id>` | `delete-event`; for an event you organize, the attendees get a cancellation |
 | `calendar respond <id> accepted\|declined\|tentative` | `respond-event` |
+| `calendar invitations` | `count-invitations`: how many invitations you have not answered yet; `calendar list` shows them, `calendar respond` answers one |
 | `calendar free <addr>... [--from T] [--to T] [--minutes N] [--day-start HH:MM] [--day-end HH:MM] [--weekends]` | `find-free-time`: the periods within the working day when you and these colleagues are all free |
 | `contacts list`, `contacts search <text>` | `list-contacts` |
 | `contacts show <id>` | `read-contact` |
@@ -424,7 +425,7 @@ fluyo mcp install            # shows the change per file, asks, keeps a .bak of 
 fluyo mcp login --tool claude-code
 fluyo mcp enable
 fluyo agent grant claude-code --client <id printed by mcp login> \
-  --allow list-stream,search,list-files,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,read-updates,list-stories,read-stories,list-hidden,mark-read,list-calendars,list-events,read-event,find-free-time,list-contacts,read-contact
+  --allow list-stream,search,list-files,read-message,read-thread,put-seen,delete-seen,put-to-reply,delete-to-reply,put-keep,delete-keep,put-remind,delete-remind,decide-sender,move-sender,undecide-sender,clear-stream,restore-stream,list-folders,list-folder,archive,mark-unread,unread-from,restore,read-updates,list-stories,read-stories,list-hidden,mark-read,list-calendars,list-events,read-event,count-invitations,find-free-time,list-contacts,read-contact
 ```
 
 `fluyo mcp install` writes a `fluyo` entry for the proxy into each tool's own config file (the

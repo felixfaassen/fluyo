@@ -670,6 +670,20 @@
         },
         "type": "object"
       },
+      "Count-invitationsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "Invitations without an answer",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "type": "object"
+      },
       "Decide-senderRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4306,6 +4320,38 @@
           }
         },
         "summary": "Find when several people are free",
+        "tags": [
+          "Calendar"
+        ]
+      }
+    },
+    "/api/v1/calendar/invitations/count": {
+      "get": {
+        "description": "The events in your own calendar that have not ended and are not cancelled, organized by someone else, where you have not answered yet (needs-action): like unread mail, the number drops when you answer with respond-event. A recurring event counts once.",
+        "operationId": "count-invitations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Count-invitationsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Count the invitations you have not answered",
         "tags": [
           "Calendar"
         ]

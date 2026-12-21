@@ -84,6 +84,8 @@ var calendarVerbs = []mailVerb{
 		example: "fluyo calendar delete b", ops: []string{"delete-event"}, run: (*app).calendarDelete},
 	{name: "respond", args: "<id> accepted|declined|tentative", summary: "answer an invitation; the organizer gets the answer", nargs: 2,
 		example: "fluyo calendar respond b accepted", ops: []string{"respond-event"}, run: (*app).calendarRespond},
+	{name: "invitations", summary: "how many invitations you have not answered yet; list shows them, respond answers one",
+		example: "fluyo calendar invitations", ops: []string{"count-invitations"}, run: (*app).calendarInvitations},
 	{name: "free", args: "<addr>... --from T --to T [--minutes N] [--day-start HH:MM] [--day-end HH:MM] [--weekends]",
 		summary: "when you and these colleagues are all free, from everyone's busy time in one request", nargs: -1,
 		example: "fluyo calendar free ines@fluyo.test ruben@fluyo.test --from 2026-12-14 --to 2026-12-19 --minutes 60", ops: []string{"find-free-time"},
@@ -363,6 +365,19 @@ func (a *app) calendarRespond(ctx context.Context, c *mailCmd) error {
 	}
 	e, raw, err := cl.Respond(ctx, c.args[0], status)
 	return a.printEvent(c, e, raw, err)
+}
+
+func (a *app) calendarInvitations(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	n, raw, err := cl.Invitations(ctx)
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	_, _ = fmt.Fprintln(a.out, n)
+	return nil
 }
 
 func (a *app) calendarFree(ctx context.Context, c *mailCmd) error {

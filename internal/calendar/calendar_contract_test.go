@@ -45,6 +45,22 @@ func copyOf(t *testing.T, u user, title string, from, to time.Time) calendar.Eve
 	return ev
 }
 
+// invitations waits until u has want invitations without an answer: the query reads the search
+// index, which lags a write by a moment.
+func invitations(t *testing.T, u user, want int, why string) {
+	t.Helper()
+	retry(t, fmt.Sprintf("%s has %d unanswered (%s)", u.name, want, why), func() error {
+		n, err := u.cal.Invitations(context.Background(), time.Now())
+		if err != nil {
+			return err
+		}
+		if n != want {
+			return fmt.Errorf("%d unanswered", n)
+		}
+		return nil
+	})
+}
+
 // TestCalendarContract runs every calendar call against the instance: invitations, answers, a
 // move that asks the attendees again, an added attendee, privacy towards a colleague, free time
 // for three people (one of whom never opened Fluyo) and a cancellation.
@@ -105,6 +121,9 @@ func TestCalendarContract(t *testing.T) {
 		return nil
 	})
 	t.Log("OK the attendee receives the invitation: in their calendar and as mail, its answer links on the public URL")
+	invitations(t, b, 1, "invited")
+	invitations(t, a, 0, "a organizes it")
+	t.Log("OK count invitations: the invitee has one to answer, the organizer none")
 
 	got, err := a.cal.Event(ctx, ev.ID)
 	if err != nil || got.ID != ev.ID || got.Description != "agenda" {
@@ -132,6 +151,8 @@ func TestCalendarContract(t *testing.T) {
 		t.Fatalf("Respond to a missing id: %v", err)
 	}
 	t.Log("OK respond: the organizer's copy shows the answer")
+	invitations(t, b, 0, "b accepted")
+	t.Log("OK count invitations: an answer takes the invitation off the count")
 
 	// A move keeps the length and asks b again.
 	moved, err := a.cal.Update(ctx, ev.ID, calendar.EventChange{Start: ptr(at(14, 0))})
@@ -152,6 +173,7 @@ func TestCalendarContract(t *testing.T) {
 		return nil
 	})
 	t.Log("OK move: the other attendees are back to needs-action, in the organizer's and their own copy")
+	invitations(t, b, 1, "the move asks b again")
 
 	// An added attendee receives the invitation; the user's own address, added too, stays the
 	// organizer only.
@@ -260,6 +282,8 @@ func TestCalendarContract(t *testing.T) {
 		return nil
 	})
 	t.Log("OK delete: the attendee's copy is cancelled")
+	invitations(t, b, 0, "the event is cancelled")
+	t.Log("OK count invitations: a cancelled invitation is off the count")
 }
 
 // principal looks up addr's principal id as u, as FreeTime does.

@@ -667,6 +667,66 @@ func (c *Calendar) Delete(ctx context.Context, id string) error {
 	return err
 }
 
+// Invitations counts the invitations the user has not answered yet: events in their own account
+// that have not ended by now and are not cancelled, organized by someone else, where the user's
+// participation is needs-action. A recurring event counts once. One request: CalendarEvent/query
+// for the events the user takes part in that end after now, and a /get of only their status,
+// organizer and participants; the query has no filter on an answer, so Fluyo checks that on what
+// /get returns.
+func (c *Calendar) Invitations(ctx context.Context, now time.Time) (int, error) {
+	me, err := c.Me(ctx)
+	if err != nil {
+		return 0, err
+	}
+	after := now.UTC().Format("2006-01-02T15:04:05Z")
+	conds := make([]any, len(me))
+	for i, a := range me {
+		conds[i] = map[string]any{"after": after, "participant": a}
+	}
+	filter := conds[0]
+	if len(conds) > 1 {
+		filter = map[string]any{"operator": "OR", "conditions": conds}
+	}
+	acct := c.c.AccountID()
+	res, err := c.call(ctx,
+		jmap.Invocation{"CalendarEvent/query", map[string]any{"accountId": acct, "filter": filter}, "q"},
+		jmap.Invocation{"CalendarEvent/get", map[string]any{"accountId": acct, "properties": []string{"status", "organizerCalendarAddress", "participants"},
+			"#ids": map[string]any{"resultOf": "q", "name": "CalendarEvent/query", "path": "/ids"}}, "g"})
+	if err != nil {
+		return 0, err
+	}
+	var g struct {
+		List []struct {
+			jsEvent
+			Status string `json:"status"`
+		} `json:"list"`
+	}
+	if err := json.Unmarshal(res[1], &g); err != nil {
+		return 0, fmt.Errorf("%w: invalid JSON", jmap.ErrServer)
+	}
+	n := 0
+	for _, e := range g.List {
+		if e.Status != "cancelled" && unanswered(e.jsEvent, me) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// unanswered reports whether e is an invitation from someone else that the user, by one of the
+// addresses me, has not answered.
+func unanswered(e jsEvent, me []string) bool {
+	if slices.Contains(me, strings.ToLower(strings.TrimPrefix(e.OrganizerCalendarAddress, "mailto:"))) {
+		return false
+	}
+	for _, p := range e.Participants {
+		if slices.Contains(me, p.email()) {
+			return !p.Roles["owner"] && cmpOr(p.ParticipationStatus, "needs-action") == "needs-action"
+		}
+	}
+	return false
+}
+
 // Respond answers an invitation in the user's own calendar; the organizer's copy follows.
 func (c *Calendar) Respond(ctx context.Context, id, status string) (Event, error) {
 	if !slices.Contains(Statuses, status) {

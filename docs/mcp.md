@@ -386,6 +386,12 @@ read-only. Read one event by the id list_events gave.
 | --- | --- | --- | --- | --- |
 | `id` | string | yes | maxLength 512 | Event id, as list-events gives it |
 
+## count_invitations
+
+read-only. Count the invitations the user has not answered yet: events in their own calendar that have not ended, organized by someone else, without Going, Maybe or No. A recurring event counts once. Use it when triaging; list_events shows which events they are (the user's status needs-action), respond_event answers one.
+
+No arguments.
+
 ## find_free_time
 
 read-only. Find when the user and colleagues on this instance are all free, in one call: give their addresses (search_contacts finds an address by name), the period, and the meeting length in minutes. Returns the free periods within the working day (09:00 to 17:00, Monday to Friday, Europe/Amsterdam unless given) and each person's busy time. Use it before create_event to pick a time.

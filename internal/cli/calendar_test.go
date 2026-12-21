@@ -59,6 +59,11 @@ func (s *stubCal) Respond(_ context.Context, id, status string) (calendar.Event,
 	return stubEvent, nil
 }
 
+func (s *stubCal) Invitations(_ context.Context, now time.Time) (int, error) {
+	s.rec("Invitations", nil)
+	return 1, nil
+}
+
 func (s *stubCal) FreeTime(_ context.Context, q calendar.FreeQuery) (calendar.Free, error) {
 	s.rec("FreeTime", q)
 	return calendar.Free{Slots: []calendar.Period{{Start: stubEvent.Start, End: stubEvent.End}}, People: []calendar.Busy{{Email: "bob@example.com", Busy: []calendar.Period{}}}}, nil
@@ -105,6 +110,7 @@ func TestCalendarVerbs(t *testing.T) {
 		{[]string{"calendar", "move", "b", "--title", "Review", "--remove", "ines@example.com", "--private=false"}, `Update b {"title":"Review","private":false,"removeAttendees":["ines@example.com"]}`, ""},
 		{[]string{"calendar", "delete", "b"}, `Delete "b"`, "Deleted b"},
 		{[]string{"calendar", "respond", "b", "tentative"}, `Respond b "tentative"`, "Id:        b"},
+		{[]string{"calendar", "invitations"}, "Invitations null", "1\n"},
 		{[]string{"calendar", "free", "ines@example.com", "ruben@example.com", "--from", "2026-12-14", "--to", "2026-12-19", "--minutes", "60"},
 			`FreeTime {"people":["ines@example.com","ruben@example.com"],"after":"2026-12-14T00:00:00Z","before":"2026-12-19T00:00:00Z","minutes":60,"timeZone":"UTC","dayStart":"09:00","dayEnd":"17:00"}`, "Tue 15 Dec 09:00–10:00"},
 		{[]string{"contacts", "list"}, `Contacts ""`, "k  Ines de Wit  ines@example.com"},
@@ -168,8 +174,8 @@ func TestCalendarCoversAPI(t *testing.T) {
 			}
 		}
 	}
-	if n != 12 {
-		t.Errorf("spec has %d calendar and contact operations, want 12", n)
+	if n != 13 {
+		t.Errorf("spec has %d calendar and contact operations, want 13", n)
 	}
 }
 

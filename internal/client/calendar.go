@@ -63,6 +63,13 @@ func (c *Client) Respond(ctx context.Context, id, status string) (calendar.Event
 	return out, raw, err
 }
 
+// Invitations counts the invitations the user has not answered yet.
+func (c *Client) Invitations(ctx context.Context) (int, []byte, error) {
+	var out struct{ Count int }
+	raw, err := c.do(ctx, "count-invitations", "", http.MethodGet, "/calendar/invitations/count", nil, &out)
+	return out.Count, raw, err
+}
+
 // FreeTime finds when the user and the people are free together.
 func (c *Client) FreeTime(ctx context.Context, q calendar.FreeQuery) (calendar.Free, []byte, error) {
 	var out calendar.Free
