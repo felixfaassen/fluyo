@@ -126,9 +126,17 @@ type Draft struct {
 	// message goes out as HTML and plain text. Pictures are those the HTML points at.
 	SignatureHTML string    `json:"-"`
 	Pictures      []Picture `json:"-"`
+	// Blocks are parts of Text the HTML part shows as HTML of their own, such as offered times as
+	// buttons; with one the message goes out as HTML and plain text. The server sets them.
+	Blocks []Block `json:"-"`
 
 	html  string   // the HTML part, set while sending
 	blobs []string // the uploaded Pictures, in order
+}
+
+// Block is a part of a message's text, as written, and the HTML the HTML part shows in its place.
+type Block struct {
+	Text, HTML string
 }
 
 // Picture is a picture of the signature, sent inside the message as cid:CID: a PNG, JPEG or GIF of

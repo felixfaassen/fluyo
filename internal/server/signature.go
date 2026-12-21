@@ -162,10 +162,12 @@ func (c Config) isAdmin(user string) bool {
 	return user != "" && slices.ContainsFunc(c.Admins, func(a string) bool { return strings.EqualFold(a, user) })
 }
 
-// signed sets d's signature: the template for everyone, filled with the sender's fields. Every
-// client sends through here, so web, CLI and MCP mail carry the same signature. d.Sign decides for
+// signed sets d's signature: the template for everyone, filled with the sender's fields, and the HTML
+// of the offers of times its text carries. Every client sends through here, so web, CLI and MCP mail
+// carry the same signature and blocks. d.Sign decides for
 // this message; without it, the person's setting for new messages or for replies and forwards (reply).
 func signed(ctx context.Context, c Config, x Mailer, d mail.Draft, reply bool) (mail.Draft, error) {
+	d = withOffers(ctx, c, d)
 	org := c.setting(audit.Org)
 	t := org.Signature
 	if t == "" && (org.HTML == nil || org.HTML.Mode == "") {

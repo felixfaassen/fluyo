@@ -164,6 +164,13 @@ var tools = []tool{
 		"page's rules: it lands in the user's calendar and the person gets an invitation by mail. Only book a time the person chose, with " +
 		"their name and address. Take the start from list_booking_slots.",
 		conflict: "That time is no longer free on the user's booking page. Call list_booking_slots and offer the person another time; do not book one they did not pick."},
+	{name: "offer_times", ops: []string{"offer-times"}, desc: "Offer a few fixed times (up to 12, each 15, 30, 45 or 60 minutes) in a " +
+		"mail you write for the user: returns text with one link per time. Put that text in the mail's text as it is, then send the mail " +
+		"with send_message or reply; the recipient books one time with one click, it lands in both calendars and the other times are " +
+		"released. Pick times when the user is free (find_free_time) and only times the user agreed to. The times hold nothing in the " +
+		"calendar until someone books. Pass the mail's subject and the recipient as guest."},
+	{name: "read_offer", ops: []string{"read-offer"}, readOnly: true, desc: "Read an offer of times the user made, by the link " +
+		"offer_times gave: its text, and the time booked once the recipient booked one."},
 	{name: "list_bookings", ops: []string{"list-bookings"}, readOnly: true, desc: "List what was booked through the user's booking page, " +
 		"by the page, the API or an agent: coming bookings and those of the last 30 days."},
 	{name: "search_contacts", ops: []string{"list-contacts"}, readOnly: true, desc: "Find the user's contacts by words in their name, address, " +

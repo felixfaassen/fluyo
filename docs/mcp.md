@@ -495,6 +495,27 @@ makes changes. Book a time on the user's booking page for someone who picked it,
 | `name` | string | yes | minLength 1; maxLength 200 | Name of the person booking |
 | `start` | string | yes |  | Start (RFC 3339), on a 5-minute mark; a start the slot list gave is always one |
 
+## offer_times
+
+makes changes. Offer a few fixed times (up to 12, each 15, 30, 45 or 60 minutes) in a mail you write for the user: returns text with one link per time. Put that text in the mail's text as it is, then send the mail with send_message or reply; the recipient books one time with one click, it lands in both calendars and the other times are released. Pick times when the user is free (find_free_time) and only times the user agreed to. The times hold nothing in the calendar until someone books. Pass the mail's subject and the recipient as guest.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `guest` | object {email, name} | no |  |  |
+| `minutes` | integer | yes | `15`, `30`, `45`, `60` | Length of each time, in minutes |
+| `starts` | array of string | yes | minItems 1; maxItems 12 | The times offered, as starts (RFC 3339) on a 5-minute mark, in the future and at most 8 weeks ahead |
+| `subject` | string | no | maxLength 998 | Subject of the mail the times go in: the booking page names the mail, and the booked event carries it as its title |
+| `timeZone` | string | no | maxLength 64 | IANA time zone the mail shows the times in; default the time zone of your booking page, else Europe/Amsterdam |
+| `title` | string | no | maxLength 200 | Heading of the times, such as A 30-minute call with Noor (the default) |
+
+## read_offer
+
+read-only. Read an offer of times the user made, by the link offer_times gave: its text, and the time booked once the recipient booked one.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `link` | string | yes | maxLength 64 | The offer's link |
+
 ## list_bookings
 
 read-only. List what was booked through the user's booking page, by the page, the API or an agent: coming bookings and those of the last 30 days.

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -112,5 +113,98 @@ func TestBookingTools(t *testing.T) {
 	r, err = s.CallTool(ctx, &sdk.CallToolParams{Name: "list_bookings"})
 	if err != nil || r.IsError || !strings.Contains(text(r), "Yara Haddad") {
 		t.Fatalf("list_bookings: %v %s", err, text(r))
+	}
+}
+
+// An agent offers a few times for a mail; an outside agent books one through the public API, with the
+// same rules as the page; the user's agent then reads which time was booked.
+func TestOfferTimesTool(t *testing.T) {
+	dir := t.TempDir()
+	log, err := audit.Open(filepath.Join(dir, "audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	grants, _ := audit.OpenGrants(filepath.Join(dir, "grants.json"))
+	set, _ := audit.OpenSettings(filepath.Join(dir, "settings.json"))
+	if err := set.Put("bob@x.test", audit.Setting{MCP: true, Name: "Bob Jansen"}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	bookings, err := server.OpenBookings(filepath.Join(dir, "bookings.json"), func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The booking key, as turning the booking page on in the web app makes it.
+	if _, err := bookings.Ensure("bob@x.test", func() (string, error) { return "booking-key", nil }); err != nil {
+		t.Fatal(err)
+	}
+	var events []calendar.Period
+	cal := bookCal{mu: &sync.Mutex{}, events: &events}
+	c := server.Config{
+		Open:     func(string) server.Mailer { return &fake{} },
+		Calendar: func(string) server.Calendar { return cal },
+		Who: func(context.Context, string) (server.Identity, error) {
+			return server.Identity{User: "bob@x.test", ClientID: "cli-client"}, nil
+		},
+		Log: log, Grants: grants, Settings: set, Bookings: bookings,
+	}
+	mux, api := server.New(c)
+	h, err := Handler(Config{API: api, Handler: mux, Who: c.Who, Enabled: c.MCPEnabled, Version: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux.Handle("/mcp", h)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	s := session(t, env{url: srv.URL + "/mcp"}, "tok")
+	ctx := context.Background()
+
+	starts := []string{"2026-12-08T09:00:00Z", "2026-12-08T13:00:00Z", "2026-12-09T09:30:00Z"}
+	r, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "offer_times", Arguments: map[string]any{
+		"minutes": 45, "starts": starts, "subject": "Freight study", "guest": map[string]any{"name": "Jasper Okafor", "email": "jasper@okafor.example"}}})
+	if err != nil || r.IsError {
+		t.Fatalf("offer_times: %v %s", err, text(r))
+	}
+	var o calendar.OfferMade
+	if err := json.Unmarshal([]byte(text(r)), &o); err != nil || len(o.URLs) != 3 || !strings.Contains(o.Text, "A 45-minute call with Bob") ||
+		!strings.Contains(o.Text, o.URLs[1]) {
+		t.Fatalf("offer: %v %s", err, text(r))
+	}
+
+	// An outside agent, without a Fluyo sign-in, reads the times and books the second.
+	res, err := http.Get(srv.URL + "/api/v1/offer/" + o.Link)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("get-offer: %v %v", err, res)
+	}
+	var page calendar.OfferPage
+	_ = json.NewDecoder(res.Body).Decode(&page)
+	_ = res.Body.Close()
+	if len(page.Options) != 3 || !page.Options[1].Free || page.Guest.Name != "Jasper Okafor" {
+		t.Fatalf("page: %+v", page)
+	}
+	book := `{"start":"2026-12-08T13:00:00Z","name":"Jasper Okafor","email":"jasper@okafor.example","agent":"Assistant of Okafor Studio"}`
+	res, err = http.Post(srv.URL+"/api/v1/offer/"+o.Link, "application/json", strings.NewReader(book))
+	if err != nil || res.StatusCode != http.StatusCreated {
+		t.Fatalf("book-offer: %v %v", err, res)
+	}
+	_ = res.Body.Close()
+	if len(events) != 1 || events[0].End.Sub(events[0].Start) != 45*time.Minute {
+		t.Fatalf("calendar: %+v", events)
+	}
+	all, _ := log.Entries(func(e audit.Entry) bool { return e.Operation == "book-offer" })
+	if len(all) != 1 || all[0].Status != 201 || all[0].Agent != "Assistant of Okafor Studio" || all[0].Actor != "bob@x.test" {
+		t.Fatalf("audit: %+v", all)
+	}
+	// The other times are released.
+	res, _ = http.Post(srv.URL+"/api/v1/offer/"+o.Link, "application/json", strings.NewReader(strings.Replace(book, "08T13:00", "09T09:30", 1)))
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("a released time: %d", res.StatusCode)
+	}
+	_ = res.Body.Close()
+
+	r, err = s.CallTool(ctx, &sdk.CallToolParams{Name: "read_offer", Arguments: map[string]any{"link": o.Link}})
+	if err != nil || r.IsError || !strings.Contains(text(r), `"booked":"2026-12-08T13:00:00Z"`) {
+		t.Fatalf("read_offer: %v %s", err, text(r))
 	}
 }

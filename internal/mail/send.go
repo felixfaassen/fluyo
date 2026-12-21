@@ -268,11 +268,12 @@ func recipients(d Draft) []jmap.Address {
 	return append(append(append([]jmap.Address{}, d.To...), d.Cc...), d.Bcc...)
 }
 
-// signHTML is the HTML part of d: its text as written, the HTML signature under "-- ", then tail (a
-// forward's quoted message). Empty when there is no HTML signature. A text that already ends with
-// the plain signature (a draft held it) does not show it twice.
+// signHTML is the HTML part of d: its text as written, each of its Blocks as its HTML, the
+// signature under "-- " (the HTML one, else the plain one), then tail (a forward's quoted message).
+// Empty when there is neither an HTML signature nor a block. A text that already ends with the plain
+// signature (a draft held it) does not show it twice.
 func signHTML(d Draft, tail string) string {
-	if d.SignatureHTML == "" {
+	if d.SignatureHTML == "" && len(d.Blocks) == 0 {
 		return ""
 	}
 	text := strings.TrimRight(strings.ReplaceAll(d.Text, "\r\n", "\n"), "\n ")
@@ -282,14 +283,44 @@ func signHTML(d Draft, tail string) string {
 	var b strings.Builder
 	b.WriteString(`<!doctype html><html><head><meta charset="utf-8"></head><body>`)
 	if text != "" {
-		b.WriteString(`<div style="white-space:pre-wrap">` + html.EscapeString(text) + `</div><br>`)
+		b.WriteString(blocksHTML(text, d.Blocks) + `<br>`)
 	}
-	b.WriteString(`<div>-- </div>` + d.SignatureHTML)
+	switch {
+	case d.SignatureHTML != "":
+		b.WriteString(`<div>-- </div>` + d.SignatureHTML)
+	case d.Signature != "":
+		b.WriteString(`<div style="white-space:pre-wrap">-- ` + "\n" + html.EscapeString(d.Signature) + `</div>`)
+	}
 	if tail != "" {
 		b.WriteString(`<br><div style="white-space:pre-wrap">` + html.EscapeString(tail) + `</div>`)
 	}
 	b.WriteString(`</body></html>`)
 	return b.String()
+}
+
+// blocksHTML is text as HTML, with each block's text in it replaced by the block's HTML.
+func blocksHTML(text string, blocks []Block) string {
+	var b strings.Builder
+	para := func(s string) {
+		if s = strings.Trim(s, "\n"); s != "" {
+			b.WriteString(`<div style="white-space:pre-wrap">` + html.EscapeString(s) + `</div>`)
+		}
+	}
+	for {
+		at, next := -1, Block{}
+		for _, k := range blocks {
+			if i := strings.Index(text, k.Text); k.Text != "" && i >= 0 && (at < 0 || i < at) {
+				at, next = i, k
+			}
+		}
+		if at < 0 {
+			para(text)
+			return b.String()
+		}
+		para(text[:at])
+		b.WriteString(next.HTML)
+		text = text[at+len(next.Text):]
+	}
 }
 
 // withHTML gives e a body structure for HTML and plain text: multipart/alternative of the text

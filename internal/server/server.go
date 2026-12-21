@@ -169,6 +169,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerSignature(api, c)
 	registerCalendar(api, c)
 	registerBooking(api, c)
+	registerOffers(api, c)
 	if c.Web != nil {
 		c.Web.Register(mux)
 	}

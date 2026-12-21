@@ -101,7 +101,13 @@ var bookingNow = time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC) // Tuesday
 // webBooking is an API with booking pages, settings, bob's calendar and bob signed in to the web app.
 func webBooking(t *testing.T) (Config, *fakeHost, *browser) {
 	t.Helper()
-	c := config(t, &fake{})
+	return webBookingWith(t, &fake{})
+}
+
+// webBookingWith is webBooking with f as the mail server.
+func webBookingWith(t *testing.T, f *fake) (Config, *fakeHost, *browser) {
+	t.Helper()
+	c := config(t, f)
 	dir := t.TempDir()
 	var err error
 	if c.Settings, err = audit.OpenSettings(filepath.Join(dir, "settings.json")); err != nil {
