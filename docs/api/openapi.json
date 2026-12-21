@@ -463,6 +463,10 @@
             "description": "The booking page takes bookings",
             "type": "boolean"
           },
+          "policy": {
+            "$ref": "#/components/schemas/Policy",
+            "description": "Your organisation's booking policy: aheadDays and noticeMinutes above are already cut to it, and with allowed off the page cannot be turned on"
+          },
           "ready": {
             "description": "fluyo serve holds the key that books for visitors; it is made when you turn the page on in the web app",
             "type": "boolean"
@@ -484,6 +488,7 @@
           "link",
           "ready",
           "name",
+          "policy",
           "on",
           "title",
           "lengths",
@@ -2471,6 +2476,40 @@
         ],
         "type": "object"
       },
+      "Policy": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "People may make a booking link and offer times in a mail; off: every booking page and offer answers 404",
+            "type": "boolean"
+          },
+          "maxAheadDays": {
+            "description": "Longest booking window: no booking starts more than this many days from now, at most 8 weeks",
+            "format": "int64",
+            "maximum": 56,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minNoticeMinutes": {
+            "description": "Shortest notice: no booking starts sooner than this many minutes from now",
+            "format": "int64",
+            "maximum": 43200,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "outsideAgents": {
+            "description": "Outside agents may book through the API (book-slot and book-offer with agent); off: such a booking answers 403",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowed",
+          "maxAheadDays",
+          "minNoticeMinutes",
+          "outsideAgents"
+        ],
+        "type": "object"
+      },
       "Preview-signature-htmlRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3437,6 +3476,78 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/booking": {
+      "get": {
+        "description": "Whether people may make a booking link and offer times in a mail, the longest window and the shortest notice every link keeps to, and whether outside agents may book through the API. Without a saved policy: links allowed, 8 weeks, no notice of its own, outside agents allowed. Only the accounts fluyo serve names in --admins may read it; anyone else gets 403. Each person reads the policy that applies to them in get-settings-booking.",
+        "operationId": "get-admin-booking",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The booking policy for everyone (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "put": {
+        "description": "Replaces the policy; it applies at once to every booking page and offer of times. A person's own window is cut to maxAheadDays and their notice raised to minNoticeMinutes; their own settings stay as they saved them, so a looser policy later gives them back. With allowed off, every booking page and offer answers 404, the {booking} line drops out of signatures, and turning a page on or offering times answers 403. With outsideAgents off, a booking through book-slot or book-offer that names an agent answers 403. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
+        "operationId": "set-admin-booking",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Policy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the booking policy for everyone (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/agents": {
       "get": {
         "operationId": "list-agents",

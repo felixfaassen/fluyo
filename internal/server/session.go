@@ -37,6 +37,7 @@ type Web struct {
 	Who        Who
 	Now        func() time.Time
 
+	admin    func(user string) bool // New sets it: whether user may change the settings for everyone
 	mu       sync.Mutex
 	oc       *oidc.Client
 	pending  map[string]pendingLogin // by state
@@ -253,7 +254,8 @@ func (w *Web) me(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rw.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(rw).Encode(map[string]string{"user": user})
+	// admin only decides whether the web app shows the Admin page; every admin operation checks again.
+	_ = json.NewEncoder(rw).Encode(map[string]any{"user": user, "admin": w.admin != nil && w.admin(user)})
 }
 
 func (w *Web) logout(rw http.ResponseWriter, r *http.Request) {

@@ -200,6 +200,8 @@ type BookingPage struct {
 	Link  string `json:"link" doc:"Your booking page; the {booking} field of the signature. Empty until the page takes bookings"`
 	Ready bool   `json:"ready" doc:"fluyo serve holds the key that books for visitors; it is made when you turn the page on in the web app"`
 	Name  string `json:"name" doc:"Your name as the page shows it: the name of your signature, else of your mail identity"`
+	// Policy is the organisation's rule the page keeps to; aheadDays and noticeMinutes above are already clamped to it.
+	Policy Policy `json:"policy" doc:"Your organisation's booking policy: aheadDays and noticeMinutes above are already cut to it, and with allowed off the page cannot be turned on"`
 }
 
 // Offers is what a booking page offers for one length.

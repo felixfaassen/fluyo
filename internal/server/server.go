@@ -95,7 +95,7 @@ type Config struct {
 	Grants   *audit.Grants
 	// Settings holds each person's settings; nil serves the defaults and refuses changes.
 	Settings *audit.Settings
-	// Admins are the accounts that may set the signature for everyone.
+	// Admins are the accounts that may change the settings for everyone: the signature and the booking policy.
 	Admins []string
 	// Web is the browser login; nil serves no /auth routes and accepts bearer tokens only.
 	Web *Web
@@ -170,7 +170,9 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerCalendar(api, c)
 	registerBooking(api, c)
 	registerOffers(api, c)
+	registerAdmin(api, c)
 	if c.Web != nil {
+		c.Web.admin = c.isAdmin
 		c.Web.Register(mux)
 	}
 	if c.Drive != nil {

@@ -36,6 +36,9 @@ type Setting struct {
 	Booking     *calendar.Booking `json:"booking,omitempty"`
 	BookingLink string            `json:"bookingLink,omitempty"`
 	BookingName string            `json:"bookingName,omitempty"`
+	// BookingPolicy is the organisation's rule for booking links (#105); only the Org entry holds it,
+	// and nil is calendar.DefaultPolicy.
+	BookingPolicy *calendar.Policy `json:"bookingPolicy,omitempty"`
 }
 
 // Picture is a stored picture of the HTML signature: PNG, JPEG or GIF.

@@ -345,7 +345,7 @@ func (c Config) publicURL(ctx context.Context) string {
 // bookingURL is person's booking page, or "" while it is off or cannot take bookings yet.
 func (c Config) bookingURL(ctx context.Context, person string) string {
 	s := c.setting(person)
-	if s.Booking == nil || !s.Booking.On || s.BookingLink == "" || c.Bookings == nil || c.Bookings.Key(person) == "" {
+	if s.Booking == nil || !s.Booking.On || s.BookingLink == "" || c.Bookings == nil || c.Bookings.Key(person) == "" || !c.policy().Allowed {
 		return ""
 	}
 	if o := c.publicURL(ctx); o != "" {
@@ -372,6 +372,16 @@ func slotRange(b calendar.Booking, after, before, now time.Time) (time.Time, tim
 		before = after.Add(calendar.MaxRange)
 	}
 	return after, before, until
+}
+
+// errLinksOff answers turning a booking page on, or offering times, while the policy forbids links.
+func errLinksOff() error {
+	return huma.Error403Forbidden("Your organisation does not allow booking links; an admin can allow them on the Admin page.")
+}
+
+// errNoAgents answers a booking through the public API that names an agent while the policy forbids them.
+func errNoAgents() error {
+	return huma.Error403Forbidden("This organisation does not take bookings from outside agents. Ask the person to book on the page themselves.")
 }
 
 // errFull: the host has as many open bookings as a page may hold.
@@ -493,14 +503,14 @@ func registerBooking(api huma.API, c Config) {
 	settingsOf := func(person string) (calendar.Booking, audit.Setting) {
 		s := c.setting(person)
 		if s.Booking == nil {
-			return calendar.DefaultBooking(), s
+			return c.policy().Apply(calendar.DefaultBooking()), s
 		}
-		return *s.Booking, s
+		return c.policy().Apply(*s.Booking), s
 	}
 	show := func(ctx context.Context) *struct{ Body calendar.BookingPage } {
 		b, s := settingsOf(me(ctx))
 		out := &struct{ Body calendar.BookingPage }{}
-		out.Body.Booking, out.Body.Name = b, s.BookingName
+		out.Body.Booking, out.Body.Name, out.Body.Policy = b, s.BookingName, c.policy()
 		out.Body.Ready = c.Bookings != nil && c.Bookings.Key(me(ctx)) != ""
 		out.Body.Link = c.bookingURL(ctx, me(ctx))
 		return out
@@ -540,6 +550,9 @@ func registerBooking(api huma.API, c Config) {
 			return nil, apiErr(ctx, err)
 		}
 		user := me(ctx)
+		if b.On && !c.policy().Allowed {
+			return nil, errLinksOff()
+		}
 		if b.On {
 			if err := bookingKey(ctx, c, user); err != nil {
 				return nil, err
@@ -666,10 +679,10 @@ func registerBooking(api huma.API, c Config) {
 		}
 		person, s, ok := c.Settings.ByBookingLink(link)
 		key := c.Bookings.Key(person)
-		if !ok || s.Booking == nil || !s.Booking.On || key == "" {
+		if !ok || s.Booking == nil || !s.Booking.On || key == "" || !c.policy().Allowed {
 			return "", calendar.Booking{}, "", huma.Error404NotFound("No booking page here.")
 		}
-		return person, *s.Booking, key, nil
+		return person, c.policy().Apply(*s.Booking), key, nil
 	}
 
 	huma.Register(api, huma.Operation{
@@ -758,6 +771,9 @@ func registerBooking(api huma.API, c Config) {
 				e.Status = se.GetStatus()
 			}
 			return nil, err
+		}
+		if in.Body.Agent != "" && !c.policy().Agents {
+			return fail(errNoAgents())
 		}
 		if err := in.Body.Check(b); err != nil {
 			return fail(apiErr(ctx, err))
