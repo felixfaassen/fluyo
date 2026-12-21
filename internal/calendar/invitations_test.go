@@ -89,13 +89,18 @@ func TestInvitations(t *testing.T) {
 		t.Fatalf("%d calendar calls, want a query and a get", len(calls))
 	}
 	var q struct {
-		AccountID        string         `json:"accountId"`
-		Filter           map[string]any `json:"filter"`
-		ExpandRecurrence *bool          `json:"expandRecurrences"`
+		AccountID        string           `json:"accountId"`
+		Filter           map[string]any   `json:"filter"`
+		ExpandRecurrence *bool            `json:"expandRecurrences"`
+		Sort             []map[string]any `json:"sort"`
+		Limit            int              `json:"limit"`
 	}
 	_ = json.Unmarshal(calls[0][1], &q)
 	if q.AccountID != "a" || q.Filter["after"] != "2026-12-21T09:30:00Z" || q.Filter["participant"] != "bob@x.test" || q.ExpandRecurrence != nil {
 		t.Fatalf("query %s: want the own account, events ending after now with bob taking part, recurring ones once", calls[0][1])
+	}
+	if q.Limit != 500 || len(q.Sort) != 1 || q.Sort[0]["property"] != "start" {
+		t.Fatalf("query %s: want the first 500 by start, so the get stays within Stalwart's 500 ids", calls[0][1])
 	}
 	var g struct {
 		Properties []string       `json:"properties"`

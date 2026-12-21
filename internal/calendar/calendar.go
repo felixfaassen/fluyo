@@ -667,12 +667,18 @@ func (c *Calendar) Delete(ctx context.Context, id string) error {
 	return err
 }
 
+// InvitationWindow is how many coming events Invitations looks at: one CalendarEvent/get, which
+// Stalwart caps at 500 ids.
+const InvitationWindow = 500
+
 // Invitations counts the invitations the user has not answered yet: events in their own account
 // that have not ended by now and are not cancelled, organized by someone else, where the user's
-// participation is needs-action. A recurring event counts once. One request: CalendarEvent/query
-// for the events the user takes part in that end after now, and a /get of only their status,
-// organizer and participants; the query has no filter on an answer, so Fluyo checks that on what
-// /get returns.
+// participation is needs-action. A recurring event counts once, as long as an occurrence is still
+// to come. It looks at the first InvitationWindow events by start that the user takes part in
+// (organizes or is invited to) and that end after now; an invitation past those is not counted.
+// One JMAP request holds the CalendarEvent/query and a /get of only status, organizer and
+// participants, since the query has no filter on an answer; before it come the session and the
+// user's addresses, which a Calendar loads once.
 func (c *Calendar) Invitations(ctx context.Context, now time.Time) (int, error) {
 	me, err := c.Me(ctx)
 	if err != nil {
@@ -689,7 +695,8 @@ func (c *Calendar) Invitations(ctx context.Context, now time.Time) (int, error) 
 	}
 	acct := c.c.AccountID()
 	res, err := c.call(ctx,
-		jmap.Invocation{"CalendarEvent/query", map[string]any{"accountId": acct, "filter": filter}, "q"},
+		jmap.Invocation{"CalendarEvent/query", map[string]any{"accountId": acct, "filter": filter,
+			"sort": []any{map[string]any{"property": "start"}}, "limit": InvitationWindow}, "q"},
 		jmap.Invocation{"CalendarEvent/get", map[string]any{"accountId": acct, "properties": []string{"status", "organizerCalendarAddress", "participants"},
 			"#ids": map[string]any{"resultOf": "q", "name": "CalendarEvent/query", "path": "/ids"}}, "g"})
 	if err != nil {

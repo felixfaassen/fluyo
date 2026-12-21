@@ -62,7 +62,7 @@
     try {
       const before = mine?.status;
       event = await api.respond(event.id, status);
-      answered(before);
+      answered(before, event.end);
       announce(`${answerText(status)}: your answer goes to ${from}.`);
     } catch (err) {
       handle(err);

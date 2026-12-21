@@ -286,6 +286,54 @@ func TestCalendarContract(t *testing.T) {
 	t.Log("OK count invitations: a cancelled invitation is off the count")
 }
 
+// TestInvitationSeries: a weekly series whose first meeting has passed, with meetings still to
+// come, counts as one invitation for the invitee until they answer it.
+func TestInvitationSeries(t *testing.T) {
+	ctx := context.Background()
+	hc := httpClient(t)
+	admin := adminAuth(t)
+	tag := randHex(3)
+	a := newUser(t, hc, admin, "calser-"+tag+"-a", true)
+	b := newUser(t, hc, admin, "calser-"+tag+"-b", true)
+	ams, _ := time.LoadLocation("Europe/Amsterdam")
+	now := time.Now().In(ams)
+	first := time.Date(now.Year(), now.Month(), now.Day(), 10, 0, 0, 0, ams).AddDate(0, 0, -21)
+	cals, err := a.cal.Calendars(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calID := ""
+	for _, x := range cals {
+		if x.Default {
+			calID = x.ID
+		}
+	}
+	title := "Weekly sync " + tag
+	res, err := a.jc.Call(ctx, jmap.Invocation{"CalendarEvent/set", map[string]any{"accountId": a.jc.AccountID(), "sendSchedulingMessages": true,
+		"create": map[string]any{"e": map[string]any{
+			"@type": "Event", "calendarIds": map[string]bool{calID: true}, "title": title,
+			"start": first.Format("2006-01-02T15:04:05"), "timeZone": "Europe/Amsterdam", "duration": "PT30M",
+			"recurrenceRules":          []any{map[string]any{"@type": "RecurrenceRule", "frequency": "weekly", "count": 8}},
+			"organizerCalendarAddress": "mailto:" + a.addr,
+			"participants": map[string]any{
+				"p0": map[string]any{"@type": "Participant", "calendarAddress": "mailto:" + a.addr, "roles": map[string]bool{"owner": true, "attendee": true}, "participationStatus": "accepted"},
+				"p1": map[string]any{"@type": "Participant", "calendarAddress": "mailto:" + b.addr, "roles": map[string]bool{"attendee": true}, "participationStatus": "needs-action", "expectReply": true},
+			},
+		}}}, "0"})
+	if err != nil || !strings.Contains(string(res[0]), `"created"`) {
+		t.Fatalf("creating the series: %v %s", err, res)
+	}
+	// The series reaches b: its next meeting shows in b's calendar.
+	next := first.AddDate(0, 0, 28)
+	sev := copyOf(t, b, title, next.Add(-time.Hour), next.Add(time.Hour))
+	if !sev.Recurring {
+		t.Fatalf("b's copy is no series: %+v", sev)
+	}
+	invitations(t, b, 1, "a series begun three weeks ago, with meetings to come")
+	invitations(t, a, 0, "a organizes the series")
+	t.Log("OK count invitations: a series whose first meeting has passed counts once while meetings are to come")
+}
+
 // principal looks up addr's principal id as u, as FreeTime does.
 func principal(t *testing.T, u user, addr string) string {
 	t.Helper()

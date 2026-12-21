@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -212,7 +213,8 @@ func registerCalendar(api huma.API, c Config) {
 		Summary: "Count the invitations you have not answered", Tags: []string{"Calendar"},
 		Description: "The events in your own calendar that have not ended and are not cancelled, organized by someone else, where you have not " +
 			"answered yet (needs-action): like unread mail, the number drops when you answer with respond-event. A recurring " +
-			"event counts once.",
+			"event counts once while an occurrence is still to come. Fluyo looks at the first " + strconv.Itoa(calendar.InvitationWindow) +
+			" coming events you organize or are invited to, by start; an invitation past those is not counted.",
 	}, func(ctx context.Context, _ *struct{}) (*struct {
 		Body struct {
 			Count int `json:"count" doc:"Invitations without an answer"`

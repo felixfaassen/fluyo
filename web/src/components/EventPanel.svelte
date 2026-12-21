@@ -39,7 +39,7 @@
     try {
       const before = organiser ? undefined : mine?.status;
       const e = await api.respond(event.id, status);
-      answered(before);
+      answered(before, event.end);
       announce(`${answerText(status)}: your answer goes to ${orgName} by mail.`);
       onchanged(e);
     } catch (err) {

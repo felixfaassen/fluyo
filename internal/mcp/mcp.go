@@ -141,7 +141,7 @@ var tools = []tool{
 	{name: "read_event", ops: []string{"read-event"}, readOnly: true, desc: "Read one event by the id list_events gave."},
 	{name: "count_invitations", ops: []string{"count-invitations"}, readOnly: true, desc: "Count the invitations the user has not " +
 		"answered yet: events in their own calendar that have not ended, organized by someone else, without Going, Maybe or No. A " +
-		"recurring event counts once. Use it when triaging; list_events shows which events they are (the user's status needs-action), " +
+		"recurring event counts once. It looks at the user's next 500 events by start; invitations past those are not counted. Use it when triaging; list_events shows which events they are (the user's status needs-action), " +
 		"respond_event answers one."},
 	{name: "find_free_time", ops: []string{"find-free-time"}, readOnly: true, desc: "Find when the user and colleagues on this instance are " +
 		"all free, in one call: give their addresses (search_contacts finds an address by name), the period, and the meeting length in minutes. " +

@@ -4327,7 +4327,7 @@
     },
     "/api/v1/calendar/invitations/count": {
       "get": {
-        "description": "The events in your own calendar that have not ended and are not cancelled, organized by someone else, where you have not answered yet (needs-action): like unread mail, the number drops when you answer with respond-event. A recurring event counts once.",
+        "description": "The events in your own calendar that have not ended and are not cancelled, organized by someone else, where you have not answered yet (needs-action): like unread mail, the number drops when you answer with respond-event. A recurring event counts once while an occurrence is still to come. Fluyo looks at the first 500 coming events you organize or are invited to, by start; an invitation past those is not counted.",
         "operationId": "count-invitations",
         "responses": {
           "200": {

@@ -388,7 +388,7 @@ read-only. Read one event by the id list_events gave.
 
 ## count_invitations
 
-read-only. Count the invitations the user has not answered yet: events in their own calendar that have not ended, organized by someone else, without Going, Maybe or No. A recurring event counts once. Use it when triaging; list_events shows which events they are (the user's status needs-action), respond_event answers one.
+read-only. Count the invitations the user has not answered yet: events in their own calendar that have not ended, organized by someone else, without Going, Maybe or No. A recurring event counts once. It looks at the user's next 500 events by start; invitations past those are not counted. Use it when triaging; list_events shows which events they are (the user's status needs-action), respond_event answers one.
 
 No arguments.
 
