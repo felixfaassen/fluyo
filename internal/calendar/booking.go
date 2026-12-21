@@ -201,7 +201,15 @@ type BookingPage struct {
 	Ready bool   `json:"ready" doc:"fluyo serve holds the key that books for visitors; it is made when you turn the page on in the web app"`
 	Name  string `json:"name" doc:"Your name as the page shows it: the name of your signature, else of your mail identity"`
 	// Policy is the organisation's rule the page keeps to; aheadDays and noticeMinutes above are already clamped to it.
-	Policy Policy `json:"policy" doc:"Your organisation's booking policy: aheadDays and noticeMinutes above are already cut to it, and with allowed off the page cannot be turned on"`
+	Policy Policy `json:"policy" doc:"Your organisation's booking policy: aheadDays and noticeMinutes above are already cut to it, and with allowed off the page stays off"`
+	// Own holds the window and notice the person saved, which the policy may have cut; a save sends these back.
+	Own Limits `json:"own" doc:"The window and notice you saved; aheadDays and noticeMinutes above are the ones that apply. Send these back in put-settings-booking unless you change them, so a looser policy later gives them back"`
+}
+
+// Limits are a booking page's window and notice as the person saved them.
+type Limits struct {
+	Ahead  int `json:"aheadDays" doc:"How far ahead, in days, as you saved it"`
+	Notice int `json:"noticeMinutes" doc:"Shortest notice, in minutes, as you saved it"`
 }
 
 // Offers is what a booking page offers for one length.

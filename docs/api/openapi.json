@@ -463,9 +463,13 @@
             "description": "The booking page takes bookings",
             "type": "boolean"
           },
+          "own": {
+            "$ref": "#/components/schemas/Limits",
+            "description": "The window and notice you saved; aheadDays and noticeMinutes above are the ones that apply. Send these back in put-settings-booking unless you change them, so a looser policy later gives them back"
+          },
           "policy": {
             "$ref": "#/components/schemas/Policy",
-            "description": "Your organisation's booking policy: aheadDays and noticeMinutes above are already cut to it, and with allowed off the page cannot be turned on"
+            "description": "Your organisation's booking policy: aheadDays and noticeMinutes above are already cut to it, and with allowed off the page stays off"
           },
           "ready": {
             "description": "fluyo serve holds the key that books for visitors; it is made when you turn the page on in the web app",
@@ -489,6 +493,7 @@
           "ready",
           "name",
           "policy",
+          "own",
           "on",
           "title",
           "lengths",
@@ -1530,6 +1535,26 @@
         },
         "required": [
           "senders"
+        ],
+        "type": "object"
+      },
+      "Limits": {
+        "additionalProperties": false,
+        "properties": {
+          "aheadDays": {
+            "description": "How far ahead, in days, as you saved it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "noticeMinutes": {
+            "description": "Shortest notice, in minutes, as you saved it",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "aheadDays",
+          "noticeMinutes"
         ],
         "type": "object"
       },
@@ -3508,7 +3533,7 @@
         ]
       },
       "put": {
-        "description": "Replaces the policy; it applies at once to every booking page and offer of times. A person's own window is cut to maxAheadDays and their notice raised to minNoticeMinutes; their own settings stay as they saved them, so a looser policy later gives them back. With allowed off, every booking page and offer answers 404, the {booking} line drops out of signatures, and turning a page on or offering times answers 403. With outsideAgents off, a booking through book-slot or book-offer that names an agent answers 403. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
+        "description": "Replaces the policy; it applies at once to every booking page and offer of times. A person's own window is cut to maxAheadDays and their notice raised to minNoticeMinutes; their own settings stay as they saved them (own in get-settings-booking), so a looser policy later gives them back. With allowed off, every booking page and offer answers 404, the {booking} line drops out of signatures, and offering times answers 403; a person can still save their page, which stays off. With outsideAgents off, a booking through book-slot or book-offer that names an agent answers 403. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
         "operationId": "set-admin-booking",
         "requestBody": {
           "content": {
@@ -7288,7 +7313,7 @@
         ]
       },
       "put": {
-        "description": "Replaces the page's settings. Visitors book inside the hours, where your calendar is free with the buffers around it, at least noticeMinutes from now and within aheadDays; each booking lands in your calendar and the visitor gets an invitation. The first time the page is turned on, that save comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for your account that may only read your calendars and busy time and create events with their invitations, so it books while you are away; that is its own audit entry, create-booking-key. Before that key exists, turning the page on with a token answers 409; a web session from before booking pages answers 403 and signs in again. The link stays the same across saves; new-booking-link gives the page a new one.",
+        "description": "Replaces the page's settings. Visitors book inside the hours, where your calendar is free with the buffers around it, at least noticeMinutes from now and within aheadDays; each booking lands in your calendar and the visitor gets an invitation. The first time the page is turned on, that save comes from the web app (session cookie): fluyo serve then creates a Stalwart API key for your account that may only read your calendars and busy time and create events with their invitations, so it books while you are away; that is its own audit entry, create-booking-key. Before that key exists, turning the page on with a token answers 409; a web session from before booking pages answers 403 and signs in again. The link stays the same across saves; new-booking-link gives the page a new one. Send aheadDays and noticeMinutes from own back unless you change them: the values that apply may be cut by your organisation's policy. While the policy does not allow booking links the page can still be saved, on or off; it stays off until links are allowed, and its key is made by the first save after that.",
         "operationId": "put-settings-booking",
         "requestBody": {
           "content": {

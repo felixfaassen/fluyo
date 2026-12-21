@@ -53,6 +53,12 @@
   function save(say = "Saved.") {
     if (!b) return;
     const next = $state.snapshot(b) as Booking;
+    // A window or notice left as it applies sends back the person's own, which the policy may have cut,
+    // so a looser policy later gives it back.
+    if (page?.own) {
+      if (next.aheadDays === page.aheadDays) next.aheadDays = page.own.aheadDays;
+      if (next.noticeMinutes === page.noticeMinutes) next.noticeMinutes = page.own.noticeMinutes;
+    }
     saving = saving.then(async () => {
       saveError = "";
       try {

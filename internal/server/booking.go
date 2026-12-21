@@ -374,7 +374,7 @@ func slotRange(b calendar.Booking, after, before, now time.Time) (time.Time, tim
 	return after, before, until
 }
 
-// errLinksOff answers turning a booking page on, or offering times, while the policy forbids links.
+// errLinksOff answers offering times while the policy forbids booking links.
 func errLinksOff() error {
 	return huma.Error403Forbidden("Your organisation does not allow booking links; an admin can allow them on the Admin page.")
 }
@@ -500,17 +500,23 @@ func tooMany(msg string, after time.Duration) error {
 func registerBooking(api huma.API, c Config) {
 	me := func(ctx context.Context) string { return ctx.Value(identityKey{}).(Identity).User }
 	tok := func(ctx context.Context) string { return ctx.Value(tokenKey{}).(string) }
+	// own is the page as the person saved it; settingsOf as it applies, cut to the policy.
+	own := func(s audit.Setting) calendar.Booking {
+		if s.Booking == nil {
+			return calendar.DefaultBooking()
+		}
+		return *s.Booking
+	}
 	settingsOf := func(person string) (calendar.Booking, audit.Setting) {
 		s := c.setting(person)
-		if s.Booking == nil {
-			return c.policy().Apply(calendar.DefaultBooking()), s
-		}
-		return c.policy().Apply(*s.Booking), s
+		return c.policy().Apply(own(s)), s
 	}
 	show := func(ctx context.Context) *struct{ Body calendar.BookingPage } {
 		b, s := settingsOf(me(ctx))
+		o := own(s)
 		out := &struct{ Body calendar.BookingPage }{}
 		out.Body.Booking, out.Body.Name, out.Body.Policy = b, s.BookingName, c.policy()
+		out.Body.Own = calendar.Limits{Ahead: o.Ahead, Notice: o.Notice}
 		out.Body.Ready = c.Bookings != nil && c.Bookings.Key(me(ctx)) != ""
 		out.Body.Link = c.bookingURL(ctx, me(ctx))
 		return out
@@ -539,7 +545,9 @@ func registerBooking(api huma.API, c Config) {
 			"creates a Stalwart API key for your account that may only read your calendars and busy time and create events with their invitations, " +
 			"so it books while you are away; that is its own audit entry, create-booking-key. Before that key exists, turning the page " +
 			"on with a token answers 409; a web session from before booking pages answers 403 and signs in again. The link stays the " +
-			"same across saves; new-booking-link gives the page a new one.",
+			"same across saves; new-booking-link gives the page a new one. Send aheadDays and noticeMinutes from own back unless you change " +
+			"them: the values that apply may be cut by your organisation's policy. While the policy does not allow booking links the " +
+			"page can still be saved, on or off; it stays off until links are allowed, and its key is made by the first save after that.",
 	}, func(ctx context.Context, in *struct{ Body calendar.Booking }) (*struct{ Body calendar.BookingPage }, error) {
 		if err := need(); err != nil {
 			return nil, err
@@ -550,10 +558,8 @@ func registerBooking(api huma.API, c Config) {
 			return nil, apiErr(ctx, err)
 		}
 		user := me(ctx)
-		if b.On && !c.policy().Allowed {
-			return nil, errLinksOff()
-		}
-		if b.On {
+		// While links are not allowed the page stays off whatever it says; its key waits until they are.
+		if b.On && c.policy().Allowed {
 			if err := bookingKey(ctx, c, user); err != nil {
 				return nil, err
 			}

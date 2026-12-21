@@ -285,6 +285,8 @@ export interface BookingPage extends Booking {
   name: string;
   /** The organisation's booking policy; aheadDays and noticeMinutes above are already cut to it. */
   policy: Policy;
+  // The window and notice the person saved; aheadDays and noticeMinutes above are the ones that apply.
+  own: { aheadDays: number; noticeMinutes: number };
 }
 
 /** The organisation's booking policy, set on the Admin page (calendar.Policy). */

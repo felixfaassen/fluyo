@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -88,6 +89,9 @@ func TestBookingPolicy(t *testing.T) {
 	if s := c.Settings.Get("bob@x.test").Booking; s.Ahead != 28 || s.Notice != 1440 {
 		t.Fatalf("the person's own settings changed: %+v", s)
 	}
+	if got.Own != (calendar.Limits{Ahead: 28, Notice: 1440}) {
+		t.Fatalf("the person's own window and notice next to the ones that apply: %+v", got.Own)
+	}
 	slots := decode[calendar.Offers](t, call(c, "GET", page, "", "", nil).Body.Bytes())
 	if len(slots.Slots) != 4 || !slots.Until.Equal(bookingNow.AddDate(0, 0, 7)) {
 		t.Fatalf("slots under the policy: %d until %v", len(slots.Slots), slots.Until)
@@ -131,6 +135,20 @@ func TestBookingPolicy(t *testing.T) {
 		t.Fatalf("an option past the window: %d %s", rec.Code, rec.Body)
 	}
 
+	// A save that changes a buffer sends the person's own window and notice back, as the web app and
+	// fluyo booking set do, and keeps them.
+	edit := got.Booking
+	edit.Ahead, edit.Notice, edit.Before = got.Own.Ahead, got.Own.Notice, 30
+	raw, _ := json.Marshal(edit)
+	if rec := call(c, "PUT", "/api/v1/settings/booking", "tok", string(raw), nil); rec.Code != 200 {
+		t.Fatalf("a buffer save under the policy: %d %s", rec.Code, rec.Body)
+	}
+	if s := c.Settings.Get("bob@x.test").Booking; s.Ahead != 28 || s.Notice != 1440 || s.Before != 30 {
+		t.Fatalf("a buffer save under the policy lost the person's own values: %+v", s)
+	}
+	if got := decode[calendar.BookingPage](t, call(c, "GET", "/api/v1/settings/booking", "tok", "", nil).Body.Bytes()); got.Ahead != 7 || got.Before != 30 {
+		t.Fatalf("after the buffer save: %+v", got)
+	}
 	// Links not allowed: the page and the offer are gone, and neither can be made again.
 	if err := c.Settings.Put(audit.Org, audit.Setting{Signature: "{name}\nBook a time: {booking}"}); err != nil {
 		t.Fatal(err)
@@ -146,8 +164,22 @@ func TestBookingPolicy(t *testing.T) {
 	if rec := bookOffer(c, offer, offerOptions[0], "tomas@example.com"); rec.Code != http.StatusNotFound {
 		t.Errorf("book-offer while links are off: %d", rec.Code)
 	}
-	if rec := call(c, "PUT", "/api/v1/settings/booking", "tok", pageOn, nil); rec.Code != http.StatusForbidden {
-		t.Errorf("turning the page on while links are off: %d %s", rec.Code, rec.Body)
+	// A person whose page is on still saves a buffer change: on stays stored, the page stays off by policy.
+	keys := len(ops(t, c, "create-booking-key"))
+	if rec := call(c, "PUT", "/api/v1/settings/booking", "tok", strings.Replace(pageOn, `"bufferBefore":15`, `"bufferBefore":20`, 1), nil); rec.Code != 200 {
+		t.Fatalf("a buffer save while links are off: %d %s", rec.Code, rec.Body)
+	}
+	if s := c.Settings.Get("bob@x.test").Booking; !s.On || s.Before != 20 {
+		t.Errorf("the save while links are off: %+v", s)
+	}
+	if got := decode[calendar.BookingPage](t, call(c, "GET", "/api/v1/settings/booking", "tok", "", nil).Body.Bytes()); !got.On || got.Link != "" {
+		t.Errorf("the page while links are off: on %v, link %q", got.On, got.Link)
+	}
+	if rec := call(c, "GET", page, "", "", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("the page after a save while links are off: %d", rec.Code)
+	}
+	if n := len(ops(t, c, "create-booking-key")); n != keys {
+		t.Errorf("a key made while links are off: %d entries, was %d", n, keys)
 	}
 	if rec := call(c, "PUT", "/api/v1/settings/booking", "tok", strings.Replace(pageOn, `"on":true`, `"on":false`, 1), nil); rec.Code != 200 {
 		t.Errorf("saving the page off while links are off: %d %s", rec.Code, rec.Body)

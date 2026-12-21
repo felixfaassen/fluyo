@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/felixfaassen/fluyo/internal/calendar"
 )
 
 // TestAdminBookingVerbs: a non-admin gets the API's 403 on both verbs; an admin reads the default
@@ -15,6 +18,9 @@ func TestAdminBookingVerbs(t *testing.T) {
 		}
 	}
 	f.admin.Store(true)
+	if code := h.run("booking", "set", "--ahead", "28", "--notice", "60"); code != 0 {
+		t.Fatalf("the admin's own booking page: exit %d %s", code, h.err.String())
+	}
 	for _, tc := range []struct {
 		args []string
 		out  string
@@ -30,6 +36,22 @@ func TestAdminBookingVerbs(t *testing.T) {
 	}
 	if f.op != "" {
 		t.Errorf("the policy reached the mail server: %s", f.op)
+	}
+
+	// Under the policy (14 days, 240 minutes) a save of another field keeps the person's own window and notice.
+	if code := h.run("booking", "set", "--before", "10"); code != 0 {
+		t.Fatalf("booking set under the policy: exit %d %s", code, h.err.String())
+	}
+	h.out.Reset()
+	if code := h.run("booking", "show", "--json"); code != 0 {
+		t.Fatalf("booking show --json: exit %d", code)
+	}
+	var page calendar.BookingPage
+	if err := json.Unmarshal(h.out.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if page.Own != (calendar.Limits{Ahead: 28, Notice: 60}) || page.Ahead != 14 || page.Notice != 240 || page.Before != 10 {
+		t.Errorf("booking set under the policy: own %+v, applies %d days %d min, before %d", page.Own, page.Ahead, page.Notice, page.Before)
 	}
 	h.out.Reset()
 	if code := h.run("admin", "booking", "show", "--json"); code != 0 || !strings.Contains(h.out.String(), `"allowed": false`) {

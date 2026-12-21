@@ -168,7 +168,9 @@ func (a *app) bookingSet(ctx context.Context, c *mailCmd) error {
 	if err != nil {
 		return err
 	}
+	// Start from the person's own window and notice: the ones that apply may be cut by the policy.
 	b := cur.Booking
+	b.Ahead, b.Notice = cur.Own.Ahead, cur.Own.Notice
 	f := c.cal.book
 	switch *f.on {
 	case "":
