@@ -489,6 +489,53 @@ signature for everyone, and its line drops out while the page is off.
 - **Agents.** The person's own agent uses `list_booking_slots` to offer times and `book_slot` to
   book the one someone picked; a time gone meanwhile comes back as an instruction to offer another.
 
+### Offered times
+
+While writing a mail a person can offer a few times (canvas row 25, #103): in the web app they draw
+them on their week beside the message (Offer times, ⌘⇧O), and an agent or the CLI names them. The
+mail gets a block with one link per time; the recipient opens one and books it with one click, and
+the meeting lands in both calendars. An offer is a booking page of its own with fixed times, so it
+reuses everything above: the booking key, `Booking.Free`, the host's lock, the limits, the audit.
+
+- **The offer.** `offer-times` (`POST /api/v1/calendar/offers`, `fluyo booking offer`, the
+  `offer_times` tool) takes a length (15, 30, 45 or 60 minutes), 1 to 12 starts on the 5-minute
+  mark, in the future and within the 8 weeks of a booking page, a time zone (else the booking
+  page's), and optionally the mail's subject and the guest's name and address. It answers the
+  `calendar.OfferMade`: the link, one URL per time (`<public URL>/t/<link>/<n>`, `n` from 1), and
+  the block as text and as HTML. The offer is kept in `bookings.json` beside the booking key, at
+  most 200 per host; ended ones are dropped when a new one is made. `read-offer`
+  (`fluyo booking offer-show`, `read_offer`) reads one of the person's own offers back. The person
+  needs the booking key (one save of the booking page in the web app) and the install a public
+  URL; without the key the answer is 409, without the URL 501.
+- **The block in the mail.** The block is plain text, so it works in every mail app and survives a
+  draft: a heading, the times per day each with its link, and a closing line. When the person
+  sends, `fluyo serve` looks for the exact text of each of the sender's own open offers in the mail
+  and gives the HTML part the block as a table of buttons (`mail.Block`), so the plain-text part
+  keeps the written-out links. A draft that holds an offer shows it as a card again in the web app.
+- **One rule set.** Every time of an offer is checked with `Booking.Free` on a booking of the offer
+  itself: windows of the whole day, the offer's length, no buffers or daily cap, the reach of a
+  booking page. Whether the host's booking page is on does not matter. Nothing is held: a time the
+  host's calendar filled since the mail answers taken.
+- **Public operations.** `get-offer` and `book-offer` (`/api/v1/offer/{link}`) carry no security,
+  like the booking page. `get-offer` lists the times with free or taken only, plus the host's
+  name, the subject, the time zone and the guest's details for the form. `book-offer` books one of
+  the offer's own starts (any other is 422) through `Calendar.Book`, under the host's lock, with
+  the page limits of the booking page (the same limiters, per link). Booking one closes the offer:
+  from then on every time answers 409 and the page says the offer is booked. An unknown link is
+  404; from the day after the last time the link answers 410 Gone, and the offer is dropped at the
+  next one made.
+- **The pages.** `/t/<link>/<n>` is the booking page in its offer mode: the times in the visitor's
+  own zone with the host's beside it, the chosen one preselected, the name and address filled in
+  from the mail, and when that time is gone the rest of the mail's times to pick from. In Fluyo's
+  own web mail a mail with an offer link to the same instance shows a card above the text with each
+  time, whether the reader's own calendar is free then, and Book, which books with the reader's
+  name and address through the same public operation.
+- **Audit.** Every booking through an offer writes a `book-offer` entry in the host's audit log,
+  taken or not, with client `booking` and as targets the event, the link, the visitor's address and
+  the start; the host's `offer-times` is audited like every call.
+- **Agents.** The person's own agent offers times with `offer_times` and puts the block in a draft;
+  an outside agent reads `get-offer` and books with `book-offer`, naming itself in `agent`.
+
 ## Drive
 
 The drive works like a company network drive: one tree that everybody recognises.

@@ -34,7 +34,10 @@
     if (route.path === "/login") return { page: "login" as const };
     // A booking page is for visitors without an account; it never asks who is signed in.
     const book = route.path.match(/^\/book\/([a-z2-7]+)$/);
-    if (book) return { page: "book" as const, link: book[1] };
+    if (book) return { page: "book" as const, link: book[1], option: 0 };
+    // So is a time offered in a mail: the same page in its offer mode, that time chosen.
+    const offered = route.path.match(/^\/t\/([a-z2-7]+)\/([0-9]+)$/);
+    if (offered) return { page: "book" as const, link: offered[1], option: Number(offered[2]) || 1 };
     if (route.path === "/settings/booking") return { page: "booking" as const };
     if (route.path === "/search") return { page: "search" as const };
     if (route.path === "/drafts") return { page: "drafts" as const };
@@ -312,7 +315,7 @@
 {/snippet}
 
 {#if view.page === "book"}
-  {#await import("./pages/BookPage.svelte") then m}<m.default link={view.link} />{:catch}{@render unloaded()}{/await}
+  {#await import("./pages/BookPage.svelte") then m}<m.default link={view.link} option={view.option} />{:catch}{@render unloaded()}{/await}
 {:else if view.page === "login"}
   <Login reason={new URLSearchParams(route.search).get("error") ?? ""} />
 {:else if session.user}

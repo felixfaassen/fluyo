@@ -4,13 +4,20 @@
   import Avatar from "../components/Avatar.svelte";
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
-  import { api, type ApiError, type Booked, type Offers } from "../lib/api";
+  import { MediaQuery } from "svelte/reactivity";
+  import tokens from "../design/tokens.json";
+  import { api, type ApiError, type Booked, type OfferPage, type Offers } from "../lib/api";
   import { byDay, city, clock, dayHeading, dayLong, dayOf, lengthLabel, monthGrid, monthName, monthSpan, weekdays, type Slot } from "../lib/booking";
+  import { zone } from "../lib/calendar";
+  import { compared } from "../lib/offertime";
 
   // A person's booking page, canvas row 23, for visitors without an account: pick a length, a day
   // and a time from the host's free times, then a name and address; the host's calendar gets the
   // event and the visitor an invitation. The page only learns free or taken.
-  let { link }: { link: string } = $props();
+  // With option, it shows the times offered in one mail (row 25, /t/<link>/<option>) in the visitor's
+  // own time, that option chosen, and the name and address filled in from the mail; booking one
+  // releases the others, and an option no longer free leaves the rest of the mail's times to pick.
+  let { link, option = 0 }: { link: string; option?: number } = $props();
 
   let offers = $state<Offers | null>(null);
   let error = $state<ApiError | null>(null);
@@ -45,7 +52,7 @@
       if (advance && !ds.length && ym < dayOf(o.until, o.timeZone).slice(0, 7)) shift(1);
     }, (e) => (error = e));
   }
-  $effect(() => untrack(() => load(false, true)));
+  $effect(() => untrack(() => (option ? loadOffer(true) : load(false, true))));
   $effect(() => {
     if (offers?.title || host) document.title = `${offers?.title || `Book a time with ${host}`}`;
   });
@@ -70,6 +77,61 @@
   const morning = $derived(slots.filter((s) => !s.afternoon));
   const afternoon = $derived(slots.filter((s) => s.afternoon));
   const end = (s: Slot) => clock(new Date(new Date(s.start).getTime() + minutes * 60_000).toISOString(), tz);
+
+  // Offer mode: the mail's times, in the visitor's own time zone.
+  const mine = zone();
+  const narrow = new MediaQuery(`max-width: ${tokens.layout.tokens.find((t) => t.name === "breakpoint-phone")?.value ?? "0"}`);
+  let offer = $state<OfferPage | null>(null);
+  let chosen = $state("");
+  let gone = $state(""); // the chosen time, no longer free: shown above the rest
+  const offerFirst = $derived((offer?.name ?? "").split(" ")[0]);
+  const offerDays = $derived(offer ? [...byDay(offer.options, mine).entries()] : []);
+  const free = (start: string) => !!offer?.options.find((o) => o.start === start)?.free;
+  const label = (start: string) => `${dayHeading(dayOf(start, mine)).split(" ")[0]} ${clock(start, mine)}`;
+  const otherZone = $derived(offer && compared(mine, offer.timeZone, new Date(offer.options[0]?.start ?? Date.now())));
+  function loadOffer(first = false) {
+    error = null;
+    api.offerPage(link).then((o) => {
+      offer = o;
+      if (first) {
+        name ||= o.guest?.name ?? "";
+        email ||= o.guest?.email ?? "";
+        const want = o.options[option - 1];
+        if (want && !o.booked && !want.free) gone = label(want.start);
+        chosen = want?.free ? want.start : "";
+      } else if (chosen && !free(chosen)) chosen = "";
+    }, (e) => (error = e));
+  }
+  async function bookOffered(e: SubmitEvent) {
+    e.preventDefault();
+    if (!chosen || !offer) return;
+    sending = true;
+    sendError = "";
+    try {
+      booked = await api.bookOffer(link, { start: chosen, name: name.trim(), email: email.trim() });
+    } catch (err) {
+      const a = err as ApiError;
+      if (a.status === 409) {
+        gone = label(chosen);
+        chosen = "";
+        loadOffer();
+      } else if (a.status === 429) {
+        sendError = `Too many bookings from here for now. Try again in ${Math.max(1, Math.ceil((a.retryAfter || 60) / 60))} minutes.`;
+      } else if (a.status === 422 || a.status === 400) {
+        sendError = "Check your name and mail address.";
+      } else if (a.status === 410) {
+        error = a;
+      } else {
+        sendError = "The booking did not go through. Try again in a moment.";
+      }
+    } finally {
+      sending = false;
+    }
+  }
+  const mailDay = $derived(offer ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: mine }).format(new Date(offer.sent)) : "");
+  $effect(() => {
+    if (offer) document.title = offer.title;
+  });
 
   async function book(e: SubmitEvent) {
     e.preventDefault();
@@ -101,7 +163,9 @@
 <div class="ground book-ground">
   <div class="corner"><AppearanceMenu /></div>
   <div class="frame">
-    {#if error}
+    {#if option}
+      {@render offered()}
+    {:else if error}
       <section class="card box book-box gone" role="alert">
         {#if error.status === 404}
           <h1 class="t-display-m">This booking page is not available</h1>
@@ -213,7 +277,106 @@
   </div>
 </div>
 
+{#snippet offered()}
+  {#if error}
+    <section class="card box book-box gone" role="alert">
+      {#if error.status === 404}
+        <h1 class="t-display-m">These times are not available</h1>
+        <p class="muted">The link may be mistyped. Reply to the mail to ask for other times.</p>
+      {:else if error.status === 410}
+        <h1 class="t-display-m">These times have passed</h1>
+        <p class="muted">The link worked until the day of the last time. Reply to the mail to ask for new times.</p>
+      {:else if error.status === 429}
+        <h1 class="t-display-m">Too many visits from here</h1>
+        <p class="muted">Try again in {Math.max(1, Math.ceil((error.retryAfter || 60) / 60))} minutes.</p>
+      {:else}
+        <h1 class="t-display-m">The page did not load</h1>
+        <p class="muted">Fluyo could not reach the server. Try again in a moment.</p>
+        <p><button type="button" class="btn btn-l press focus" onclick={() => loadOffer()}>Try again</button></p>
+      {/if}
+    </section>
+  {:else if !offer}
+    <Skeleton label="Loading the times" />
+  {:else}
+    <section class="card box book-box offer-card" class:stacked={narrow.current} aria-label={offer.title}>
+      <header class="offer-intro">
+        <Avatar person={offer.name} size="xl" self />
+        <div class="who">
+          <span class="muted t-small">{offer.name}</span>
+          <h1 class="t-display-l title">{offer.title}</h1>
+        </div>
+        <span class="line"><Icon name="toreply" class="icon-m" />{lengthLabel(offer.minutes)}</span>
+        {#if offer.subject}<span class="line"><Icon name="mail" class="icon-m" />From {offerFirst}’s mail of {mailDay}, “{offer.subject}”</span>{/if}
+        <span class="line"><Icon name="wave" class="icon-m" />{otherZone === "the same time" ? `Times in ${city(mine)} time.` : `Times in your time, ${city(mine)}. ${offerFirst} is in ${city(offer.timeZone)}, ${otherZone}.`}</span>
+      </header>
+      <div class="offer-main">
+        {#if booked}
+          <div role="status" class="done">
+            <span class="tick" aria-hidden="true"><Icon name="check" class="icon-l" /></span>
+            <h2 class="t-display-m" data-testid="booked">Booked: {dayLong(dayOf(booked.start, mine))}, {clock(booked.start, mine)}–{clock(booked.end, mine)}</h2>
+            <span class="muted">{otherZone === "the same time" ? `${city(mine)} time.` : `Your time, ${city(mine)}. For ${offerFirst} it is ${clock(booked.start, offer.timeZone)} in ${city(offer.timeZone)}.`}</span>
+            <div class="facts">
+              <span class="line"><Icon name="unread" class="icon-m" />An invitation is on its way to {booked.email}. Accept it to put the meeting in your calendar.</span>
+              <span class="line"><Icon name="calendar" class="icon-m" />{offerFirst}’s calendar has it already.{offer.options.length > 1 ? " The other times in the mail are released." : ""}</span>
+            </div>
+            <span class="muted t-small">To change the time, reply to {offerFirst}’s mail.</span>
+          </div>
+        {:else if offer.booked}
+          <div role="status" class="done">
+            <h2 class="t-display-m">One of these times is booked</h2>
+            <span class="muted">The other times in {offerFirst}’s mail are released. To change it, reply to the mail.</span>
+          </div>
+        {:else}
+          <form class="details" onsubmit={bookOffered}>
+            {#if gone}
+              <div role="status" class="taken" data-testid="offer-taken">
+                <Icon name="alert" class="icon-m" />
+                <span class="taken-text"><span class="strong">{gone} is no longer free</span>
+                  <span class="t-small">{offer.options.some((o) => o.free) ? `${offerFirst}’s calendar filled up since the mail. These times from it are still open.` : `${offerFirst}’s calendar filled up since the mail. Reply to it to ask for other times.`}</span></span>
+              </div>
+            {/if}
+            <h2 class="t-ui strong">{gone ? `Still open from ${offerFirst}’s mail` : `Times from ${offerFirst}’s mail`}</h2>
+            {#each offerDays as [day, list] (day)}
+              <div class="offer-day">
+                <span class="t-small strong label">{dayLong(day)}</span>
+                <div class="offer-slots">
+                  {#each list as s (s.start)}
+                    <button type="button" aria-pressed={chosen === s.start} class="slot press focus" class:on={chosen === s.start} class:struck={!free(s.start)}
+                      disabled={!free(s.start)} onclick={() => (chosen = s.start)}>{s.time}</button>
+                  {/each}
+                </div>
+              </div>
+            {/each}
+            <div class="offer-form">
+              {#if offer.guest?.name || offer.guest?.email}<span class="muted t-small">Filled in from {offerFirst}’s mail. Change them if someone else will join.</span>{/if}
+              <div class="fields">
+                <label class="field t-small">Your name<input type="text" required maxlength="200" autocomplete="name" bind:value={name} class="input focus" /></label>
+                <label class="field t-small">Your mail address<input type="email" required maxlength="320" autocomplete="email" bind:value={email} class="input focus" /></label>
+              </div>
+              {#if sendError}<p class="error t-small" role="alert">{sendError}</p>{/if}
+              <div class="actions">
+                <button type="submit" class="btn btn-l press focus" class:btn-primary={!!chosen} disabled={!chosen || sending}>{sending ? "Booking" : chosen ? `Book ${label(chosen)}` : "Pick a time"}</button>
+                <span class="muted t-small">{chosen ? "The meeting lands in both calendars at once." : "Nothing is booked yet."}</span>
+              </div>
+            </div>
+          </form>
+        {/if}
+      </div>
+    </section>
+    <p class="foot t-small muted">Booked through Fluyo. This page shows only free or taken; {offerFirst}’s calendar stays private. Your name and address go only to {offerFirst}.</p>
+  {/if}
+{/snippet}
+
 <style>
+  .offer-card { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+  .offer-intro { flex: 0 1 var(--pile-min); display: flex; flex-direction: column; gap: var(--space-4); padding-right: var(--space-8); border-right: var(--hairline) solid var(--divider); min-width: 0; }
+  .stacked .offer-intro { flex-basis: 100%; padding-right: 0; border-right: 0; }
+  .offer-main { flex: 1 1 var(--page-basis); min-width: 0; display: flex; flex-direction: column; }
+  .offer-day { display: flex; flex-direction: column; gap: var(--space-2); }
+  .offer-slots { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .offer-slots .slot { min-width: calc(var(--space-16) * 1.5); padding: 0 var(--space-4); }
+  .slot.struck { border-color: var(--border); color: var(--muted); text-decoration: line-through; cursor: default; }
+  .offer-form { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: var(--hairline) solid var(--divider); }
   .ground { min-height: 100vh; box-sizing: border-box; padding: var(--space-14) var(--space-16); background: var(--ground); color: var(--ink); position: relative; }
   .corner { position: absolute; top: var(--space-2); right: var(--space-4); z-index: 5; }
   .frame { max-width: var(--decide-max); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }

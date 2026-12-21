@@ -415,6 +415,40 @@ export interface Free {
   people: { email: string; busy: Period[] | null }[] | null;
 }
 
+/** An offer of times as its sender gets it (calendar.OfferMade): the block to put in the mail. */
+export interface OfferMade {
+  link: string;
+  urls: string[];
+  options: string[];
+  minutes: number;
+  title: string;
+  expires: string;
+  booked?: string;
+  text: string;
+  html: string;
+}
+
+/** One time of an offer as the public page shows it: free or taken, nothing more. */
+export interface OfferOption {
+  start: string;
+  end: string;
+  free: boolean;
+}
+
+/** An offer of times as the public booking page shows it (calendar.OfferPage). */
+export interface OfferPage {
+  name: string;
+  title: string;
+  subject?: string;
+  sent: string;
+  timeZone: string;
+  minutes: number;
+  expires: string;
+  booked: boolean;
+  guest?: { name?: string; email?: string };
+  options: OfferOption[];
+}
+
 export interface Contact {
   id: string;
   name: string;
@@ -578,6 +612,16 @@ export const api = {
   /** Books a time on a booking page, without signing in; 409 means the time was taken meanwhile. */
   book: (link: string, r: { start: string; minutes: number; name: string; email: string }) =>
     call<Booked>(`/api/v1/book/${encodeURIComponent(link)}`, { method: "POST", body: JSON.stringify(r) }),
+  /** Offers a few times for one mail; the answer holds the block to put in it. */
+  offerTimes: (r: { minutes: number; starts: string[]; timeZone?: string; subject?: string; guest?: { name?: string; email?: string } }) =>
+    call<OfferMade>(`${cal}/offers`, post(r)),
+  /** An offer of times you made; 404 for another's or one that ended. */
+  offer: (link: string) => call<OfferMade>(`${cal}/offers/${encodeURIComponent(link)}`),
+  /** The times offered in a mail, without signing in; 410 once its last day has passed. */
+  offerPage: (link: string) => call<OfferPage>(`/api/v1/offer/${encodeURIComponent(link)}`),
+  /** Books one of the times offered in a mail, without signing in; 409 means it is no longer free. */
+  bookOffer: (link: string, r: { start: string; name: string; email: string }) =>
+    call<Booked>(`/api/v1/offer/${encodeURIComponent(link)}`, post(r)),
   /** Your calendars, then those shared with you. */
   calendars: async () => (await call<{ items: Calendar[] | null }>(`${cal}/calendars`)).items ?? [],
   /** The events from after to before in every calendar you see, by start. */
