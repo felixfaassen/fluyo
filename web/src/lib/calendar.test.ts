@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Attendee, CalEvent } from "./api";
 import {
-  answersLine, at, clashes, dateValue, dayTitle, daysOf, fromDateValue, gridHours, icsDate, layout, parseInvite, rangeOf, slotText, startOfWeek, step, timeSpan, weekNumber, weekSpan, within,
+  answersLine, at, clashes, icsDuration, dateValue, dayTitle, daysOf, fromDateValue, gridHours, icsDate, layout, parseInvite, rangeOf, slotText, startOfWeek, step, timeSpan, weekNumber, weekSpan, within,
 } from "./calendar";
 
 const wed = new Date(2026, 11, 9, 10, 45);
@@ -97,6 +97,32 @@ describe("invitations", () => {
     expect(inv).toMatchObject({ method: "REQUEST", uid: "abc@fluyo", title: "Quarter figures, Q4", location: "Room 2", organizer: "noor@bakker.test" });
     expect(inv.start?.toISOString()).toBe("2026-12-10T13:00:00.000Z");
     expect(inv.end?.toISOString()).toBe("2026-12-10T14:00:00.000Z");
+  });
+  it("reads a Stalwart invitation: VTIMEZONE first, a TZID start and DURATION instead of DTEND", () => {
+    const ics = [
+      "BEGIN:VCALENDAR", "PRODID:-//Stalwart Labs LLC//Stalwart Server//EN", "VERSION:2.0", "METHOD:REQUEST",
+      "BEGIN:VTIMEZONE", "TZID:Europe/Amsterdam",
+      "BEGIN:STANDARD", "DTSTART:19701025T030000", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "END:STANDARD",
+      "BEGIN:DAYLIGHT", "DTSTART:19700329T020000", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "END:DAYLIGHT",
+      "END:VTIMEZONE",
+      "BEGIN:VEVENT", "DTSTART;TZID=Europe/Amsterdam:20261217T110000", "DURATION:PT1H", "UID:5c1a@bakker.test",
+      "SUMMARY:Quarter figures", "ORGANIZER;CN=Noor Bakker:mailto:noor@bakker.test",
+      "ATTENDEE;JSID=d41d8cd9;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:daan@bakker.test",
+      "END:VEVENT", "END:VCALENDAR",
+    ].join("\r\n");
+    const inv = parseInvite(ics);
+    expect(inv).toMatchObject({ method: "REQUEST", uid: "5c1a@bakker.test", title: "Quarter figures", organizer: "noor@bakker.test" });
+    expect(inv.start?.toISOString()).toBe("2026-12-17T10:00:00.000Z");
+    expect(inv.end?.toISOString()).toBe("2026-12-17T11:00:00.000Z");
+  });
+  it("reads durations in weeks, days, hours, minutes and seconds", () => {
+    expect(icsDuration("PT1H")).toBe(3_600_000);
+    expect(icsDuration("PT1H30M")).toBe(5_400_000);
+    expect(icsDuration("P1DT2H")).toBe(26 * 3_600_000);
+    expect(icsDuration("P1W")).toBe(7 * 86_400_000);
+    expect(icsDuration("PT45S")).toBe(45_000);
+    expect(icsDuration("P")).toBe(0);
+    expect(icsDuration("one hour")).toBe(0);
   });
   it("reads a time in its zone, and a date alone", () => {
     expect(icsDate("20261210T140000", ";TZID=Europe/Amsterdam")?.toISOString()).toBe("2026-12-10T13:00:00.000Z");

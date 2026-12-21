@@ -209,6 +209,7 @@ export function parseInvite(ics: string): Invite {
   const lines = ics.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
   const out: Invite = { method: "", uid: "", title: "", start: null, end: null, location: "", organizer: "" };
   let inEvent = false;
+  let duration = 0;
   for (const line of lines) {
     if (line === "BEGIN:VEVENT") inEvent = true;
     else if (line === "END:VEVENT") break;
@@ -223,8 +224,19 @@ export function parseInvite(ics: string): Invite {
     else if (name === "ORGANIZER") out.organizer = value.replace(/^mailto:/i, "");
     else if (name === "DTSTART") out.start = icsDate(value, params);
     else if (name === "DTEND") out.end = icsDate(value, params);
+    else if (name === "DURATION") duration = icsDuration(value);
   }
+  // Stalwart writes an event made over JMAP as DTSTART plus DURATION, without DTEND.
+  if (!out.end && out.start && duration) out.end = new Date(out.start.getTime() + duration);
   return out;
+}
+
+/** An iCalendar DURATION in milliseconds: P1W, P1DT2H, PT1H30M, PT45S; 0 when it does not parse. */
+export function icsDuration(value: string): number {
+  const m = value.match(/^\+?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
+  if (!m || value.endsWith("P") || value.endsWith("T")) return 0;
+  const [w, d, h, mi, s] = m.slice(1).map((x) => Number(x ?? 0));
+  return ((((w * 7 + d) * 24 + h) * 60 + mi) * 60 + s) * 1000;
 }
 
 const unescape = (v: string) => v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
