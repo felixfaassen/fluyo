@@ -6,9 +6,9 @@ flight where it was learned.
 
 ## Checks and reviews
 
-- **The gate runs every check CI runs.** A check that only CI runs goes into `make check`, never
+- **A check that only CI runs belongs in the gate.** A check that only CI runs goes into `make check`, never
   into a second command to remember: the page-load budget ran only in CI, and two PRs found out
-  there. It is now part of `make web-check`.
+  there. It is now part of `make web-check`. The browser test and the binary budget follow in #109.
 - **Executors never use cmux-cua or any other computer-use tool.** A visual check renders the page
   headless with Playwright and reads the screenshot; driving the desktop takes the user's screen
   and proves nothing a headless render does not.
