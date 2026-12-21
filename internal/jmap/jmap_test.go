@@ -115,3 +115,23 @@ func TestDownloadOutlastsTimeout(t *testing.T) {
 		t.Errorf("the shared client's timeout changed to %s", hc.Timeout)
 	}
 }
+
+// TestSessionWithoutMail: a key without mail permissions, such as a booking page's, works in its
+// primary calendar account; a session with neither is an error.
+func TestSessionWithoutMail(t *testing.T) {
+	for primary, want := range map[string]string{
+		`{"urn:ietf:params:jmap:calendars":"c"}`:                                 "c",
+		`{"urn:ietf:params:jmap:mail":"m","urn:ietf:params:jmap:calendars":"m"}`: "m",
+		`{"urn:ietf:params:jmap:contacts":"x"}`:                                  "",
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, `{"apiUrl":"http://x/api","primaryAccounts":`+primary+`}`)
+		}))
+		c := &Client{HTTP: srv.Client(), Server: srv.URL, Token: "tok"}
+		err := c.Session(context.Background())
+		srv.Close()
+		if got := c.AccountID(); got != want || (want == "") != errors.Is(err, ErrServer) {
+			t.Errorf("%s: account %q, err %v; want %q", primary, got, err, want)
+		}
+	}
+}
