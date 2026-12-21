@@ -313,7 +313,7 @@ func TestInvitationSeries(t *testing.T) {
 		"create": map[string]any{"e": map[string]any{
 			"@type": "Event", "calendarIds": map[string]bool{calID: true}, "title": title,
 			"start": first.Format("2006-01-02T15:04:05"), "timeZone": "Europe/Amsterdam", "duration": "PT30M",
-			"recurrenceRules":          []any{map[string]any{"@type": "RecurrenceRule", "frequency": "weekly", "count": 8}},
+			"recurrenceRule":           map[string]any{"@type": "RecurrenceRule", "frequency": "weekly", "count": 8},
 			"organizerCalendarAddress": "mailto:" + a.addr,
 			"participants": map[string]any{
 				"p0": map[string]any{"@type": "Participant", "calendarAddress": "mailto:" + a.addr, "roles": map[string]bool{"owner": true, "attendee": true}, "participationStatus": "accepted"},
@@ -330,17 +330,9 @@ func TestInvitationSeries(t *testing.T) {
 	if err := json.Unmarshal(res[0], &set); err != nil || set.Created["e"].ID == "" {
 		t.Fatalf("creating the series: %s", res[0])
 	}
-	// What Stalwart keeps and how it expands the series, for the log.
-	if res, err := a.jc.Call(ctx, jmap.Invocation{"CalendarEvent/get", map[string]any{"accountId": a.jc.AccountID(), "ids": []string{set.Created["e"].ID},
-		"properties": []string{"start", "duration", "timeZone", "recurrenceRules", "calendarIds"}}, "0"}); err == nil {
-		t.Logf("a's series as stored: %s", res[0])
-	}
-	if l, err := a.cal.Events(ctx, first.Add(-time.Hour), first.AddDate(0, 0, 60), ""); err == nil {
-		for _, e := range l {
-			t.Logf("a's occurrence: %s %v recurring=%v", e.Title, e.Start, e.Recurring)
-		}
-	} else {
-		t.Logf("a's events: %v", err)
+	// Read as one event, the series says it repeats.
+	if ser, err := a.cal.Event(ctx, set.Created["e"].ID); err != nil || !ser.Recurring {
+		t.Fatalf("a's series read whole: %v %+v", err, ser)
 	}
 	next := first.AddDate(0, 0, 28)
 	if aev := copyOf(t, a, title, next.Add(-time.Hour), next.Add(time.Hour)); !aev.Recurring {
@@ -351,7 +343,7 @@ func TestInvitationSeries(t *testing.T) {
 	retry(t, "the series reaches b", func() error {
 		res, err := b.jc.Call(ctx,
 			jmap.Invocation{"CalendarEvent/query", map[string]any{"accountId": b.jc.AccountID(), "filter": map[string]any{"title": title}}, "q"},
-			jmap.Invocation{"CalendarEvent/get", map[string]any{"accountId": b.jc.AccountID(), "properties": []string{"start", "recurrenceRules"},
+			jmap.Invocation{"CalendarEvent/get", map[string]any{"accountId": b.jc.AccountID(), "properties": []string{"start", "recurrenceRule"},
 				"#ids": map[string]any{"resultOf": "q", "name": "CalendarEvent/query", "path": "/ids"}}, "g"})
 		if err != nil {
 			return err

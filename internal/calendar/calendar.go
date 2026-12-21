@@ -307,7 +307,7 @@ type jsEvent struct {
 	ShowWithoutTime          bool                             `json:"showWithoutTime"`
 	Privacy                  string                           `json:"privacy"`
 	Locations                map[string]struct{ Name string } `json:"locations"`
-	RecurrenceRules          []json.RawMessage                `json:"recurrenceRules"`
+	RecurrenceRule           json.RawMessage                  `json:"recurrenceRule"` // JSCalendar 2 as Stalwart speaks it: one rule
 	RecurrenceID             string                           `json:"recurrenceId"`
 	OrganizerCalendarAddress string                           `json:"organizerCalendarAddress"`
 	Participants             map[string]participant           `json:"participants"`
@@ -325,7 +325,7 @@ func (p participant) email() string {
 }
 
 var eventProps = []string{"id", "calendarIds", "title", "description", "start", "duration", "timeZone", "showWithoutTime",
-	"privacy", "locations", "recurrenceRules", "recurrenceId", "organizerCalendarAddress", "participants"}
+	"privacy", "locations", "recurrenceRule", "recurrenceId", "organizerCalendarAddress", "participants"}
 
 // event turns a JSCalendar event into an Event.
 func (c *Calendar) event(acct string, e jsEvent) (Event, error) {
@@ -335,7 +335,7 @@ func (c *Calendar) event(acct string, e jsEvent) (Event, error) {
 	}
 	out := Event{
 		ID: c.join(acct, e.ID), Title: e.Title, Description: e.Description, Start: start, End: end, TimeZone: e.TimeZone,
-		AllDay: e.ShowWithoutTime, Privacy: cmpOr(e.Privacy, "public"), Recurring: len(e.RecurrenceRules) > 0 || e.RecurrenceID != "",
+		AllDay: e.ShowWithoutTime, Privacy: cmpOr(e.Privacy, "public"), Recurring: len(e.RecurrenceRule) > 0 && string(e.RecurrenceRule) != "null" || e.RecurrenceID != "",
 		Organizer: strings.ToLower(strings.TrimPrefix(e.OrganizerCalendarAddress, "mailto:")), CalendarIDs: []string{},
 	}
 	for id := range e.CalendarIDs {
