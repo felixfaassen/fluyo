@@ -145,7 +145,8 @@ func TestAgentDefaultLeavesOutUndo(t *testing.T) {
 	for _, op := range strings.Split(agentDefault, ",") {
 		switch op {
 		case "undo", "delete", "spam", "move", "delete-message", "empty-trash", "forward",
-			"compose-info", "list-drafts", "save-draft", "read-draft", "delete-draft", "upload-attachment":
+			"compose-info", "list-drafts", "save-draft", "read-draft", "delete-draft", "upload-attachment",
+			"get-admin-booking", "set-admin-booking":
 			t.Errorf("the default agent grant holds %s", op)
 		}
 	}
