@@ -35,8 +35,12 @@ belongs to the dev server's origin.
 | `make web-e2e` | Builds the app, installs Chromium for Playwright when it is missing, and runs the Playwright test with the API stubbed |
 
 `make check` runs the web checks and the browser test next to the Go checks. On Linux, Chromium
-needs system libraries; install them once with `npx --prefix web playwright install-deps chromium`
-(as root).
+needs system libraries: on Debian and Ubuntu install them once with
+`npx --prefix web playwright install-deps chromium` (as root); elsewhere, install the libraries
+Playwright lists with the distribution's package manager.
+
+The browser test serves the build on a free port that `make web-e2e` picks, or on `E2E_PORT` when
+it is set (4173 for a bare `npm --prefix web run e2e`). A port already in use fails the run.
 
 ## Design values come from tokens.json
 

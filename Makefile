@@ -41,9 +41,11 @@ web-check: web
 web-browser: web/node_modules/.package-lock.json
 	npx --prefix web playwright install chromium
 
-# The browser test (Playwright, Chromium) against the built app with the API stubbed.
+# The browser test (Playwright, Chromium) against the built app with the API stubbed. The preview
+# server takes a free port (or E2E_PORT when set), so gates in several worktrees run side by side.
+FREE_PORT = node -e "const s = require('net').createServer().listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close(); })"
 web-e2e: web web-browser
-	npm --prefix web run e2e
+	E2E_PORT=$${E2E_PORT:-$$($(FREE_PORT))} npm --prefix web run e2e
 
 # Regenerates docs/api/openapi.json from the handlers; `make test` fails while it is stale.
 api:
@@ -68,13 +70,13 @@ build: web
 
 # The binary budget: the linux/amd64 release binary is at most BINARY_BUDGET_BYTES (25 MB).
 BINARY_BUDGET_BYTES ?= 25000000
-BUDGET_OUT = dist/fluyo-linux-amd64
+BUDGET_OUT = dist/budget/fluyo-linux-amd64
 binary-budget: web
 	GOOS=linux GOARCH=amd64 $(GO_BUILD) -o $(BUDGET_OUT) ./cmd/fluyo
 	@size=$$(wc -c < $(BUDGET_OUT) | tr -d ' '); \
 	echo "fluyo linux/amd64: $$size bytes (budget BINARY_BUDGET_BYTES=$(BINARY_BUDGET_BYTES))"; \
 	if [ "$$size" -gt "$(BINARY_BUDGET_BYTES)" ]; then \
-		echo "budget BINARY_BUDGET_BYTES exceeded: fluyo linux/amd64 is $$size bytes, budget $(BINARY_BUDGET_BYTES) bytes"; \
+		echo "$${GITHUB_ACTIONS:+::error::}budget BINARY_BUDGET_BYTES exceeded: fluyo linux/amd64 is $$size bytes, budget $(BINARY_BUDGET_BYTES) bytes"; \
 		exit 1; \
 	fi
 
