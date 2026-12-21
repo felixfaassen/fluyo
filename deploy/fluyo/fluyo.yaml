@@ -102,6 +102,9 @@ metadata:
   name: fluyo
 spec:
   type: NodePort
+  # Local keeps the visitor's address up to fluyo serve (no SNAT to a node address), so the booking
+  # page's limits per address count each visitor apart. The port answers only on the node running the pod.
+  externalTrafficPolicy: Local
   selector: {app: fluyo}
   ports:
     - {name: http, port: 8080, targetPort: http, nodePort: 31880}

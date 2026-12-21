@@ -101,6 +101,7 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 			return nil, err
 		}
 		f := fields(cur.Body.SignatureFields, jmap.Address{Name: cur.Body.AccountName, Email: cur.Body.Email})
+		f["booking"] = cur.Body.Booking
 		if p := in.Body.Person; p != "" && !strings.EqualFold(p, me(ctx)) {
 			if c.Settings == nil || !slices.Contains(c.Settings.People(), p) {
 				return nil, huma.Error404NotFound("no one by that account has filled in their fields")
@@ -111,6 +112,7 @@ func registerHTMLSignature(api huma.API, c Config, show func(context.Context) (*
 				email = p
 			}
 			f = fields(SignatureFields{Name: cmp.Or(s.Name, p), Role: s.Role, Phone: s.Phone}, jmap.Address{Name: p, Email: email})
+			f["booking"] = c.bookingURL(ctx, p)
 		}
 		out := &struct {
 			Body struct {

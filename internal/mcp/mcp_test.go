@@ -221,8 +221,16 @@ func TestToolsCoverAPI(t *testing.T) {
 			if slices.Contains([]string{"show-images", "block-images", "list-image-senders"}, o.OperationID) {
 				continue
 			}
+			// The public booking page is for visitors and outside agents, who use the API without a Fluyo sign-in.
+			if slices.Contains([]string{"get-booking-page", "book-slot"}, o.OperationID) {
+				continue
+			}
+			// A new booking link breaks the link in every mail already sent: the person's own choice, in the web app or the CLI.
+			if o.OperationID == "new-booking-link" {
+				continue
+			}
 			if slices.Contains(o.Tags, "Mail") || slices.Contains(o.Tags, "Triage") || slices.Contains(o.Tags, "Manage") ||
-				slices.Contains(o.Tags, "Calendar") || slices.Contains(o.Tags, "Contacts") {
+				slices.Contains(o.Tags, "Calendar") || slices.Contains(o.Tags, "Contacts") || slices.Contains(o.Tags, "Booking") {
 				n++
 				if !slices.Contains(covered, o.OperationID) {
 					t.Errorf("operation %s has no MCP tool", o.OperationID)

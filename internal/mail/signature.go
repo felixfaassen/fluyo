@@ -9,8 +9,9 @@ import (
 	"github.com/felixfaassen/fluyo/internal/jmap"
 )
 
-// SignatureFields are the fields a signature template may hold, each as {field}.
-var SignatureFields = []string{"name", "role", "phone", "email"}
+// SignatureFields are the fields a signature template may hold, each as {field}. booking is the
+// person's booking page, empty (so its line drops out) while the page is off.
+var SignatureFields = []string{"name", "role", "phone", "email", "booking"}
 
 // MaxSignature bounds a template and a rendered signature, in bytes.
 const MaxSignature = 2000

@@ -32,6 +32,10 @@
 
   const view = $derived.by(() => {
     if (route.path === "/login") return { page: "login" as const };
+    // A booking page is for visitors without an account; it never asks who is signed in.
+    const book = route.path.match(/^\/book\/([a-z2-7]+)$/);
+    if (book) return { page: "book" as const, link: book[1] };
+    if (route.path === "/settings/booking") return { page: "booking" as const };
     if (route.path === "/search") return { page: "search" as const };
     if (route.path === "/drafts") return { page: "drafts" as const };
     if (route.path === "/files") return { page: "files" as const };
@@ -60,7 +64,7 @@
     : view.page === "thread" ? (view.trash ? "trash" : view.focus ? "toreply" : "inbox")
     : view.page === "story" ? "updates"
     : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" || view.page === "calendar" || view.page === "contacts" ? view.page
-    : view.page === "plan" ? "calendar" : view.page.startsWith("signature") ? "settings" : "",
+    : view.page === "plan" ? "calendar" : view.page.startsWith("signature") || view.page === "booking" ? "settings" : "",
   );
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
@@ -263,6 +267,7 @@
 
   // Who is signed in decides between the login screen and the shell.
   $effect(() => {
+    if (untrack(() => view.page) === "book") return;
     api.me().then(
       (me) => {
         session.user = me.user;
@@ -306,7 +311,9 @@
     art="unplugged" error={new ApiError(0, "The page did not load.", "")} onretry={() => location.reload()} />
 {/snippet}
 
-{#if view.page === "login"}
+{#if view.page === "book"}
+  {#await import("./pages/BookPage.svelte") then m}<m.default link={view.link} />{:catch}{@render unloaded()}{/await}
+{:else if view.page === "login"}
   <Login reason={new URLSearchParams(route.search).get("error") ?? ""} />
 {:else if session.user}
   <div class="shell">
@@ -341,6 +348,8 @@
         <SignaturePage onlogout={logout} />
       {:else if view.page === "signature-everyone"}
         <SignatureAdminPage />
+      {:else if view.page === "booking"}
+        {#await import("./pages/BookingSettingsPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
       {:else if view.page === "thread"}
         <ThreadPage id={view.id} focus={view.focus} trash={view.trash} onsent={announce} />
       {:else if view.page === "story"}

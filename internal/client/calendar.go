@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/felixfaassen/fluyo/internal/calendar"
@@ -98,5 +99,58 @@ func (c *Client) AddContact(ctx context.Context, n calendar.NewContact) (calenda
 func (c *Client) EditContact(ctx context.Context, id string, ch calendar.ContactChange) (calendar.Contact, []byte, error) {
 	var out calendar.Contact
 	raw, err := c.do(ctx, "update-contact", id, http.MethodPatch, "/contacts/"+url.PathEscape(id), ch, &out)
+	return out, raw, err
+}
+
+// Booking reads the user's booking page: its settings and link.
+func (c *Client) Booking(ctx context.Context) (calendar.BookingPage, []byte, error) {
+	var out calendar.BookingPage
+	raw, err := c.do(ctx, "get-settings-booking", "", http.MethodGet, "/settings/booking", nil, &out)
+	return out, raw, err
+}
+
+// SetBooking replaces the booking page's settings.
+func (c *Client) SetBooking(ctx context.Context, b calendar.Booking) (calendar.BookingPage, []byte, error) {
+	var out calendar.BookingPage
+	raw, err := c.do(ctx, "put-settings-booking", "", http.MethodPut, "/settings/booking", b, &out)
+	return out, raw, err
+}
+
+// BookingSlots lists the times the booking page offers for minutes (0: its first length), between
+// after and before (zero: now and the page's reach).
+func (c *Client) BookingSlots(ctx context.Context, minutes int, after, before time.Time) (calendar.Offers, []byte, error) {
+	q := url.Values{}
+	if minutes > 0 {
+		q.Set("minutes", strconv.Itoa(minutes))
+	}
+	if !after.IsZero() {
+		q.Set("after", after.Format(time.RFC3339))
+	}
+	if !before.IsZero() {
+		q.Set("before", before.Format(time.RFC3339))
+	}
+	var out calendar.Offers
+	raw, err := c.do(ctx, "list-booking-slots", "", http.MethodGet, "/calendar/booking/slots?"+q.Encode(), nil, &out)
+	return out, raw, err
+}
+
+// Book books a time on the user's booking page for someone; they get an invitation.
+func (c *Client) Book(ctx context.Context, r calendar.BookRequest) (calendar.Booked, []byte, error) {
+	var out calendar.Booked
+	raw, err := c.do(ctx, "create-booking", "", http.MethodPost, "/calendar/booking", r, &out)
+	return out, raw, err
+}
+
+// Bookings lists what was booked through the user's booking page.
+func (c *Client) Bookings(ctx context.Context) ([]calendar.Made, []byte, error) {
+	var out struct{ Items []calendar.Made }
+	raw, err := c.do(ctx, "list-bookings", "", http.MethodGet, "/calendar/bookings", nil, &out)
+	return out.Items, raw, err
+}
+
+// NewBookingLink gives the booking page a new link; the old one answers 404 from then on.
+func (c *Client) NewBookingLink(ctx context.Context) (calendar.BookingPage, []byte, error) {
+	var out calendar.BookingPage
+	raw, err := c.do(ctx, "new-booking-link", "", http.MethodPost, "/settings/booking/link", nil, &out)
 	return out, raw, err
 }

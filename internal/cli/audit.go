@@ -49,8 +49,13 @@ func (a *app) serveConfig(server, data string) (apiserver.Config, error) {
 	if err != nil {
 		return apiserver.Config{}, err
 	}
+	bookings, err := apiserver.OpenBookings(filepath.Join(data, "bookings.json"), a.now)
+	if err != nil {
+		return apiserver.Config{}, err
+	}
 	return apiserver.Config{
 		Scheduler: sched,
+		Bookings:  bookings,
 		Settings:  settings,
 		Web: &apiserver.Web{
 			HTTP: a.http, Server: server, ClientFile: filepath.Join(data, "web-client.json"), Who: who, Now: a.now,

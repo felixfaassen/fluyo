@@ -50,6 +50,10 @@ func target(ctx context.Context, v ...string) {
 // restarts): the action is never silently missing from the record.
 func auditor(api huma.API, c Config) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
+		if isPublic(ctx) {
+			next(ctx)
+			return
+		}
 		if err := c.Log.Err(); err != nil {
 			_ = huma.WriteErr(api, ctx, http.StatusServiceUnavailable, "audit log unavailable")
 			return

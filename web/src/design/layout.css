@@ -35,6 +35,9 @@
   main .story-page .actions { flex-direction: column; align-items: stretch; text-align: center; }
   main .story-page .actions .btn-primary { justify-content: center; }
   main .story-page .hide { margin: 0 auto; }
+  /* The booking page for visitors (row 23): the frame of a phone, the card's padding smaller. */
+  .book-ground { padding: var(--space-6) var(--space-4) var(--space-8) !important; }
+  .book-box { padding: var(--space-5) var(--space-4) !important; }
   /* The calendar (row 19): the controls take the whole width, the day and week switch at the right. */
   main .calendar-controls { width: 100%; }
   main .calendar-controls .seg { margin-left: auto; }

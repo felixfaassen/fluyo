@@ -26,10 +26,11 @@ type SignatureFields struct {
 
 type signatureOutput struct {
 	Body struct {
-		Template string `json:"template" doc:"The signature for everyone, plain text with {name}, {role}, {phone} and {email}; empty: no signature"`
+		Template string `json:"template" doc:"The signature for everyone, plain text with {name}, {role}, {phone}, {email} and {booking}; empty: no signature"`
 		SignatureFields
 		AccountName string `json:"accountName" doc:"The name of your mail identity; the signature uses it while name is empty"`
 		Email       string `json:"email" doc:"Your sending address, the {email} field"`
+		Booking     string `json:"booking" doc:"Your booking page, the {booking} field; empty while the page is off (get-settings-booking)"`
 		Signature   string `json:"signature" doc:"Your signature as Fluyo adds it under the \"-- \" line when you send; empty when there is none"`
 		Admin       bool   `json:"admin" doc:"You may change the template (set-signature-template)"`
 		// #80: the HTML signature next to the plain one.
@@ -62,6 +63,8 @@ func registerSignature(api huma.API, c Config) {
 		// The stored name stays as typed, so a later rename of the identity reaches the signature.
 		out.Body.AccountName, out.Body.Email = id.Name, id.Email
 		f := fields(out.Body.SignatureFields, id)
+		out.Body.Booking = c.bookingURL(ctx, me(ctx))
+		f["booking"] = out.Body.Booking
 		out.Body.Signature = mail.Signature(out.Body.Template, f)
 		org := c.setting(audit.Org)
 		out.Body.Logo = logoOf(org, origin(ctx))
@@ -104,7 +107,7 @@ func registerSignature(api huma.API, c Config) {
 	huma.Register(api, huma.Operation{
 		OperationID: "set-signature-template", Method: http.MethodPut, Path: "/api/v1/settings/signature/template", Middlewares: huma.Middlewares{withOrigin},
 		Summary: "Set the signature for everyone (admins only)", Tags: []string{"Settings"},
-		Description: "Plain text with the fields {name}, {role}, {phone} and {email}, filled from each person's own; " +
+		Description: "Plain text with the fields {name}, {role}, {phone}, {email} and {booking} (the person's booking page), filled from each person's own; " +
 			"a line with an empty field is left out. Empty: no signature. Only the accounts fluyo serve names in --admins may set it; " +
 			"anyone else gets 403.",
 	}, func(ctx context.Context, in *struct {
@@ -184,6 +187,7 @@ func signed(ctx context.Context, c Config, x Mailer, d mail.Draft, reply bool) (
 		return d, err
 	}
 	f := fields(SignatureFields{Name: s.Name, Role: s.Role, Phone: s.Phone}, id)
+	f["booking"] = c.bookingURL(ctx, ctx.Value(identityKey{}).(Identity).User)
 	d.Signature = mail.Signature(t, f)
 	return withHTMLSignature(c, d, f), nil
 }

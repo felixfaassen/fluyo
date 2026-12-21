@@ -3,6 +3,7 @@ package jmap
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -132,11 +133,14 @@ func (c *Client) Session(ctx context.Context) error {
 	if err := c.do(req, &s); err != nil {
 		return err
 	}
-	c.apiURL, c.accountID = s.APIURL, s.PrimaryAccounts["urn:ietf:params:jmap:mail"]
+	// A key without mail permissions, such as a booking page's, has no primary mail account; its
+	// primary calendar account is the same account.
+	c.apiURL = s.APIURL
+	c.accountID = cmp.Or(s.PrimaryAccounts["urn:ietf:params:jmap:mail"], s.PrimaryAccounts["urn:ietf:params:jmap:calendars"])
 	c.uploadURL, c.maxUpload = s.UploadURL, s.Capabilities.Core.MaxSizeUpload
 	c.downloadURL, c.accounts = s.DownloadURL, s.Accounts
 	if c.apiURL == "" || c.accountID == "" {
-		return fmt.Errorf("%w: session has no mail account", ErrServer)
+		return fmt.Errorf("%w: session has no mail or calendar account", ErrServer)
 	}
 	return nil
 }

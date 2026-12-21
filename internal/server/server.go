@@ -101,6 +101,8 @@ type Config struct {
 	Web *Web
 	// Scheduler returns Remind me messages; nil sets reminders without creating a scheduler key.
 	Scheduler *Scheduler
+	// Bookings holds the booking pages' keys and bookings; nil serves no booking pages.
+	Bookings *Bookings
 	// Drive serves /dav/drive/ and /api/v1/drive/ (the drive spike, `fluyo serve --drive-dir`); nil serves neither.
 	Drive http.Handler
 
@@ -137,6 +139,10 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	mux := http.NewServeMux()
 	api := humago.New(mux, cfg)
 	api.UseMiddleware(withRequestID, func(ctx huma.Context, next func(huma.Context)) {
+		if isPublic(ctx) {
+			next(ctx) // the booking page: no sign-in, and its own audit entries
+			return
+		}
 		tok, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
 		if ok && strings.TrimSpace(tok) != "" {
 			next(huma.WithValue(ctx, tokenKey{}, tok))
@@ -162,6 +168,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerSettings(api, c)
 	registerSignature(api, c)
 	registerCalendar(api, c)
+	registerBooking(api, c)
 	if c.Web != nil {
 		c.Web.Register(mux)
 	}
@@ -593,9 +600,12 @@ func init() {
 // apiErr maps errors to short typed API errors; a mail server's own message never reaches the caller.
 func apiErr(ctx context.Context, err error) error {
 	var busy *jmap.RateLimited
+	var se huma.StatusError
 	switch {
 	case err == nil:
 		return nil
+	case errors.As(err, &se):
+		return err // already an API error
 	case errors.Is(err, jmap.ErrUnauthorized):
 		return huma.Error401Unauthorized("access token rejected")
 	case errors.Is(err, mail.ErrNotFound):

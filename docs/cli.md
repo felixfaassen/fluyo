@@ -16,10 +16,11 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo logout` | Revokes the grant at the server's revocation endpoint, then deletes the keychain entry |
 | `fluyo mail <verb>` | Reads, searches, sends and triages mail through the Fluyo API; see [Mail](#mail) |
 | `fluyo calendar <verb>`, `fluyo contacts <verb>` | Your calendar (events, invitations, free time) and contacts through the Fluyo API; see [Calendar and contacts](#calendar-and-contacts) |
+| `fluyo booking <verb>` | Your booking page: its hours, lengths and limits, the free times it offers, booking for someone, and what was booked; see [Booking page](#booking-page) |
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
 | `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
-| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off] [--admins A,B]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants, settings and scheduler keys in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. `--admins` lists the Stalwart account names (the login name, such as `felix`) that may set the signature for everyone. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
+| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off] [--admins A,B]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants, settings, scheduler keys and booking keys in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. `--admins` lists the Stalwart account names (the login name, such as `felix`) that may set the signature for everyone. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
 | `fluyo audit [--since T] [--until T] [--agent A] [--operation OP] [--limit N] [--json] [--api URL]` | Your audit log, newest first: time, actor, agent, the person it acted for, client, operation, status, targets, instruction. `T` is RFC 3339. `--json` prints the API's entries. See [Audit and agents](#audit-and-agents) |
 | `fluyo agent grant <name> --allow <op,...> --client <id> [--api URL]` | Lets agent `<name>` call the listed operation ids for you, with tokens issued to OIDC client `<id>`. Replaces an earlier grant of that name |
 | `fluyo agent list [--json] [--api URL]` | Your agents and what each may do |
@@ -133,6 +134,22 @@ server's default (Europe/Amsterdam) applies.
 | `contacts show <id>` | `read-contact` |
 | `contacts add --name N [--email <addr>...] [--phone P...] [--org O]` | `create-contact` |
 | `contacts edit <id> [--name N] [--email <addr>...] [--phone P...] [--org O]` | `update-contact`; `--email` and `--phone` replace the old ones |
+
+## Booking page
+
+`fluyo booking` sets up and uses your booking page (see
+[Booking page](architecture.md#booking-page)). The first time, turn the page on in the web app
+(Settings › Booking link): only the web session may create the key that books for visitors while
+you are away. After that every setting can change here too.
+
+| Verb | API operation |
+| --- | --- |
+| `booking show` | `get-settings-booking`: the link, the hours per weekday, the lengths, the buffers, the shortest notice, how far ahead and the daily cap |
+| `booking set [--on=true\|false] [--title T] [--lengths 30,60] [--hours mon=09:00-12:00,13:00-17:00 ...] [--tz Z] [--before N] [--after N] [--notice N] [--ahead N] [--max-per-day N]` | `put-settings-booking`; flags left out keep their value, `--hours fri=` offers nothing on Friday |
+| `booking new-link --yes` | `new-booking-link`: a new link for the page; the old one stops working, also in mail already sent |
+| `booking slots [--minutes N] [--from T] [--to T]` | `list-booking-slots`: the free times the page offers, as a visitor sees them |
+| `booking book --start T --minutes N --name N --email <addr>` | `create-booking`: books a time by the page's rules; the person gets an invitation. A time taken meanwhile answers 409 |
+| `booking list` | `list-bookings`: coming bookings and those of the last 30 days, with who made them |
 
 ## Terminal UI
 

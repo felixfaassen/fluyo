@@ -28,7 +28,7 @@
     api.signature().then(take, (e) => (error = e));
   }
   $effect(() => untrack(load));
-  const preview = $derived(s ? renderSignature(template, { name: s.name || s.accountName, role: s.role, phone: s.phone, email: s.email }) : "");
+  const preview = $derived(s ? renderSignature(template, { name: s.name || s.accountName, role: s.role, phone: s.phone, email: s.email, booking: s.booking ?? "" }) : "");
 
   // The HTML preview comes from the server, as it would be sent, for the person picked under As.
   let person = $state("");
@@ -123,7 +123,7 @@
       saving = false;
     }
   }
-  const label = (f: string) => f[0].toUpperCase() + f.slice(1);
+  const label = (f: string) => (f === "booking" ? "Booking link" : f[0].toUpperCase() + f.slice(1));
   const kb = (n: number) => `${Math.ceil(n / 1024)} KB`;
   const first = (n: string) => n.split(" ")[0];
   const asName = $derived(person || s?.name || s?.accountName || "");
