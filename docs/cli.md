@@ -40,6 +40,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo admin calendar show \| set details\|busy \| new <name> \| share <id> on\|off` | Prints or changes the calendar settings for everyone: what colleagues see of each other's calendars, and the calendars everyone reads; admins only; see [Calendar and contacts](#calendar-and-contacts) |
 | `fluyo tui [--api URL]` | Triages mail from the keyboard in a terminal UI; see [Terminal UI](#terminal-ui) |
 | `fluyo drive list \| search \| versions \| version \| mount \| token` | The organisation's drive: list a folder, find by name, a file's versions, and mount it; see [Drive](#drive) |
+| `fluyo app-password list \| new <device> \| remove <id>` | Your app passwords, one per device, for programs that cannot use `fluyo login`; each command signs in for itself; see [App passwords](#app-passwords) |
 | `fluyo admin drive folders \| folder \| remove \| locks \| unlock \| hand-over` | The drive's top-level folders and their groups, its locks, and the folders of people who left; admins only; see [Drive](#drive) |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error.
@@ -78,11 +79,24 @@ on the local instance): files, versions and the index database in `DIR`, WebDAV 
   `version <path> <id> [-o file]` downloads one. Every save keeps a version; a folder that is
   renamed takes its files' versions along.
 - **Mounting.** `fluyo drive mount [--api URL] [--user U] <mountpoint>` mounts the drive with
-  rclone (NFS on macOS, FUSE on Linux, WinFsp on Windows) and signs in with the token of
-  `fluyo login`, or as `U` with the app password in `FLUYO_DRIVE_PASSWORD`. The mount exists only in
-  a build with `-tags drivemount`; the default binary answers with how to get it. `fluyo drive
-  token` prints the access token rclone signs in with. Other WebDAV clients sign in with a
-  Stalwart app password.
+  rclone, which is part of every `fluyo` binary: NFS on macOS (no kernel extension, mounted with a
+  1 MB read size), FUSE on Linux (package `fuse3`), WinFsp on Windows (install it from
+  <https://winfsp.dev/rel/> or with `winget install WinFsp.WinFsp`; without it the command says
+  so). Files stream on demand into a local cache, 10 GB by default (`--cache-max-size`), which
+  drops the oldest unused files first. It signs in with the token of `fluyo login`: rclone runs
+  `fluyo drive token`, which prints the access token and refreshes it, at the start and again on a
+  401, so a mount outlives the hour an access token lasts. On a machine without `fluyo login`,
+  `--user U` signs in as `U` with an app password in `FLUYO_DRIVE_PASSWORD`.
+- **Other programs.** The system's own WebDAV mount, Office over WebDAV and DAVx5 open
+  `<api>/dav/drive/` with your user name and an app password (see [App passwords](#app-passwords)).
+  Their limits:
+  - *Windows Explorer* (the WebClient service) refuses files over 50 MB until
+    `FileSizeLimitInBytes` in `HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters` is
+    raised (at most `0xFFFFFFFF`, about 4 GB), and sends Basic credentials only over https
+    (`BasicAuthLevel` 1). Serve the drive over https; `fluyo drive mount` has neither limit.
+  - *macOS Finder* (Go, Connect to Server) mounts read-write because the drive supports `LOCK`; it
+    asks for the credentials in its own dialog and keeps them in the keychain.
+  - *Linux davfs2* asks for the credentials or reads them from `/etc/davfs2/secrets`.
 - **Audit.** Every write over WebDAV is an entry in the writer's audit log, client `webdav`,
   operation `dav-` and the method (`dav-put`, `dav-move`, …) or `dav-conflict-copy`, with the paths
   as targets; the drive's API operations are audited like every other.
@@ -288,6 +302,32 @@ It opens the device link in the browser; after Allow, `fluyo mail list` and `flu
 - `fluyo logout` revokes the grant: Stalwart's end-session endpoint revokes nothing, while
   revocation deletes the whole grant, access token included. When revocation fails, the token
   stays in the keychain so a retry can still revoke it.
+
+## App passwords
+
+Programs that cannot sign in with Fluyo's login use an app password: the system's own WebDAV mount
+(Finder, Windows Explorer, davfs2), Office over WebDAV, DAVx5 on Android and mail apps. Each device
+gets its own, so one can be revoked without touching the others or the account password. Stalwart
+makes and checks them and keeps only a hash; Fluyo stores none.
+
+```sh
+fluyo app-password new "Office on the laptop"
+fluyo app-password list
+fluyo app-password remove <id>
+```
+
+- `new` prints the user name and the password once; the program on that device signs in with them.
+  A device name you already have one for (case ignored) is refused: revoke that one first.
+- `list` shows each one's id, device and dates, never the password. `remove` revokes one; the drive
+  may let the device in for up to 30 seconds more.
+- **Each command signs in for itself.** Managing credentials needs Stalwart's security scope. The
+  token of `fluyo login`, which agents and the MCP server also use, never holds it, so an agent can
+  neither make nor see an app password. `fluyo app-password` runs a device flow of its own, as a
+  client registered for that scope (its id in config key `security_clients`), uses the token for
+  that one command and revokes it; the keychain keeps only the token of `fluyo login`. The API also
+  takes the web app's session, which holds the scope.
+- The MCP server has no app password tools, for the same reason: a password made through a tool
+  would pass through the model.
 
 ## The HTTP API
 
@@ -548,7 +588,7 @@ Each discovered value can be set by a flag on `doctor` or a key in the config fi
 | What | Where |
 | --- | --- |
 | Access and refresh token | OS keychain, service `fluyo`, account = server URL; an AI tool's proxy uses account `<server URL> mcp <tool>` |
-| Server URL, client ids (the CLI's and each AI tool's) and the API URL (`api`) | `<user config dir>/fluyo/config.json` (macOS: `~/Library/Application Support/fluyo/config.json`); `FLUYO_CONFIG` overrides the path |
+| Server URL, client ids (the CLI's, `fluyo app-password`'s and each AI tool's) and the API URL (`api`) | `<user config dir>/fluyo/config.json` (macOS: `~/Library/Application Support/fluyo/config.json`); `FLUYO_CONFIG` overrides the path |
 | CA of a local instance, trusted for one server | `ca/<host>_<port>.pem` beside `config.json` |
 | Audit log, agent grants, settings and scheduler keys of `fluyo serve` | `audit.jsonl`, `grants.json`, `settings.json` and `scheduler.json` (mode 0600) in `--data` (default: the config file's directory); in the cluster, volume `fluyo-data` |
 

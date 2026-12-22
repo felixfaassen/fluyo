@@ -728,8 +728,8 @@ the audit log and in one overview, where the admin or the owner can withdraw it.
 | Way | Works on | Extra install |
 | --- | --- | --- |
 | Browser | everything | none |
-| `fluyo drive mount`, with rclone (Go, MIT) compiled into the binary; files stream on demand into a size-capped local cache | Linux (FUSE), macOS (built-in NFS server), Windows (WinFsp) | WinFsp on Windows |
-| The operating system's own WebDAV mount, or any WebDAV client | Linux, macOS, Windows, Android (DAVx5) | none |
+| `fluyo drive mount`, with rclone (Go, MIT) compiled into every binary (about 12 MB of its 30 MB; the budget is 40 MB, PRD P16); files stream on demand into a size-capped local cache. It signs in with the token of `fluyo login`, which rclone fetches with `fluyo drive token` and again on a 401 | Linux (FUSE), macOS (built-in NFS server), Windows (WinFsp, loaded at run time, so the build needs no cgo) | WinFsp on Windows |
+| The operating system's own WebDAV mount, or any WebDAV client, with an app password per device (Stalwart's `x:AppPassword`, made and revoked through the API, from `fluyo app-password` or the web app's session; only a token with Stalwart's security scope may, which the CLI's stored token and agents never hold) | Linux, macOS, Windows, Android (DAVx5) | none |
 | Phone | PWA first; a native app later | none |
 
 **Speed.** Agents search the index and follow the change feed; they never walk the tree over
