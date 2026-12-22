@@ -19,6 +19,8 @@ import (
 // retries until the lock is gone and would then overwrite the file). The request is redirected to
 // a new file beside the original, `name (conflict <person> <date time> UTC).ext`, and answers 201 as a
 // write of a new file does; nothing is overwritten. It returns the original's and the copy's paths.
+// A file the editor in the browser holds gets no copy: the write is refused with 423, so Word and
+// the browser never write the same document at once.
 func (d *Drive) conflictCopy(r *http.Request, s Session, name, dst string) (orig, cp string, ok bool) {
 	if r.Header.Get("If") != "" {
 		return "", "", false // the client names its lock: the lock system decides
@@ -35,13 +37,13 @@ func (d *Drive) conflictCopy(r *http.Request, s Session, name, dst string) (orig
 	if fi, err := os.Stat(filepath.Join(d.files, filepath.FromSlash(target))); err != nil || fi.IsDir() { //nolint:gosec // G703: target is clean, so it stays under files/
 		return "", "", false
 	}
-	locked, err := d.locks.Locked(target)
+	x, locked, err := d.locks.holder(target)
 	if err != nil {
 		slog.Error("drive: reading the locks", "err", err)
 		return "", "", false
 	}
-	if !locked {
-		return "", "", false
+	if !locked || x.WOPI != "" {
+		return "", "", false // the editor in the browser holds it: the write is refused with 423
 	}
 	cp, ok = d.conflictName(target, s.Name)
 	if !ok {

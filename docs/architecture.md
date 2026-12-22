@@ -732,11 +732,11 @@ the audit log and in one overview, where the admin or the owner can withdraw it.
 | Protocol | WebDAV, served by Go's `golang.org/x/net/webdav`, which includes locking. Two people opening the same Word file from the desktop get a lock, and the second sees it read-only |
 | Access | One table in the index database: each top-level folder and the Stalwart groups that open it, read or write, each group kept by its address (looked up in the directory when linked, never by a stored id). On every request the drive asks Stalwart's JMAP session with the request's own credential (an OIDC token or an app password) which groups the person is in: the shared accounts with submission, which Stalwart gives only to members; someone a member shared a calendar or mailbox of the group with sees the account without it. One exception, from Stalwart's source: it counts an account with the Impersonate permission (a superuser permission, held by the admin role) as a member of every account in its session (`AccessToken::is_member`), so such an account can open the folder of a group whose calendar or mailbox a member shared with it. A user account given Impersonate in the contract run did not get submission on the group's account and stayed out; the drive follows what the session shows, and the contract test logs it. Strict membership for superusers would need a second signal, which the session does not give. The answer is cached 30 seconds, so removal from a group closes the folder within a minute on every path. Fluyo holds no admin credential, so it never changes who is in a group |
 | Own folders | `People/<user name>`, the full user name lower-cased (`jan@a.example`), made on a person's first visit; only they open it. Stalwart tells accounts apart by local part and domain, and so do the own folders and the owners of locks. The admin's hand-over renames the folder to `<user name> (left <date>)` with its versions, ends the locks in it, and passes it to the admin, so an account by that name later gets a new folder |
-| Locks | x/net/webdav's locking with an owner per lock. A client's lock lives in the index database, survives a restart and lasts at most an hour (clients refresh); the lock of one request in flight lives in memory. An admin lists and breaks locks |
-| Conflict copy | A `PUT`, or a `MOVE` onto a file, without the lock token on a locked file is kept beside it as `name (conflict <user name> <date time> UTC).ext` and answers 201, so a client that ignores locks (rclone's mount) overwrites nothing. The stem is shortened so the name fits in 255 bytes; when no name is free, or the file system cannot say, the write is refused with 423 as any write onto a locked file |
+| Locks | x/net/webdav's locking with an owner per lock. A client's lock lives in the index database, survives a restart and lasts at most an hour (clients refresh); the lock of one request in flight lives in memory. An admin lists and breaks locks. The editor in the browser's WOPI lock is a record in the same table, with the editor's lock id: while it holds a file, a WebDAV `LOCK` or write onto it answers 423 (Word opens it to read), and while a WebDAV client holds a file, the editor opens it to read |
+| Conflict copy | A `PUT`, or a `MOVE` onto a file, without the lock token on a locked file is kept beside it as `name (conflict <user name> <date time> UTC).ext` and answers 201, so a client that ignores locks (rclone's mount) overwrites nothing. The stem is shortened so the name fits in 255 bytes; when no name is free, or the file system cannot say, the write is refused with 423 as any write onto a locked file. A file the editor in the browser holds gets no copy: the write is refused with 423 |
 | Copy | A `COPY` reads its source and writes its destination: a reader copies a file into a folder they write |
 | Removing a folder | The admin removes only an empty top-level folder, and the versions of the files once in it go with it: a folder made later under the same name, for other groups, starts without them |
-| Audit | Every write over WebDAV is an entry in the writer's audit log (client `webdav`, or `web` for the web app); the JSON operations are audited like every API call |
+| Audit | Every write over WebDAV is an entry in the writer's audit log (client `webdav`, or `web` for the web app); the editor's saves, locks and unlocks are entries with client `documents` (`wopi-put-file`, `wopi-lock`, `wopi-unlock`); the JSON operations are audited like every API call |
 | The web app | The browser lists folders with the JSON API (each entry with its lock holder, and the folder's groups and whether the person may write) and writes over WebDAV at `/dav/drive/` with its session cookie, so a write from the browser takes the same locks, conflict copies, versions and audit as one from Word. A cookie write needs the `Fluyo-Client: web` header, the same guard as the API's. Files are served with `X-Content-Type-Options: nosniff` and a `sandbox` Content-Security-Policy (a PDF excepted, which the browser's viewer opens), so an HTML file someone uploads cannot run in Fluyo's origin |
 | Uploads in parts | The web app sends a file in parts of at most 8 MiB (`PUT /api/v1/drive/upload?path&size&id&offset`); `id` is the client's id for the file (the web app sends its last-modified time), so another file by the same name and size starts afresh. The parts collect in the drive's `tmp`, keyed by person, path, size and id, for a day; `GET` on the same address says how much arrived, so a dropped connection carries on from there. The last part writes the file through the WebDAV handler, so a locked file gets its conflict copy and the save its version. When that write fails, the parts stay and the client may send the last part again once every byte is in. A finished upload leaves a note for ten minutes: `GET` then answers `done` with where the file landed, so a lost answer to the last part costs no second upload, and a new upload of the same file removes the note with its first part. An empty file goes with one WebDAV `PUT` |
 | Volume | `fluyo-drive`, created only when the drive is switched on (`deploy/drive/`) |
@@ -744,7 +744,8 @@ the audit log and in one overview, where the admin or the owner can withdraw it.
 | Tags and metadata | Stored in the index database beside the files |
 | Search | A full-text index over names, content, tags and metadata, updated on every change |
 | Change feed | Every change is an event; agents, ingestion pipelines and the web UI follow the same feed |
-| Browser editing | `fluyo serve` is the WOPI host for Collabora. Until then Open in Word opens an Office file in the desktop program over WebDAV (`ms-word:ofe\|u\|<address>`); `openInDesktop` in `web/src/lib/drive.ts` is the one place that decides it |
+| Browser editing | `fluyo serve` is the WOPI host for Collabora at `/wopi/files/<file id>` (see [The WOPI host](#the-wopi-host)). Open in Word opens an Office file in the desktop program over WebDAV (`ms-word:ofe\|u\|<address>`); `openInDesktop` in `web/src/lib/drive.ts` is the one place that decides it |
+| File ids | The editor names a file by an id, made the first time the file is opened there and kept in the index database. It follows the file through a rename or a move, as its history does, and through Word's save by backup; it stays with its path when the file is deleted, and goes with a removed top-level folder |
 
 **Reaching the drive.**
 
@@ -761,6 +762,50 @@ in PRD D11 before features are added.
 
 **What stays out.** A sync client of our own, a storage format of our own, per-file permission
 exceptions, and user-created top-level folders.
+
+### The WOPI host
+
+`fluyo serve` is the WOPI host for the editor in the browser (Collabora Online), on the drive's
+files, at `/wopi/files/<file id>` whenever the drive is on.
+
+- **Opening.** The web app calls `POST /api/v1/drive/open` with the file's path. Fluyo checks that
+  the person may open the file, makes its id, and returns the editor's address with the file's
+  `WOPISrc`, an access token and its end (`accessTokenTtl`, milliseconds since 1970 as WOPI counts
+  it). The web app posts the token as a form to that address, in a frame. The editor's address
+  comes from its discovery (`/hosting/discovery`), behind the `Editor` interface of
+  `internal/server`; without an editor the operation answers 501. `WOPISrc` uses
+  `fluyo serve --wopi-url` (env `FLUYO_WOPI_URL`), the origin the editor reaches Fluyo on, and
+  `--public-url` without it.
+- **The token.** One token per person and file, random, kept in memory by its SHA-256 for ten
+  hours; a restart of `fluyo serve` ends it, as it ends web sessions. It carries no credential of
+  its own: it points at the person's sign-in. From the web app that is the web session, whose
+  access token Fluyo refreshes as it ages, so signing out ends the editor's access; from a bearer
+  token it is that token, until it expires. An agent gets no token (403), and there is no MCP tool:
+  the editor is for people.
+- **Every call is checked.** Each WOPI request resolves the person's credential, asks Stalwart's
+  JMAP session for their groups without the drive's 30-second cache, and checks the folder access
+  again, so a person removed from a group loses the file on the editor's next call. A wrong,
+  expired or foreign token, or a sign-in that ended, answers 401; a file the person may no longer
+  open answers 404, WOPI's answer for an unknown file.
+- **Operations.** `CheckFileInfo` (`GET /wopi/files/<id>`), `GetFile` (`GET …/contents`),
+  `PutFile` (`POST …/contents`) and, with `X-WOPI-Override`, `Lock`, `UnlockAndRelock` (`Lock`
+  with `X-WOPI-OldLock`), `RefreshLock`, `Unlock` and `GetLock`. Others answer 501. A lock lasts
+  30 minutes unless the editor refreshes it. The people editing one document share the editor's
+  lock: whoever presents its id holds it.
+- **One lock table.** The editor's lock is a record in the drive's lock table, beside WebDAV's.
+  While a WebDAV client (Word) holds a file, `CheckFileInfo` answers `UserCanWrite: false` and
+  `ReadOnly: true`, `Lock` and `PutFile` answer 409 with an empty `X-WOPI-Lock` and the holder in
+  `X-WOPI-LockFailureReason`, and `open-drive-document` says `readOnly` and `lockedBy`. While the
+  editor holds a file, a WebDAV `LOCK` answers 423, so Word opens it to read, and a WebDAV write
+  onto it answers 423 without a conflict copy.
+- **A save is a drive write.** `PutFile` goes through the WebDAV handler as a `PUT` with the
+  editor's lock token, so it keeps a version, gets an audit entry (client `documents`, operation
+  `wopi-put-file`) and follows the lock rules. Without the editor's lock only an empty file takes a
+  save, as WOPI prescribes. A save based on content replaced since (Collabora's
+  `X-COOL-WOPI-Timestamp` against the file's modification time) answers 409 with
+  `COOLStatusCode` 1010, so the editor asks the person instead of overwriting.
+- **Not checked.** WOPI proof keys (`X-WOPI-Proof`): the token is the credential, and Collabora's
+  host allow-list names only Fluyo.
 
 ## Releases and upstream independence
 

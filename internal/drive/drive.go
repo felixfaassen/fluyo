@@ -66,6 +66,9 @@ type Drive struct {
 	sessions map[[32]byte]Session
 	handMu   sync.Mutex // one hand-over at a time, so two never pick the same name
 
+	grantMu sync.Mutex
+	grants  map[[32]byte]grant // the editor's access tokens, by their SHA-256; lost on a restart
+
 	verMu     sync.Mutex // one change to versions/ at a time
 	movedFrom map[string]moved
 	stop      chan struct{}
@@ -78,7 +81,7 @@ func Open(c Config) (*Drive, error) {
 	d := &Drive{
 		files: filepath.Join(c.Dir, "files"), versions: filepath.Join(c.Dir, "versions"), tmp: filepath.Join(c.Dir, "tmp"),
 		server: strings.TrimRight(c.Server, "/"), http: c.HTTP, now: c.Now, log: c.Log,
-		sessions: map[[32]byte]Session{}, movedFrom: map[string]moved{},
+		sessions: map[[32]byte]Session{}, movedFrom: map[string]moved{}, grants: map[[32]byte]grant{},
 		stop: make(chan struct{}),
 	}
 	if d.http == nil {
@@ -104,7 +107,7 @@ func Open(c Config) (*Drive, error) {
 	}
 	d.db, d.index = db, index{db}
 	err = db.Update(func(tx *bolt.Tx) error {
-		for _, b := range [][]byte{foldersBucket, ownersBucket, linksBucket, settingsBucket} {
+		for _, b := range [][]byte{foldersBucket, ownersBucket, linksBucket, settingsBucket, idsBucket, pathsBucket} {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
 				return err
 			}
@@ -183,6 +186,9 @@ func (d *Drive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		capTimeout(r)
 	}
 	op, targets := "dav-"+strings.ToLower(r.Method), []string{clean(name)}
+	if o, ok := r.Context().Value(operationKey{}).(string); ok {
+		op = o
+	}
 	if dst != "" {
 		targets = append(targets, dst)
 	}

@@ -43,6 +43,12 @@ const memberCapability = "urn:ietf:params:jmap:submission"
 // shared accounts the user is a member of in their JMAP session, named by the group's address. Answers are
 // cached for sessionTTL, which bounds how long a person removed from a group keeps access.
 func (d *Drive) Session(ctx context.Context, authorization string) (Session, error) {
+	return d.session(ctx, authorization, false)
+}
+
+// session is Session; fresh skips the cache, so a person removed from a group loses the folder on
+// this request.
+func (d *Drive) session(ctx context.Context, authorization string, fresh bool) (Session, error) {
 	if authorization == "" {
 		return Session{}, ErrUnauthorized
 	}
@@ -51,7 +57,7 @@ func (d *Drive) Session(ctx context.Context, authorization string) (Session, err
 	d.mu.Lock()
 	s, ok := d.sessions[key]
 	d.mu.Unlock()
-	if ok && now-s.at < int64(sessionTTL) {
+	if ok && !fresh && now-s.at < int64(sessionTTL) {
 		return s, nil
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.server+"/jmap/session", nil)

@@ -1,16 +1,20 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/drive"
+	"github.com/felixfaassen/fluyo/internal/oidc"
 )
 
 // stalwartDrive fakes what the drive asks Stalwart: the JMAP session (token tok is bob, a member of
@@ -216,6 +220,123 @@ func TestDriveOperations(t *testing.T) {
 		"restore-drive-version", "get-drive-retention", "set-drive-retention", "delete-drive-folder", "dav-put", "dav-lock", "list-drive-locks", "break-drive-lock", "hand-over-drive-folder"} {
 		if !seen[op] {
 			t.Errorf("no audit entry for %s", op)
+		}
+	}
+}
+
+// stubEditor is the editor's discovery: it opens docx and pptx.
+type stubEditor struct{}
+
+func (stubEditor) URL(_ context.Context, ext string) (string, bool, error) {
+	if ext == "docx" || ext == "pptx" {
+		return "https://office.x.test/browser/abc/cool.html?", true, nil
+	}
+	return "", false, nil
+}
+
+// open-drive-document gives a person a token for the editor; the editor reads and saves the file
+// through the WOPI host with it, as the person, for as long as their web session lasts.
+func TestOpenDriveDocument(t *testing.T) {
+	c := driveConfig(t)
+	c.Web = &Web{Now: time.Now, PublicURL: "https://mail.x.test", sessions: map[string]*session{
+		"sid": {user: "bob@x.test", used: time.Now(), tok: oidc.Token{AccessToken: "tok", Expiry: time.Now().Add(time.Hour)}},
+	}}
+	c.WOPIURL = "http://fluyo.fluyo.svc:8080"
+	mux, _ := New(c)
+	do := func(method, path, tok, body string, hdr ...string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		for i := 0; i+1 < len(hdr); i += 2 {
+			req.Header.Set(hdr[i], hdr[i+1])
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+	do("PUT", "/api/v1/admin/drive/folders/Clients", "tok", `{"groups":[{"group":"team@x.test","access":"write"}]}`)
+	do("PUT", "/dav/drive/Clients/offer.docx", "tok", "v1")
+	do("PUT", "/dav/drive/Clients/notes.txt", "tok", "n")
+
+	if rec := do("POST", "/api/v1/drive/open", "tok", `{"path":"/Clients/offer.docx"}`); rec.Code != http.StatusNotImplemented {
+		t.Errorf("without an editor: %d", rec.Code)
+	}
+	c.Editor = stubEditor{}
+	mux, _ = New(c)
+
+	// From the web app, with the session cookie.
+	req := httptest.NewRequest("POST", "/api/v1/drive/open", strings.NewReader(`{"path":"/Clients/offer.docx"}`))
+	req.Header.Set(HeaderClient, "web")
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "sid"})
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	var out editorAccess
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
+		t.Fatalf("open: %d %s", rec.Code, rec.Body)
+	}
+	wantURL := "https://office.x.test/browser/abc/cool.html?WOPISrc=" + url.QueryEscape("http://fluyo.fluyo.svc:8080/wopi/files/"+out.FileID)
+	if out.URL != wantURL || out.AccessToken == "" || out.ReadOnly || out.AccessTokenTTL != out.Expires.UnixMilli() {
+		t.Errorf("open: %+v", out)
+	}
+	wopi := func(method, sub, body string, hdr ...string) *httptest.ResponseRecorder {
+		p := "/wopi/files/" + out.FileID
+		if sub != "" {
+			p += "/" + sub
+		}
+		return do(method, p+"?access_token="+out.AccessToken, "", body, hdr...)
+	}
+	if rec := wopi("GET", "", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"PostMessageOrigin":"https://mail.x.test"`) {
+		t.Errorf("CheckFileInfo: %d %s", rec.Code, rec.Body)
+	}
+	wopi("POST", "", "", "X-WOPI-Override", "LOCK", "X-WOPI-Lock", "L")
+	if rec := wopi("POST", "contents", "v2", "X-WOPI-Override", "PUT", "X-WOPI-Lock", "L"); rec.Code != http.StatusOK {
+		t.Errorf("PutFile: %d", rec.Code)
+	}
+	all, _ := c.Log.Entries(func(e audit.Entry) bool {
+		return e.Operation == "wopi-put-file" || e.Operation == "open-drive-document"
+	})
+	if len(all) != 3 || all[0].Operation != "wopi-put-file" || all[0].Client != "documents" || all[1].Client != "web" || all[1].Targets[0] != "/Clients/offer.docx" {
+		t.Errorf("audit: %+v", all)
+	}
+	// Signing out ends the editor's access.
+	c.Web.mu.Lock()
+	delete(c.Web.sessions, "sid")
+	c.Web.mu.Unlock()
+	if rec := wopi("GET", "contents", ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("after sign-out: %d", rec.Code)
+	}
+
+	// With a bearer token; a type the editor cannot open; a folder.
+	if rec := do("POST", "/api/v1/drive/open", "tok", `{"path":"/Clients/offer.docx"}`); rec.Code != http.StatusOK {
+		t.Errorf("open with a bearer token: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("POST", "/api/v1/drive/open", "tok", `{"path":"/Clients/notes.txt"}`); rec.Code != 422 {
+		t.Errorf("a .txt: %d", rec.Code)
+	}
+	if rec := do("POST", "/api/v1/drive/open", "alice", `{"path":"/Clients/offer.docx"}`); rec.Code != http.StatusForbidden {
+		t.Errorf("alice outside the group: %d", rec.Code)
+	}
+
+	// An agent gets no token, even with a grant for the operation.
+	if rec := do("PUT", "/api/v1/agents/writer", "tok", `{"allow":["open-drive-document"],"client":"agent-client"}`); rec.Code != 200 {
+		t.Fatalf("grant: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("POST", "/api/v1/drive/open", "agent", `{"path":"/Clients/offer.docx"}`); rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), "accessToken") {
+		t.Errorf("an agent: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestEditorURL(t *testing.T) {
+	for _, c := range []struct{ src, want string }{
+		{"https://o/cool.html?", "https://o/cool.html?WOPISrc=x"},
+		{"https://o/cool.html", "https://o/cool.html?WOPISrc=x"},
+		{"https://o/cool.html?lang=nl", "https://o/cool.html?lang=nl&WOPISrc=x"},
+		{"https://o/cool.html?lang=nl&", "https://o/cool.html?lang=nl&WOPISrc=x"},
+	} {
+		if got := editorURL(c.src, "x"); got != c.want {
+			t.Errorf("editorURL(%q) = %q, want %q", c.src, got, c.want)
 		}
 	}
 }

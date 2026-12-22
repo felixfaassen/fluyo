@@ -50,7 +50,7 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] [--drive]  install or upgrade the instance to this release; --drive switches the drive on
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR]  run the Fluyo API, MCP server, drive and web app
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR] [--wopi-url URL]  run the Fluyo API, MCP server, drive and web app
   drive <verb> [flags]          the organisation's drive: list, search, versions, and mount it; see fluyo drive --help
   app-password list|new|remove  app passwords for programs that cannot use this login (Office, DAVx5, the system's WebDAV mount); see fluyo app-password --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
@@ -320,6 +320,7 @@ func (a *app) serve(args []string) error {
 	admins := fs.String("admins", "", "comma-separated Stalwart account names (the login name) that may change the settings for everyone: the signature, the booking policy and the calendar settings; deploy/install.sh makes the members of group calendars match it")
 	public := fs.String("public-url", "", "origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)")
 	driveDir := fs.String("drive-dir", os.Getenv("FLUYO_DRIVE_DIR"), "directory of the drive: its files, versions and index, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)")
+	wopi := fs.String("wopi-url", os.Getenv("FLUYO_WOPI_URL"), "origin the editor in the browser (Collabora) reaches this server on, for the WOPI host at /wopi/files/ (default: --public-url; env FLUYO_WOPI_URL)")
 	everyone := fs.String("everyone-group", os.Getenv("FLUYO_EVERYONE_GROUP"), "address of the Stalwart group of every person, which deploy/install.sh makes; with --calendars-group it turns on the calendar settings for everyone (env FLUYO_EVERYONE_GROUP)")
 	calendars := fs.String("calendars-group", os.Getenv("FLUYO_CALENDARS_GROUP"), "address of the Stalwart group of the admins, whose account holds the calendars shared with everyone (env FLUYO_CALENDARS_GROUP)")
 	if err := parseFlags(fs, args); err != nil {
@@ -354,6 +355,7 @@ func (a *app) serve(args []string) error {
 		*public = publicURL(*listen)
 	}
 	c.Web.PublicURL = strings.TrimRight(*public, "/")
+	c.WOPIURL = strings.TrimRight(*wopi, "/")
 	for _, s := range strings.Split(*admins, ",") {
 		if s = strings.TrimSpace(s); s != "" {
 			c.Admins = append(c.Admins, s)

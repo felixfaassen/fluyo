@@ -8,12 +8,15 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/drive"
 )
 
@@ -292,6 +295,61 @@ func registerDrive(api huma.API, c Config) {
 		return &struct{ Body drive.FileVersion }{v}, nil
 	})
 
+	huma.Register(api, huma.Operation{
+		OperationID: "open-drive-document", Method: http.MethodPost, Path: drivePrefix + "/open",
+		Summary: "Open a file of the drive in the editor in the browser", Tags: []string{"Drive"},
+		Description: "Gives you an access token for the editor in the browser (Collabora Online) on one file, and the editor's " +
+			"address for it. The web app posts accessToken and accessTokenTtl as a form to url, in a frame. The token is yours " +
+			"and the file's alone and lasts ten hours, or until you sign out; on every call the editor makes, Fluyo checks your " +
+			"access to the folder again, so a person removed from its group loses the file at once. Every save is a new version " +
+			"with an audit entry (client documents). While a desktop program such as Word holds the file's lock, readOnly is " +
+			"true and lockedBy names who has it open; you also read only in a folder you may not write to. An agent gets no " +
+			"token (403): the editor is for people. Without an editor on this instance the answer is 501; a type it cannot " +
+			"open is 422.",
+	}, func(ctx context.Context, in *struct {
+		Body struct {
+			Path string `json:"path" minLength:"1" maxLength:"4096" doc:"The file: /Clients/Acme/offer.docx"`
+		}
+	}) (*struct{ Body editorAccess }, error) {
+		target(ctx, in.Body.Path)
+		if e, _ := ctx.Value(entryKey{}).(audit.Entry); e.Agent != "" {
+			return nil, huma.Error403Forbidden("an agent gets no token for the editor in the browser; a person opens the document in the web app")
+		}
+		p, err := c.person(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if c.Editor == nil {
+			return nil, huma.Error501NotImplemented("the editor in the browser is off on this instance; open the file in the desktop program")
+		}
+		ext := strings.TrimPrefix(strings.ToLower(path.Ext(in.Body.Path)), ".")
+		src, ok, err := c.Editor.URL(ctx, ext)
+		if err != nil {
+			return nil, apiErr(ctx, err)
+		}
+		if !ok {
+			return nil, huma.Error422UnprocessableEntity("the editor in the browser does not open ." + ext + " files; open the file in the desktop program")
+		}
+		tok := ctx.Value(tokenKey{}).(string)
+		cred := func(context.Context) (string, bool) { return "Bearer " + tok, true }
+		if sid, _ := ctx.Value(cookieKey{}).(string); sid != "" && c.Web != nil {
+			// The web session's token, refreshed as it ages; the editor stops saving once the person signs out.
+			cred = func(ctx context.Context) (string, bool) {
+				t, _, ok := c.Web.sessionToken(ctx, sid)
+				return "Bearer " + t, ok
+			}
+		}
+		ed, err := p.Edit(in.Body.Path, cred)
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		return &struct{ Body editorAccess }{editorAccess{
+			FileID: ed.FileID, URL: editorURL(src, c.wopiURL()+"/wopi/files/"+ed.FileID),
+			AccessToken: ed.Token, AccessTokenTTL: ed.Expires.UnixMilli(), Expires: ed.Expires.UTC(),
+			ReadOnly: ed.ReadOnly, LockedBy: ed.LockedBy,
+		}}, nil
+	})
+
 	// The admin's operations: the folder table, locks and the folders of people who left.
 	admin := func(ctx context.Context) error {
 		if !c.isAdmin(me(ctx)) {
@@ -563,4 +621,44 @@ func (c Config) dav() http.Handler {
 		}
 		c.Drive.ServeHTTP(w, r)
 	})
+}
+
+// Editor is the document editor in the browser (Collabora Online), as its discovery
+// (/hosting/discovery) describes it.
+type Editor interface {
+	// URL is the editor's address for a file with the extension ext (lower case, without the dot),
+	// the urlsrc of its edit action; ok is false for a type it cannot open.
+	URL(ctx context.Context, ext string) (u string, ok bool, err error)
+}
+
+// editorAccess is what open-drive-document gives the web app.
+type editorAccess struct {
+	FileID         string    `json:"fileId" doc:"The file's id, which stays the same through a rename or a move"`
+	URL            string    `json:"url" doc:"The editor's address for this file: post accessToken and accessTokenTtl to it as a form, in a frame"`
+	AccessToken    string    `json:"accessToken" doc:"The access token for this file and this person; the form field access_token"`
+	AccessTokenTTL int64     `json:"accessTokenTtl" doc:"When the token ends, in milliseconds since 1970 as WOPI counts it; the form field access_token_ttl"`
+	Expires        time.Time `json:"expires" doc:"When the token ends"`
+	ReadOnly       bool      `json:"readOnly" doc:"true when the editor opens the file to read: a desktop program holds its lock, or you may not write in its folder"`
+	LockedBy       string    `json:"lockedBy,omitempty" doc:"The account whose desktop program (Word) has the file open; absent when none has"`
+}
+
+// wopiURL is the origin the editor reaches fluyo serve on.
+func (c Config) wopiURL() string {
+	u := c.WOPIURL
+	if u == "" && c.Web != nil {
+		u = c.Web.PublicURL
+	}
+	return strings.TrimRight(u, "/")
+}
+
+// editorURL adds the file's WOPISrc to the editor's urlsrc.
+func editorURL(src, wopiSrc string) string {
+	sep := "&"
+	switch {
+	case !strings.Contains(src, "?"):
+		sep = "?"
+	case strings.HasSuffix(src, "?"), strings.HasSuffix(src, "&"):
+		sep = ""
+	}
+	return src + sep + "WOPISrc=" + url.QueryEscape(wopiSrc)
 }

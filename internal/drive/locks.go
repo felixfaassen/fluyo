@@ -21,6 +21,9 @@ type lock struct {
 	User    string             `json:"user"`
 	Expiry  time.Time          `json:"expiry"`         // zero: the lock of one request in flight, held in memory
 	Since   time.Time          `json:"since,omitzero"` // when the client took it; a refresh keeps it
+	// WOPI is the lock id of the editor in the browser (Collabora) when it holds this lock; empty
+	// for a WebDAV client's lock. The editor's people share it: whoever presents the id holds it.
+	WOPI string `json:"wopi,omitempty"`
 }
 
 // Locks is the lock table, on the wall clock as x/net/webdav hands it. A client's LOCK lives in the index database, so it outlives a restart
@@ -136,18 +139,17 @@ func covers(x lock, name string) bool {
 
 // Locked reports whether a lock covers name.
 func (l *Locks) Locked(name string) (bool, error) {
+	_, ok, err := l.holder(name)
+	return ok, err
+}
+
+// holder is a lock that covers name, the stored one first: a client's lock tells who has the file
+// open, where the lock of a request in flight lasts only that request.
+func (l *Locks) holder(name string) (lock, bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	locks, err := l.all(time.Now())
-	if err != nil {
-		return false, err
-	}
-	for _, x := range locks {
-		if covers(x, clean(name)) {
-			return true, nil
-		}
-	}
-	return false, nil
+	_, x, ok, err := l.covering(time.Now(), clean(name))
+	return x, ok, err
 }
 
 // FileLock is a client's lock as the admin sees it.
@@ -158,6 +160,7 @@ type FileLock struct {
 	Owner   string    `json:"owner" doc:"What the client sent as the lock's owner, often the program and the person's name"`
 	Expires time.Time `json:"expires" doc:"When the lock ends unless the client refreshes it"`
 	Since   time.Time `json:"since,omitzero" doc:"When the client took the lock; a refresh keeps it"`
+	Browser bool      `json:"browser,omitempty" doc:"true when the editor in the browser holds the lock, for the people editing the document there"`
 }
 
 // List returns the clients' locks, by path.
@@ -177,7 +180,7 @@ func (l *Locks) List() ([]FileLock, error) {
 		if x.Details.ZeroDepth {
 			depth = "0"
 		}
-		out = append(out, FileLock{Path: x.Details.Root, Depth: depth, User: x.User, Owner: strings.TrimSpace(x.Details.OwnerXML), Expires: x.Expiry.UTC(), Since: x.Since.UTC()})
+		out = append(out, FileLock{Path: x.Details.Root, Depth: depth, User: x.User, Owner: strings.TrimSpace(x.Details.OwnerXML), Expires: x.Expiry.UTC(), Since: x.Since.UTC(), Browser: x.WOPI != ""})
 	}
 	slices.SortFunc(out, func(a, b FileLock) int { return strings.Compare(a.Path, b.Path) })
 	return out, nil
@@ -220,7 +223,9 @@ func (u userLocks) Confirm(now time.Time, name0, name1 string, conditions ...web
 	find := func(name string) (string, bool) {
 		for _, c := range conditions {
 			x, ok := locks[c.Token]
-			if ok && x.User == u.user && !u.l.held[c.Token] && covers(x, clean(name)) {
+			// The token of the editor's lock never leaves the server: only the WOPI host's own
+			// write (PutFile) names it, for whichever person in the document saved.
+			if ok && (x.User == u.user || x.WOPI != "") && !u.l.held[c.Token] && covers(x, clean(name)) {
 				return c.Token, true
 			}
 		}
@@ -337,4 +342,117 @@ func (l *Locks) dropTree(name string) error {
 		}
 	}
 	return nil
+}
+
+// WOPILock is how long the editor's lock lasts unless it refreshes it, as WOPI prescribes.
+const WOPILock = 30 * time.Minute
+
+// LockConflict is a WOPI lock operation that does not match the lock on the file. Current is the
+// lock id the editor holds on it; empty when the file is not locked, or when a WebDAV client (Word)
+// holds the lock.
+type LockConflict struct{ Current string }
+
+func (c *LockConflict) Error() string { return "drive: the file's lock does not match" }
+
+// covering finds a lock that covers name, the stored one first; token is its key. The caller holds mu.
+func (l *Locks) covering(now time.Time, name string) (token string, x lock, ok bool, err error) {
+	locks, err := l.all(now)
+	if err != nil {
+		return "", lock{}, false, err
+	}
+	for t, y := range locks {
+		if covers(y, name) && (!ok || x.Expiry.IsZero()) {
+			token, x, ok = t, y, true
+		}
+	}
+	return token, x, ok, nil
+}
+
+// LockWOPI takes the editor's lock with id on the file name for user, or refreshes it when the
+// editor holds it with id already. With old set it is WOPI's UnlockAndRelock: the lock with id old
+// becomes the lock with id. Any other lock answers a *LockConflict.
+func (l *Locks) LockWOPI(name, user, id, old string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	name = clean(name)
+	token, x, ok, err := l.covering(now, name)
+	switch {
+	case err != nil:
+		return err
+	case !ok && old != "":
+		return &LockConflict{}
+	case !ok:
+		b := make([]byte, 16)
+		_, _ = rand.Read(b)
+		token = "urn:uuid:" + hex.EncodeToString(b)
+		x = lock{Details: webdav.LockDetails{Root: name, ZeroDepth: true, OwnerXML: "Documents in the browser"}, User: user, Since: now}
+	case x.WOPI == "" || x.Details.Root != name:
+		return &LockConflict{}
+	case old == "" && x.WOPI != id, old != "" && x.WOPI != old:
+		return &LockConflict{Current: x.WOPI}
+	}
+	x.WOPI, x.Details.Duration, x.Expiry = id, WOPILock, now.Add(WOPILock)
+	return l.put(token, x)
+}
+
+// RefreshWOPI extends the editor's lock with id on name by WOPILock.
+func (l *Locks) RefreshWOPI(name, id string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	token, x, err := l.matchWOPI(now, clean(name), id)
+	if err != nil {
+		return err
+	}
+	x.Expiry = now.Add(WOPILock)
+	return l.put(token, x)
+}
+
+// UnlockWOPI releases the editor's lock with id on name.
+func (l *Locks) UnlockWOPI(name, id string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	token, _, err := l.matchWOPI(time.Now(), clean(name), id)
+	if err != nil {
+		return err
+	}
+	return l.remove(token)
+}
+
+// WOPIToken is the key of the editor's lock with id on name, which the WOPI host's own write
+// names in its If header; any other lock, or none, answers a *LockConflict.
+func (l *Locks) WOPIToken(name, id string) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	token, _, err := l.matchWOPI(time.Now(), clean(name), id)
+	return token, err
+}
+
+// GetWOPI is the id of the editor's lock on name: empty when the file is not locked, or locked by
+// a WebDAV client. locked tells those two apart.
+func (l *Locks) GetWOPI(name string) (id string, locked bool, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, x, ok, err := l.covering(time.Now(), clean(name))
+	if err != nil || !ok {
+		return "", false, err
+	}
+	return x.WOPI, true, nil
+}
+
+// matchWOPI is the editor's lock on name when its id is id. The caller holds mu.
+func (l *Locks) matchWOPI(now time.Time, name, id string) (string, lock, error) {
+	token, x, ok, err := l.covering(now, name)
+	switch {
+	case err != nil:
+		return "", lock{}, err
+	case !ok:
+		return "", lock{}, &LockConflict{}
+	case x.WOPI == "" || x.Details.Root != name:
+		return "", lock{}, &LockConflict{}
+	case x.WOPI != id:
+		return "", lock{}, &LockConflict{Current: x.WOPI}
+	}
+	return token, x, nil
 }

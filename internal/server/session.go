@@ -211,11 +211,25 @@ func (w *Web) token(r *http.Request) (string, string, bool) {
 	if err != nil || c.Value == "" {
 		return "", "", false
 	}
+	return w.sessionToken(r.Context(), c.Value)
+}
+
+// sessionID is the id of the request's web session, from its cookie; empty without one.
+func (w *Web) sessionID(r *http.Request) string {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+// sessionToken returns a valid access token and the user of the web session sid, refreshing the
+// token at Stalwart when it has expired. ok is false once the session ended.
+func (w *Web) sessionToken(ctx context.Context, sid string) (string, string, bool) {
 	now := w.Now()
 	w.mu.Lock()
-	s, ok := w.sessions[c.Value]
+	s, ok := w.sessions[sid]
 	if ok && now.Sub(s.used) > sessionIdle {
-		delete(w.sessions, c.Value)
+		delete(w.sessions, sid)
 		ok = false
 	}
 	if ok {
@@ -232,16 +246,16 @@ func (w *Web) token(r *http.Request) (string, string, bool) {
 		return "", "", false
 	}
 	if s.tok.Expired(now) {
-		oc, err := w.client(r.Context())
+		oc, err := w.client(ctx)
 		var tok oidc.Token
 		if err == nil {
-			tok, err = oc.Refresh(r.Context(), s.tok)
+			tok, err = oc.Refresh(ctx, s.tok)
 		}
 		if err != nil {
 			slog.Info("web session ended: refresh failed", "user", s.user, "err", err)
 			s.ended = true
 			w.mu.Lock()
-			delete(w.sessions, c.Value)
+			delete(w.sessions, sid)
 			w.mu.Unlock()
 			return "", "", false
 		}
