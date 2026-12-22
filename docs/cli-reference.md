@@ -1257,6 +1257,7 @@ Verbs:
   search    paths in the folders you may open whose name holds the text, case ignored
   versions  the saved versions of a file, oldest first
   version   download one version of a file by the id `fluyo drive versions` shows; to stdout without -o
+  restore   put one version of a file back by the id `fluyo drive versions` shows; the restore is a new version and every version stays; a deleted file comes back
   mount     mount the drive with rclone: NFS on macOS, FUSE on Linux, WinFsp on Windows; see fluyo drive mount --help
   token     print an access token for the drive (rclone runs it to sign in)
 
@@ -1333,6 +1334,23 @@ Flags:
     	print the API's JSON
   -o path
     	write the version to path
+```
+
+## fluyo drive restore
+
+```
+Usage: fluyo drive restore <path> <id>
+
+put one version of a file back by the id `fluyo drive versions` shows; the restore is a new version and every version stays; a deleted file comes back.
+
+Example:
+  fluyo drive restore /Clients/Acme/offer.docx 1765314240000000000
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
 ```
 
 ## fluyo drive mount
@@ -1854,12 +1872,14 @@ Flags:
 Usage: fluyo admin drive <verb> [flags]
 
 Verbs:
-  folders    the drive's top-level folders and the groups that open each
-  folder     create a top-level folder, or replace the groups that open it: each group by its mail address in Stalwart; none leaves it to no one
-  remove     remove an empty top-level folder
-  locks      the locks programs hold on files and folders, with who holds each and until when
-  unlock     break every lock on exactly this path, whoever holds it
-  hand-over  take over the own folder of a person who left: People/<user>, renamed to <user> (left <date>), passes to you
+  folders        the drive's top-level folders and the groups that open each
+  folder         create a top-level folder, or replace the groups that open it: each group by its mail address in Stalwart; none leaves it to no one
+  remove         remove an empty top-level folder
+  locks          the locks programs hold on files and folders, with who holds each and until when
+  unlock         break every lock on exactly this path, whoever holds it
+  retention      how long the drive keeps versions: the days and the most per file
+  set-retention  set how long the drive keeps versions; what the new rule no longer keeps is removed at once. A flag left out keeps its value
+  hand-over      take over the own folder of a person who left: People/<user>, renamed to <user> (left <date>), passes to you
 
 Every verb takes --json and --api <url>. `fluyo admin drive <verb> --help` shows its flags.
 ```
@@ -1951,6 +1971,44 @@ Flags:
     	Fluyo API url (default: config key "api")
   -json
     	print the API's JSON
+```
+
+## fluyo admin drive retention
+
+```
+Usage: fluyo admin drive retention 
+
+how long the drive keeps versions: the days and the most per file.
+
+Example:
+  fluyo admin drive retention
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin drive set-retention
+
+```
+Usage: fluyo admin drive set-retention [--days N] [--max N]
+
+set how long the drive keeps versions; what the new rule no longer keeps is removed at once. A flag left out keeps its value.
+
+Example:
+  fluyo admin drive set-retention --days 730 --max 200
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -days int
+    	remove versions older than this many days, 1 to 3650
+  -json
+    	print the API's JSON
+  -max int
+    	keep at most this many versions per file, 1 to 10000
 ```
 
 ## fluyo admin drive hand-over

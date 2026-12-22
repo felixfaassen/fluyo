@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -135,12 +136,56 @@ func TestDriveOperations(t *testing.T) {
 		t.Fatalf("remove a folder with files: %d", rec.Code)
 	}
 
-	// Locks: listed for the admin, broken by path.
+	// A restore makes the first content the newest version, and the audit entry names the file.
+	if rec := do("POST", "/api/v1/drive/versions/"+vs.Items[0].ID+"/restore?path=/Clients/offer.docx", "alice", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("alice restores: %d", rec.Code)
+	}
+	rec = do("POST", "/api/v1/drive/versions/"+vs.Items[0].ID+"/restore?path=/Clients/offer.docx", "tok", "")
+	var restored drive.FileVersion
+	if err := json.Unmarshal(rec.Body.Bytes(), &restored); rec.Code != 200 || err != nil || restored.ID == vs.Items[1].ID || restored.Size != 2 {
+		t.Fatalf("restore: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("GET", "/dav/drive/Clients/offer.docx", "tok", ""); rec.Body.String() != "v1" {
+		t.Fatalf("after the restore: %q", rec.Body)
+	}
+	_ = json.Unmarshal(do("GET", "/api/v1/drive/versions?path=/Clients/offer.docx", "tok", "").Body.Bytes(), &vs)
+	if len(vs.Items) != 3 || vs.Items[2].ID != restored.ID {
+		t.Fatalf("versions after the restore: %+v", vs)
+	}
+	restores, _ := c.Log.Entries(func(e audit.Entry) bool { return e.Operation == "restore-drive-version" && e.Status == 200 })
+	if len(restores) != 1 || restores[0].Actor != "bob@x.test" || !slices.Contains(restores[0].Targets, "/Clients/offer.docx") ||
+		!slices.Contains(restores[0].Targets, vs.Items[0].ID) {
+		t.Fatalf("audit of the restore: %+v", restores)
+	}
+
+	// The retention rule: the default, set by the admin only, checked, and applied at once.
+	if rec := do("GET", "/api/v1/admin/drive/retention", "tok", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"days":365`) ||
+		!strings.Contains(rec.Body.String(), `"max":100`) {
+		t.Fatalf("default retention: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("PUT", "/api/v1/admin/drive/retention", "alice", `{"days":30,"max":2}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("alice sets the rule: %d", rec.Code)
+	}
+	if rec := do("PUT", "/api/v1/admin/drive/retention", "tok", `{"days":0,"max":2}`); rec.Code != 422 {
+		t.Fatalf("a rule of 0 days: %d", rec.Code)
+	}
+	if rec := do("PUT", "/api/v1/admin/drive/retention", "tok", `{"days":30,"max":2}`); rec.Code != 200 {
+		t.Fatalf("set the rule: %d %s", rec.Code, rec.Body)
+	}
+	_ = json.Unmarshal(do("GET", "/api/v1/drive/versions?path=/Clients/offer.docx", "tok", "").Body.Bytes(), &vs)
+	if len(vs.Items) != 2 || vs.Items[1].ID != restored.ID {
+		t.Fatalf("versions after the rule of 2: %+v", vs)
+	}
+
+	// Locks: listed for the admin, broken by path; a locked file is not restored.
 	if rec := do("LOCK", "/dav/drive/Clients/offer.docx", "tok", `<?xml version="1.0"?><D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype><D:owner>bob</D:owner></D:lockinfo>`, "Timeout", "Infinite"); rec.Code != 200 {
 		t.Fatalf("LOCK: %d", rec.Code)
 	}
 	if rec := do("GET", "/api/v1/admin/drive/locks", "tok", ""); !strings.Contains(rec.Body.String(), `"path":"/Clients/offer.docx"`) {
 		t.Fatalf("locks: %s", rec.Body)
+	}
+	if rec := do("POST", "/api/v1/drive/versions/"+vs.Items[0].ID+"/restore?path=/Clients/offer.docx", "tok", ""); rec.Code != http.StatusLocked {
+		t.Fatalf("restore onto a locked file: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do("DELETE", "/api/v1/admin/drive/locks?path=/Clients/offer.docx", "tok", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"broken":1`) {
 		t.Fatalf("break: %d %s", rec.Code, rec.Body)
@@ -168,7 +213,7 @@ func TestDriveOperations(t *testing.T) {
 		seen[e.Operation] = true
 	}
 	for _, op := range []string{"put-drive-folder", "list-drive", "search-drive", "list-drive-versions", "read-drive-version",
-		"delete-drive-folder", "dav-put", "dav-lock", "list-drive-locks", "break-drive-lock", "hand-over-drive-folder"} {
+		"restore-drive-version", "get-drive-retention", "set-drive-retention", "delete-drive-folder", "dav-put", "dav-lock", "list-drive-locks", "break-drive-lock", "hand-over-drive-folder"} {
 		if !seen[op] {
 			t.Errorf("no audit entry for %s", op)
 		}

@@ -1371,7 +1371,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "description": "The version's id, for read-drive-version",
+            "description": "The version's id, for read-drive-version and restore-drive-version",
             "type": "string"
           },
           "size": {
@@ -3286,6 +3286,30 @@
         ],
         "type": "object"
       },
+      "Retention": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "Versions older than this many days are removed",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max": {
+            "description": "At most this many versions per file are kept; the oldest go first",
+            "format": "int64",
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "max"
+        ],
+        "type": "object"
+      },
       "Room": {
         "additionalProperties": false,
         "properties": {
@@ -4716,6 +4740,78 @@
           }
         },
         "summary": "Take over the own folder of a person who left (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/drive/retention": {
+      "get": {
+        "description": "Every save of a file keeps a version. The rule removes versions older than days, and keeps at most max per file. The newest version of a file that exists always stays: it is the file's content. Until an admin sets it, the rule is 365 days and 100 versions.",
+        "operationId": "get-drive-retention",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Retention"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How long the drive keeps versions (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "put": {
+        "description": "Replaces the rule and prunes every file's versions by it before it answers: what the new rule no longer keeps is removed for good. Versions also age out once a day without a save.",
+        "operationId": "set-drive-retention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Retention"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Retention"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set how long the drive keeps versions (admins only)",
         "tags": [
           "Admin"
         ]
@@ -6206,7 +6302,7 @@
     },
     "/api/v1/drive/versions": {
       "get": {
-        "description": "Every save keeps the content it wrote, oldest first; read one with read-drive-version. A folder that is renamed or moved takes its files' versions along.",
+        "description": "Every save keeps the content it wrote, oldest first; read one with read-drive-version and put it back with restore-drive-version. A file or folder that is renamed or moved takes its history along, and a deleted file's history stays, so a restore brings it back. The admin's retention rule (get-drive-retention) decides how long versions stay.",
         "operationId": "list-drive-versions",
         "parameters": [
           {
@@ -6303,6 +6399,63 @@
           }
         },
         "summary": "Download one version of a file in the drive",
+        "tags": [
+          "Drive"
+        ]
+      }
+    },
+    "/api/v1/drive/versions/{id}/restore": {
+      "post": {
+        "description": "Puts the content of the version back as the file's content. The restore is a new version, the newest: the versions in between stay, so nothing is lost and a restore can itself be undone. A deleted file comes back, in its folder if that still exists. Needs write access to the folder. A file a program holds a lock on (Word with the document open) answers 423.",
+        "operationId": "restore-drive-version",
+        "parameters": [
+          {
+            "description": "The version's id from list-drive-versions",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The version's id from list-drive-versions",
+              "pattern": "^[0-9]{1,20}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A path in the drive, from its root: /Clients/Acme/offer.docx. / is the root, which lists the top-level folders you may open and People",
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "schema": {
+              "default": "/",
+              "description": "A path in the drive, from its root: /Clients/Acme/offer.docx. / is the root, which lists the top-level folders you may open and People",
+              "maxLength": 4096,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileVersion"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restore one version of a file in the drive",
         "tags": [
           "Drive"
         ]

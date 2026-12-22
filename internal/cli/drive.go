@@ -30,6 +30,9 @@ var driveVerbs = []mailVerb{
 	{name: "version", args: "<path> <id> [-o path]", summary: "download one version of a file by the id `fluyo drive versions` shows; to stdout without -o", nargs: 2,
 		example: "fluyo drive version /Clients/Acme/offer.docx 1765314240000000000 -o offer-old.docx", ops: []string{"read-drive-version"},
 		flags: func(c *mailCmd) { c.output = c.String("o", "", "write the version to `path`") }, run: (*app).driveVersion},
+	{name: "restore", args: "<path> <id>", nargs: 2,
+		summary: "put one version of a file back by the id `fluyo drive versions` shows; the restore is a new version and every version stays; a deleted file comes back",
+		example: "fluyo drive restore /Clients/Acme/offer.docx 1765314240000000000", ops: []string{"restore-drive-version"}, run: (*app).driveRestore},
 	{name: "mount", args: "[flags] <mountpoint>", summary: "mount the drive with rclone: NFS on macOS, FUSE on Linux, WinFsp on Windows; see fluyo drive mount --help"},
 	{name: "token", summary: "print an access token for the drive (rclone runs it to sign in)"},
 }
@@ -133,6 +136,19 @@ func (a *app) driveVersion(ctx context.Context, c *mailCmd) error {
 	return nil
 }
 
+func (a *app) driveRestore(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	v, raw, err := cl.RestoreDriveVersion(ctx, c.args[0], c.args[1])
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	_, err = fmt.Fprintf(a.out, "Restored %s from version %s as version %s\n", c.args[0], c.args[1], v.ID)
+	return err
+}
+
 // adminDriveVerbs are the verbs of `fluyo admin drive`.
 var adminDriveVerbs = []mailVerb{
 	{name: "folders", summary: "the drive's top-level folders and the groups that open each", example: "fluyo admin drive folders",
@@ -174,6 +190,22 @@ var adminDriveVerbs = []mailVerb{
 			_, err = fmt.Fprintf(a.out, "Broke %d lock(s) on %s\n", n, c.args[0])
 			return err
 		}},
+	{name: "retention", summary: "how long the drive keeps versions: the days and the most per file", example: "fluyo admin drive retention",
+		ops: []string{"get-drive-retention"}, run: func(a *app, ctx context.Context, c *mailCmd) error {
+			cl, err := a.client(ctx, c)
+			if err != nil {
+				return err
+			}
+			r, raw, err := cl.DriveRetention(ctx)
+			return a.printRetention(c, r, raw, err)
+		}},
+	{name: "set-retention", args: "[--days N] [--max N]",
+		summary: "set how long the drive keeps versions; what the new rule no longer keeps is removed at once. A flag left out keeps its value",
+		example: "fluyo admin drive set-retention --days 730 --max 200", ops: []string{"get-drive-retention", "set-drive-retention"},
+		flags: func(c *mailCmd) {
+			c.days = c.Int("days", 0, "remove versions older than this many days, 1 to 3650")
+			c.keep = c.Int("max", 0, "keep at most this many versions per file, 1 to 10000")
+		}, run: (*app).adminDriveSetRetention},
 	{name: "hand-over", args: "<user>", nargs: 1, summary: "take over the own folder of a person who left: People/<user>, renamed to <user> (left <date>), passes to you",
 		example: "fluyo admin drive hand-over anna@example.com", ops: []string{"hand-over-drive-folder"},
 		run: func(a *app, ctx context.Context, c *mailCmd) error {
@@ -188,6 +220,36 @@ var adminDriveVerbs = []mailVerb{
 			_, err = fmt.Fprintln(a.out, folder+" is yours now")
 			return err
 		}},
+}
+
+func (a *app) printRetention(c *mailCmd, r drive.Retention, raw []byte, err error) error {
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	_, err = fmt.Fprintf(a.out, "Versions are kept %d days, at most %d per file; the newest version of a file always stays\n", r.Days, r.Max)
+	return err
+}
+
+func (a *app) adminDriveSetRetention(ctx context.Context, c *mailCmd) error {
+	if *c.days == 0 && *c.keep == 0 {
+		return a.usageErr(c, "give --days, --max or both")
+	}
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	r, raw, err := cl.DriveRetention(ctx)
+	if err != nil {
+		return a.printJSON(raw, err)
+	}
+	if *c.days != 0 {
+		r.Days = *c.days
+	}
+	if *c.keep != 0 {
+		r.Max = *c.keep
+	}
+	r, raw, err = cl.SetDriveRetention(ctx, r)
+	return a.printRetention(c, r, raw, err)
 }
 
 func (a *app) printFolders(c *mailCmd, fs []drive.TopFolder, raw []byte, err error) error {
