@@ -81,6 +81,9 @@ on the local instance): files, versions and the index database in `DIR`, WebDAV 
   the newest, and every version stays, so a restore can be undone the same way; it needs write
   access, and a file a program holds locked is refused. A renamed or moved file or folder takes its
   history along; a deleted file's history stays at its path, so a restore brings the file back.
+  One exception keeps Word's save by backup whole: a file renamed and then deleted within a minute,
+  while a new file exists at its old name, gives its history to that name (rename A to B, create a
+  new A, delete B: `fluyo drive versions A` lists the history); after a minute it stays at B.
   `fluyo admin drive retention` shows how long versions stay and `set-retention [--days N] [--max N]`
   changes it: versions older than the days go, and at most the max per file stay (default 365 days
   and 100). The newest version of a file that exists always stays. A new rule applies at once, and

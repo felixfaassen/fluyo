@@ -101,16 +101,17 @@ func (d *Drive) sweeper() {
 }
 
 // Prune applies the retention rule to the versions of every file, and removes the folders under
-// versions/ it leaves empty.
+// versions/ it leaves empty. It holds verMu for one file at a time, so saves go on meanwhile.
 func (d *Drive) Prune() error {
 	r, err := d.Retention()
 	if err != nil {
 		return err
 	}
-	d.verMu.Lock()
-	defer d.verMu.Unlock()
 	var dirs []string
 	err = filepath.WalkDir(d.versions, func(p string, e fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil // moved or pruned by a save meanwhile
+		}
 		if err != nil || !e.IsDir() {
 			return err
 		}
@@ -129,7 +130,10 @@ func (d *Drive) Prune() error {
 		if err != nil {
 			return err
 		}
-		if err := d.prune("/"+filepath.ToSlash(rel), r); err != nil {
+		d.verMu.Lock()
+		err = d.prune("/"+filepath.ToSlash(rel), r)
+		d.verMu.Unlock()
+		if err != nil {
 			return err
 		}
 	}
@@ -189,6 +193,8 @@ func (d *Drive) renamed(oldName, newName string, dir bool) error {
 			delete(d.movedFrom, k)
 		}
 	}
+	// A file renamed on (A → B → C) leaves B behind: a new file B deleted later owes A nothing.
+	delete(d.movedFrom, oldName)
 	d.movedFrom[newName] = moved{oldName, now}
 	if _, err := d.keepVersion(newName); err != nil {
 		return err
@@ -216,6 +222,11 @@ func (d *Drive) removed(name string) error {
 		return nil
 	}
 	if err := d.moveVersions(name, m.from); err != nil {
+		return err
+	}
+	// The rename away may have kept the old content as a version newer than the new file's; the
+	// content now at m.from becomes the newest again, so the rule never prunes it.
+	if _, err := d.keepVersion(m.from); err != nil {
 		return err
 	}
 	return d.pruneByRule(m.from)
