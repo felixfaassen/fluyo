@@ -2,12 +2,13 @@
   import { tick } from "svelte";
   import { join, type Item } from "../lib/drive";
   import { ignored } from "../lib/keys";
+  import { modal } from "../lib/modal";
   import DrivePreview from "./DrivePreview.svelte";
   import Icon from "./Icon.svelte";
 
   // Drive canvas row 1, the preview as a lightbox: the file over the dimmed list, ← → through the
   // files of the folder, full screen with the button or F, Esc or a click outside closes. The file
-  // itself is DrivePreview, so what the preview shows grows inside the frame.
+  // itself is DrivePreview, so what the preview shows grows inside the frame. On a phone a swipe steps.
   let { files, name, path, where, who, onstep, onclose }: {
     files: Item[]; name: string; path: string; where: string; who: (account: string) => string;
     onstep: (name: string) => void; onclose: () => void;
@@ -18,12 +19,41 @@
   const at = $derived(files.findIndex((f) => f.name === name));
   const item = $derived(files[at]);
 
-  // Focus moves into the lightbox and back to what opened it.
+  // Focus moves into the lightbox, and on close to the row of the file shown last; to what opened it
+  // when that row is not on the page.
+  let shown = "";
+  $effect(() => {
+    shown = name;
+  });
   $effect(() => {
     const back = document.activeElement as HTMLElement | null;
     void tick().then(() => box?.focus());
-    return () => back?.focus?.();
+    return () => {
+      // After the close the page behind is no longer inert (modal), so it takes focus again.
+      void tick().then(() => {
+        const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(shown)}"] a.name`);
+        (row ?? back)?.focus?.();
+      });
+    };
   });
+
+  // A swipe across the file steps to the next or the previous one. A PDF and a text file keep their own
+  // gestures, and a mostly vertical move is a scroll.
+  const swipe = 48;
+  let from: { x: number; y: number } | null = null;
+  function down(e: PointerEvent) {
+    from = e.pointerType === "mouse" || (e.target as Element).closest("pre, iframe, a, button") ? null : { x: e.clientX, y: e.clientY };
+  }
+  function up(e: PointerEvent) {
+    if (!from) return;
+    const dx = e.clientX - from.x, dy = e.clientY - from.y;
+    from = null;
+    if (Math.abs(dx) >= swipe && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  }
+  // Keys typed in a PDF stay in its viewer: once the pointer leaves it, the lightbox takes them again.
+  function out(e: PointerEvent) {
+    if (e.target instanceof HTMLIFrameElement && document.activeElement === e.target) box?.focus();
+  }
 
   function step(by: number) {
     if (files.length < 2) return;
@@ -51,7 +81,7 @@
 {#if item}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim lightbox" class:full onclick={(e) => e.target === e.currentTarget && onclose()} data-testid="drive-lightbox">
-    <div bind:this={box} role="dialog" aria-modal="true" aria-labelledby="lb-h" tabindex="-1" class="box card pop-in" data-full={full ? "" : undefined}>
+    <div bind:this={box} role="dialog" aria-modal="true" use:modal aria-labelledby="lb-h" tabindex="-1" class="box card pop-in" data-full={full ? "" : undefined}>
       <div class="head">
         <span class="title"><span class="label t-small">{at + 1} of {files.length} in {where}</span><h2 id="lb-h" class="name">{item.name}</h2></span>
         <span class="tools">
@@ -64,9 +94,11 @@
           <button type="button" class="icon-btn press focus" aria-label="Close the preview" aria-keyshortcuts="Escape" onclick={onclose}><Icon name="close" /></button>
         </span>
       </div>
-      {#key item.name}
-        <DrivePreview {item} path={join(path, item.name)} {where} {who} />
-      {/key}
+      <div class="swipe" onpointerdown={down} onpointerup={up} onpointercancel={() => (from = null)} onpointerout={out} data-testid="lightbox-stage">
+        {#key item.name}
+          <DrivePreview {item} path={join(path, item.name)} {where} {who} />
+        {/key}
+      </div>
       <span class="keys t-caption muted desktop-only"><kbd class="key">←</kbd><kbd class="key">→</kbd>other files<kbd class="key">F</kbd>full screen<kbd class="key">Esc</kbd>to close</span>
     </div>
   </div>
@@ -77,6 +109,7 @@
   .box { width: 100%; max-width: var(--decide-max); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6); box-shadow: var(--shadow-dialog); outline: none; }
   .full { padding: 0; }
   .full .box { max-width: none; border-radius: 0; border: 0; }
+  .swipe { flex: 1; min-height: 0; display: flex; touch-action: pan-y; }
   .head { display: flex; align-items: flex-start; gap: var(--space-3); }
   .title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
   .label { font-weight: var(--ui-weight); color: var(--label); }

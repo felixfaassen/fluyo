@@ -268,9 +268,28 @@ test("Drive: the preview opens as a lightbox, steps with the arrows, goes full s
   await lb.getByTestId("lightbox-full").click();
   await expect(lb).not.toHaveAttribute("data-full", "");
 
+  // Tab stays inside: the page behind is inert while the lightbox is open.
+  const inside = () => page.evaluate(() => !!document.activeElement?.closest("[role=dialog]"));
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press("Tab");
+    expect(await inside()).toBe(true);
+  }
+  await page.keyboard.press("Shift+Tab");
+  expect(await inside()).toBe(true);
+  expect(await page.getByTestId("drive-list").evaluate((el) => !!el.closest("[inert]"))).toBe(true);
+
   await page.keyboard.press("Escape");
   await expect(lb).toHaveCount(0);
   await expect(names.filter({ hasText: /^notes\.txt$/ })).toBeFocused();
+  expect(await page.getByTestId("drive-list").evaluate((el) => !!el.closest("[inert]"))).toBe(false);
+
+  // Opened from the More menu and stepped on, it gives focus to the row of the file shown last.
+  await page.getByLabel("More for notes.txt").click();
+  await page.getByRole("menuitem", { name: "Preview" }).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(lb.getByRole("heading")).toHaveText(/^offer-havenkwartier \(conflict/);
+  await page.keyboard.press("Escape");
+  await expect(names.filter({ hasText: /^offer-havenkwartier \(conflict/ })).toBeFocused();
 
   await names.filter({ hasText: /^facade\.png$/ }).click();
   await page.getByTestId("drive-lightbox").click({ position: { x: 5, y: 5 } });
@@ -317,6 +336,11 @@ test("Drive: a folder goes after a confirmation that counts what is in it, and s
   await page.getByRole("menuitem", { name: "Delete" }).click();
   const dlg = page.getByRole("alertdialog");
   await expect(dlg).toContainText("Drawings, with the 3 items in it, disappear for everyone in projects");
+  // The shared modal helper: Tab wraps between Delete and Keep it.
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest("[role=alertdialog]"))).toBe(true);
+  }
   await dlg.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Deleted Drawings." })).toBeVisible();
   expect([...d.nodes.keys()].some((k) => k.startsWith("/Projects/Havenkwartier/Drawings"))).toBe(false);
@@ -343,4 +367,33 @@ test("Drive: a folder upload carries on past a file the drive refuses, and stops
   await dropFolder(page, { name: "Permits", children: [{ name: "a.txt", body: "a" }] });
   await expect(tray).toContainText("A file named Permits is already in Havenkwartier, so the folder can't be made there.");
   expect(d.requests.some((r) => r.startsWith("part /Projects/Havenkwartier/Permits/"))).toBe(false);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("Drive: a swipe across the lightbox steps through the files; a vertical move and a text file do not", async ({ page }) => {
+    await open(page, "/drive/Projects/Havenkwartier");
+    await page.getByTestId("drive-list").locator("a.name", { hasText: /^facade\.png$/ }).click();
+    const lb = page.getByRole("dialog");
+    await expect(lb.getByRole("heading")).toHaveText("facade.png");
+    const swipe = (dx: number, dy: number) =>
+      page.getByTestId("lightbox-stage").evaluate((el, [dx, dy]) => {
+        const at = (type: string, x: number, y: number) => el.dispatchEvent(new PointerEvent(type, { pointerType: "touch", clientX: x, clientY: y, bubbles: true }));
+        at("pointerdown", 200, 300);
+        at("pointerup", 200 + dx, 300 + dy);
+      }, [dx, dy] as const);
+    await swipe(-120, 10);
+    await expect(lb.getByRole("heading")).toHaveText("notes.txt");
+    // On the text the swipe is the text's own.
+    await page.getByTestId("text-preview").evaluate((el) => {
+      el.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", clientX: 300, clientY: 300, bubbles: true }));
+      el.dispatchEvent(new PointerEvent("pointerup", { pointerType: "touch", clientX: 100, clientY: 300, bubbles: true }));
+    });
+    await expect(lb.getByRole("heading")).toHaveText("notes.txt");
+    await swipe(120, -5);
+    await expect(lb.getByRole("heading")).toHaveText("facade.png");
+    await swipe(-60, 140);
+    await expect(lb.getByRole("heading")).toHaveText("facade.png");
+  });
 });
