@@ -743,6 +743,21 @@ func unanswered(e jsEvent, me []string) bool {
 	return false
 }
 
+// notInvited says why the user cannot answer e: when the invitation went to a group the user is
+// in, it names the group, because a group's invitation is the group's to answer.
+func (c *Calendar) notInvited(ctx context.Context, e jsEvent) error {
+	others, err := c.c.OtherAddresses(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range e.Participants {
+		if others[p.email()] {
+			return fmt.Errorf("%w: this invitation went to %s, a group you are in, so it is the group's to answer; ask the organizer to invite you by your own address", ErrInvalid, p.email())
+		}
+	}
+	return fmt.Errorf("%w: you are not invited to this event", ErrInvalid)
+}
+
 // Respond answers an invitation in the user's own calendar; the organizer's copy follows.
 func (c *Calendar) Respond(ctx context.Context, id, status string) (Event, error) {
 	if !slices.Contains(Statuses, status) {
@@ -763,7 +778,7 @@ func (c *Calendar) Respond(ctx context.Context, id, status string) (Event, error
 		}
 	}
 	if key == "" {
-		return Event{}, fmt.Errorf("%w: you are not invited to this event", ErrInvalid)
+		return Event{}, c.notInvited(ctx, e)
 	}
 	_, local := c.split(id)
 	if _, err := c.set(ctx, "CalendarEvent/set", "event", map[string]any{"accountId": acct, "sendSchedulingMessages": true,

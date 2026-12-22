@@ -154,7 +154,7 @@ func (m *Mail) sender(ctx context.Context) (identity, error) {
 			return i, nil
 		}
 	}
-	return identity{}, fmt.Errorf("%w: no sending identity has the account's own address %s", jmap.ErrServer, own)
+	return identity{}, fmt.Errorf("%w: no sending identity has the account's own address %s; recreate the identity for %s in the mail client it was removed from, or ask an administrator to", jmap.ErrServer, own, own)
 }
 
 // submit sends d; atts are attachments already in the account (a forward's), by blob id, sent

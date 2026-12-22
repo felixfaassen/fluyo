@@ -295,9 +295,12 @@ can be a group's. Without an identity for the own address, sending fails with an
 goes out. Every surface (API, CLI, MCP, web) goes through the same `mail` function. Wherever Fluyo
 lists a person's own addresses (a reply to everyone and the people to suggest leave them out; the
 calendar's own addresses decide who organises and who is invited), the group addresses are left out:
-a group shows in its members' session as an account named by its primary address. A group's
-aliases and its addresses on a domain's other names are not in the session, so those lists still
-count them as the person's own; sending is exact either way.
+a group shows in its members' session as an account named by its primary address. An invitation
+that went to such a group is the group's to answer, and answering it names the group. The known
+limit is [#121](https://github.com/felixfaassen/fluyo/issues/121): a group's aliases and its
+addresses on a domain's other names are not in the session, so those lists still count them as the
+person's own (sending is exact either way), and Stalwart stores the calendar's identities once, so
+after a rename or a newly joined group the calendar lags behind the mail.
 
 Files go up first with `upload-attachment` (the raw file as the request body) and are sent by the
 blob id it returns. The limit is the mail server's own, `maxSizeUpload` in Stalwart's JMAP session
