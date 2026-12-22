@@ -35,6 +35,9 @@
   main .story-page .actions { flex-direction: column; align-items: stretch; text-align: center; }
   main .story-page .actions .btn-primary { justify-content: center; }
   main .story-page .hide { margin: 0 auto; }
+  /* The drive (Drive canvas row 1): a row is the checkbox, the tile, the name with its date and size, and More. */
+  main .listing .row { grid-template-columns: var(--space-6) var(--avatar-xl) minmax(0, 1fr) var(--control-m); }
+  main .listing .headrow { display: none; }
   /* The booking page for visitors (Calendar canvas row 5): the frame of a phone, the card's padding smaller. */
   .book-ground { padding: var(--space-6) var(--space-4) var(--space-8) !important; }
   .book-box { padding: var(--space-5) var(--space-4) !important; }

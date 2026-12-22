@@ -76,7 +76,7 @@ type DriveUpload struct {
 
 type driveEntries struct {
 	Body struct {
-		Items  []drive.Item `json:"items" doc:"By name"`
+		Items  []drive.Item       `json:"items" doc:"By name"`
 		Access drive.FolderAccess `json:"access" doc:"What you may do in this folder, and the groups that open it"`
 	}
 }

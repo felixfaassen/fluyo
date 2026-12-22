@@ -62,24 +62,27 @@ Each row maps to the issues that build it.
 
 | Row on the Drive canvas | Issues |
 | --- | --- |
-| 1. The drive in the browser (was row 26) | #127: All folders, a folder, upload, rename, move, delete, preview; Open in Word is #126 |
+| 1. The drive in the browser (was row 26) | #127: All folders, a folder, upload, rename, move, delete, preview, Open in Word over WebDAV; a choice between an editor in the browser and the desktop program is #142 |
 | 2. Versions (was row 27) | #128: every save a version, restore one |
 | 3. Tags, fields and search (was row 28) | #129: classification, tags and fields, and search over names, contents, tags and fields |
 | 4. Links outside Bakker Advies (was row 29) | #130: a link to a file or folder with an end date and an optional password, Shared links |
-| 5. Admin: the drive (was row 30) | #124: top-level folders and their groups, own folders, locks; #128: how long versions stay; #130: the link policy |
+| 5. Admin: the drive (was row 30) | #124: top-level folders and their groups, own folders, locks; #127: the section on the Admin page; #128: how long versions stay; #130: the link policy |
 | 6. Drive on your computer (was row 31) | #126: the mount, app passwords per device |
-| 7. Drive states (was row 32) | #124: locks, conflict copies, a folder that closed; #127: empty and error |
+| 7. Drive states (was row 32) | #124: locks, conflict copies, a folder that closed; #127: the states in the web app |
 
-Build the Drive rows from their frames on the canvas; this page carries no exports of them.
+Rows 1, 5 and 7 are built (#127); see [The Drive canvas](#the-drive-canvas) for them as built.
+Build the other rows from their frames on the canvas.
 
 ### The sidebar
 
-The drive review changed the sidebar on the canvases. This is approved design that the web app does
-not follow yet; #127 builds it:
+The drive review changed the sidebar on the canvases, and the web app follows it (#127):
 
-- **Actions and Find are gone.** Board sits under Plan, beside Calendar and Contacts.
-- **Files is now Attachments**, under Piles, followed by Archive, Trash and Drafts.
-- **Drive** is a group of its own with All folders, your own folder and Shared links.
+- **Actions and Find are gone.** Board sits under Plan, beside Calendar and Contacts, as an entry
+  for a later release.
+- **Files is now Attachments**, under Piles, followed by Archive, Trash and Drafts. Its address is
+  `/attachments`; `/files` leads there.
+- **Drive** is a group of its own with All folders, your own folder (Your folder) and Shared links,
+  the last an entry for a later release (#130).
 
 ## The Mail canvas
 
@@ -455,6 +458,85 @@ confirmation that it is in both calendars. A time that filled up since the mail 
 the rest to pick. In Fluyo's own web mail the mail shows a card with each time, whether your own
 calendar is free then, and Book. Moving a booked time goes by replying; suggestions from the
 assistant and holds on the times are later.
+
+## The Drive canvas
+
+### 1. The drive in the browser (was row 26)
+
+Drive in the sidebar opens All folders: the top-level folders open to you. Your folder opens
+`People/<you>`. A folder lists its folders first, then its files by name, each with when it changed
+and its size (or what a folder holds); the head says who opens it (Open to projects, Only you).
+Where you may write, New folder and Upload sit in the head, and the rows have checkboxes: the
+selection bar offers Download, Move, Rename and Delete, and each row's More menu the same. New
+folder and Rename work in place (↵ makes it, Esc stops). Upload takes files from the button or
+dropped on the list and sends each in parts, so a dropped connection carries on where it stopped;
+the tray shows each file's progress. Move picks a folder from the tree and says who gains and who
+loses access before the items go; Undo brings them back. Delete asks first and names who loses the
+items. A click on a file opens the preview beside the list: a picture, the start of a text file, a
+PDF, or for an Office file Open in Word (Excel, PowerPoint), which opens it from the drive in the
+desktop program and saves back there. A folder of 10,000 files draws only the rows near the screen.
+j and k walk the rows.
+
+Left out until their issues: Share link and Shared links (#130), the Versions tab and Details with
+tags and fields (#128, #129), the search field in the head (#129), and Move into a group's folder
+from your own folder in one step. Download takes files; a folder downloads from a mounted drive.
+
+![Drive row 1. All folders](images/design/row-26-the-drive-all-folders.png)
+
+![Drive row 1. A folder](images/design/row-26-the-drive-a-folder.png)
+
+![Drive row 1. A folder in dark](images/design/row-26-the-drive-a-folder-in-dark.png)
+
+![Drive row 1. A Word file](images/design/row-26-the-drive-a-word-file.png)
+
+![Drive row 1. A Word file in dark](images/design/row-26-the-drive-a-word-file-in-dark.png)
+
+![Drive row 1. New folder](images/design/row-26-the-drive-new-folder.png)
+
+![Drive row 1. Upload](images/design/row-26-the-drive-upload.png)
+
+![Drive row 1. Dropping files](images/design/row-26-the-drive-drop.png)
+
+![Drive row 1. Move](images/design/row-26-the-drive-move.png)
+
+![Drive row 1. Move in dark](images/design/row-26-the-drive-move-in-dark.png)
+
+![Drive row 1. Delete](images/design/row-26-the-drive-delete.png)
+
+![Drive row 1. Your folder](images/design/row-26-the-drive-your-folder.png)
+
+![Drive row 1. On a phone](images/design/row-26-the-drive-on-a-phone.png)
+
+### 5. Admin: the drive (was row 30)
+
+The Admin page has a Drive section, loaded as a chunk of its own: the top-level folders with the
+groups that open each and whether links outside are allowed from it, New top-level folder and Edit
+for each; the folders of people who left, with Take it over; and the files locked now, with Break
+the lock. Links outside is kept per folder and takes effect with links (#130); how long versions
+stay is #128.
+
+![Drive row 5. Admin](images/design/row-30-admin-the-drive.png)
+
+![Drive row 5. Admin in dark](images/design/row-30-admin-the-drive-in-dark.png)
+
+![Drive row 5. Locks](images/design/row-30-admin-the-drive-locks.png)
+
+### 7. Drive states (was row 32)
+
+A file someone has open carries their name in the list and in the preview; a conflict copy sits
+beside its original with a banner that offers Download both and Delete the copy. A folder closed to
+you says so and leads to your own folder; an empty folder asks for files to be dropped; a folder
+that did not load offers Try again with the request id.
+
+![Drive row 7. A locked file and a conflict copy](images/design/row-32-drive-states-locked-and-conflict.png)
+
+![Drive row 7. Empty](images/design/row-32-drive-states-empty.png)
+
+![Drive row 7. A folder closed to you](images/design/row-32-drive-states-closed.png)
+
+![Drive row 7. A folder closed to you in dark](images/design/row-32-drive-states-closed-in-dark.png)
+
+![Drive row 7. Not loaded](images/design/row-32-drive-states-error.png)
 
 ## Tokens: one source
 

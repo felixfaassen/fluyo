@@ -1,0 +1,171 @@
+import { expect, test, type Page } from "@playwright/test";
+import { Drive } from "./drive-stub";
+
+async function open(page: Page, path = "/drive") {
+  const d = new Drive();
+  await d.install(page);
+  await page.goto(path);
+  return d;
+}
+
+test("Drive: All folders lists the top-level folders; the sidebar holds All folders and Your folder", async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole("heading", { level: 1, name: "All folders" })).toBeVisible();
+  const list = page.getByTestId("drive-list");
+  await expect(list.getByRole("link")).toHaveText(["Archive", "Projects", "Sales"]);
+  await expect(page.getByTestId("upload")).toHaveCount(0);
+  const side = page.getByRole("navigation", { name: "Mail" });
+  await expect(side.getByRole("link", { name: "All folders" })).toHaveAttribute("aria-current", "page");
+  await expect(side.getByRole("link", { name: "Attachments" })).toBeVisible();
+  await side.getByRole("link", { name: "Your folder" }).click();
+  await expect(page).toHaveURL(/\/drive\/People\/noor%40x\.test$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Your folder" })).toBeVisible();
+  await expect(page.getByText("Only you", { exact: true })).toBeVisible();
+});
+
+test("Drive: a folder shows its groups, a lock and a conflict copy; a click opens the preview", async ({ page }) => {
+  await open(page, "/drive/Projects/Havenkwartier");
+  await expect(page.getByRole("heading", { level: 1, name: "Havenkwartier" })).toBeVisible();
+  await expect(page.getByText("Open to projects")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Where you are" }).getByRole("link")).toHaveText(["Drive", "Projects"]);
+  const names = page.getByTestId("drive-list").locator("a.name");
+  await expect(names).toHaveText(["Drawings", "facade.png", "notes.txt", "offer-havenkwartier (conflict ben@x.test 2026-12-22 10.31 UTC).docx", "offer-havenkwartier.docx", "site-plan.pdf"]);
+  await expect(page.getByText("daan has it open")).toBeVisible();
+  await expect(page.getByTestId("conflict-banner")).toContainText("A conflict copy of offer-havenkwartier.docx");
+
+  await names.filter({ hasText: /^notes\.txt$/ }).click();
+  await expect(page.getByTestId("text-preview")).toContainText("The quay wall goes first.");
+  await names.filter({ hasText: /^offer-havenkwartier\.docx$/ }).click();
+  const pv = page.getByTestId("drive-preview");
+  await expect(pv.getByTestId("open-in-office")).toHaveText("Open in Word");
+  await expect(pv.getByTestId("open-in-office")).toHaveAttribute("href", /^ms-word:ofe\|u\|http:\/\/[^/]+\/dav\/drive\/Projects\/Havenkwartier\/offer-havenkwartier\.docx$/);
+  await expect(pv).toContainText("daan@x.test has it open");
+  await pv.getByRole("button", { name: "Close the preview" }).click();
+  await expect(pv).toHaveCount(0);
+
+  await names.filter({ hasText: "Drawings" }).click();
+  await expect(page).toHaveURL(/\/drive\/Projects\/Havenkwartier\/Drawings$/);
+  await expect(page.getByText("Nothing in Drawings yet")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload files" })).toBeVisible();
+});
+
+test("Drive: a new folder and a rename happen in place; ↵ saves and Esc stops", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  await page.getByTestId("new-folder").click();
+  await page.getByTestId("drive-edit").fill("Permits");
+  await page.getByTestId("drive-edit").press("Enter");
+  await expect(page.getByTestId("drive-list").locator("a.name").first()).toHaveText("Drawings");
+  await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "Permits" })).toBeVisible();
+  expect(d.requests).toContain("MKCOL /Projects/Havenkwartier/Permits");
+
+  await page.getByTestId("new-folder").click();
+  await page.getByTestId("drive-edit").fill("Drawings");
+  await page.getByTestId("drive-edit").press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Something by that name is already there. Pick another name.");
+  await page.getByTestId("drive-edit").press("Escape");
+  await expect(page.getByTestId("drive-edit")).toHaveCount(0);
+
+  await page.getByLabel("More for site-plan.pdf").click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await expect(page.getByTestId("drive-edit")).toBeFocused();
+  await page.getByTestId("drive-edit").fill("site-plan-v2.pdf");
+  await page.getByTestId("drive-edit").press("Enter");
+  await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "site-plan-v2.pdf" })).toBeVisible();
+  expect(d.requests).toContain("MOVE /Projects/Havenkwartier/site-plan.pdf");
+});
+
+test("Drive: Move says who gains and loses access, and Undo brings the file back", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  await page.getByRole("checkbox", { name: "Select site-plan.pdf" }).check();
+  await expect(page.getByTestId("drive-selection")).toContainText("1 selected");
+  await page.getByTestId("drive-selection").getByRole("button", { name: "Move" }).click();
+  const dlg = page.getByTestId("move-dialog");
+  await expect(dlg.getByRole("heading", { name: "Move site-plan.pdf" })).toBeVisible();
+  await dlg.getByRole("button", { name: "Sales", exact: true }).click();
+  await expect(dlg.getByRole("status")).toHaveText("In Sales they are open to the sales group instead of projects.");
+  await dlg.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(dlg.getByRole("status")).toContainText("You can only read in Archive.");
+  await expect(dlg.getByTestId("move-confirm")).toBeDisabled();
+  await dlg.getByRole("button", { name: "Sales", exact: true }).click();
+  await dlg.getByTestId("move-confirm").click();
+  await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "site-plan.pdf" })).toHaveCount(0);
+  expect(d.nodes.has("/Sales/site-plan.pdf")).toBe(true);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "site-plan.pdf" })).toBeVisible();
+});
+
+test("Drive: Delete asks first and names who loses the file; the conflict copy goes from its banner", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  await page.getByLabel("More for Drawings").click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const dlg = page.getByRole("alertdialog");
+  await expect(dlg).toContainText("disappear for everyone in projects");
+  await dlg.getByRole("button", { name: "Keep it" }).click();
+  expect(d.nodes.has("/Projects/Havenkwartier/Drawings")).toBe(true);
+
+  await page.getByTestId("conflict-banner").getByRole("button", { name: "Delete the copy" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByTestId("conflict-banner")).toHaveCount(0);
+  expect([...d.nodes.keys()].some((k) => k.includes("(conflict"))).toBe(false);
+});
+
+test("Drive: Upload sends a large file in parts and shows it in the tray and the list", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  const big = 9 * 1024 * 1024;
+  // The files are made in the page: a 9 MiB file goes in two parts, an empty one with one WebDAV PUT.
+  await page.getByTestId("upload-input").evaluate((input: HTMLInputElement, n) => {
+    const t = new DataTransfer();
+    t.items.add(new File([new Uint8Array(n)], "survey.zip"));
+    t.items.add(new File([], "empty.txt"));
+    input.files = t.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, big);
+  const tray = page.getByTestId("upload-tray");
+  await expect(tray.getByRole("status")).toHaveText("Uploaded 2 files to Havenkwartier");
+  await expect(page.getByTestId("drive-list").locator(".chip.new")).toHaveCount(2);
+  expect(d.requests.filter((r) => r.startsWith("part /Projects/Havenkwartier/survey.zip"))).toEqual(["part /Projects/Havenkwartier/survey.zip 0", `part /Projects/Havenkwartier/survey.zip ${8 * 1024 * 1024}`]);
+  expect(d.requests).toContain("PUT /Projects/Havenkwartier/empty.txt");
+  expect(d.nodes.get("/Projects/Havenkwartier/survey.zip")?.size).toBe(big);
+});
+
+test("Drive: dragging files over the list shows where they go", async ({ page }) => {
+  await open(page, "/drive/Projects/Havenkwartier");
+  const dt = await page.evaluateHandle(() => {
+    const t = new DataTransfer();
+    t.items.add(new File(["a"], "a.txt"));
+    return t;
+  });
+  await page.getByTestId("drive-list").dispatchEvent("dragenter", { dataTransfer: dt });
+  await expect(page.getByTestId("drop-overlay")).toContainText("Drop to upload 1 files to Havenkwartier");
+});
+
+test("Drive: a folder of 10,000 files draws only the rows near the screen and scrolls through all of them", async ({ page }) => {
+  const d = new Drive();
+  d.dir("/Projects/Scans", 10);
+  for (let i = 1; i <= 10_000; i++) d.file(`/Projects/Scans/scan-${String(i).padStart(5, "0")}.pdf`, 120_000, i);
+  await d.install(page);
+  await page.goto("/drive/Projects/Scans");
+  await expect(page.getByText("10,000 items").first()).toBeVisible();
+  const rows = page.getByTestId("drive-row");
+  await expect(rows.first()).toContainText("scan-00001.pdf");
+  expect(await rows.count()).toBeLessThan(200);
+  const t0 = Date.now();
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "scan-10000.pdf" })).toBeInViewport({ timeout: 200 });
+  }).toPass({ timeout: 2000 });
+  expect(Date.now() - t0).toBeLessThan(2000);
+  expect(await rows.count()).toBeLessThan(200);
+  await expect(page.getByTestId("drive-range")).toContainText(/to scan-\d+\.pdf of 10,000\./);
+});
+
+test("Drive: the states — a folder closed to you, a missing folder, an error with Try again", async ({ page }) => {
+  await open(page, "/drive/Closed");
+  await expect(page.getByRole("heading", { name: "Closed is closed to you" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to your own folder" })).toHaveAttribute("href", "/drive/People/noor%40x.test");
+  await page.goto("/drive/Gone");
+  await expect(page.getByRole("heading", { name: "Gone is not there" })).toBeVisible();
+  await page.goto("/drive/Broken");
+  await expect(page.getByRole("heading", { name: "Broken did not load" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});

@@ -736,13 +736,15 @@ the audit log and in one overview, where the admin or the owner can withdraw it.
 | Conflict copy | A `PUT`, or a `MOVE` onto a file, without the lock token on a locked file is kept beside it as `name (conflict <user name> <date time> UTC).ext` and answers 201, so a client that ignores locks (rclone's mount) overwrites nothing. The stem is shortened so the name fits in 255 bytes; when no name is free, or the file system cannot say, the write is refused with 423 as any write onto a locked file |
 | Copy | A `COPY` reads its source and writes its destination: a reader copies a file into a folder they write |
 | Removing a folder | The admin removes only an empty top-level folder, and the versions of the files once in it go with it: a folder made later under the same name, for other groups, starts without them |
-| Audit | Every write over WebDAV is an entry in the writer's audit log (client `webdav`); the JSON operations are audited like every API call |
+| Audit | Every write over WebDAV is an entry in the writer's audit log (client `webdav`, or `web` for the web app); the JSON operations are audited like every API call |
+| The web app | The browser lists folders with the JSON API (each entry with its lock holder, and the folder's groups and whether the person may write) and writes over WebDAV at `/dav/drive/` with its session cookie, so a write from the browser takes the same locks, conflict copies, versions and audit as one from Word. A cookie write needs the `Fluyo-Client: web` header, the same guard as the API's. Files are served with `X-Content-Type-Options: nosniff` and a `sandbox` Content-Security-Policy (a PDF excepted, which the browser's viewer opens), so an HTML file someone uploads cannot run in Fluyo's origin |
+| Uploads in parts | The web app sends a file in parts of at most 8 MiB (`PUT /api/v1/drive/upload?path&size&offset`). The parts collect in the drive's `tmp`, keyed by person, path and size, for a day; `GET` on the same address says how much arrived, so a dropped connection carries on from there. The last part writes the file through the WebDAV handler, so a locked file gets its conflict copy and the save its version. An empty file goes with one WebDAV `PUT` |
 | Volume | `fluyo-drive`, created only when the drive is switched on (`deploy/drive/`) |
 | Versions | Each save keeps the previous content as a hard link; a renamed folder takes its files' versions along; list and restore in web, CLI and API |
 | Tags and metadata | Stored in the index database beside the files |
 | Search | A full-text index over names, content, tags and metadata, updated on every change |
 | Change feed | Every change is an event; agents, ingestion pipelines and the web UI follow the same feed |
-| Browser editing | `fluyo serve` is the WOPI host for Collabora |
+| Browser editing | `fluyo serve` is the WOPI host for Collabora. Until then Open in Word opens an Office file in the desktop program over WebDAV (`ms-word:ofe\|u\|<address>`); `openInDesktop` in `web/src/lib/drive.ts` is the one place that decides it |
 
 **Reaching the drive.**
 

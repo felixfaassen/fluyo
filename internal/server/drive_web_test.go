@@ -114,7 +114,9 @@ func TestDriveUploadInParts(t *testing.T) {
 		t.Fatalf("LOCK: %d", rec.Code)
 	}
 	rec := part("/Clients/report.txt", "new", 3, 0)
-	var got struct{ Done struct{ Path, ConflictOf string } }
+	var got struct {
+		Done struct{ Path, ConflictOf string }
+	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &got)
 	if rec.Code != 200 || got.Done.ConflictOf != "/Clients/report.txt" || !strings.Contains(got.Done.Path, "(conflict bob@x.test ") {
 		t.Fatalf("onto a locked file: %d %s", rec.Code, rec.Body)

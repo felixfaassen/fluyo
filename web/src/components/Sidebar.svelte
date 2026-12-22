@@ -5,9 +5,10 @@
   import Icon from "./Icon.svelte";
   import NavItem from "./NavItem.svelte";
 
-  // active is a stream, archive, trash or the id of an open folder.
+  // active is a stream, archive, trash, the id of an open folder, or a page: drive, drive-mine, attachments.
   let { active, onlogout }: { active: string; onlogout: () => void } = $props();
   const made = $derived(folders.items.filter((f) => !f.role));
+  const mine = $derived(`/drive/People/${encodeURIComponent(session.user.toLowerCase())}`);
 
   const count = (s: Stream) => lists[s].items.length;
   const unread = $derived(lists.inbox.items.filter((m) => m.unread).length);
@@ -34,6 +35,10 @@
       <NavItem href="/stream/toreply" icon="toreply" label="To reply" current={active === "toreply"} count={count("toreply")} />
       <NavItem href="/stream/keep" icon="keep" label="Keep" current={active === "keep"} count={count("keep")} />
       <NavItem href="/stream/remind" icon="remind" label="Remind me" current={active === "remind"} count={count("remind")} />
+      <NavItem href="/attachments" icon="attach" label="Attachments" current={active === "attachments"} />
+      <NavItem href="/stream/archive" icon="archive" label="Archive" current={active === "archive"} />
+      <NavItem href="/stream/trash" icon="trash" label="Trash" current={active === "trash"} />
+      <NavItem href="/drafts" icon="drafts" label="Drafts" current={active === "drafts"} count={drafts.items.length} />
     </div>
   </div>
 
@@ -42,16 +47,17 @@
     <div class="items">
       <NavItem href="/calendar" icon="calendar" label="Calendar" current={active === "calendar"} count={invites.count} />
       <NavItem href="/contacts" icon="contacts" label="Contacts" current={active === "contacts"} />
+      <NavItem icon="board" label="Board" />
     </div>
   </div>
 
+  <!-- The drive: All folders and your own; the top-level folders are listed on the page, so the sidebar keeps its size. -->
   <div class="group">
-    <span class="section-title label">Find</span>
+    <span class="section-title label">Drive</span>
     <div class="items">
-      <NavItem href="/files" icon="attach" label="Files" current={active === "files"} />
-      <NavItem href="/stream/archive" icon="archive" label="Archive" current={active === "archive"} />
-      <NavItem href="/stream/trash" icon="trash" label="Trash" current={active === "trash"} />
-      <NavItem href="/drafts" icon="drafts" label="Drafts" current={active === "drafts"} count={drafts.items.length} />
+      <NavItem href="/drive" icon="folder" label="All folders" current={active === "drive"} />
+      <NavItem href={mine} icon="folder" label="Your folder" current={active === "drive-mine"} />
+      <NavItem icon="link" label="Shared links" />
     </div>
   </div>
 

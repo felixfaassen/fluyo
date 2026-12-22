@@ -198,7 +198,8 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** One API call with the session cookie and Fluyo-Client: web; a page chunk with its own calls (the drive) uses it too. */
+export async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Fluyo-Client", "web");
   headers.set("Accept", "application/json");

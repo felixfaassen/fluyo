@@ -19,7 +19,7 @@ var locksBucket = []byte("locks")
 type lock struct {
 	Details webdav.LockDetails `json:"details"`
 	User    string             `json:"user"`
-	Expiry  time.Time          `json:"expiry"` // zero: the lock of one request in flight, held in memory
+	Expiry  time.Time          `json:"expiry"`         // zero: the lock of one request in flight, held in memory
 	Since   time.Time          `json:"since,omitzero"` // when the client took it; a refresh keeps it
 }
 
