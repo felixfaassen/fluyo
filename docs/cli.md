@@ -94,7 +94,9 @@ on the local instance): files, versions and the index database in `DIR`, WebDAV 
   1 MB read size), FUSE on Linux (package `fuse3`), WinFsp on Windows (install it from
   <https://winfsp.dev/rel/> or with `winget install WinFsp.WinFsp`; without it the command says
   so). Files stream on demand into a local cache, 10 GB by default (`--cache-max-size`), which
-  drops the oldest unused files first. It signs in with the token of `fluyo login`: rclone runs
+  drops the oldest unused files first. A saved file uploads about 5 seconds after it is closed; one
+  still waiting when Ctrl-C unmounts stays in the cache and uploads at the next mount. It signs in
+  with the token of `fluyo login`: rclone runs
   `fluyo drive token`, which prints the access token and refreshes it, at the start and again on a
   401, so a mount outlives the hour an access token lasts. On a machine without `fluyo login`,
   `--user U` signs in as `U` with an app password in `FLUYO_DRIVE_PASSWORD`.
