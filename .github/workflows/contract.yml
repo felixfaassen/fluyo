@@ -47,12 +47,24 @@ jobs:
       - run: make image
       - name: Install on the clean cluster
         run: ./fluyo upgrade --yes --context kind-fluyo
-      # A second run makes no second group and changes no membership (docs/deploy.md, "Groups for everyone").
-      - name: Install again changes no group
+      # The install's membership with real people (docs/deploy.md, "Groups for everyone"): felix is in
+      # --admins, noor is not but starts in calendars and in a third group. The next run adds both to
+      # everyone, felix to calendars, takes noor out of calendars and leaves the third group.
+      - name: Add people between installs
+        run: sh contract/install-members.sh seed --context kind-fluyo
+      - name: Install again adds the people by patch
         run: |
-          ./fluyo upgrade --yes --context kind-fluyo | tee "$RUNNER_TEMP/again.log"
-          grep -q '^unchanged: group members' "$RUNNER_TEMP/again.log"
-          ! grep -E '^(created|changed): (group |secret/fluyo-groups)' "$RUNNER_TEMP/again.log"
+          ./fluyo upgrade --yes --context kind-fluyo | tee "$RUNNER_TEMP/second.log"
+          grep -qx 'changed: group members of 2 accounts' "$RUNNER_TEMP/second.log"
+          ! grep -E '^(created|changed): (group |secret/fluyo-groups)' "$RUNNER_TEMP/second.log"
+          sh contract/install-members.sh check --context kind-fluyo
+      # A third run makes no second group and changes nothing.
+      - name: Install a third time changes nothing
+        run: |
+          ./fluyo upgrade --yes --context kind-fluyo | tee "$RUNNER_TEMP/third.log"
+          grep -qx 'unchanged: group members' "$RUNNER_TEMP/third.log"
+          ! grep -E '^(created|changed): (group |secret/fluyo-groups)' "$RUNNER_TEMP/third.log"
+          sh contract/install-members.sh check --context kind-fluyo
       - name: Contract tests
         env:
           FLUYO_CONTEXT: kind-fluyo
