@@ -473,14 +473,18 @@ button or dropped on the list and sends each in parts, so a dropped connection c
 stopped; the tray shows each file's progress. A folder, dropped or picked with Upload folder, makes
 its tree in the current folder and sends its files the same way, with one row in the tray over all
 its files; a folder already there by that name takes the files in, and a file by the same name gets
-a new version, as with a single upload. Move picks a folder from the tree and says who gains and who
+a new version, as with a single upload. A file the drive refuses (a name with `?` or `:`) is left out
+and the rest go on, and the row names what did not go in; a file in the way of one of its folders
+stops it. Move picks a folder from the tree and says who gains and who
 loses access before the items go; Undo brings them back. Delete asks first and names who loses the
 items; for a folder it counts what goes with it, all the way down, and a folder with a file open in
 a program below it stays, with a message naming the file and who has it open. A click on a file
 opens the preview as a lightbox over the dimmed list: a picture, the start of a text file, a PDF,
 or for an Office file Open in Word (Excel, PowerPoint), which opens it from the drive in the desktop
 program and saves back there. ← and → step through the files of the folder, F or the button
-toggles full screen, and Esc or a click outside closes it; on a phone it fills the screen. A folder
+toggles full screen, and Esc or a click outside closes it; on a phone it fills the screen and a
+swipe steps. Like every dialog, it keeps focus to itself while open, and on close focus goes to the
+row of the file shown last. A folder
 of 10,000 files draws only the rows near the screen. j and k walk the rows.
 
 Left out until their issues: Share link and Shared links (#130), the Versions tab and Details with
