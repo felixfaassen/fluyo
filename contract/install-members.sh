@@ -18,16 +18,21 @@ load_secret stalwart-admin
 ADM=$TMP/stalwart-admin.netrc
 EVERYONE=$(k get secret fluyo-groups -o 'jsonpath={.data.everyone}' | base64 -d)
 
-accounts() { jmap "$ADM" '[["x:Account/get",{},"0"]]' | jq -c '.methodResponses[0][1].list'; }
+# jmap dies on a failed request; in a pipe its failure would be lost, so each answer is kept first.
+accounts() {
+  r=$(jmap "$ADM" '[["x:Account/get",{},"0"]]')
+  printf '%s' "$r" | jq -c '.methodResponses[0][1].list'
+}
 id_of() { printf '%s' "$1" | jq -r --arg n "$2" '[.[] | select(.name == $n) | .id][0] // empty'; }
 
 case $mode in
 seed)
-  a=$(accounts)
+  a=$(accounts) || exit 1
   cal=$(id_of "$a" calendars)
   [ -n "$cal" ] || die "group calendars is missing; run the install first"
-  d=$(jmap "$ADM" '[["x:Domain/get",{"properties":["name"]},"0"]]' |
-    jq -r --arg d "$DOMAIN" '.methodResponses[0][1].list[] | select(.name == $d) | .id')
+  r=$(jmap "$ADM" '[["x:Domain/get",{"properties":["name"]},"0"]]')
+  d=$(printf '%s' "$r" | jq -r --arg d "$DOMAIN" '.methodResponses[0][1].list[] | select(.name == $d) | .id')
+  [ -n "$d" ] || die "domain $DOMAIN not found"
   r=$(jmap "$ADM" "$(jq -nc --arg d "$d" '[["x:Account/set",{"create":{"g":{"@type":"Group","name":"orgct-third","domainId":$d}}},"0"]]')")
   third=$(printf '%s' "$r" | jq -r '.methodResponses[0][1].created.g.id')
   pw=$(openssl rand -hex 16)
@@ -38,7 +43,7 @@ seed)
   printf 'created: felix, noor (in calendars and orgct-third), group orgct-third\n'
   ;;
 check)
-  a=$(accounts)
+  a=$(accounts) || exit 1
   e=$(id_of "$a" "$EVERYONE")
   c=$(id_of "$a" calendars)
   t=$(id_of "$a" orgct-third)
