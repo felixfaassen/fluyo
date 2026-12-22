@@ -40,6 +40,7 @@ func TestCheckCSS(t *testing.T) {
 		{`.a { background: url(data:text/html,<b>x</b>) }`, "is not allowed"},
 		{`.a { background: image-set("https://evil.test/x.png" 1x) }`, "image-set() is not allowed"},
 		{`.a { background: -webkit-image-set("x.png" 1x) }`, "image-set() is not allowed"},
+		{`.a { background: image("https://evil.test/x.png") }`, "image() is not allowed"},
 		{`@font-face { src: src("https://evil.test/f.woff2") }`, "src() is not allowed"},
 		{strings.Repeat("a", MaxCSS+1), "at most 64 KB"},
 		// A quoted url() argument is a string; the scan goes on after it, not at the next ).

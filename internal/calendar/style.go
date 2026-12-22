@@ -59,7 +59,7 @@ func (p *PageStyle) Clean() error {
 
 // CheckCSS refuses a style sheet that is too large or would load anything from outside: any @import,
 // and url() to anything but a data: URL for a picture or font, https on one of domains (or a
-// subdomain), or a fragment (#id). image-set() and src() name URLs without url(), so they are refused
+// subdomain), or a fragment (#id). image-set(), image() and src() name URLs without url(), so they are refused
 // too, and so is the name fluyo-pin anywhere: a rule in that cascade layer, or a layer inside it,
 // would beat the pin sheet that keeps the booking controls visible. The sheet is read the way a
 // browser tokenises it (CSS Syntax 3): newlines normalised first, comments skipped, escapes decoded,
@@ -78,7 +78,7 @@ func CheckCSS(css string, domains []string) error {
 			return fmt.Errorf("%w: the name %s is Fluyo's own; it keeps the booking controls visible. Use another layer name", ErrInvalid, PinLayer)
 		case kind == "at" && v == "import":
 			return fmt.Errorf("%w: @import is not allowed; put the rules in this style sheet itself", ErrInvalid)
-		case kind == "func" && (v == "image-set" || v == "-webkit-image-set" || v == "src"):
+		case kind == "func" && (v == "image-set" || v == "-webkit-image-set" || v == "image" || v == "src"):
 			return fmt.Errorf("%w: %s() is not allowed; name each picture or font with url()", ErrInvalid, v)
 		case kind == "url":
 			return checkURL(v, domains)

@@ -558,9 +558,10 @@ rules for people who write the sheets; this is how it works.
   [Booking page style](booking-style.md#what-a-sheet-cannot-change)) on the booking controls, the
   privacy line and every element around them with `!important`, inside the cascade layer
   `fluyo-pin.pin`. The app's own CSS declares that layer first, so its important rules beat every
-  important rule a custom sheet can write, layered or not, whatever its specificity; a sheet that
-  names `fluyo-pin` is refused, and one that got past would still lose, as `pin` is the first layer
-  inside `fluyo-pin`. Browser tests load sheets that hide the controls, write into `fluyo-pin`, or
+  important rule a custom sheet can write, layered or not, whatever its specificity. A sheet that
+  names `fluyo-pin` is refused when saved. The layer order also beats a layer such as `fluyo-pin.x`
+  and rules placed directly in `fluyo-pin`, but not rules in `fluyo-pin.pin` itself, which compete with
+  the pin on specificity: only the save check stops those. Browser tests load sheets that hide the controls, write into `fluyo-pin`, or
   make the controls unusable, and check they stay on screen and take a click.
 - **Preview.** Settings › Booking link and the Admin page load the editor as a chunk of its own. Its
   preview is the booking page itself at `/book-preview` in an iframe, with sample times and the sheets

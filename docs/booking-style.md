@@ -23,7 +23,7 @@ Saving refuses a sheet that breaks one, and says which:
 - At most 64 KB.
 - No `@import`: put the rules in the sheet itself.
 - `url()` only to a `data:image/…` or `data:font/…` URL, to `#id`, or to an `https://` address on an
-  allowed domain or one of its subdomains, without a port. `image-set()` and `src()` are refused;
+  allowed domain or one of its subdomains, without a port. `image-set()`, `image()` and `src()` are refused;
   name each picture or font with `url()`.
 - No name `fluyo-pin`: that is the cascade layer of Fluyo's pin sheet (below), so `@layer fluyo-pin`
   and `@layer fluyo-pin.x` are refused, with escapes decoded.
@@ -53,7 +53,10 @@ line hard to see or reach:
   element away;
 - covering: an element or a `::before` / `::after` placed over a control with `position` and
   `z-index` (elements outside the list above, and pseudo-elements, are not pinned);
-- `content` on a pseudo-element, which adds text but cannot remove the page's own.
+- `content` on a pseudo-element, which adds text but cannot remove the page's own;
+- `transition`: a transition outranks `!important`, so a very long `transition` on `opacity` keeps
+  Book and Next: your details at their dimmed look after they become usable. They still take a
+  click.
 
 Colours, fonts, sizes, borders, spacing and backgrounds are yours to change; the admin decides who
 may write a sheet at all.

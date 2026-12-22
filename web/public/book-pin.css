@@ -5,8 +5,9 @@
    mask and zoom are pinned with !important. Its rules sit in the layer fluyo-pin.pin, which the app's
    own styles declare first: an important rule in the first layer wins over every other important
    rule, a layered or unlayered one in a custom sheet included, whatever its specificity. A custom
-   sheet that names fluyo-pin is refused when it is saved; one that got past would still lose, since
-   pin is the first layer inside fluyo-pin and important rules directly in fluyo-pin come after it.
+   sheet that names fluyo-pin is refused when it is saved. The layer order also beats a layer such as
+   fluyo-pin.x and rules placed directly in fluyo-pin, but not rules in fluyo-pin.pin itself, which
+   compete with these on specificity: only the save check stops those.
    A file of its own, outside the app's bundle, so the app itself never loads it. */
 @layer fluyo-pin.pin {
   html, body, #app, .fluyo-page, .fluyo-frame, .fluyo-layout, .fluyo-intro, .fluyo-lengths, .fluyo-length, .fluyo-card,
