@@ -417,14 +417,11 @@ func (m *Mail) threads(ctx context.Context, ids, props []string) (map[string][]e
 	return out, nil
 }
 
-// callsPerRequest is Stalwart's default maxCallsInRequest.
-const callsPerRequest = 16
-
-// emails gets the messages ids, a batch per get call and up to callsPerRequest calls per request:
+// emails gets the messages ids, a batch per get call and up to jmap.CallsPerRequest calls per request:
 // Stalwart rate-limits requests per account, so fewer requests keep a search typed fast within it.
 func (m *Mail) emails(ctx context.Context, ids, props []string) ([]email, error) {
 	var out []email
-	for group := range slices.Chunk(slices.Collect(slices.Chunk(ids, batch)), callsPerRequest) {
+	for group := range slices.Chunk(slices.Collect(slices.Chunk(ids, batch)), jmap.CallsPerRequest) {
 		calls := make([]jmap.Invocation, len(group))
 		for i, chunk := range group {
 			calls[i] = jmap.Invocation{"Email/get", map[string]any{"accountId": m.acct, "ids": chunk, "properties": props}, fmt.Sprint(i)}

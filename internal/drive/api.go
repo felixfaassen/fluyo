@@ -2,15 +2,12 @@ package drive
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
+	"fmt"
 	"io/fs"
-	"log/slog"
-	"net/http"
 	"os"
+	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -20,108 +17,105 @@ func contextWith(ctx context.Context, b *bodyState) context.Context {
 	return context.WithValue(ctx, bodyKey{}, b)
 }
 
-// Entry is one item of a folder listing.
-type Entry struct {
-	Name     string    `json:"name"`
-	Dir      bool      `json:"dir"`
-	Size     int64     `json:"size"`
-	Modified time.Time `json:"modified"`
+// Item is one entry of a folder listing.
+type Item struct {
+	Name     string    `json:"name" doc:"The file's or folder's name"`
+	Dir      bool      `json:"dir" doc:"true for a folder"`
+	Size     int64     `json:"size" doc:"Size in bytes; for a folder what the file system reports"`
+	Modified time.Time `json:"modified" doc:"Last change"`
 }
 
-// api serves the prototype's JSON routes:
-//
-//	GET /api/v1/drive/list?path=/Team/a        the folder's entries
-//	GET /api/v1/drive/search?q=report&limit=50 paths whose name contains q
-//	GET /api/v1/drive/versions?path=/Team/a.docx
-//	GET /api/v1/drive/version?path=/Team/a.docx&id=<id>  the content of one version
-//
-// shortcut: plain handlers outside the OpenAPI document; the drive feature moves them into huma.
-func (d *Drive) api(w http.ResponseWriter, r *http.Request, allowed map[string]bool) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "GET only", http.StatusMethodNotAllowed)
-		return
-	}
-	q := r.URL.Query()
-	if strings.ContainsRune(q.Get("path"), 0) {
-		http.Error(w, "bad path", http.StatusBadRequest)
-		return
-	}
-	name := clean(q.Get("path"))
-	route := r.URL.Path[len(apiPrefix):]
-	rootList := route == "list" && name == "/" // lists only the folders the user may open
-	if route != "search" && !allowed[top(name)] && !rootList {
-		http.Error(w, "no access to this folder", http.StatusForbidden)
-		return
-	}
-	switch route {
-	case "list":
-		es, err := os.ReadDir(filepath.Join(d.files, filepath.FromSlash(name)))
-		if errors.Is(err, syscall.ENOTDIR) {
-			http.Error(w, "not a folder", http.StatusNotFound)
-			return
-		}
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		out := make([]Entry, 0, len(es))
-		for _, e := range es {
-			if name == "/" && !allowed[e.Name()] {
-				continue
-			}
-			fi, err := e.Info()
-			if err != nil {
-				continue // removed while listing
-			}
-			out = append(out, Entry{Name: e.Name(), Dir: e.IsDir(), Size: fi.Size(), Modified: fi.ModTime().UTC()})
-		}
-		writeJSON(w, out)
-	case "search":
-		limit, err := strconv.Atoi(q.Get("limit"))
-		if err != nil || limit < 1 || limit > 500 {
-			limit = 50
-		}
-		if q.Get("q") == "" {
-			http.Error(w, "q is required", http.StatusBadRequest)
-			return
-		}
-		out, err := d.index.search(q.Get("q"), allowed, limit)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		writeJSON(w, out)
-	case "versions":
-		out, err := d.Versions(name)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		writeJSON(w, out)
-	case "version":
-		f, err := d.openVersion(name, q.Get("id"))
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		defer func() { _ = f.Close() }()
-		w.Header().Set("Content-Type", "application/octet-stream")
-		_, _ = io.Copy(w, f)
-	default:
-		http.NotFound(w, r)
-	}
+// Person is the drive as one signed-in person may open it; the JSON operations go through it.
+type Person struct {
+	d *Drive
+	v view
 }
 
-func fail(w http.ResponseWriter, err error) {
+// As is the drive as the person whose credentials authorization carries sees it.
+func (d *Drive) As(ctx context.Context, authorization string) (*Person, error) {
+	s, err := d.Session(ctx, authorization)
+	if err != nil {
+		return nil, err
+	}
+	v, err := d.view(s)
+	if err != nil {
+		return nil, err
+	}
+	return &Person{d, v}, nil
+}
+
+// Name is the person's account name.
+func (p *Person) Name() string { return p.v.s.Name }
+
+// checkPath refuses a path with a NUL, which no file system stores.
+func checkPath(name string) error {
+	if strings.ContainsRune(name, 0) {
+		return fmt.Errorf("%w: a path holds no NUL", ErrInvalid)
+	}
+	return nil
+}
+
+// List lists the folder at name: the root shows the folders the person may open and People/,
+// People/ the person's own folders.
+func (p *Person) List(name string) ([]Item, error) {
+	if err := checkPath(name); err != nil {
+		return nil, err
+	}
+	name = clean(name)
+	if !p.v.readable(name) {
+		return nil, ErrForbidden
+	}
+	es, err := os.ReadDir(filepath.Join(p.d.files, filepath.FromSlash(name)))
+	if errors.Is(err, syscall.ENOTDIR) || errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Item, 0, len(es))
+	for _, e := range es {
+		if !p.v.lists(path.Join(name, e.Name())) {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			continue // removed while listing
+		}
+		out = append(out, Item{Name: e.Name(), Dir: e.IsDir(), Size: fi.Size(), Modified: fi.ModTime().UTC()})
+	}
+	return out, nil
+}
+
+// Search returns up to limit paths the person may open whose name contains q, case ignored.
+func (p *Person) Search(q string, limit int) ([]string, error) {
+	return p.d.index.search(q, func(name string) bool { return root(name) != "" && p.v.readable(name) }, limit)
+}
+
+// Versions lists the kept contents of the file at name, oldest first.
+func (p *Person) Versions(name string) ([]FileVersion, error) {
+	if err := checkPath(name); err != nil {
+		return nil, err
+	}
+	if !p.v.readable(clean(name)) || root(name) == "" {
+		return nil, ErrForbidden
+	}
+	return p.d.Versions(name)
+}
+
+// OpenVersion opens one kept content of the file at name.
+func (p *Person) OpenVersion(name, id string) (*os.File, error) {
+	if err := checkPath(name); err != nil {
+		return nil, err
+	}
+	if !p.v.readable(clean(name)) || root(name) == "" {
+		return nil, ErrForbidden
+	}
+	f, err := p.d.openVersion(name, id)
 	if errors.Is(err, fs.ErrNotExist) {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
+		return nil, ErrNotFound
 	}
-	slog.Error("drive: api", "err", err)
-	http.Error(w, "drive error", http.StatusInternalServerError)
+	return f, err
 }
 
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
-}
+// Locks is the lock table, for the admin's operations.
+func (d *Drive) Locks() *Locks { return d.locks }

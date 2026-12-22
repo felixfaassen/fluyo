@@ -18,10 +18,13 @@ DOMAIN=${FLUYO_DOMAIN:-fluyo.test}
 HOST=${FLUYO_HOSTNAME:-}
 # The name browsers and the CLI reach the instance on; HOST stays the mail server's own name.
 PUBLIC_HOST=${FLUYO_PUBLIC_HOST:-localhost}
+# --drive switches the drive on (deploy/drive/); once its volume exists it stays on.
+DRIVE=no
 
 usage() {
-  printf 'usage: sh %s [--context NAME] [--domain DOMAIN] [--hostname HOST] [--public-host HOST]\n' "$0"
+  printf 'usage: sh %s [--context NAME] [--domain DOMAIN] [--hostname HOST] [--public-host HOST] [--drive]\n' "$0"
   printf 'defaults: context rancher-desktop, domain fluyo.test, hostname mail.<domain>, public host localhost\n'
+  printf -- '--drive: switch the drive on, with its volume fluyo-drive; it stays on once the volume exists\n'
   printf 'env: FLUYO_CONTEXT, FLUYO_DOMAIN, FLUYO_HOSTNAME, FLUYO_PUBLIC_HOST\n'
 }
 
@@ -32,6 +35,7 @@ parse_args() {
       --domain) DOMAIN=$2; shift 2 ;;
       --hostname) HOST=$2; shift 2 ;;
       --public-host) PUBLIC_HOST=$2; shift 2 ;;
+      --drive) DRIVE=yes; shift ;;
       -h | --help) usage; exit 0 ;;
       *) printf 'unknown argument: %s\n' "$1" >&2; usage >&2; exit 2 ;;
     esac

@@ -11,18 +11,6 @@ spec:
     requests:
       storage: 1Gi
 ---
-# The drive prototype's files, versions and index (the drive spike, docs/research/2026-12-drive-spike.md).
-# The drive stays off until ConfigMap fluyo-drive sets FLUYO_DRIVE_DIR; see the Deployment's envFrom.
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: fluyo-drive
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 10Gi
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -49,12 +37,9 @@ spec:
           envFrom:
             - configMapRef: {name: stalwart-instance}
             - configMapRef: {name: fluyo-instance}
-            # The drive prototype, off without this ConfigMap. To switch it on:
-            # kubectl -n fluyo create configmap fluyo-drive --from-literal=FLUYO_DRIVE_DIR=/var/lib/fluyo-drive
-            #   --from-literal=FLUYO_DRIVE_FOLDERS=<folder>=<group>,…  then restart deploy/fluyo.
-            - configMapRef: {name: fluyo-drive, optional: true}
           # Stalwart's certificate comes from the instance's own CA (ConfigMap fluyo-ca); Go reads
-          # its roots from this file, and the API talks to Stalwart only.
+          # its roots from this file, and the API talks to Stalwart only. The drive (deploy/drive/)
+          # adds FLUYO_DRIVE_DIR here, and its volume below.
           env:
             - {name: SSL_CERT_FILE, value: /etc/fluyo-ca/ca.crt}
           # The JMAP session names Stalwart by its public URL, which does not resolve in the
@@ -88,13 +73,10 @@ spec:
             limits: {memory: 256Mi}
           volumeMounts:
             - {name: data, mountPath: /var/lib/fluyo}
-            - {name: drive, mountPath: /var/lib/fluyo-drive}
             - {name: ca, mountPath: /etc/fluyo-ca, readOnly: true}
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: fluyo-data}
-        - name: drive
-          persistentVolumeClaim: {claimName: fluyo-drive}
         - name: ca
           configMap: {name: fluyo-ca}
 ---

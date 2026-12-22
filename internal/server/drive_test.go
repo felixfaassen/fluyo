@@ -1,0 +1,176 @@
+package server
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/drive"
+)
+
+// stalwartDrive fakes what the drive asks Stalwart: the JMAP session (token tok is bob, a member of
+// team@x.test; alice is in no group) and a Principal lookup that knows the group.
+func stalwartDrive(t *testing.T) string {
+	t.Helper()
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if r.Method == http.MethodPost {
+			var req struct{ MethodCalls [][3]json.RawMessage }
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			var q struct{ Filter struct{ Email string } }
+			_ = json.Unmarshal(req.MethodCalls[0][1], &q)
+			list := []any{}
+			if q.Filter.Email == "team@x.test" {
+				list = append(list, map[string]any{"id": "g", "type": "group", "email": "team@x.test"})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"methodResponses": []any{
+				[]any{"Principal/query", map[string]any{"ids": []string{}}, "q"}, []any{"Principal/get", map[string]any{"list": list}, "g"}}})
+			return
+		}
+		user := "bob"
+		if tok == "alice" {
+			user = "alice"
+		}
+		mail := map[string]any{"urn:ietf:params:jmap:mail": map[string]any{}, "urn:ietf:params:jmap:submission": map[string]any{}}
+		acc := map[string]any{"p": map[string]any{"name": user + "@x.test", "isPersonal": true, "accountCapabilities": mail}}
+		if user == "bob" {
+			acc["g"] = map[string]any{"name": "team@x.test", "isPersonal": false, "accountCapabilities": mail}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"username": user + "@x.test", "accounts": acc,
+			"apiUrl": srv.URL + "/jmap/", "primaryAccounts": map[string]string{"urn:ietf:params:jmap:mail": "p"}})
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func driveConfig(t *testing.T) Config {
+	t.Helper()
+	c := config(t, &fake{})
+	d, err := drive.Open(drive.Config{Dir: t.TempDir(), Server: stalwartDrive(t), Log: c.Log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	c.Drive, c.Admins = d, []string{"bob@x.test"}
+	return c
+}
+
+// The drive is off unless serve is given --drive-dir: no WebDAV, and its operations answer 501.
+func TestDriveOff(t *testing.T) {
+	c := config(t, &fake{})
+	c.Admins = []string{"bob@x.test"}
+	for _, p := range []string{"/dav/drive/", "/dav/drive/Team/a.txt"} {
+		if rec := call(c, "PROPFIND", p, "tok", "", nil); rec.Code != http.StatusNotFound {
+			t.Errorf("drive off, %s: %d, want 404", p, rec.Code)
+		}
+	}
+	for _, p := range []string{"/api/v1/drive/list", "/api/v1/admin/drive/folders"} {
+		if rec := call(c, "GET", p, "tok", "", nil); rec.Code != http.StatusNotImplemented {
+			t.Errorf("drive off, %s: %d, want 501", p, rec.Code)
+		}
+	}
+}
+
+// The admin makes a top-level folder for a group; a member lists, searches and reads versions; a
+// person outside the group does not see it; locks are listed and broken; a leaver's folder passes on.
+func TestDriveOperations(t *testing.T) {
+	c := driveConfig(t)
+	mux, _ := New(c)
+	do := func(method, path, tok, body string, hdr ...string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		for i := 0; i+1 < len(hdr); i += 2 {
+			req.Header.Set(hdr[i], hdr[i+1])
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := do("PUT", "/api/v1/admin/drive/folders/Clients", "alice", `{"groups":[{"group":"team@x.test","access":"write"}]}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("alice makes a folder: %d", rec.Code)
+	}
+	if rec := do("PUT", "/api/v1/admin/drive/folders/Clients", "tok", `{"groups":[{"group":"bob@x.test","access":"write"}]}`); rec.Code != 422 {
+		t.Fatalf("a folder for an address that is no group: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("PUT", "/api/v1/admin/drive/folders/Clients", "tok", `{"groups":[{"group":"Team@x.test","access":"write"}]}`); rec.Code != 200 ||
+		!strings.Contains(rec.Body.String(), `"group":"team@x.test"`) {
+		t.Fatalf("admin makes a folder: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("GET", "/api/v1/admin/drive/folders", "tok", ""); !strings.Contains(rec.Body.String(), `"name":"Clients"`) {
+		t.Fatalf("folders: %s", rec.Body)
+	}
+	for _, body := range []string{"v1", "v2"} {
+		if rec := do("PUT", "/dav/drive/Clients/offer.docx", "tok", body); rec.Code != http.StatusCreated {
+			t.Fatalf("WebDAV PUT: %d %s", rec.Code, rec.Body)
+		}
+	}
+	if rec := do("GET", "/api/v1/drive/list?path=/", "tok", ""); !strings.Contains(rec.Body.String(), `"name":"Clients"`) || !strings.Contains(rec.Body.String(), `"name":"People"`) {
+		t.Fatalf("bob's root: %s", rec.Body)
+	}
+	if rec := do("GET", "/api/v1/drive/list?path=/", "alice", ""); strings.Contains(rec.Body.String(), "Clients") {
+		t.Fatalf("alice's root shows Clients: %s", rec.Body)
+	}
+	if rec := do("GET", "/api/v1/drive/list?path=/Clients", "alice", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("alice lists Clients: %d", rec.Code)
+	}
+	if rec := do("GET", "/api/v1/drive/search?q=OFFER", "tok", ""); !strings.Contains(rec.Body.String(), `"/Clients/offer.docx"`) {
+		t.Fatalf("search: %s", rec.Body)
+	}
+	var vs struct{ Items []drive.FileVersion }
+	_ = json.Unmarshal(do("GET", "/api/v1/drive/versions?path=/Clients/offer.docx", "tok", "").Body.Bytes(), &vs)
+	if len(vs.Items) != 2 {
+		t.Fatalf("versions: %+v", vs)
+	}
+	rec := do("GET", "/api/v1/drive/versions/"+vs.Items[0].ID+"?path=/Clients/offer.docx", "tok", "")
+	if b, _ := io.ReadAll(rec.Body); rec.Code != 200 || string(b) != "v1" {
+		t.Fatalf("first version: %d %q", rec.Code, b)
+	}
+	if rec := do("DELETE", "/api/v1/admin/drive/folders/Clients", "tok", ""); rec.Code != http.StatusConflict {
+		t.Fatalf("remove a folder with files: %d", rec.Code)
+	}
+
+	// Locks: listed for the admin, broken by path.
+	if rec := do("LOCK", "/dav/drive/Clients/offer.docx", "tok", `<?xml version="1.0"?><D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype><D:owner>bob</D:owner></D:lockinfo>`, "Timeout", "Infinite"); rec.Code != 200 {
+		t.Fatalf("LOCK: %d", rec.Code)
+	}
+	if rec := do("GET", "/api/v1/admin/drive/locks", "tok", ""); !strings.Contains(rec.Body.String(), `"path":"/Clients/offer.docx"`) {
+		t.Fatalf("locks: %s", rec.Body)
+	}
+	if rec := do("DELETE", "/api/v1/admin/drive/locks?path=/Clients/offer.docx", "tok", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"broken":1`) {
+		t.Fatalf("break: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("DELETE", "/api/v1/admin/drive/locks?path=/Clients/offer.docx", "tok", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("break again: %d", rec.Code)
+	}
+
+	// alice leaves; the admin takes her folder over.
+	if rec := do("PUT", "/dav/drive/People/alice@x.test/notes.txt", "alice", "hers"); rec.Code != http.StatusCreated {
+		t.Fatalf("alice's own folder: %d", rec.Code)
+	}
+	rec = do("POST", "/api/v1/admin/drive/people/alice@x.test/hand-over", "tok", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"folder":"/People/alice@x.test (left `) {
+		t.Fatalf("hand-over: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do("GET", "/api/v1/drive/list?path=/People", "tok", ""); !strings.Contains(rec.Body.String(), `"name":"alice@x.test (left `) {
+		t.Fatalf("People for the admin: %s", rec.Body)
+	}
+
+	// Every operation and every WebDAV write is in the log.
+	all, _ := c.Log.Entries(func(audit.Entry) bool { return true })
+	seen := map[string]bool{}
+	for _, e := range all {
+		seen[e.Operation] = true
+	}
+	for _, op := range []string{"put-drive-folder", "list-drive", "search-drive", "list-drive-versions", "read-drive-version",
+		"delete-drive-folder", "dav-put", "dav-lock", "list-drive-locks", "break-drive-lock", "hand-over-drive-folder"} {
+		if !seen[op] {
+			t.Errorf("no audit entry for %s", op)
+		}
+	}
+}

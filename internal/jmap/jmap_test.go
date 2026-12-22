@@ -2,7 +2,9 @@ package jmap
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -133,5 +135,58 @@ func TestSessionWithoutMail(t *testing.T) {
 		if got := c.AccountID(); got != want || (want == "") != errors.Is(err, ErrServer) {
 			t.Errorf("%s: account %q, err %v; want %q", primary, got, err, want)
 		}
+	}
+}
+
+// TestOwnAddressesManyAddresses: a person in many groups lists more addresses than one request may
+// hold queries (Stalwart refuses a request over maxCallsInRequest as a whole, HTTP 400), so the
+// queries go CallsPerRequest at a time; each address is the user's own, another principal's or
+// nobody's, as the directory answers.
+func TestOwnAddressesManyAddresses(t *testing.T) {
+	requests := 0
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/.well-known/jmap" {
+			_, _ = w.Write([]byte(`{"apiUrl":"` + srv.URL + `/api","primaryAccounts":{"urn:ietf:params:jmap:mail":"a"},` +
+				`"accounts":{"a":{"name":"zoe@x.test"}}}`))
+			return
+		}
+		requests++
+		var req struct{ MethodCalls [][3]json.RawMessage }
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if len(req.MethodCalls) > CallsPerRequest {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"type":"urn:ietf:params:jmap:error:limit","limit":"maxCallsInRequest"}`))
+			return
+		}
+		var out []any
+		for _, c := range req.MethodCalls {
+			var args struct{ Filter struct{ Email string } }
+			var id string
+			_ = json.Unmarshal(c[1], &args)
+			_ = json.Unmarshal(c[2], &id)
+			ids := []string{}
+			switch {
+			case strings.HasPrefix(args.Filter.Email, "zoe"):
+				ids = []string{"a"}
+			case strings.HasPrefix(args.Filter.Email, "team"):
+				ids = []string{"g"}
+			}
+			out = append(out, []any{"Principal/query", map[string]any{"ids": ids}, id})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"methodResponses": out})
+	}))
+	defer srv.Close()
+
+	addrs := []string{"zoe@x.test", "zoe.b@x.test", "Old@x.test"}
+	for i := range 20 {
+		addrs = append(addrs, fmt.Sprintf("team%d@x.test", i))
+	}
+	own, others, err := (&Client{HTTP: srv.Client(), Server: srv.URL, Token: "tok"}).OwnAddresses(context.Background(), addrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if requests != 2 || len(own) != 2 || !own["zoe@x.test"] || !own["zoe.b@x.test"] || len(others) != 20 || !others["team19@x.test"] || own["old@x.test"] || others["old@x.test"] {
+		t.Fatalf("%d requests, own %v, others %v; want 2 requests, zoe's two addresses own, the 20 team addresses another's, old@ nobody's", requests, own, others)
 	}
 }

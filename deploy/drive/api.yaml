@@ -1,0 +1,10 @@
+# Mounts volume fluyo-drive in the API and switches the drive on (fluyo serve --drive-dir).
+- op: add
+  path: /spec/template/spec/volumes/-
+  value: {name: drive, persistentVolumeClaim: {claimName: fluyo-drive}}
+- op: add
+  path: /spec/template/spec/containers/0/volumeMounts/-
+  value: {name: drive, mountPath: /var/lib/fluyo-drive}
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value: {name: FLUYO_DRIVE_DIR, value: /var/lib/fluyo-drive}

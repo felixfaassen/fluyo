@@ -14,6 +14,7 @@ on:
       - internal/calendar/**
       - internal/server/**
       - internal/audit/**
+      - internal/drive/**
       - Dockerfile
       - Makefile
       - .github/workflows/contract.yml
@@ -45,8 +46,9 @@ jobs:
       - run: make build
       # A dev build runs the API image built here; install.sh loads it into kind.
       - run: make image
+      # --drive: the drive on, with its volume, so the drive contract test reaches it.
       - name: Install on the clean cluster
-        run: ./fluyo upgrade --yes --context kind-fluyo
+        run: ./fluyo upgrade --yes --context kind-fluyo --drive
       # The install's membership with real people (docs/deploy.md, "Groups for everyone"): felix is in
       # --admins, noor is not but starts in calendars and in a third group. The next run adds both to
       # everyone, felix to calendars, takes noor out of calendars and leaves the third group.
@@ -75,8 +77,8 @@ jobs:
           FLUYO_CONTEXT: kind-fluyo
         run: go test -tags contract -v -count=1 ./internal/mail/...
       # Calendars, invitations, free time, contacts, booking with the booking key, and sharing with a
-      # group, group-owned calendars and rooms, with throwaway accounts, groups and rooms removed at
-      # the end. TestOrgCalendarContract also checks the groups the install made (Secret fluyo-groups)
+      # group, group-owned calendars and rooms, a person's own addresses beside a group's alias and
+      # after a rename, with throwaway accounts, groups and rooms removed at the end. TestOrgCalendarContract also checks the groups the install made (Secret fluyo-groups)
       # and Fluyo's calendar settings for everyone on them.
       # -p 1: suites in parallel trip Stalwart's rate limit on OIDC discovery (HTTP 429).
       - name: Calendar, contacts and booking contract tests

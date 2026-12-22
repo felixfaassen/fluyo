@@ -292,15 +292,36 @@ address is the account's own: the name of the account in the JMAP session, which
 the account's primary address. Stalwart makes one identity per address the account may send from,
 in alphabetical order, the address of every group the person is in included, so the first identity
 can be a group's. Without an identity for the own address, sending fails with an error and nothing
-goes out. Every surface (API, CLI, MCP, web) goes through the same `mail` function. Wherever Fluyo
-lists a person's own addresses (a reply to everyone and the people to suggest leave them out; the
-calendar's own addresses decide who organises and who is invited), the group addresses are left out:
-a group shows in its members' session as an account named by its primary address. An invitation
-that went to such a group is the group's to answer, and answering it names the group. The known
-limit is [#121](https://github.com/felixfaassen/fluyo/issues/121): a group's aliases and its
-addresses on a domain's other names are not in the session, so those lists still count them as the
-person's own (sending is exact either way), and Stalwart stores the calendar's identities once, so
-after a rename or a newly joined group the calendar lags behind the mail.
+goes out. Every surface (API, CLI, MCP, web) goes through the same `mail` function.
+
+**A person's own addresses.** Stalwart lets a member of a group send from, and organise from, every
+address of the group: its primary address, its aliases and its names on the domain's other names.
+The session shows only the group's primary address, as an account of its own, and `Principal/get`
+gives only a principal's primary address. Fluyo therefore asks `Principal/query` by address for
+each identity and calendar address, 16 queries per request (Stalwart's `maxCallsInRequest`):
+Stalwart resolves aliases and other domain names, and an address is the person's own when the
+answer is their own account alone (`jmap.Client.OwnAddresses`). A reply to everyone and the people
+to suggest leave only those out, so a group and its aliases stay recipients; the calendar's own
+addresses decide who organises and who is invited. Sending, drafts and the signature match the
+account's own address directly and ask the directory nothing. An invitation that went to an
+address the directory gives another principal, a group, is the group's to answer, and answering
+it names the group; an address that is nobody's, such as the person's old address after a rename,
+gets the plain "not invited". A key that may not query the directory, such as the booking key, falls back to
+the session: an address is the person's own unless another account in the session is named by it.
+A booking key only organises one event from the host's own address, which the fallback leaves
+exact.
+
+**Calendar addresses after a rename.** Stalwart stores a person's calendar addresses
+(`ParticipantIdentity`) once, when they are first read, and never refreshes them. After an admin
+renames an account, mail sends from the new address, while the stored default calendar address is
+still the old one, the new one is missing, and Stalwart sends no invitation for an event organised
+from the old address (`TestOwnAddressesContract`). Fluyo organises from the account's own address,
+as it sends from it, and whenever the stored default is another address, it makes the own address
+the default with the person's token (`ParticipantIdentity/set`, creating it when missing), on the
+first calendar call after the rename. A refused change other than the booking key's is logged and
+tried again on the next call; two first calls at the same moment can leave a duplicate address,
+which organises and receives the same. The booking key may not change them: a booking made with it
+before the host's next calendar call is still organised from the new address and reaches the guest.
 
 Files go up first with `upload-attachment` (the raw file as the request body) and are sent by the
 blob id it returns. The limit is the mail server's own, `maxSizeUpload` in Stalwart's JMAP session
@@ -709,8 +730,15 @@ the audit log and in one overview, where the admin or the owner can withdraw it.
 | --- | --- |
 | Files | Plain files in a normal directory tree on a volume. Backup, restore and a move elsewhere work on ordinary files, without Fluyo |
 | Protocol | WebDAV, served by Go's `golang.org/x/net/webdav`, which includes locking. Two people opening the same Word file from the desktop get a lock, and the second sees it read-only |
-| Access | One table: folder, group, read or write. Checked on every request |
-| Versions | Each save keeps the previous content; list and restore in web, CLI and API |
+| Access | One table in the index database: each top-level folder and the Stalwart groups that open it, read or write, each group kept by its address (looked up in the directory when linked, never by a stored id). On every request the drive asks Stalwart's JMAP session with the request's own credential (an OIDC token or an app password) which groups the person is in: the shared accounts with submission, which Stalwart gives only to members; someone a member shared a calendar or mailbox of the group with sees the account without it. One exception, from Stalwart's source: it counts an account with the Impersonate permission (a superuser permission, held by the admin role) as a member of every account in its session (`AccessToken::is_member`), so such an account can open the folder of a group whose calendar or mailbox a member shared with it. A user account given Impersonate in the contract run did not get submission on the group's account and stayed out; the drive follows what the session shows, and the contract test logs it. Strict membership for superusers would need a second signal, which the session does not give. The answer is cached 30 seconds, so removal from a group closes the folder within a minute on every path. Fluyo holds no admin credential, so it never changes who is in a group |
+| Own folders | `People/<user name>`, the full user name lower-cased (`jan@a.example`), made on a person's first visit; only they open it. Stalwart tells accounts apart by local part and domain, and so do the own folders and the owners of locks. The admin's hand-over renames the folder to `<user name> (left <date>)` with its versions, ends the locks in it, and passes it to the admin, so an account by that name later gets a new folder |
+| Locks | x/net/webdav's locking with an owner per lock. A client's lock lives in the index database, survives a restart and lasts at most an hour (clients refresh); the lock of one request in flight lives in memory. An admin lists and breaks locks |
+| Conflict copy | A `PUT`, or a `MOVE` onto a file, without the lock token on a locked file is kept beside it as `name (conflict <user name> <date time> UTC).ext` and answers 201, so a client that ignores locks (rclone's mount) overwrites nothing. The stem is shortened so the name fits in 255 bytes; when no name is free, or the file system cannot say, the write is refused with 423 as any write onto a locked file |
+| Copy | A `COPY` reads its source and writes its destination: a reader copies a file into a folder they write |
+| Removing a folder | The admin removes only an empty top-level folder, and the versions of the files once in it go with it: a folder made later under the same name, for other groups, starts without them |
+| Audit | Every write over WebDAV is an entry in the writer's audit log (client `webdav`); the JSON operations are audited like every API call |
+| Volume | `fluyo-drive`, created only when the drive is switched on (`deploy/drive/`) |
+| Versions | Each save keeps the previous content as a hard link; a renamed folder takes its files' versions along; list and restore in web, CLI and API |
 | Tags and metadata | Stored in the index database beside the files |
 | Search | A full-text index over names, content, tags and metadata, updated on every change |
 | Change feed | Every change is an event; agents, ingestion pipelines and the web UI follow the same feed |

@@ -13,7 +13,7 @@ const referenceFile = "../../docs/cli-reference.md"
 // helpCommands is every command whose --help goes into docs/cli-reference.md, in its order.
 func helpCommands() [][]string {
 	cmds := [][]string{{}}
-	for _, c := range []string{"login", "logout", "mail", "calendar", "contacts", "booking", "doctor", "version", "upgrade", "serve", "audit", "agent", "mcp", "admin", "tui"} {
+	for _, c := range []string{"login", "logout", "mail", "calendar", "contacts", "booking", "drive", "doctor", "version", "upgrade", "serve", "audit", "agent", "mcp", "admin", "tui"} {
 		cmds = append(cmds, []string{c})
 		switch c {
 		case "mail":
@@ -24,6 +24,12 @@ func helpCommands() [][]string {
 			for _, v := range map[string][]mailVerb{"calendar": calendarVerbs, "contacts": contactVerbs, "booking": bookingVerbs}[c] {
 				cmds = append(cmds, []string{c, v.name})
 			}
+		case "drive":
+			for _, v := range driveVerbs {
+				if v.name != "token" { // token prints a token; it takes no flags
+					cmds = append(cmds, []string{c, v.name})
+				}
+			}
 		case "admin":
 			cmds = append(cmds, []string{c, "booking"})
 			for _, v := range adminBookingVerbs {
@@ -32,6 +38,10 @@ func helpCommands() [][]string {
 			cmds = append(cmds, []string{c, "calendar"})
 			for _, v := range adminCalendarVerbs {
 				cmds = append(cmds, []string{c, "calendar", v.name})
+			}
+			cmds = append(cmds, []string{c, "drive"})
+			for _, v := range adminDriveVerbs {
+				cmds = append(cmds, []string{c, "drive", v.name})
 			}
 		case "agent":
 			for _, v := range []string{"grant", "list", "revoke"} {
