@@ -17,6 +17,8 @@ One line per document. Files marked *generated* come from the code: `make docs` 
 
 - [Deploy](deploy.md): install a local instance, smoke test, back up and restore, uninstall.
 - [Upgrade](deploy.md#upgrade): move an instance to another release, or back.
+- [Booking page style](booking-style.md): give the public booking and offer pages your
+  organisation's look with a style sheet: the class names, the rules a sheet keeps to, and the CSP.
 - [Releases](release.md): cut a release, install one, and what CI checks.
 
 ## For developers

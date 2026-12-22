@@ -221,6 +221,7 @@ type Offers struct {
 	Minutes  int       `json:"minutes" doc:"The length these slots are for"`
 	Until    time.Time `json:"until" doc:"The last moment a booking can start: how far ahead the page reaches"`
 	Slots    []Period  `json:"slots" doc:"Free times to book, earliest first: start and end only"`
+	Styles   []string  `json:"styles,omitempty" doc:"The style sheets the page loads, in order: the organisation's, then the person's; paths on this server"`
 }
 
 // Booked is the answer to a booking.

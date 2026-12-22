@@ -370,7 +370,7 @@ func (a *app) serve(args []string) error {
 		c.Drive = d
 	}
 	mux, api := apiserver.New(c)
-	mux.Handle("/", web.Handler())
+	mux.Handle("/", web.Handler(c.StyleDomains))
 	if *mcpMode == "on" {
 		h, err := mcp.Handler(mcp.Config{API: api, Handler: mux, Who: c.Who, Enabled: c.MCPEnabled, Version: Version})
 		if err != nil {

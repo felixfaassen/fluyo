@@ -523,6 +523,51 @@ writer changes its own field under the settings lock (`Settings.Update`).
   shares wait for #113: Fluyo acts with each person's own token and Stalwart holds no setting for the
   whole organisation, so the Admin page shows no calendar section yet.
 
+### Booking page style
+
+The public booking and offer pages take an organisation's or a person's own look (#104): an admin
+sets one style sheet for everyone, whether people may add their own on top, and the outside domains
+pictures and fonts may come from; a person adds their own sheet when that is allowed. The app itself
+keeps the Fluyo design system. [Booking page style](booking-style.md) lists the class names and the
+rules for people who write the sheets; this is how it works.
+
+- **Storage and operations.** `calendar.PageStyle` lives in the organisation's entry of
+  `settings.json` (`get-admin-booking-style`, `set-admin-booking-style` at
+  `/api/v1/admin/booking/style`, 403 to anyone not in `--admins`), a person's sheet in their own
+  entry (`get-settings-booking-style`, `put-settings-booking-style`). Both writers change their own
+  field with `Settings.Update` and are audited like every call. The CLI has `fluyo admin booking
+  style|set-style` and `fluyo booking style|set-style`, MCP the `org_booking_style`,
+  `set_org_booking_style`, `booking_page_style` and `set_booking_page_style` tools.
+- **Checked when saved.** `calendar.CheckCSS` refuses a sheet over 64 KB, any `@import`, `image-set()`
+  and `src()`, the name `fluyo-pin`, and a `url()` to anything but a `data:image/` or `data:font/`
+  URL, a fragment, or https on an allowed domain or its subdomain. It scans as CSS Syntax 3
+  tokenises: CR, CR LF and FF normalised to LF and NUL to U+FFFD first, comments skipped, escapes
+  decoded, and a quoted `url()` argument read as a string, after which the scan goes on as the
+  browser's does. The answer is 400 and names what is wrong. A person's sheet is checked against the domains at the time;
+  a domain the admin takes away later is blocked by the CSP.
+- **Served.** `get-booking-page` and `get-offer` list the sheets to load in `styles`: the
+  organisation's at `/api/v1/style/org.css`, then the person's at `/api/v1/book/{link}/style.css` or
+  `/api/v1/offer/{link}/style.css`, each only when there is one (the person's only while allowed).
+  They are public, `text/css`, `no-cache` and `nosniff`. The booking page adds them as `<link>`
+  elements after its own styles and removes them when it goes, so they never reach the app.
+- **Content-Security-Policy.** `/book/` and `/t/` get their own policy from the web handler
+  (`web.PublicCSP`): scripts, styles and requests only from Fluyo, no inline styles, pictures and fonts
+  from Fluyo, `data:` and the allowed domains, no framing. The app's own pages keep their policy.
+- **Controls stay visible.** After the custom sheets the page loads `/book-pin.css`, which pins the
+  properties that hide or disable an element (the list is in
+  [Booking page style](booking-style.md#what-a-sheet-cannot-change)) on the booking controls, the
+  privacy line and every element around them with `!important`, inside the cascade layer
+  `fluyo-pin.pin`. The app's own CSS declares that layer first, so its important rules beat every
+  important rule a custom sheet can write, layered or not, whatever its specificity. A sheet that
+  names `fluyo-pin` is refused when saved. The layer order also beats a layer such as `fluyo-pin.x`
+  and rules placed directly in `fluyo-pin`, but not rules in `fluyo-pin.pin` itself, which compete with
+  the pin on specificity: only the save check stops those. Browser tests load sheets that hide the controls, write into `fluyo-pin`, or
+  make the controls unusable, and check they stay on screen and take a click.
+- **Preview.** Settings › Booking link and the Admin page load the editor as a chunk of its own. Its
+  preview is the booking page itself at `/book-preview` in an iframe, with sample times and the sheets
+  as typed posted to it (`postMessage`, same origin only). That path has the public pages' policy,
+  except that it allows inline styles (the unsaved sheet) and the app as its frame ancestor.
+
 ### Offered times
 
 While writing a mail a person can offer a few times (canvas row 25, #103): in the web app they draw

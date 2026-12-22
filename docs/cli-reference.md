@@ -994,6 +994,8 @@ Verbs:
   offer       offer a few times in a mail: prints the text to put in it, one link per time; the first time booked releases the others
   offer-show  an offer of times you made: its text and, once booked, the time chosen
   list        what was booked through your booking page: coming bookings and those of the last 30 days
+  style       your own style sheet for your booking page and offers of times, and whether your organisation allows one
+  set-style   replace your own style sheet; it loads after your organisation's. See docs/booking-style.md for the class names
 
 Every verb takes --json and --api <url>. `fluyo booking <verb> --help` shows its flags.
 ```
@@ -1184,6 +1186,44 @@ Example:
 Flags:
   -api url
     	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo booking style
+
+```
+Usage: fluyo booking style 
+
+your own style sheet for your booking page and offers of times, and whether your organisation allows one.
+
+Example:
+  fluyo booking style
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo booking set-style
+
+```
+Usage: fluyo booking set-style --file F | --clear
+
+replace your own style sheet; it loads after your organisation's. See docs/booking-style.md for the class names.
+
+Example:
+  fluyo booking set-style --file brand.css
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -clear
+    	remove the style sheet
+  -file path
+    	read the style sheet from path; - reads standard input
   -json
     	print the API's JSON
 ```
@@ -1438,8 +1478,10 @@ With --html, set reads the HTML signature as JSON: {"mode":"code","code":"<b>{na
 Usage: fluyo admin booking <verb> [flags]
 
 Verbs:
-  show  the booking policy for everyone: whether booking links are allowed, the longest window, the shortest notice and outside agents
-  set   change the booking policy for everyone; flags left out keep their value. Every booking page and offer follows it at once
+  show       the booking policy for everyone: whether booking links are allowed, the longest window, the shortest notice and outside agents
+  set        change the booking policy for everyone; flags left out keep their value. Every booking page and offer follows it at once
+  style      the look of the public booking pages for everyone: the style sheet, whether people may add their own, and the allowed domains
+  set-style  change the look of the public booking pages for everyone; flags left out keep their value
 
 Every verb takes --json and --api <url>. `fluyo admin booking <verb> --help` shows its flags.
 ```
@@ -1484,6 +1526,48 @@ Flags:
     	print the API's JSON
   -notice int
     	shortest notice in minutes; a person's own is raised to it (default -1)
+```
+
+## fluyo admin booking style
+
+```
+Usage: fluyo admin booking style 
+
+the look of the public booking pages for everyone: the style sheet, whether people may add their own, and the allowed domains.
+
+Example:
+  fluyo admin booking style
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin booking set-style
+
+```
+Usage: fluyo admin booking set-style [--file F | --clear] [--people=true|false] [--domains a.com,b.com]
+
+change the look of the public booking pages for everyone; flags left out keep their value.
+
+Example:
+  fluyo admin booking set-style --file brand.css --domains fonts.gstatic.com --people=true
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -clear
+    	remove the style sheet
+  -domains value
+    	outside domains pictures and fonts may come from, comma-separated; empty allows none
+  -file path
+    	read the style sheet from path; - reads standard input
+  -json
+    	print the API's JSON
+  -people string
+    	true: people may add their own style sheet on top; false: theirs are kept but not served
 ```
 
 ## fluyo tui

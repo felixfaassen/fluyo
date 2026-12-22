@@ -203,6 +203,7 @@ type mailCmd struct {
 	cursor, output *string
 	cal            calCmd    // fluyo calendar and fluyo contacts
 	policy         policyCmd // fluyo admin booking
+	style          styleCmd  // fluyo booking set-style and fluyo admin booking set-style
 }
 
 func (c *mailCmd) pageFlags() {

@@ -17,7 +17,10 @@
   // With option, it shows the times offered in one mail (row 25, /t/<link>/<option>) in the visitor's
   // own time, that option chosen, and the name and address filled in from the mail; booking one
   // releases the others, and an option no longer free leaves the rest of the mail's times to pick.
-  let { link, option = 0 }: { link: string; option?: number } = $props();
+  // With preview, it is the page in an iframe of Settings › Booking link or the Admin page: the
+  // parent posts sample times and the style sheets not yet saved (fluyo-preview), and nothing is
+  // fetched or booked.
+  let { link, option = 0, preview = false }: { link: string; option?: number; preview?: boolean } = $props();
 
   let offers = $state<Offers | null>(null);
   let error = $state<ApiError | null>(null);
@@ -41,10 +44,12 @@
   // Loads the free times of the shown month, one month per request, so the answer always holds
   // all of it. A first visit to a month without free times moves on to the next one the page reaches.
   function load(keep = false, advance = false) {
+    if (preview) return;
     error = null;
     const ym = `${year}-${String(month + 1).padStart(2, "0")}`;
     api.bookingPage(link, minutes, ...monthSpan(year, month)).then((o) => {
       offers = o;
+      useSheets(o.styles);
       minutes = o.minutes;
       const ds = [...byDay(o.slots, o.timeZone).keys()].filter((d) => d.startsWith(ym));
       if (!keep || !ds.includes(day)) day = ds[0] ?? "";
@@ -52,7 +57,43 @@
       if (advance && !ds.length && ym < dayOf(o.until, o.timeZone).slice(0, 7)) shift(1);
     }, (e) => (error = e));
   }
-  $effect(() => untrack(() => (option ? loadOffer(true) : load(false, true))));
+  $effect(() => untrack(() => (preview ? undefined : option ? loadOffer(true) : load(false, true))));
+
+  // The organisation's and the person's own style sheets (docs/booking-style.md): the page's styles
+  // name them, the preview posts them unsaved. They load after the page's own styles, then the pin
+  // sheet, which keeps the booking controls and the privacy notice visible whatever they say.
+  // They go when the page does, so they never reach the app.
+  let sheets = $state<string[]>([]), unsaved = $state<string[]>([]);
+  function useSheets(urls: string[] | undefined) {
+    const next = urls ?? [];
+    if (next.join("\n") !== sheets.join("\n")) sheets = next;
+  }
+  $effect(() => {
+    if (!sheets.length && !unsaved.length) return;
+    const els: HTMLElement[] = sheets.map((href) => Object.assign(document.createElement("link"), { rel: "stylesheet", href }));
+    for (const text of unsaved) els.push(Object.assign(document.createElement("style"), { textContent: text }));
+    els.push(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/book-pin.css" }));
+    document.head.append(...els);
+    return () => els.forEach((e) => e.remove());
+  });
+  $effect(() => {
+    if (!preview) return;
+    const on = (e: MessageEvent) => {
+      if (e.origin !== location.origin || e.source !== parent || e.data?.type !== "fluyo-preview") return;
+      const o = e.data.offers as Offers;
+      const first = o.slots[0] ? dayOf(o.slots[0].start, o.timeZone) : "";
+      if (first) [year, month] = [Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1];
+      untrack(() => {
+        if (!offers || !byDay(o.slots, o.timeZone).has(day)) day = first;
+      });
+      offers = o;
+      minutes = o.minutes;
+      unsaved = (e.data.css as string[]).filter((c) => c.trim());
+    };
+    addEventListener("message", on);
+    parent.postMessage({ type: "fluyo-preview-ready" }, location.origin);
+    return () => removeEventListener("message", on);
+  });
   $effect(() => {
     if (offers?.title || host) document.title = `${offers?.title || `Book a time with ${host}`}`;
   });
@@ -93,6 +134,7 @@
     error = null;
     api.offerPage(link).then((o) => {
       offer = o;
+      useSheets(o.styles);
       if (first) {
         name ||= o.guest?.name ?? "";
         email ||= o.guest?.email ?? "";
@@ -136,6 +178,10 @@
   async function book(e: SubmitEvent) {
     e.preventDefault();
     if (!picked) return;
+    if (preview) {
+      sendError = "This is a preview: nothing is booked.";
+      return;
+    }
     sending = true;
     sendError = "";
     try {
@@ -160,13 +206,13 @@
   }
 </script>
 
-<div class="ground book-ground">
+<div class="ground book-ground fluyo-page" class:fluyo-page-book={!option} class:fluyo-page-offer={!!option}>
   <div class="corner"><AppearanceMenu /></div>
-  <div class="frame">
+  <div class="frame fluyo-frame">
     {#if option}
       {@render offered()}
     {:else if error}
-      <section class="card box book-box gone" role="alert">
+      <section class="card box book-box gone fluyo-card fluyo-message" role="alert">
         {#if error.status === 404}
           <h1 class="t-display-m">This booking page is not available</h1>
           <p class="muted">The link may be mistyped, or its owner turned the page off. Ask them for a new link.</p>
@@ -182,63 +228,64 @@
     {:else if !offers}
       <Skeleton label="Loading the free times" />
     {:else}
-      <div class="layout">
-        <header class="intro">
+      <div class="layout fluyo-layout">
+        <header class="intro fluyo-intro">
+          <span class="fluyo-logo" aria-hidden="true"></span>
           <Avatar person={host} size="xl" self />
           <div class="who">
-            <span class="muted t-small">{host}</span>
-            <h1 class="t-display-l title">{offers.title || `Book a time with ${host}`}</h1>
+            <span class="muted t-small fluyo-host">{host}</span>
+            <h1 class="t-display-l title fluyo-title">{offers.title || `Book a time with ${host}`}</h1>
           </div>
           {#if offers.lengths.length > 1}
-            <div role="group" aria-label="Length" class="segments">
+            <div role="group" aria-label="Length" class="segments fluyo-lengths">
               {#each offers.lengths as m (m)}
-                <button type="button" aria-pressed={m === minutes} class="segment press focus" class:on={m === minutes} disabled={!!booked} onclick={() => length(m)}>{lengthLabel(m)}</button>
+                <button type="button" aria-pressed={m === minutes} class="segment press focus fluyo-length" class:on={m === minutes} disabled={!!booked} onclick={() => length(m)}>{lengthLabel(m)}</button>
               {/each}
             </div>
           {:else}
-            <span class="line"><Icon name="toreply" class="icon-m" />{lengthLabel(minutes)}</span>
+            <span class="line fluyo-line"><Icon name="toreply" class="icon-m" />{lengthLabel(minutes)}</span>
           {/if}
-          <span class="line"><Icon name="wave" class="icon-m" />Times in {city(tz)} time</span>
+          <span class="line fluyo-line"><Icon name="wave" class="icon-m" />Times in {city(tz)} time</span>
         </header>
 
-        <section class="card box book-box main" aria-label="Pick a time">
+        <section class="card box book-box main fluyo-card" aria-label="Pick a time">
           {#if booked}
-            <div role="status" class="done">
+            <div role="status" class="done fluyo-done">
               <span class="tick" aria-hidden="true"><Icon name="check" class="icon-l" /></span>
               <h2 class="t-display-m" data-testid="booked">Booked: {dayLong(dayOf(booked.start, tz))}, {clock(booked.start, tz)}–{clock(booked.end, tz)}</h2>
               <span class="muted">{city(tz)} time.</span>
               <div class="facts">
-                <span class="line"><Icon name="unread" class="icon-m" />An invitation is on its way to {booked.email}. Accept it to put the meeting in your calendar.</span>
-                <span class="line"><Icon name="remind" class="icon-m" />{first}’s calendar has it already.</span>
+                <span class="line fluyo-line"><Icon name="unread" class="icon-m" />An invitation is on its way to {booked.email}. Accept it to put the meeting in your calendar.</span>
+                <span class="line fluyo-line"><Icon name="remind" class="icon-m" />{first}’s calendar has it already.</span>
               </div>
               <span class="muted t-small">To change the time, reply to the invitation.</span>
             </div>
           {:else if step === "details" && picked}
-            <form class="details" onsubmit={book}>
-              <button type="button" class="back-link t-small focus" onclick={() => (step = "pick")}><Icon name="back" />Pick another time</button>
+            <form class="details fluyo-details" onsubmit={book}>
+              <button type="button" class="back-link t-small focus fluyo-back" onclick={() => (step = "pick")}><Icon name="back" />Pick another time</button>
               <h2 class="t-display-s">{dayLong(picked.day)}, {picked.time}–{end(picked)}</h2>
-              <div class="fields">
-                <label class="field t-small">Your name<input type="text" required maxlength="200" autocomplete="name" bind:value={name} class="input focus" /></label>
-                <label class="field t-small">Your mail address<input type="email" required maxlength="320" autocomplete="email" bind:value={email} class="input focus" /></label>
+              <div class="fields fluyo-fields">
+                <label class="field t-small fluyo-field">Your name<input type="text" required maxlength="200" autocomplete="name" bind:value={name} class="input focus fluyo-input" /></label>
+                <label class="field t-small fluyo-field">Your mail address<input type="email" required maxlength="320" autocomplete="email" bind:value={email} class="input focus fluyo-input" /></label>
               </div>
               {#if sendError}<p class="error t-small" role="alert">{sendError}</p>{/if}
-              <div class="actions">
-                <button type="submit" class="btn btn-primary btn-l press focus go" disabled={sending}>{sending ? "Booking" : `Book ${picked.time}`}</button>
+              <div class="actions fluyo-actions">
+                <button type="submit" class="btn btn-primary btn-l press focus go fluyo-submit" disabled={sending}>{sending ? "Booking" : `Book ${picked.time}`}</button>
                 <span class="muted t-small">You get an invitation by mail.</span>
               </div>
             </form>
           {:else}
-            <div class="month">
-              <div class="month-head">
+            <div class="month fluyo-month">
+              <div class="month-head fluyo-month-head">
                 <h2 class="t-ui strong grow">{monthName(year, month)}</h2>
-                <button type="button" aria-label="Previous month" class="round press focus" disabled={shown <= thisMonth} onclick={() => shift(-1)}><Icon name="back" class="icon-m" /></button>
-                <button type="button" aria-label="Next month" class="round press focus flip" disabled={shown >= lastMonth} onclick={() => shift(1)}><Icon name="back" class="icon-m" /></button>
+                <button type="button" aria-label="Previous month" class="round press focus fluyo-month-nav" disabled={shown <= thisMonth} onclick={() => shift(-1)}><Icon name="back" class="icon-m" /></button>
+                <button type="button" aria-label="Next month" class="round press focus flip fluyo-month-nav" disabled={shown >= lastMonth} onclick={() => shift(1)}><Icon name="back" class="icon-m" /></button>
               </div>
-              <div role="grid" aria-label={monthName(year, month)} class="grid">
+              <div role="grid" aria-label={monthName(year, month)} class="grid fluyo-days">
                 {#each weekdays as w (w.key)}<span class="dow t-caption muted">{w.short}</span>{/each}
                 {#each monthGrid(year, month) as d, i (d ?? `pad${i}`)}
                   {#if d && days.has(d)}
-                    <button type="button" aria-label={`${dayLong(d)}${d === day ? ", picked" : ""}`} aria-pressed={d === day} class="date press focus" class:picked={d === day}
+                    <button type="button" aria-label={`${dayLong(d)}${d === day ? ", picked" : ""}`} aria-pressed={d === day} class="date press focus fluyo-day" class:picked={d === day}
                       onclick={() => { day = d; picked = null; }}>{Number(d.slice(8))}</button>
                   {:else if d}
                     <span class="date off">{Number(d.slice(8))}</span>
@@ -247,9 +294,9 @@
               </div>
               {#if !day}<p class="muted t-small">No free times this month. Try the next one, or write to {first}.</p>{/if}
             </div>
-            <div class="times">
+            <div class="times fluyo-times">
               {#if taken}
-                <div role="status" class="taken">
+                <div role="status" class="taken fluyo-taken">
                   <Icon name="alert" class="icon-m" />
                   <span class="taken-text"><span class="strong">{taken} is no longer free</span><span class="t-small">Someone booked it just now. Pick another time.</span></span>
                 </div>
@@ -257,29 +304,29 @@
               {#if day}
                 <h2 class="t-ui strong">{dayHeading(day)}</h2>
                 {#each [["Morning", morning], ["Afternoon", afternoon]] as const as [label, list] (label)}
-                  <span class="t-small strong label">{label}</span>
+                  <span class="t-small strong label fluyo-label">{label}</span>
                   {#if list.length}
-                    <div class="slots">
+                    <div class="slots fluyo-slots">
                       {#each list as s (s.start)}
-                        <button type="button" aria-pressed={picked?.start === s.start} class="slot press focus" class:on={picked?.start === s.start} onclick={() => (picked = s)}>{s.time}</button>
+                        <button type="button" aria-pressed={picked?.start === s.start} class="slot press focus fluyo-slot" class:on={picked?.start === s.start} onclick={() => (picked = s)}>{s.time}</button>
                       {/each}
                     </div>
                   {:else}<span class="muted t-small">No times left</span>{/if}
                 {/each}
-                <button type="button" class="btn btn-primary btn-l press focus next" disabled={!picked} onclick={() => { taken = ""; step = "details"; }}>Next: your details</button>
+                <button type="button" class="btn btn-primary btn-l press focus next fluyo-next" disabled={!picked} onclick={() => { taken = ""; step = "details"; }}>Next: your details</button>
               {/if}
             </div>
           {/if}
         </section>
       </div>
-      <p class="foot t-small muted">Booked through Fluyo. This page shows only free or taken; {first}’s calendar stays private. Your name and address go only to {first}.</p>
+      <p class="foot t-small muted fluyo-privacy">Booked through Fluyo. This page shows only free or taken; {first}’s calendar stays private. Your name and address go only to {first}.</p>
     {/if}
   </div>
 </div>
 
 {#snippet offered()}
   {#if error}
-    <section class="card box book-box gone" role="alert">
+    <section class="card box book-box gone fluyo-card fluyo-message" role="alert">
       {#if error.status === 404}
         <h1 class="t-display-m">These times are not available</h1>
         <p class="muted">The link may be mistyped. Reply to the mail to ask for other times.</p>
@@ -298,38 +345,39 @@
   {:else if !offer}
     <Skeleton label="Loading the times" />
   {:else}
-    <section class="card box book-box offer-card" class:stacked={narrow.current} aria-label={offer.title}>
-      <header class="offer-intro">
+    <section class="card box book-box offer-card fluyo-card" class:stacked={narrow.current} aria-label={offer.title}>
+      <header class="offer-intro fluyo-intro">
+        <span class="fluyo-logo" aria-hidden="true"></span>
         <Avatar person={offer.name} size="xl" self />
         <div class="who">
-          <span class="muted t-small">{offer.name}</span>
-          <h1 class="t-display-l title">{offer.title}</h1>
+          <span class="muted t-small fluyo-host">{offer.name}</span>
+          <h1 class="t-display-l title fluyo-title">{offer.title}</h1>
         </div>
-        <span class="line"><Icon name="toreply" class="icon-m" />{lengthLabel(offer.minutes)}</span>
-        {#if offer.subject}<span class="line"><Icon name="mail" class="icon-m" />From {offerFirst}’s mail of {mailDay}, “{offer.subject}”</span>{/if}
-        <span class="line"><Icon name="wave" class="icon-m" />{otherZone === "the same time" ? `Times in ${city(mine)} time.` : `Times in your time, ${city(mine)}. ${offerFirst} is in ${city(offer.timeZone)}, ${otherZone}.`}</span>
+        <span class="line fluyo-line"><Icon name="toreply" class="icon-m" />{lengthLabel(offer.minutes)}</span>
+        {#if offer.subject}<span class="line fluyo-line"><Icon name="mail" class="icon-m" />From {offerFirst}’s mail of {mailDay}, “{offer.subject}”</span>{/if}
+        <span class="line fluyo-line"><Icon name="wave" class="icon-m" />{otherZone === "the same time" ? `Times in ${city(mine)} time.` : `Times in your time, ${city(mine)}. ${offerFirst} is in ${city(offer.timeZone)}, ${otherZone}.`}</span>
       </header>
-      <div class="offer-main">
+      <div class="offer-main fluyo-offer-times">
         {#if booked}
-          <div role="status" class="done">
+          <div role="status" class="done fluyo-done">
             <span class="tick" aria-hidden="true"><Icon name="check" class="icon-l" /></span>
             <h2 class="t-display-m" data-testid="booked">Booked: {dayLong(dayOf(booked.start, mine))}, {clock(booked.start, mine)}–{clock(booked.end, mine)}</h2>
             <span class="muted">{otherZone === "the same time" ? `${city(mine)} time.` : `Your time, ${city(mine)}. For ${offerFirst} it is ${clock(booked.start, offer.timeZone)} in ${city(offer.timeZone)}.`}</span>
             <div class="facts">
-              <span class="line"><Icon name="unread" class="icon-m" />An invitation is on its way to {booked.email}. Accept it to put the meeting in your calendar.</span>
-              <span class="line"><Icon name="calendar" class="icon-m" />{offerFirst}’s calendar has it already.{offer.options.length > 1 ? " The other times in the mail are released." : ""}</span>
+              <span class="line fluyo-line"><Icon name="unread" class="icon-m" />An invitation is on its way to {booked.email}. Accept it to put the meeting in your calendar.</span>
+              <span class="line fluyo-line"><Icon name="calendar" class="icon-m" />{offerFirst}’s calendar has it already.{offer.options.length > 1 ? " The other times in the mail are released." : ""}</span>
             </div>
             <span class="muted t-small">To change the time, reply to {offerFirst}’s mail.</span>
           </div>
         {:else if offer.booked}
-          <div role="status" class="done">
+          <div role="status" class="done fluyo-done">
             <h2 class="t-display-m">One of these times is booked</h2>
             <span class="muted">The other times in {offerFirst}’s mail are released. To change it, reply to the mail.</span>
           </div>
         {:else}
-          <form class="details" onsubmit={bookOffered}>
+          <form class="details fluyo-details" onsubmit={bookOffered}>
             {#if gone}
-              <div role="status" class="taken" data-testid="offer-taken">
+              <div role="status" class="taken fluyo-taken" data-testid="offer-taken">
                 <Icon name="alert" class="icon-m" />
                 <span class="taken-text"><span class="strong">{gone} is no longer free</span>
                   <span class="t-small">{offer.options.some((o) => o.free) ? `${offerFirst}’s calendar filled up since the mail. These times from it are still open.` : `${offerFirst}’s calendar filled up since the mail. Reply to it to ask for other times.`}</span></span>
@@ -337,25 +385,25 @@
             {/if}
             <h2 class="t-ui strong">{gone ? `Still open from ${offerFirst}’s mail` : `Times from ${offerFirst}’s mail`}</h2>
             {#each offerDays as [day, list] (day)}
-              <div class="offer-day">
-                <span class="t-small strong label">{dayLong(day)}</span>
-                <div class="offer-slots">
+              <div class="offer-day fluyo-offer-day">
+                <span class="t-small strong label fluyo-label">{dayLong(day)}</span>
+                <div class="offer-slots fluyo-slots">
                   {#each list as s (s.start)}
-                    <button type="button" aria-pressed={chosen === s.start} class="slot press focus" class:on={chosen === s.start} class:struck={!free(s.start)}
+                    <button type="button" aria-pressed={chosen === s.start} class="slot press focus fluyo-slot" class:on={chosen === s.start} class:struck={!free(s.start)}
                       disabled={!free(s.start)} onclick={() => (chosen = s.start)}>{s.time}</button>
                   {/each}
                 </div>
               </div>
             {/each}
-            <div class="offer-form">
+            <div class="offer-form fluyo-offer-form">
               {#if offer.guest?.name || offer.guest?.email}<span class="muted t-small">Filled in from {offerFirst}’s mail. Change them if someone else will join.</span>{/if}
-              <div class="fields">
-                <label class="field t-small">Your name<input type="text" required maxlength="200" autocomplete="name" bind:value={name} class="input focus" /></label>
-                <label class="field t-small">Your mail address<input type="email" required maxlength="320" autocomplete="email" bind:value={email} class="input focus" /></label>
+              <div class="fields fluyo-fields">
+                <label class="field t-small fluyo-field">Your name<input type="text" required maxlength="200" autocomplete="name" bind:value={name} class="input focus fluyo-input" /></label>
+                <label class="field t-small fluyo-field">Your mail address<input type="email" required maxlength="320" autocomplete="email" bind:value={email} class="input focus fluyo-input" /></label>
               </div>
               {#if sendError}<p class="error t-small" role="alert">{sendError}</p>{/if}
-              <div class="actions">
-                <button type="submit" class="btn btn-l press focus" class:btn-primary={!!chosen} disabled={!chosen || sending}>{sending ? "Booking" : chosen ? `Book ${label(chosen)}` : "Pick a time"}</button>
+              <div class="actions fluyo-actions">
+                <button type="submit" class="btn btn-l press focus fluyo-submit" class:btn-primary={!!chosen} disabled={!chosen || sending}>{sending ? "Booking" : chosen ? `Book ${label(chosen)}` : "Pick a time"}</button>
                 <span class="muted t-small">{chosen ? "The meeting lands in both calendars at once." : "Nothing is booked yet."}</span>
               </div>
             </div>
@@ -363,11 +411,13 @@
         {/if}
       </div>
     </section>
-    <p class="foot t-small muted">Booked through Fluyo. This page shows only free or taken; {offerFirst}’s calendar stays private. Your name and address go only to {offerFirst}.</p>
+    <p class="foot t-small muted fluyo-privacy">Booked through Fluyo. This page shows only free or taken; {offerFirst}’s calendar stays private. Your name and address go only to {offerFirst}.</p>
   {/if}
 {/snippet}
 
 <style>
+  /* The logo place: empty until a style sheet gives it a picture (docs/booking-style.md). Without specificity, so any sheet's rule wins. */
+  :global(:where(.fluyo-logo)) { display: none; }
   .offer-card { display: flex; flex-wrap: wrap; gap: var(--space-8); }
   .offer-intro { flex: 0 1 var(--pile-min); display: flex; flex-direction: column; gap: var(--space-4); padding-right: var(--space-8); border-right: var(--hairline) solid var(--divider); min-width: 0; }
   .stacked .offer-intro { flex-basis: 100%; padding-right: 0; border-right: 0; }

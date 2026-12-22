@@ -137,6 +137,34 @@ func (c *Client) SetBookingPolicy(ctx context.Context, p calendar.Policy) (calen
 	return out, raw, err
 }
 
+// PageStyle reads the look of the public booking pages for everyone; only an admin may.
+func (c *Client) PageStyle(ctx context.Context) (calendar.PageStyle, []byte, error) {
+	var out calendar.PageStyle
+	raw, err := c.do(ctx, "get-admin-booking-style", "", http.MethodGet, "/admin/booking/style", nil, &out)
+	return out, raw, err
+}
+
+// SetPageStyle replaces the look of the public booking pages for everyone; only an admin may.
+func (c *Client) SetPageStyle(ctx context.Context, p calendar.PageStyle) (calendar.PageStyle, []byte, error) {
+	var out calendar.PageStyle
+	raw, err := c.do(ctx, "set-admin-booking-style", "", http.MethodPut, "/admin/booking/style", p, &out)
+	return out, raw, err
+}
+
+// OwnStyle reads the user's own style sheet for their booking page.
+func (c *Client) OwnStyle(ctx context.Context) (calendar.OwnStyle, []byte, error) {
+	var out calendar.OwnStyle
+	raw, err := c.do(ctx, "get-settings-booking-style", "", http.MethodGet, "/settings/booking/style", nil, &out)
+	return out, raw, err
+}
+
+// SetOwnStyle replaces the user's own style sheet for their booking page; "" removes it.
+func (c *Client) SetOwnStyle(ctx context.Context, css string) (calendar.OwnStyle, []byte, error) {
+	var out calendar.OwnStyle
+	raw, err := c.do(ctx, "put-settings-booking-style", "", http.MethodPut, "/settings/booking/style", map[string]string{"css": css}, &out)
+	return out, raw, err
+}
+
 // BookingSlots lists the times the booking page offers for minutes (0: its first length), between
 // after and before (zero: now and the page's reach).
 func (c *Client) BookingSlots(ctx context.Context, minutes int, after, before time.Time) (calendar.Offers, []byte, error) {

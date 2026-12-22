@@ -315,6 +315,27 @@ export interface Offers {
   minutes: number;
   until: string;
   slots: Period[];
+  /** The style sheets the page loads, in order: the organisation's, then the person's. */
+  styles?: string[];
+}
+
+/** The look of the public booking pages for everyone, set on the Admin page (calendar.PageStyle). */
+export interface PageStyle {
+  css: string;
+  /** People may add their own style sheet on top. */
+  peopleMayAdd: boolean;
+  /** Outside domains pictures and fonts may come from. */
+  domains: string[];
+}
+
+/** A person's own style sheet for their booking page (calendar.OwnStyle). */
+export interface OwnStyle {
+  css: string;
+  /** The organisation lets people add their own; while off, a saved one is not served. */
+  allowed: boolean;
+  /** The organisation's sheet, which theirs goes on top of. */
+  org: string;
+  domains: string[];
 }
 
 export interface Booked {
@@ -463,6 +484,7 @@ export interface OfferPage {
   booked: boolean;
   guest?: { name?: string; email?: string };
   options: OfferOption[];
+  styles?: string[];
 }
 
 export interface Contact {
@@ -617,6 +639,14 @@ export const api = {
   policy: () => call<Policy>("/api/v1/admin/booking"),
   /** Replaces the booking policy for everyone; anyone but an admin gets 403. */
   setPolicy: (p: Policy) => call<Policy>("/api/v1/admin/booking", { method: "PUT", body: JSON.stringify(p) }),
+  /** The look of the public booking pages for everyone; anyone but an admin gets 403. */
+  pageStyle: () => call<PageStyle>("/api/v1/admin/booking/style"),
+  /** Replaces the look for everyone; a sheet that loads from outside or is too large gets 400. */
+  setPageStyle: (p: PageStyle) => call<PageStyle>("/api/v1/admin/booking/style", { method: "PUT", body: JSON.stringify(p) }),
+  /** The person's own style sheet for their booking page. */
+  ownStyle: () => call<OwnStyle>("/api/v1/settings/booking/style"),
+  /** Replaces it; 403 while the organisation does not allow one, 400 for a sheet that breaks a rule. */
+  setOwnStyle: (css: string) => call<OwnStyle>("/api/v1/settings/booking/style", { method: "PUT", body: JSON.stringify({ css }) }),
   /** Replaces the booking page's settings; turning it on the first time makes the key that books for visitors. */
   setBooking: (b: Booking) => call<BookingPage>("/api/v1/settings/booking", { method: "PUT", body: JSON.stringify(b) }),
   /** Gives the booking page a new link; the old one answers 404 from then on. */

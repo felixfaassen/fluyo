@@ -3,7 +3,7 @@
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
-  import { api, type ApiError, type Policy, type Signature } from "../lib/api";
+  import { api, ApiError, type Policy, type Signature } from "../lib/api";
   import { aheadLabel, choices, noticeLabel } from "../lib/booking";
   import { renderSignature } from "../lib/signature";
   import { announce, nav } from "../lib/state.svelte";
@@ -68,6 +68,11 @@
   const forbidden = $derived(error?.status === 403);
 </script>
 
+{#snippet unloaded()}
+  <States title="This part did not load" text="Fluyo may have been updated since this tab opened, or the connection dropped. Try again to load the current version."
+    art="unplugged" error={new ApiError(0, "This part did not load.", "")} onretry={() => location.reload()} />
+{/snippet}
+
 <div class="column wide">
   <header class="head">
     <div class="title">
@@ -86,6 +91,7 @@
   {:else}
     <nav aria-label="On this page" class="jump">
       <a href="#adm-book" class="jump-link press focus">Booking links</a>
+      <a href="#adm-style" class="jump-link press focus">Booking page look</a>
       <a href="#adm-sig" class="jump-link press focus">Signature for everyone</a>
     </nav>
 
@@ -119,6 +125,9 @@
       </div>
       {#if saveError}<p class="error t-small" role="alert">Not saved. {saveError}</p>{/if}
     </section>
+
+    <!-- The look of the booking pages loads as a chunk of its own. -->
+    {#await import("../components/PageStyleEditor.svelte") then m}<m.default mode="org" name={sig ? sig.name || sig.accountName || "You" : "You"} />{:catch}{@render unloaded()}{/await}
 
     <section id="adm-sig" aria-labelledby="adm-sig-h" class="card section">
       <div class="section-head">

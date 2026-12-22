@@ -106,7 +106,7 @@ func TestBookingCoversAPI(t *testing.T) {
 			}
 		}
 	}
-	if n != 8 {
-		t.Errorf("spec has %d booking operations for the host, want 8", n)
+	if n != 10 {
+		t.Errorf("spec has %d booking operations for the host, want 10", n)
 	}
 }
