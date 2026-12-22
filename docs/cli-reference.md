@@ -20,6 +20,7 @@ Commands:
   upgrade [--context C] [--yes] [--drive]  install or upgrade the instance to this release; --drive switches the drive on
   serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR]  run the Fluyo API, MCP server, drive and web app
   drive <verb> [flags]          the organisation's drive: list, search, versions, and mount it; see fluyo drive --help
+  app-password list|new|remove  app passwords for programs that cannot use this login (Office, DAVx5, the system's WebDAV mount); see fluyo app-password --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
@@ -1350,6 +1351,70 @@ Flags:
     	how long a folder listing is trusted before the server is asked again (default 10s)
   -user string
     	sign in with Basic as this account, the password (an app password) from env FLUYO_DRIVE_PASSWORD; default: the token of fluyo login
+```
+
+## fluyo app-password
+
+```
+Usage: fluyo app-password <verb> [flags]
+
+Verbs:
+  list    your app passwords: the device each is for and when it was made, never the password
+  new     make an app password for one device, shown this once: the system's own WebDAV mount, Office over WebDAV, DAVx5 or a mail app signs in with your user name and it
+  remove  revoke an app password by the id `fluyo app-password list` shows: the device is refused from then on
+
+Every verb takes --json and --api <url>. `fluyo app-password <verb> --help` shows its flags.
+```
+
+## fluyo app-password list
+
+```
+Usage: fluyo app-password list 
+
+your app passwords: the device each is for and when it was made, never the password.
+
+Example:
+  fluyo app-password list
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo app-password new
+
+```
+Usage: fluyo app-password new <device>
+
+make an app password for one device, shown this once: the system's own WebDAV mount, Office over WebDAV, DAVx5 or a mail app signs in with your user name and it.
+
+Example:
+  fluyo app-password new "Office on the laptop"
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo app-password remove
+
+```
+Usage: fluyo app-password remove <id>
+
+revoke an app password by the id `fluyo app-password list` shows: the device is refused from then on.
+
+Example:
+  fluyo app-password remove ap1
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
 ```
 
 ## fluyo doctor

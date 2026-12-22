@@ -16,6 +16,9 @@ type Config struct {
 	Server string `json:"server,omitempty"`
 	// Clients maps a server URL to the client id registered there.
 	Clients map[string]string `json:"clients,omitempty"`
+	// SecurityClients maps a server URL to the client id `fluyo app-password` registered there: a
+	// client of its own that may ask for Stalwart's security scope, which the token of Clients never holds.
+	SecurityClients map[string]string `json:"security_clients,omitempty"`
 	// API is the origin of the Fluyo API (`fluyo serve`) the mail commands call.
 	API string `json:"api,omitempty"`
 	// MCPClients maps a server URL to the client id `fluyo mcp proxy` registered there per AI tool.

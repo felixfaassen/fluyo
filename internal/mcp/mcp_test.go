@@ -67,7 +67,12 @@ func (f *fake) Restore(context.Context, mail.Stream, []string) ([]string, error)
 func (f *fake) Pile(context.Context, mail.Stream, bool, time.Time, []string) ([]mail.Outcome, []mail.Before, error) {
 	return nil, nil, f.err
 }
-func (f *fake) SchedulerKey(context.Context) (string, error)          { return "k", f.err }
+func (f *fake) SchedulerKey(context.Context) (string, error)             { return "k", f.err }
+func (f *fake) AppPasswords(context.Context) ([]mail.AppPassword, error) { return nil, f.err }
+func (f *fake) CreateAppPassword(context.Context, string) (mail.AppPassword, string, error) {
+	return mail.AppPassword{}, "", f.err
+}
+func (f *fake) DeleteAppPassword(context.Context, string) error       { return f.err }
 func (f *fake) SaveDraft(context.Context, mail.Draft) (string, error) { return "d", f.err }
 func (f *fake) ReadDraft(context.Context, string) (mail.SavedDraft, error) {
 	return mail.SavedDraft{}, f.err
@@ -228,6 +233,11 @@ func TestToolsCoverAPI(t *testing.T) {
 			}
 			// A new booking link breaks the link in every mail already sent: the person's own choice, in the web app or the CLI.
 			if o.OperationID == "new-booking-link" {
+				continue
+			}
+			// App passwords need Stalwart's security scope, which an agent's token never holds, and a password made
+			// through a tool would pass through the model: the web app and fluyo app-password only.
+			if strings.HasSuffix(o.OperationID, "app-password") || o.OperationID == "list-app-passwords" {
 				continue
 			}
 			// A version's content is a file, for the CLI and the web app; agents read the listing.

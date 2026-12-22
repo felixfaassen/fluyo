@@ -20,8 +20,9 @@ import (
 // /auth/device that the client did not list at registration.
 const Scopes = "openid offline_access urn:ietf:params:oauth:scope:mail urn:ietf:params:oauth:scope:calendars urn:ietf:params:oauth:scope:contacts"
 
-// WebScopes adds Stalwart's security scope for the server-held web session only: with it the
-// session creates the person's scheduler key (Remind me). CLI and agent tokens keep Scopes.
+// WebScopes adds Stalwart's security scope, which manages credentials: the server-held web session
+// creates the person's scheduler key (Remind me) with it, and `fluyo app-password` asks for it in a
+// sign-in of its own that it uses for one command. The stored CLI token and agent tokens keep Scopes.
 const WebScopes = Scopes + " urn:stalwart:oauth:scope:security"
 
 // Provider holds the endpoints from the discovery document.
