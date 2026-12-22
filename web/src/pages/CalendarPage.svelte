@@ -7,7 +7,7 @@
   import Icon from "../components/Icon.svelte";
   import States from "../components/States.svelte";
   import TimeGrid, { type Block, type Col, type Look } from "../components/TimeGrid.svelte";
-  import { api, type Address, type ApiError, type CalEvent, type Calendar } from "../lib/api";
+  import { api, type Address, type ApiError, type CalEvent, type Calendar, type Room } from "../lib/api";
   import {
     dateValue, dayTitle, daysOf, fromDateValue, gridHours, me, rangeOf, sameDay, startOfDay, step, timeSpan, weekNumber, weekSpan, within, type View,
   } from "../lib/calendar";
@@ -37,20 +37,29 @@
   };
   const move = (view: View, date: Date) => replace(hrefOf(view, date));
 
-  // Colleagues beside yours: the owners of the calendars shared with you. Who is switched off is kept on this device.
-  const OFF = "fluyo-calendar-off";
-  const stored = () => {
+  // Beside yours: the owners of the calendars shared with you, the organisation's calendars one by one,
+  // and the rooms. Colleagues and the organisation's calendars start on, rooms off; who is switched
+  // off (and which rooms on) is kept on this device.
+  const OFF = "fluyo-calendar-off", ROOMS = "fluyo-calendar-rooms";
+  const stored = (key: string) => {
     try {
-      const v = JSON.parse(localStorage.getItem(OFF) ?? "[]");
+      const v = JSON.parse(localStorage.getItem(key) ?? "[]");
       return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
     } catch {
-      return []; // a damaged value: everyone beside yours again
+      return []; // a damaged value: the default again
     }
   };
-  let off = $state<string[]>(stored());
-  function toggle(owner: string) {
-    off = off.includes(owner) ? off.filter((x) => x !== owner) : [...off, owner];
-    localStorage.setItem(OFF, JSON.stringify(off));
+  let off = $state<string[]>(stored(OFF));
+  let roomsOn = $state<string[]>(stored(ROOMS));
+  const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  function toggle(c: { key: string; room?: string }) {
+    if (c.room) {
+      roomsOn = flip(roomsOn, c.room);
+      localStorage.setItem(ROOMS, JSON.stringify(roomsOn));
+    } else {
+      off = flip(off, c.key);
+      localStorage.setItem(OFF, JSON.stringify(off));
+    }
   }
 
   let calendars = $state<Calendar[]>([]);
@@ -64,9 +73,30 @@
     return () => clearInterval(t);
   });
 
+  let rooms = $state<Room[]>([]);
   $effect(() => {
     void version;
     api.calendars().then((c) => (calendars = c), (err) => (error = handle(err)));
+  });
+  // The rooms, once: an instance without them, or an older server, leaves the row as it was.
+  $effect(() => {
+    api.rooms().then((r) => (rooms = r), () => {});
+  });
+  // A room switched on shows when it is booked: its busy time, from the free-time call.
+  let roomBusy = $state<Record<string, CalEvent[]>>({});
+  $effect(() => {
+    const { after, before } = rangeOf(s.view, s.date);
+    const want = rooms.map((r) => r.email).filter((m) => roomsOn.includes(m));
+    void version;
+    if (!want.length) return void (roomBusy = {});
+    const ctrl = new AbortController();
+    api.freeTime({ people: want, after, before, minutes: 15 }, ctrl.signal).then((f) => {
+      roomBusy = Object.fromEntries((f.people ?? []).map((p) => [p.email.toLowerCase(),
+        (p.busy ?? []).map((b, i): CalEvent => ({ id: `${p.email}#${i}`, calendarIds: null, title: "", start: b.start, end: b.end, privacy: "public" }))]));
+    }, (err) => {
+      if (!ctrl.signal.aborted) handle(err);
+    });
+    return () => ctrl.abort();
   });
   $effect(() => {
     const { after, before } = rangeOf(s.view, s.date);
@@ -85,18 +115,25 @@
   const mineIds = $derived(new Set(calendars.filter((c) => c.mine).map((c) => c.id)));
   const own = (e: CalEvent) => (e.calendarIds ?? []).some((id) => mineIds.has(id)) || !calendars.length;
   const defaultCal = $derived(calendars.find((c) => c.mine && c.default) ?? calendars.find((c) => c.mine));
-  // One colleague per owner, in the order the calendars come, each with a tint of their own.
+  // One colleague per owner, one organisation calendar per calendar, then the rooms, in the order
+  // they come, each with a tint of its own.
+  type Beside = { key: string; ids: Set<string>; look: Look; name: string; short: string; sub: string; room?: string };
   const colleagues = $derived.by(() => {
-    const out: { owner: string; ids: Set<string>; look: Look }[] = [];
+    const out: Beside[] = [];
+    const look = () => `c${out.length % 5}` as Look;
     for (const c of calendars.filter((x) => !x.mine)) {
-      const o = out.find((x) => x.owner === c.owner);
+      const key = c.org ? c.id : c.owner;
+      const o = out.find((x) => x.key === key);
       if (o) o.ids.add(c.id);
-      else out.push({ owner: c.owner, ids: new Set([c.id]), look: `c${out.length % 5}` as Look });
+      else if (c.org) out.push({ key, ids: new Set([c.id]), look: look(), name: c.name, short: c.name, sub: "Shared with everyone" });
+      else out.push({ key, ids: new Set([c.id]), look: look(), name: fullName(c.owner), short: nameOf(c.owner), sub: "Shared with you" });
     }
+    for (const r of rooms) out.push({ key: `room:${r.email}`, ids: new Set(), look: look(), name: r.name, short: r.name, sub: "Room", room: r.email });
     return out;
   });
-  const beside = $derived(colleagues.filter((c) => !off.includes(c.owner)));
-  const ofColleague = (e: CalEvent, c: { ids: Set<string> }) => (e.calendarIds ?? []).some((id) => c.ids.has(id));
+  const isOn = (c: Beside) => (c.room ? roomsOn.includes(c.room) : !off.includes(c.key));
+  const beside = $derived(colleagues.filter(isOn));
+  const theirsOf = (c: Beside) => (c.room ? roomBusy[c.room] ?? [] : events.filter((e) => (e.calendarIds ?? []).some((id) => c.ids.has(id))));
   // Names for the addresses: from the people Fluyo knows, else the part before the @.
   let known = $state<Address[]>([]);
   $effect(() => {
@@ -142,10 +179,10 @@
         return {
           key: dateValue(d), label: dayTitle(d), today, now: today ? nowHours : null,
           head: { kind: "day", dow: d.toLocaleDateString("en-GB", { weekday: "short" }), num: String(d.getDate()), today },
-          allday: [...alldayOf(ownEvents, d, ownLook), ...beside.flatMap((c) => alldayOf(events.filter((e) => ofColleague(e, c)), d, () => c.look).map((a) => ({ ...a, key: `${c.owner}:${a.key}`, title: `${nameOf(c.owner)}: ${a.title}` })))],
+          allday: [...alldayOf(ownEvents, d, ownLook), ...beside.flatMap((c) => alldayOf(theirsOf(c), d, () => c.look).map((a) => ({ ...a, key: `${c.key}:${a.key}`, title: `${c.short}: ${a.title}` })))],
           lanes: [
             { key: "me", blocks: blocks(ownEvents, d, ownLook, true) },
-            ...beside.map((c) => ({ key: c.owner, bar: true, blocks: blocks(events.filter((e) => ofColleague(e, c)), d, () => c.look, false) })),
+            ...beside.map((c) => ({ key: c.key, bar: true, blocks: blocks(theirsOf(c), d, () => c.look, false) })),
           ],
         };
       });
@@ -156,10 +193,10 @@
       { key: "me", label: `You, ${session.user}`, today, now: today ? nowHours : null, head: { kind: "person", name: nameOf(session.user), person: fullName(session.user), sub: "You", self: true, dot: "own" },
         allday: alldayOf(ownEvents, d, ownLook), lanes: [{ key: "me", blocks: blocks(ownEvents, d, ownLook, true) }] },
       ...beside.map((c): Col => {
-        const theirs = events.filter((e) => ofColleague(e, c));
+        const theirs = theirsOf(c);
         return {
-          key: c.owner, label: c.owner, today, now: today ? nowHours : null, head: { kind: "person", name: nameOf(c.owner), person: fullName(c.owner), sub: "Shared with you", self: false, dot: c.look },
-          allday: alldayOf(theirs, d, () => c.look), lanes: [{ key: c.owner, blocks: blocks(theirs, d, () => c.look, true) }],
+          key: c.key, label: c.name, today, now: today ? nowHours : null, head: { kind: "person", name: c.short, person: c.name, sub: c.sub, self: false, dot: c.look },
+          allday: alldayOf(theirs, d, () => c.look), lanes: [{ key: c.key, blocks: blocks(theirs, d, () => c.look, !c.room) }],
         };
       }),
     ];
@@ -169,8 +206,8 @@
   const title = $derived(s.view === "week" ? `Week ${weekNumber(days[0])}` : dayTitle(days[0]));
   const sub = $derived(
     s.view === "week"
-      ? `${weekSpan(days)}.${beside.length ? ` ${andList(beside.map((c) => nameOf(c.owner)))} beside yours, as narrow bars.` : ""}`
-      : beside.length ? `${andList(["You", ...beside.map((c) => nameOf(c.owner))])} ${small.current ? "beside each other." : "side by side."}` : "Your day.",
+      ? `${weekSpan(days)}.${beside.length ? ` ${andList(beside.map((c) => c.short))} beside yours, as narrow bars.` : ""}`
+      : beside.length ? `${andList(["You", ...beside.map((c) => c.short)])} ${small.current ? "beside each other." : "side by side."}` : "Your day.",
   );
 
   // The open event: from the list when it is there, then read whole.
@@ -261,10 +298,10 @@
 
   <div class="beside">
     <span class="t-small muted">Beside yours</span>
-    {#each colleagues as c (c.owner)}
-      {@const on = !off.includes(c.owner)}
-      <button type="button" class="person press focus" class:on aria-pressed={on} onclick={() => toggle(c.owner)}>
-        <span class="tick {on ? c.look : ''}" aria-hidden="true">{#if on}<Icon name="check" />{/if}</span>{fullName(c.owner)}
+    {#each colleagues as c (c.key)}
+      {@const on = isOn(c)}
+      <button type="button" class="person press focus" class:on aria-pressed={on} onclick={() => toggle(c)} data-kind={c.room ? "room" : c.sub === "Shared with everyone" ? "org" : "person"}>
+        <span class="tick {on ? c.look : ''}" aria-hidden="true">{#if on}<Icon name="check" />{/if}</span>{c.name}
       </button>
     {:else}
       <span class="t-small muted">No colleague shares a calendar with you yet.</span>

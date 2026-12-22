@@ -385,6 +385,35 @@ export interface Calendar {
   readOnly: boolean;
   default?: boolean;
   color?: string;
+  /** A calendar of the organisation, shared with everyone by the admins. */
+  org?: boolean;
+}
+
+/** A room, booked by inviting its address. */
+export interface Room {
+  id: string;
+  name: string;
+  email: string;
+  description?: string;
+}
+
+/** A calendar of the organisation; shared: everyone reads it, else only the admins. */
+export interface SharedCal {
+  id: string;
+  name: string;
+  shared: boolean;
+}
+
+/** The calendar settings for everyone (Admin › Calendar). */
+export interface OrgCalendar {
+  /** What colleagues see of each other's default calendar. */
+  colleagues: "details" | "busy";
+  /** People whose calendar has the current setting. */
+  applied: number;
+  /** People whose calendar is shared with as many people as the server allows. */
+  atLimit: number;
+  calendars: SharedCal[] | null;
+  rooms: Room[] | null;
 }
 
 /** An answer to an invitation, as the API spells it. */
@@ -639,6 +668,16 @@ export const api = {
   policy: () => call<Policy>("/api/v1/admin/booking"),
   /** Replaces the booking policy for everyone; anyone but an admin gets 403. */
   setPolicy: (p: Policy) => call<Policy>("/api/v1/admin/booking", { method: "PUT", body: JSON.stringify(p) }),
+  /** The calendar settings for everyone; anyone but an admin gets 403, an instance without the groups 409. */
+  orgCalendar: () => call<OrgCalendar>("/api/v1/admin/calendar"),
+  /** Sets what colleagues see of each other's calendars. */
+  setOrgCalendar: (colleagues: OrgCalendar["colleagues"]) =>
+    call<OrgCalendar>("/api/v1/admin/calendar", { method: "PUT", body: JSON.stringify({ colleagues }) }),
+  /** Makes a calendar everyone reads and the admins change. */
+  createSharedCalendar: (name: string) => call<SharedCal>("/api/v1/admin/calendar/shared", post({ name })),
+  /** Shares an organisation calendar with everyone, or keeps it for the admins. */
+  setSharedCalendar: (id: string, shared: boolean) =>
+    call<SharedCal>(`/api/v1/admin/calendar/shared/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ shared }) }),
   /** The look of the public booking pages for everyone; anyone but an admin gets 403. */
   pageStyle: () => call<PageStyle>("/api/v1/admin/booking/style"),
   /** Replaces the look for everyone; a sheet that loads from outside or is too large gets 400. */
@@ -675,6 +714,8 @@ export const api = {
     call<Booked>(`/api/v1/offer/${encodeURIComponent(link)}`, post(r)),
   /** Your calendars, then those shared with you. */
   calendars: async () => (await call<{ items: Calendar[] | null }>(`${cal}/calendars`)).items ?? [],
+  /** The rooms you can book, by name. */
+  rooms: async () => (await call<{ items: Room[] | null }>(`${cal}/rooms`)).items ?? [],
   /** The events from after to before in every calendar you see, by start. */
   events: async (after: Date, before: Date, signal?: AbortSignal) => {
     const p = new URLSearchParams({ after: after.toISOString(), before: before.toISOString() });

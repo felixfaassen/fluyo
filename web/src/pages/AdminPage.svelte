@@ -8,8 +8,8 @@
   import { renderSignature } from "../lib/signature";
   import { announce, nav } from "../lib/state.svelte";
 
-  // Admin, canvas row 24: the settings for everyone. Booking links (the policy every booking page and
-  // offer keeps to) and the signature for everyone. The server refuses anyone but an admin (403); every
+  // Admin, canvas row 24: the settings for everyone. The calendar settings, booking links (the policy
+  // every booking page and offer keeps to) and the signature for everyone. The server refuses anyone but an admin (403); every
   // change saves at once and lands in the audit log.
   let policy = $state<Policy | null>(null);
   let sig = $state<Signature | null>(null);
@@ -90,10 +90,14 @@
     <Skeleton label="Loading the settings for everyone" />
   {:else}
     <nav aria-label="On this page" class="jump">
+      <a href="#adm-cal" class="jump-link press focus">Calendar</a>
       <a href="#adm-book" class="jump-link press focus">Booking links</a>
       <a href="#adm-style" class="jump-link press focus">Booking page look</a>
       <a href="#adm-sig" class="jump-link press focus">Signature for everyone</a>
     </nav>
+
+    <!-- The calendar settings for everyone load as a chunk of their own. -->
+    {#await import("../components/OrgCalendarEditor.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
 
     <section id="adm-book" aria-labelledby="adm-book-h" class="card section">
       <div class="section-head">
