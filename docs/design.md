@@ -39,7 +39,7 @@ The canvas has twenty-two numbered rows. Each row maps to the issues that build 
 | 20. Plan a meeting | #96: colleagues side by side and a free time for everyone; offering times by mail is #103 |
 | 21. Invitations | #96: the invitation card in the mail with Going, Maybe and No |
 | 22. Contacts | #96: the list with the letter groups, search, one contact with recent mail; the Admin page is #105 |
-| 24. Admin | #105: the booking policy and the signature for everyone; the calendar section is #113 |
+| 24. Admin | #105: the booking policy and the signature for everyone; #122: the calendar section |
 
 ## The rows
 
@@ -273,6 +273,12 @@ Switched on, they show as narrow bars next to your events in Week (their title o
 columns of their own in Day. The choice is kept on the device. A private event shows as Busy with a
 lock to a colleague; its title, place and people stay hidden.
 
+The organisation's calendars (#122), such as Office closures, sit in the same row one by one, with
+"Shared with everyone" under the name. Each room is a chip that starts off. Switched on, the room
+shows when it is booked, as Busy, from the free-time call. As built:
+
+![Canvas row 19. The organisation's calendar and a room beside yours, as built](images/design/row-19-calendar-organisation-and-room.png)
+
 An event opens in a panel on the right: whose calendar, the time, place and description, the
 Private switch, your answer (Going, Maybe or No) when you are invited, and everyone invited with
 their answer. The organiser can edit, move and delete it; moving it asks everyone again.
@@ -366,8 +372,20 @@ Booking links holds two switches (people may make a booking link, outside agents
 the API) and two choices (the longest window and the shortest notice); every change saves at once.
 Signature for everyone holds the plain template, saved when the field loses focus, with a preview
 under the admin's own details and links to the full editor (`/admin/signature`, rows 8 and 17).
-Settings › Signature › Everyone moved here; its old address leads to this section. The canvas also
-draws a Calendar section; it waits for #113, so the page shows none of its controls.
+Settings › Signature › Everyone moved here; its old address leads to this section.
+
+Calendar (#122) comes first and loads as a chunk of its own. Two choices set what colleagues see of
+each other's default calendar: titles, times and places, or only free and busy. Under them the page
+counts the people whose calendar has the setting now and those whose calendar is already shared with
+as many people as the mail server allows. Calendars shared with everyone each have a switch: off
+keeps a calendar for the admins. New shared calendar asks for a name and makes one that everyone
+reads. The rooms are listed as "Bookable by everyone" with their address. On an instance without the
+groups the section says to run `fluyo upgrade`. Two things differ from the canvas:
+
+- **Rooms have no switch.** Rooms are made and shared in Stalwart, and Fluyo has no rights to take
+  one away from everyone, so a switch would promise what it cannot do.
+- **"A colleague" in the examples.** The canvas says "Daan sees …"; the page says "A colleague
+  sees …", so no made-up name sits in product text.
 
 As built:
 
