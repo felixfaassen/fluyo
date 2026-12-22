@@ -24,7 +24,8 @@ import (
 // and accounts: a top-level folder linked to a group, members who can and people who cannot open
 // it (a calendar of the group shared with someone included), removal from the group closing it
 // within a minute, a person's own folder passing to the admin, and the conflict copy of a write
-// without the lock token. It then checks that the deployed API runs with the drive on.
+// without the lock token. A holder of Impersonate opens the folder, as documented. It then checks
+// that the deployed API runs with the drive on.
 func TestDriveContract(t *testing.T) {
 	ctx := context.Background()
 	hc := httpClient(t, instanceTLS(t))
@@ -57,16 +58,32 @@ func TestDriveContract(t *testing.T) {
 	}
 	t.Cleanup(func() { destroyAccount(t, hc, admin, groupName, group) })
 
-	type person struct{ name, id, tok string }
-	newPerson := func(role string) person {
+	type person struct{ name, id, tok, user string }
+	newPerson := func(role string, permissions ...string) person {
 		name := "drvct-" + tag + "-" + role
 		pw := randHex(16)
 		id := newAccount(t, hc, admin, name, pw)
 		t.Cleanup(func() { destroyAccount(t, hc, admin, name, id) })
+		if len(permissions) > 0 { // before sign-in: the token carries the permissions
+			enabled := map[string]bool{}
+			for _, p := range permissions {
+				enabled[p] = true
+			}
+			patch, _ := json.Marshal([]any{"x:Account/set", map[string]any{"update": map[string]any{id: map[string]any{
+				"permissions": map[string]any{"@type": "Merge", "enabledPermissions": enabled}}}}, "0"})
+			var out struct {
+				Updated map[string]any `json:"updated"`
+			}
+			adminCall(t, hc, admin, string(patch), &out)
+			if _, ok := out.Updated[id]; !ok {
+				t.Fatalf("permissions of %s not set", name)
+			}
+		}
 		tok, _ := login(t, hc, name, pw, "")
-		return person{name, id, tok}
+		return person{name, id, tok, name + "@" + domain}
 	}
 	adm, mem, mem2, non, leaver := newPerson("adm"), newPerson("mem"), newPerson("mem2"), newPerson("non"), newPerson("leaver")
+	imp := newPerson("imp", "impersonate")
 	member := func(p person, in bool) {
 		t.Helper()
 		var v any = true
@@ -89,7 +106,9 @@ func TestDriveContract(t *testing.T) {
 	// that person the group's account, with calendars only.
 	gc := &jmap.Client{HTTP: hc, Server: base, Token: mem.tok}
 	res, err := gc.Call(ctx, jmap.Invocation{"Calendar/set", map[string]any{"accountId": group, "create": map[string]any{"c": map[string]any{
-		"name": "Drive contract " + tag, "shareWith": map[string]any{non.id: map[string]any{"mayReadFreeBusy": true, "mayReadItems": true}}}}}, "0"})
+		"name": "Drive contract " + tag, "shareWith": map[string]any{
+			non.id: map[string]any{"mayReadFreeBusy": true, "mayReadItems": true},
+			imp.id: map[string]any{"mayReadFreeBusy": true, "mayReadItems": true}}}}}, "0"})
 	var shared struct{ Created map[string]any }
 	if err != nil || json.Unmarshal(res[0], &shared) != nil || len(shared.Created) != 1 {
 		t.Fatalf("a calendar of the group shared with %s: %v %s", non.name, err, res)
@@ -142,6 +161,19 @@ func TestDriveContract(t *testing.T) {
 		}
 	}
 
+	// ownFolder is the name of p's folder under People: their user name as the session gives it,
+	// lower-cased, which the drive makes on their first visit.
+	ownFolder := func(p person) string {
+		t.Helper()
+		resp, body := req(p, "GET", "/api/v1/drive/list?path=/People", "")
+		var out struct{ Items []struct{ Name string } }
+		if want("People for "+p.name, resp, body, 200); json.Unmarshal([]byte(body), &out) != nil || len(out.Items) != 1 ||
+			!strings.HasPrefix(out.Items[0].Name, p.name) {
+			t.Fatalf("People for %s: %s", p.name, body)
+		}
+		return out.Items[0].Name
+	}
+
 	folder := "Drvct " + tag
 	enc := strings.ReplaceAll(folder, " ", "%20")
 	resp, body := req(adm, "PUT", "/api/v1/admin/drive/folders/"+enc, fmt.Sprintf(`{"groups":[{"group":%q,"access":"write"}]}`, mem.name+"@"+domain))
@@ -170,6 +202,12 @@ func TestDriveContract(t *testing.T) {
 	}
 	t.Log("OK members open the folder; a person outside the group, also one the group's calendar is shared with, does not")
 
+	// As documented: Stalwart counts a holder of Impersonate as a member of every account in their
+	// session, so one the group's calendar is shared with opens the folder.
+	resp, body = req(imp, "GET", "/dav/drive/"+enc+"/plan.txt", "")
+	want("a holder of Impersonate the group's calendar is shared with", resp, body, 200)
+	t.Log("OK a holder of Impersonate the group's calendar is shared with opens the folder, as docs/architecture.md says")
+
 	// The conflict copy: mem locks, mem2 writes without the token.
 	resp, body = req(mem, "LOCK", "/dav/drive/"+enc+"/plan.txt",
 		`<?xml version="1.0"?><D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype><D:owner>mem</D:owner></D:lockinfo>`,
@@ -181,7 +219,7 @@ func TestDriveContract(t *testing.T) {
 	resp, body = req(mem2, "PUT", "/dav/drive/"+enc+"/plan.txt", "mem2's")
 	want("a write without the token", resp, body, 201)
 	cp := resp.Header.Get("Fluyo-Conflict-Copy")
-	if !strings.HasPrefix(cp, "/"+folder+"/plan (conflict "+mem2.name+" ") || !strings.HasSuffix(cp, ").txt") {
+	if !strings.HasPrefix(cp, "/"+folder+"/plan (conflict "+ownFolder(mem2)+" ") || !strings.HasSuffix(cp, " UTC).txt") {
 		t.Fatalf("conflict copy: %q", cp)
 	}
 	if _, body = req(mem, "GET", "/dav/drive/"+enc+"/plan.txt", ""); body != "v1" {
@@ -209,24 +247,34 @@ func TestDriveContract(t *testing.T) {
 	}
 	t.Logf("OK removal from the group closed the folder after %.0f s", time.Since(start).Seconds())
 
-	// A person's own folder passes to the admin.
-	resp, body = req(leaver, "PUT", "/dav/drive/People/"+leaver.name+"/notes.txt", "mine")
+	// A person's own folder, named by their full user name, passes to the admin.
+	leaverFolder := ownFolder(leaver)
+	if leaverFolder != strings.ToLower(leaver.user) {
+		t.Logf("note: the session names %s %q", leaver.name, leaverFolder)
+	}
+	own := "/dav/drive/People/" + leaverFolder
+	resp, body = req(leaver, "PUT", own+"/notes.txt", "mine")
 	want("a person writes in their own folder", resp, body, 201)
-	resp, body = req(mem2, "GET", "/dav/drive/People/"+leaver.name+"/notes.txt", "")
+	resp, body = req(mem2, "GET", own+"/notes.txt", "")
 	want("someone else in that folder", resp, body, 403)
-	resp, body = req(adm, "POST", "/api/v1/admin/drive/people/"+leaver.name+"/hand-over", "")
-	want("hand-over", resp, body, 204)
-	resp, body = req(adm, "GET", "/dav/drive/People/"+leaver.name+"/notes.txt", "")
+	resp, body = req(adm, "POST", "/api/v1/admin/drive/people/"+leaverFolder+"/hand-over", "")
+	want("hand-over", resp, body, 200)
+	var handed struct{ Folder string }
+	if err := json.Unmarshal([]byte(body), &handed); err != nil || !strings.HasPrefix(handed.Folder, "/People/"+leaverFolder+" (left ") {
+		t.Fatalf("hand-over answers %s", body)
+	}
+	left := "/dav/drive" + strings.ReplaceAll(handed.Folder, " ", "%20")
+	resp, body = req(adm, "GET", left+"/notes.txt", "")
 	if want("the admin reads the folder", resp, body, 200); body != "mine" {
 		t.Fatalf("the admin reads %q", body)
 	}
-	resp, body = req(leaver, "GET", "/dav/drive/People/"+leaver.name+"/notes.txt", "")
+	resp, body = req(leaver, "GET", left+"/notes.txt", "")
 	want("the leaver after the hand-over", resp, body, 403)
-	t.Log("OK a person's own folder passes to the admin")
+	t.Log("OK a person's own folder passes to the admin as " + handed.Folder)
 
 	// Every write is audited under its actor.
 	es, err := log.Entries(func(e audit.Entry) bool { return e.Operation == "dav-conflict-copy" })
-	if err != nil || len(es) != 1 || !strings.HasPrefix(es[0].Actor, mem2.name) || es[0].Targets[1] != cp {
+	if err != nil || len(es) != 1 || !strings.EqualFold(es[0].Actor, ownFolder(mem2)) || es[0].Targets[1] != cp {
 		t.Fatalf("audit of the conflict copy: %+v %v", es, err)
 	}
 	t.Log("OK the conflict copy is audited")
