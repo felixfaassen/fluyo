@@ -743,14 +743,24 @@ func unanswered(e jsEvent, me []string) bool {
 	return false
 }
 
-// notInvited says why the user cannot answer e: when the invitation went to a group the user is
-// in, it names the group, because a group's invitation is the group's to answer.
-func (c *Calendar) notInvited(ctx context.Context, e jsEvent) error {
+// notInvited says why the user cannot answer e, which acct holds: when the invitation went to a
+// group the user is in, it names the group, because a group's invitation is the group's to answer.
+// The organizer and the account that holds the event are left out: a colleague who shares a
+// calendar is another account in the session too, and no group.
+func (c *Calendar) notInvited(ctx context.Context, acct string, e jsEvent) error {
+	accounts, err := c.c.Accounts(ctx)
+	if err != nil {
+		return err
+	}
 	others, err := c.c.OtherAddresses(ctx)
 	if err != nil {
 		return err
 	}
+	holder := strings.ToLower(accounts[acct].Name)
 	for _, p := range e.Participants {
+		if p.Roles["owner"] || p.email() == holder {
+			continue
+		}
 		if others[p.email()] {
 			return fmt.Errorf("%w: this invitation went to %s, a group you are in, so it is the group's to answer; ask the organizer to invite you by your own address", ErrInvalid, p.email())
 		}
@@ -778,7 +788,7 @@ func (c *Calendar) Respond(ctx context.Context, id, status string) (Event, error
 		}
 	}
 	if key == "" {
-		return Event{}, c.notInvited(ctx, e)
+		return Event{}, c.notInvited(ctx, acct, e)
 	}
 	_, local := c.split(id)
 	if _, err := c.set(ctx, "CalendarEvent/set", "event", map[string]any{"accountId": acct, "sendSchedulingMessages": true,
