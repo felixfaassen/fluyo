@@ -74,13 +74,13 @@ Flags, each with an environment variable as an alternative:
 The public host is the name the browser and the CLI reach the instance on; the host name is the
 mail server's own name (SMTP greeting, message ids).
 
-**Admins.** The accounts that may change the settings for everyone (the signature and the booking
-policy, on the Admin page) are the `--admins` argument of
+**Admins.** The accounts that may change the settings for everyone (the signature, the booking
+policy and the calendar settings, on the Admin page) are the `--admins` argument of
 the API in `deploy/fluyo/fluyo.yaml`, comma-separated. Each is a Stalwart account name, the name
 you sign in with (`felix`), compared without regard to case; an email address such as
 `felix@fluyo.test` does not match. The file ships with the placeholder `felix`; put your own
-accounts there before you install. See
-[Signature](cli.md#signature).
+accounts there before you install; the install makes them the members of the group `calendars`
+([Groups for everyone](#groups-for-everyone)). See [Signature](cli.md#signature).
 
 What the install sets up:
 
@@ -134,6 +134,9 @@ What the install sets up:
 - **Calendars**: directory queries on (`allowDirectoryQueries` in `x:Sharing`), so Fluyo finds a
   colleague's calendar by address, and `httpRsvpUrl` in `x:CalendarScheduling` set to
   `<public URL>/calendar/rsvp`, so the answer links in invitations open the instance.
+- **Groups for everyone:** the Stalwart groups `everyone-<random>` and `calendars`, Secret
+  `fluyo-groups` with the first one's name, and their addresses in ConfigMap `fluyo-instance`
+  (`FLUYO_EVERYONE_GROUP`, `FLUYO_CALENDARS_GROUP`). See [Groups for everyone](#groups-for-everyone).
 
 Read the admin password when you need it, for example for the web admin:
 
@@ -160,6 +163,55 @@ security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db 
 The `fluyo` CLI needs none of this: `fluyo login` reads the CA itself (see
 [Login](cli.md#login)). Mail apps such as Apple Mail ask once to trust the certificate, or trust it
 through the keychain like the browser.
+
+### Groups for everyone
+
+The calendar settings for everyone on the Admin page (what colleagues see of each other's
+calendars, calendars shared with everyone) work through two Stalwart groups the install makes and
+keeps; `fluyo serve` holds no admin key to change them ([architecture](architecture.md#calendars-for-everyone)).
+
+- **`everyone-<random>`** holds every `User` account except the administrator `admin` and the
+  smoke test's `smoke`. Each person's default calendar is shared with it when the Admin page says
+  colleagues see titles, times and places. The random part (16 hex characters) is made on the
+  first run and kept in Secret `fluyo-groups`, so nobody outside the organisation can guess the
+  group's address.
+- **`calendars`** holds the accounts in `--admins` ([`deploy/fluyo/fluyo.yaml`](../deploy/fluyo/fluyo.yaml)),
+  no one else. Its account holds the calendars shared with everyone; only its members change them.
+
+Every run adds each `User` account to `everyone-<random>` and makes the members of `calendars`
+match `--admins`. It changes membership only by patch (`memberGroupIds/<group>: true` to add,
+`null` to take out), so the other groups a person is in, such as mail or drive groups you made in
+Stalwart, stay. A second run changes nothing and never makes a second group.
+
+**A person added between runs** joins the group of everyone at the next `fluyo upgrade`, or at
+once when you tick the group `everyone-<random>` while you make the account in Stalwart's web admin.
+Until then their calendar follows the setting for everyone like anyone else's, but they do not see
+the shared calendars or the colleagues who share with the group. A new admin added to `--admins`
+edits the shared calendars after the next `fluyo upgrade`.
+
+**The groups take no mail.** Stalwart gives every group an address (`<name>@<domain>`). The
+install disables `emailReceive` and `emailSend` on both groups: mail to them is refused when it is
+sent (550, the sender gets a bounce), so a Sieve script a member sets on a group has nothing to act
+on.
+
+**The risk that remains, accepted on 22 December 2026.** Every member of a group can still send mail
+as the group's address from any mail app, because Stalwart gives each member an identity for it.
+Such a message carries the domain's DKIM signatures, and the recipient cannot tell which member sent
+it. The random address keeps the group of everyone out of view: outsiders do not know it, and a
+reply to it bounces. `calendars@<domain>` is guessable, but only the admins are in it. Fluyo itself
+always sends from the person's own address and leaves the groups' addresses out of its From
+choices; Thunderbird, Apple Mail and DAVx5 show both group accounts to their members and offer
+the group's address as a From. The owner's decision is in the
+[organisation calendar spike](research/2026-12-org-calendar-spike.md#decision).
+
+Read the group's name (unverified until it is run on an installed instance):
+
+```sh
+kubectl --context rancher-desktop -n fluyo get secret fluyo-groups -o 'jsonpath={.data.everyone}' | base64 -d
+```
+
+**Rooms** are made in Stalwart's web admin: an account of type Resource, kind `room`, with
+automatic booking. Everyone sees them in the calendar and books one by inviting its address.
 
 ### Upgrading an install from before localhost
 
