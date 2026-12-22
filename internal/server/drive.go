@@ -72,7 +72,10 @@ type DrivePath struct {
 type DriveUpload struct {
 	Path string `query:"path" minLength:"1" maxLength:"4096" doc:"Where the file goes: /Clients/Acme/offer.docx"`
 	Size int64  `query:"size" minimum:"0" maximum:"1099511627776" doc:"The whole file's size in bytes"`
+	ID   string `query:"id" maxLength:"64" pattern:"^[A-Za-z0-9._-]*$" doc:"The client's id for this file, such as its last-modified time: another file by the same name and size then starts afresh instead of carrying on from this one's bytes"`
 }
+
+func (u DriveUpload) upload() drive.Upload { return drive.Upload{Path: u.Path, Size: u.Size, ID: u.ID} }
 
 type driveEntries struct {
 	Body struct {
@@ -120,19 +123,20 @@ func registerDrive(api huma.API, c Config) {
 		OperationID: "get-drive-upload", Method: http.MethodGet, Path: drivePrefix + "/upload",
 		Summary: "How far an upload to the drive is", Tags: []string{"Drive"},
 		Description: "The bytes of an upload in parts (put-drive-upload) that have arrived, so a client whose connection dropped " +
-			"carries on from there. An upload nobody adds to for a day is dropped.",
+			"carries on from there. An upload nobody adds to for a day is dropped. For ten minutes after an upload finished, done " +
+			"says where the file landed, for a client whose answer to the last part got lost.",
 	}, func(ctx context.Context, in *DriveUpload) (*uploadState, error) {
 		target(ctx, in.Path)
 		p, err := c.person(ctx)
 		if err != nil {
 			return nil, err
 		}
-		n, err := p.Received(in.Path, in.Size)
+		n, done, err := p.Received(in.upload())
 		if err != nil {
 			return nil, driveErr(ctx, err)
 		}
 		out := &uploadState{}
-		out.Body.Received = n
+		out.Body.Received, out.Body.Done = n, done
 		return out, nil
 	})
 
@@ -142,7 +146,8 @@ func registerDrive(api huma.API, c Config) {
 		MaxBodyBytes: drive.MaxPart + 1,
 		Description: "Sends the bytes from offset on, at most 8 MiB per part; a file of any size goes in parts, one after the other " +
 			"(an empty file has none: put it with a WebDAV PUT). " +
-			"A part that does not start where the upload stands answers 409; ask get-drive-upload where it stands. When the last " +
+			"A part that does not start where the upload stands answers 409; ask get-drive-upload where it stands. Once every byte " +
+			"is in and the file did not go in place (a server error), send the last part again: it may start earlier. When the last " +
 			"byte is in, the file goes in place as a WebDAV PUT does: a file by that name gets a new version, and when someone has " +
 			"it open (a lock) the file lands beside it as a conflict copy, which the answer names.",
 	}, func(ctx context.Context, in *struct {
@@ -156,7 +161,7 @@ func registerDrive(api huma.API, c Config) {
 		if err != nil {
 			return nil, err
 		}
-		n, err := p.Part(in.Path, in.Size, in.Offset, bytes.NewReader(in.RawBody))
+		n, err := p.Part(in.upload(), in.Offset, bytes.NewReader(in.RawBody))
 		if errors.Is(err, drive.ErrOffset) {
 			return nil, huma.Error409Conflict(fmt.Sprintf("the upload stands at %d bytes, not %d", n, in.Offset))
 		}
@@ -168,7 +173,7 @@ func registerDrive(api huma.API, c Config) {
 		if n < in.Size {
 			return out, nil
 		}
-		put, err := p.Finish(drive.WithClient(ctx, uploadClient(ctx, in.Client)), "Bearer "+ctx.Value(tokenKey{}).(string), in.Path, in.Size)
+		put, err := p.Finish(drive.WithClient(ctx, uploadClient(ctx, in.Client)), "Bearer "+ctx.Value(tokenKey{}).(string), in.upload())
 		if err != nil {
 			return nil, driveErr(ctx, err)
 		}

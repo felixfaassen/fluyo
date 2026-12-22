@@ -179,15 +179,22 @@ export function openTo(a: Access): string {
   return `Open to ${a.groups.map((g) => groupName(g.group)).join(", ")}`;
 }
 
-/** What a move does to who opens the items: null when the destination opens to the same people. */
+/** What a move does to who opens the items and who may change them: null when nothing changes. */
 export function moveNotice(from: Access, to: Access, toName: string): string | null {
   const names = (a: Access) => a.groups.map((g) => groupName(g.group)).sort();
+  const links = (a: Access) => a.groups.map((g) => `${groupName(g.group)}:${g.access}`).sort().join();
   if (from.own && to.own) return null;
   if (to.own) return `In ${toName} only you open them. ${from.groups.length ? `${names(from).join(", ")} no longer see them.` : ""}`.trim();
   const was = names(from), now = names(to);
-  if (!from.own && was.join() === now.join()) return null;
+  if (!from.own && links(from) === links(to)) return null;
+  const readers = to.groups.filter((g) => g.access === "read").map((g) => groupName(g.group)).sort();
+  const reads = readers.length ? ` ${readers.join(", ")} may only read them there.` : "";
+  if (!from.own && was.join() === now.join()) {
+    const writers = to.groups.filter((g) => g.access === "write").map((g) => groupName(g.group)).sort();
+    return `In ${toName} ${writers.length ? `${writers.join(", ")} may change them` : "nobody may change them"}.${reads}`;
+  }
   const whom = now.length ? `the ${now.join(", ")} group${now.length > 1 ? "s" : ""}` : "nobody but the admins";
-  return from.own ? `In ${toName} they are open to ${whom}.` : `In ${toName} they are open to ${whom} instead of ${was.join(", ") || "you alone"}.`;
+  return (from.own ? `In ${toName} they are open to ${whom}.` : `In ${toName} they are open to ${whom} instead of ${was.join(", ") || "you alone"}.`) + reads;
 }
 
 // The API.
@@ -266,7 +273,10 @@ const wait = (ms: number, signal?: AbortSignal) =>
 /**
  * Uploads file to path in parts. A part that fails on the connection is tried again after a pause,
  * from where the server says the upload stands, so a dropped connection carries on where it stopped.
- * An empty file has no parts and goes with one WebDAV PUT.
+ * The file's last-modified time is the upload's id: another file by the same name and size starts
+ * afresh. When every byte is in but the file did not go in place, the last part goes again; when the
+ * answer to the last part got lost, the server says where the file landed. An empty file has no parts
+ * and goes with one WebDAV PUT.
  */
 export async function upload(file: Blob, path: string, onprogress: (p: Progress) => void, signal?: AbortSignal, pause = 2000): Promise<Put> {
   if (file.size === 0) {
@@ -275,7 +285,12 @@ export async function upload(file: Blob, path: string, onprogress: (p: Progress)
     return { path };
   }
   const where = new URLSearchParams({ path, size: String(file.size) });
-  let sent = (await call<{ received: number }>(`${base}/upload?${where}`, { signal })).received;
+  if (file instanceof File) where.set("id", String(file.lastModified));
+  type State = { received: number; done?: Put };
+  const at = (s: State) => (s.received >= file.size ? Math.max(0, file.size - partSize) : s.received);
+  const first = await call<State>(`${base}/upload?${where}`, { signal });
+  // A done upload of this very file is an earlier one: this one starts afresh.
+  let sent = first.done ? 0 : at(first);
   let tries = 0;
   for (;;) {
     onprogress({ sent, waiting: false });
@@ -296,7 +311,12 @@ export async function upload(file: Blob, path: string, onprogress: (p: Progress)
       if (signal?.aborted || !(e instanceof ApiError) || !(e.status === 0 || e.status === 409 || e.status >= 500) || ++tries > 8) throw err;
       onprogress({ sent, waiting: true });
       await wait(pause * Math.min(tries, 4), signal);
-      sent = (await call<{ received: number }>(`${base}/upload?${where}`, { signal }).catch(() => ({ received: sent }))).received;
+      const now = await call<State>(`${base}/upload?${where}`, { signal }).catch((): State => ({ received: sent }));
+      if (now.done) {
+        onprogress({ sent: file.size, waiting: false });
+        return now.done;
+      }
+      sent = at(now);
     }
   }
 }

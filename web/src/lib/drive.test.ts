@@ -41,6 +41,11 @@ describe("drive", () => {
     expect(moveNotice(projects, projects, "Projects")).toBeNull();
     expect(moveNotice(projects, mine, "Your folder")).toBe("In Your folder only you open them. projects no longer see them.");
     expect(moveNotice(mine, sales, "Sales")).toBe("In Sales they are open to the sales group.");
+    // The same group, with less: it may only read there.
+    const teamWrites: Access = { write: true, own: false, groups: [{ group: "team@x.test", access: "write" }] };
+    const teamReads: Access = { write: true, own: false, groups: [{ group: "team@x.test", access: "read" }, { group: "board@x.test", access: "write" }] };
+    expect(moveNotice(teamWrites, { ...teamWrites, groups: [{ group: "team@x.test", access: "read" }] }, "Archive")).toBe("In Archive nobody may change them. team may only read them there.");
+    expect(moveNotice(teamWrites, teamReads, "Board")).toBe("In Board they are open to the board, team groups instead of team. team may only read them there.");
   });
 
   it("opens an Office file in its desktop program over WebDAV, and nothing else", () => {
@@ -53,6 +58,38 @@ describe("drive", () => {
   it("says a size in words", () => {
     expect(size(1_200_000_000)).toBe("1.2 GB");
     expect(size(86_000)).toBe("86 KB");
+  });
+
+  it("learns where a file landed when the answer to its last part got lost, and sends the last part again when it did not land", async () => {
+    const file = new File([new Uint8Array(partSize + 5)], "big.zip", { lastModified: 1_700_000_000_000 });
+    const urls: string[] = [];
+    let phase = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
+      urls.push(`${init.method ?? "GET"} ${url}`);
+      if (!init.method) {
+        // At the start an earlier upload of this file is done: this one starts afresh. Later, every byte is in.
+        if (phase === 0) return new Response(JSON.stringify({ received: partSize + 5, done: { path: "/old" } }), { status: 200 });
+        if (phase === 2) return new Response(JSON.stringify({ received: partSize + 5 }), { status: 200 });
+        return new Response(JSON.stringify({ received: partSize + 5, done: { path: "/Projects/big.zip" } }), { status: 200 });
+      }
+      const offset = Number(new URL(url, "http://x.test").searchParams.get("offset"));
+      if (offset === 0) {
+        phase = 1;
+        return new Response(JSON.stringify({ received: partSize }), { status: 200 });
+      }
+      if (phase === 1) {
+        // The last part: the file did not go in place.
+        phase = 2;
+        return new Response(JSON.stringify({ detail: "x" }), { status: 503 });
+      }
+      phase = 3;
+      throw new TypeError("network");
+    }));
+    const put = await upload(file, "/Projects/big.zip", () => {}, undefined, 0);
+    expect(put).toEqual({ path: "/Projects/big.zip" });
+    expect(urls.every((u) => u.includes("id=1700000000000"))).toBe(true);
+    // Every byte was in when it failed: the last part went again, from a part before the end.
+    expect(urls.filter((u) => u.startsWith("PUT")).map((u) => new URL(u.slice(4), "http://x.test").searchParams.get("offset"))).toEqual(["0", String(partSize), "5"]);
   });
 
   it("uploads in parts and carries on from where the server stands after the connection drops", async () => {
