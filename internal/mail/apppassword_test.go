@@ -19,6 +19,7 @@ type fakeAppPasswords struct {
 	list      []map[string]any
 	forbidden bool
 	calls     []string
+	created   map[string]any // the last object created
 }
 
 func (f *fakeAppPasswords) serve(t *testing.T) *Mail {
@@ -45,7 +46,8 @@ func (f *fakeAppPasswords) serve(t *testing.T) *Mail {
 		case name == "x:AppPassword/get":
 			res = map[string]any{"list": f.list}
 		case name == "x:AppPassword/set" && args["create"] != nil:
-			d := args["create"].(map[string]any)["a"].(map[string]any)["description"]
+			f.created = args["create"].(map[string]any)["a"].(map[string]any)
+			d := f.created["description"]
 			f.list = append(f.list, map[string]any{"id": "new", "description": d, "createdAt": "2026-12-22T10:00:00Z"})
 			res = map[string]any{"created": map[string]any{"a": map[string]any{"id": "new", "secret": "app_s3cret", "createdAt": "2026-12-22T10:00:00Z"}}}
 		case name == "x:AppPassword/set":
@@ -91,6 +93,13 @@ func TestAppPasswords(t *testing.T) {
 	p, secret, err := m.CreateAppPassword(ctx, " Windows desktop ")
 	if err != nil || secret != "app_s3cret" || p.ID != "new" || p.Device != "Windows desktop" || p.Created.IsZero() {
 		t.Fatalf("create: %+v %q %v", p, secret, err)
+	}
+
+	// Only what the token's scopes cover: Stalwart refuses to grant the account's every permission.
+	perms, _ := f.created["permissions"].(map[string]any)
+	set, _ := perms["permissions"].(map[string]any)
+	if perms["@type"] != "Replace" || set["authenticate"] != true || set["imapAuthenticate"] != true || set["jmapFileNodeCreate"] != nil {
+		t.Errorf("permissions of the app password: %v", perms)
 	}
 
 	if err := m.DeleteAppPassword(ctx, "b"); err != nil {

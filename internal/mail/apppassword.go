@@ -75,6 +75,49 @@ func CheckDevice(device string) (string, error) {
 	return d, nil
 }
 
+// appPasswordPermissions are what an app password may do: sign in, and mail, calendars and
+// contacts over IMAP, POP3, ManageSieve, SMTP submission, CalDAV, CardDAV and JMAP; the drive
+// checks its groups through the JMAP session. Stalwart lets a token grant only what its own scopes
+// cover (mail, calendars, contacts), so the password's default, every permission of the account,
+// is refused; Stalwart's own file storage, AI and settings stay out.
+var appPasswordPermissions = []string{
+	"authenticate", "emailSend", "emailReceive", "calendarSchedulingSend", "calendarSchedulingReceive",
+	"imapAuthenticate", "imapAclGet", "imapAclSet", "imapAppend", "imapCapability", "imapCopy", "imapCreate", "imapDelete",
+	"imapEnable", "imapExamine", "imapExpunge", "imapFetch", "imapId", "imapIdle", "imapList", "imapListRights", "imapLsub",
+	"imapMetadataGet", "imapMetadataPrivate", "imapMetadataSet", "imapMove", "imapMyRights", "imapNamespace", "imapRename",
+	"imapSearch", "imapSelect", "imapSort", "imapStatus", "imapStore", "imapSubscribe", "imapThread",
+	"pop3Authenticate", "pop3Dele", "pop3List", "pop3Retr", "pop3Stat", "pop3Uidl",
+	"sieveAuthenticate", "sieveCheckScript", "sieveDeleteScript", "sieveGetScript", "sieveHaveSpace", "sieveListScripts",
+	"sievePutScript", "sieveRenameScript", "sieveSetActive",
+	"davCalAcl", "davCalCopy", "davCalDelete", "davCalFreeBusyQuery", "davCalGet", "davCalLock", "davCalMkCol", "davCalMove",
+	"davCalMultiGet", "davCalPropFind", "davCalPropPatch", "davCalPut", "davCalQuery",
+	"davCardAcl", "davCardCopy", "davCardDelete", "davCardGet", "davCardLock", "davCardMkCol", "davCardMove", "davCardMultiGet",
+	"davCardPropFind", "davCardPropPatch", "davCardPut", "davCardQuery",
+	"davPrincipalAcl", "davPrincipalList", "davPrincipalMatch", "davPrincipalSearch", "davPrincipalSearchPropSet",
+	"davSyncCollection", "davExpandProperty",
+	"jmapCoreEcho", "jmapBlobCopy", "jmapBlobGet", "jmapBlobLookup", "jmapBlobUpload", "jmapQuotaChanges", "jmapQuotaGet",
+	"jmapQuotaQuery", "jmapQuotaQueryChanges", "jmapPrincipalChanges", "jmapPrincipalGet", "jmapPrincipalGetAvailability",
+	"jmapPrincipalQuery", "jmapPrincipalQueryChanges", "jmapPushSubscriptionCreate", "jmapPushSubscriptionDestroy",
+	"jmapPushSubscriptionGet", "jmapPushSubscriptionUpdate",
+	"jmapEmailChanges", "jmapEmailCopy", "jmapEmailCreate", "jmapEmailDestroy", "jmapEmailGet", "jmapEmailImport", "jmapEmailParse",
+	"jmapEmailQuery", "jmapEmailQueryChanges", "jmapEmailUpdate", "jmapMailboxChanges", "jmapMailboxCreate", "jmapMailboxDestroy",
+	"jmapMailboxGet", "jmapMailboxQuery", "jmapMailboxQueryChanges", "jmapMailboxUpdate", "jmapThreadChanges", "jmapThreadGet",
+	"jmapSearchSnippetGet", "jmapIdentityChanges", "jmapIdentityCreate", "jmapIdentityDestroy", "jmapIdentityGet",
+	"jmapIdentityUpdate", "jmapEmailSubmissionChanges", "jmapEmailSubmissionCreate", "jmapEmailSubmissionDestroy",
+	"jmapEmailSubmissionGet", "jmapEmailSubmissionQuery", "jmapEmailSubmissionQueryChanges", "jmapEmailSubmissionUpdate",
+	"jmapVacationResponseCreate", "jmapVacationResponseDestroy", "jmapVacationResponseGet", "jmapVacationResponseUpdate",
+	"jmapSieveScriptCreate", "jmapSieveScriptDestroy", "jmapSieveScriptGet", "jmapSieveScriptQuery", "jmapSieveScriptUpdate",
+	"jmapSieveScriptValidate",
+	"jmapCalendarChanges", "jmapCalendarCreate", "jmapCalendarDestroy", "jmapCalendarGet", "jmapCalendarUpdate",
+	"jmapCalendarEventChanges", "jmapCalendarEventCopy", "jmapCalendarEventCreate", "jmapCalendarEventDestroy",
+	"jmapCalendarEventGet", "jmapCalendarEventParse", "jmapCalendarEventQuery", "jmapCalendarEventQueryChanges",
+	"jmapCalendarEventUpdate", "jmapParticipantIdentityChanges", "jmapParticipantIdentityCreate",
+	"jmapParticipantIdentityDestroy", "jmapParticipantIdentityGet", "jmapParticipantIdentityUpdate",
+	"jmapContactCardChanges", "jmapContactCardCopy", "jmapContactCardCreate", "jmapContactCardDestroy", "jmapContactCardGet",
+	"jmapContactCardParse", "jmapContactCardQuery", "jmapContactCardQueryChanges", "jmapContactCardUpdate",
+	"jmapAddressBookChanges", "jmapAddressBookCreate", "jmapAddressBookDestroy", "jmapAddressBookGet", "jmapAddressBookUpdate",
+}
+
 // CreateAppPassword makes an app password for one device and returns it with its secret, which
 // Stalwart never shows again. One per device: a device name the account already has an app password
 // for (case ignored) returns ErrDeviceTaken; revoke that one first.
@@ -92,8 +135,12 @@ func (m *Mail) CreateAppPassword(ctx context.Context, device string) (AppPasswor
 			return AppPassword{}, "", ErrDeviceTaken
 		}
 	}
+	perms := map[string]bool{}
+	for _, p := range appPasswordPermissions {
+		perms[p] = true
+	}
 	res, err := m.c.Call(ctx, jmap.Invocation{"x:AppPassword/set", map[string]any{"create": map[string]any{
-		"a": map[string]any{"description": d}}}, "0"})
+		"a": map[string]any{"description": d, "permissions": map[string]any{"@type": "Replace", "permissions": perms}}}}, "0"})
 	if err != nil {
 		return AppPassword{}, "", appPasswordErr(err)
 	}
