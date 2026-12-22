@@ -936,6 +936,43 @@ func TestLockCapAndBreak(t *testing.T) {
 	}
 }
 
+// The request's own lock of a DELETE covers its whole tree: it cannot be taken while something below
+// is locked, and while it is held no LOCK below can be taken. Checking and locking are one step.
+func TestDeleteLockCoversTheTree(t *testing.T) {
+	db, err := bolt.Open(t.TempDir()+"/index.db", 0o600, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	l, err := NewLocks(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	held, err := l.ForDelete("ben").Create(now, webdav.LockDetails{Root: "/Team/Plans", Duration: -1, ZeroDepth: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.For("anna", true).Create(now, webdav.LockDetails{Root: "/Team/Plans/2027/a.docx", Duration: time.Hour, ZeroDepth: true}); !errors.Is(err, webdav.ErrLocked) {
+		t.Errorf("LOCK below a folder being deleted: %v, want ErrLocked", err)
+	}
+	if _, err := l.For("anna", true).Create(now, webdav.LockDetails{Root: "/Team/Plan/a.docx", Duration: time.Hour, ZeroDepth: true}); err != nil {
+		t.Errorf("LOCK in a folder beside it: %v", err)
+	}
+	if err := l.For("ben", false).Unlock(now, held); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.For("anna", true).Create(now, webdav.LockDetails{Root: "/Team/Plans/2027/a.docx", Duration: time.Hour, ZeroDepth: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.ForDelete("ben").Create(now, webdav.LockDetails{Root: "/Team/Plans", Duration: -1, ZeroDepth: true}); !errors.Is(err, webdav.ErrLocked) {
+		t.Errorf("DELETE lock over a locked file: %v, want ErrLocked", err)
+	}
+	if _, err := l.For("ben", false).Create(now, webdav.LockDetails{Root: "/Team/Plans", Duration: -1, ZeroDepth: true}); err != nil {
+		t.Errorf("a depth-0 request lock beside the file's lock: %v", err)
+	}
+}
+
 func TestLocksSurviveReopen(t *testing.T) {
 	path := t.TempDir() + "/index.db"
 	now := time.Unix(1e9, 0)
