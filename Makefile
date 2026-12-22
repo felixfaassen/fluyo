@@ -14,8 +14,9 @@ vet:
 lint:
 	golangci-lint run --build-tags contract ./...
 
+# The race detector needs cgo; only the test run uses it, the release build stays CGO_ENABLED=0.
 test:
-	go test ./...
+	CGO_ENABLED=1 go test -race ./...
 
 # Fluyo names its streams itself; the script holds the list of names it does not use.
 terms:
