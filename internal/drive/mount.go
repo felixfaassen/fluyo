@@ -1,5 +1,3 @@
-//go:build drivemount
-
 package drive
 
 import (
@@ -18,17 +16,28 @@ import (
 )
 
 // mountMethod is the rclone mount implementation this platform uses (mount_*.go); empty: none.
-// mountOptions are the -o options it passes to the system's mount.
+// mountOptions are the -o options it passes to the system's mount. mountCheck, when set, checks
+// that what the mount needs on this system is installed.
 var (
 	mountMethod  string
 	mountOptions []string
+	mountCheck   func() error
 )
+
+// winfspHint is the answer on Windows without WinFsp, which the mount needs.
+const winfspHint = "the drive mount on Windows needs WinFsp: install it from https://winfsp.dev/rel/ " +
+	"(or run winget install WinFsp.WinFsp), then run fluyo drive mount again"
 
 // Mount mounts the drive with rclone and blocks until it is unmounted (Ctrl-C unmounts).
 func Mount(ctx context.Context, c MountConfig) error {
 	_, mountFn := mountlib.ResolveMountMethod(mountMethod)
 	if mountMethod == "" || mountFn == nil {
 		return errors.New("this build of fluyo cannot mount on this system; use the system's own WebDAV mount")
+	}
+	if mountCheck != nil {
+		if err := mountCheck(); err != nil {
+			return err
+		}
 	}
 	if c.CacheDir != "" {
 		if err := config.SetCacheDir(c.CacheDir); err != nil {
