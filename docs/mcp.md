@@ -631,7 +631,7 @@ read-only. Find files and folders in the drive whose name holds q, case ignored,
 
 ## drive_versions
 
-read-only. List the saved versions of one file in the drive, oldest first, with size and time. Take the path from list_drive or search_drive. A deleted file's versions stay listed under its path.
+read-only. List the saved versions of one file in the drive, oldest first, with size, time and who saved each (by; absent for a version kept before the drive noted it), and in keep the admin's rule for how long versions stay (days, and max per file). Take the path from list_drive or search_drive. A deleted file's versions stay listed under its path.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
@@ -648,7 +648,7 @@ makes changes. Put one version of a file in the drive back as its content, by th
 
 ## drive_retention
 
-read-only. Read how long the drive keeps versions: the days and the most per file. Only an admin may; for anyone else it fails.
+read-only. Read how long the drive keeps versions: the days and the most per file. Only an admin may; for anyone else it fails, and drive_versions gives the same rule in keep.
 
 No arguments.
 
