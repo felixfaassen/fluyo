@@ -345,7 +345,7 @@ keyword `$fluyo-unsigned` or `$fluyo-signed`. Drafts stay
 plain, and compose stays plain text; the web app shows the rendered signature read-only under it. A
 message with pictures in its signature may carry Stalwart's `hasAttachment` flag.
 
-**The keyboard** works from page load with the same keys as the TUI (canvas row 14; `?` or "All
+**The keyboard** works from page load with the same keys as the TUI (Mail canvas row 14; `?` or "All
 keys" on a list page shows them). One handler in `App.svelte` takes every key, except while
 typing in a field, while a dialog is open, or with Ctrl, Cmd or Alt held. Each list marks its rows
 with `data-row` and `data-label`; one row is selected at a time, the first on a page just opened.
@@ -431,7 +431,7 @@ calendar method; the API then answers 401, and the next `fluyo login`, `fluyo mc
 sign-in asks for the new scopes, registering a new client where Stalwart refuses them for the old one.
 
 **In the web app.** Calendar (`/calendar`), Plan a meeting (`/calendar/plan`) and Contacts
-(`/contacts`) call the same API (#96; [Web mail design](design.md), rows 19 to 22). The web app
+(`/contacts`) call the same API (#96; [Web mail design](design.md), Calendar canvas rows 1 to 4). The web app
 keeps no calendar state of its own: a colleague's calendar beside yours is a calendar shared with
 you, and the colleagues switched off are kept on the device. The organisation's calendars sit beside
 yours one by one, and each room as a chip that starts off; a room switched on shows its busy time
@@ -444,7 +444,7 @@ the event panel or the invitation card), and shows nothing at zero.
 
 ### Calendars for everyone
 
-The Admin page's Calendar section (canvas row 24, #122) sets what colleagues see of each other's
+The Admin page's Calendar section (Calendar canvas row 6, #122) sets what colleagues see of each other's
 default calendar, makes calendars everyone reads, and lists the rooms. The routes come from the
 organisation calendar spike (`docs/research/2026-12-org-calendar-spike.md`, PR #117).
 `fluyo serve` holds no Stalwart admin key here either: every change is made with the token of the
@@ -494,7 +494,7 @@ person it concerns, and the admin's work in Stalwart happens at install time.
 
 ### Booking page
 
-Every person can turn on a booking page (canvas row 23): a stable, unguessable link,
+Every person can turn on a booking page (Calendar canvas row 5): a stable, unguessable link,
 `<public URL>/book/<26 base32 characters>`, that `fluyo serve` serves without a sign-in. A visitor
 picks a length, a day and a free time, then gives a name and address; the event lands in the
 host's calendar and the visitor gets an invitation. The link fills the `{booking}` field of the
@@ -562,7 +562,7 @@ signature for everyone, and its line drops out while the page is off.
 
 ### Booking policy
 
-An admin sets one policy for every booking link (#105, canvas row 24), on the Admin page of the web
+An admin sets one policy for every booking link (#105, Calendar canvas row 6), on the Admin page of the web
 app, with `fluyo admin booking show|set`, or with the `booking_policy` and `set_booking_policy`
 tools. `get-admin-booking` and `set-admin-booking` (`/api/v1/admin/booking`) answer 403 to anyone not
 in `fluyo serve --admins` and are audited like every call. The policy (`calendar.Policy`) lives in the
@@ -637,7 +637,7 @@ rules for people who write the sheets; this is how it works.
 
 ### Offered times
 
-While writing a mail a person can offer a few times (canvas row 25, #103): in the web app they draw
+While writing a mail a person can offer a few times (Calendar canvas row 7, #103): in the web app they draw
 them on their week beside the message (Offer times, ⌘⇧O), and an agent or the CLI names them. The
 mail gets a block with one link per time; the recipient opens one and books it with one click, and
 the meeting lands in both calendars. An offer is a booking page of its own with fixed times, so it

@@ -28,8 +28,8 @@ One line per document. Files marked *generated* come from the code: `make docs` 
 - [Contract tests](release.md#what-ci-guards): the tests in `contract/` against a running
   instance, and when CI runs them.
 - [Web app](../web/README.md): build, run and test the web app, and the token rule.
-- [Web mail design](design.md): the approved canvas and design system, which screens belong to
-  which issue, and the `tokens.json` rule.
+- [Web mail design](design.md): the three approved canvases (Mail, Calendar, Drive) and the design
+  system, which screens belong to which issue, and the `tokens.json` rule.
 - [Lessons](lessons.md): rules this repository learned from corrections, for every session.
 - [PRD](prd.md): what Fluyo is for and what it must do.
 - [Roadmap](roadmap.md): the order in which it gets built.
