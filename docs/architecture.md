@@ -19,7 +19,7 @@ flowchart TB
   subgraph engines [Engines]
     direction LR
     stalwart[Stalwart<br/>mail, calendar,<br/>contacts, login]
-    collabora[Collabora Online<br/>documents, planned]
+    collabora[Collabora Online<br/>documents, optional]
     livekit[LiveKit<br/>meetings, planned]
   end
   web -->|HTTPS + JSON API| api
@@ -384,7 +384,7 @@ against Stalwart itself and keeps the tokens:
 | --- | --- |
 | `GET /auth/login` | Registers the web client with Stalwart on first use (redirect URI `<--public-url>/auth/callback`, kept in `web-client.json` in the data directory), remembers a PKCE verifier under a random state, sets the short-lived `fluyo_login` cookie (`SameSite=Lax`, bound to that state) and redirects to Stalwart's sign-in page |
 | `GET /auth/callback` | Checks the state against the cookie, trades the code and verifier for tokens, asks Stalwart who signed in, starts a session and sets the `fluyo_session` cookie (`HttpOnly`, `SameSite=Strict`, and `Secure` when `--public-url` is https); on failure it redirects to `/login?error=denied`, `expired` or `unavailable` |
-| `GET /auth/me` | `{"user": "<account>"}` for a live session, 401 otherwise |
+| `GET /auth/me` | `{"user": "<account>", "admin": <bool>, "documents": "on"\|"off"}` for a live session, 401 otherwise. `admin` decides whether the app shows the Admin page; `documents` whether it offers editing in the browser (`fluyo serve --documents-url`) |
 | `POST /auth/logout` | Ends the session, revokes the grant at Stalwart's `/auth/revoke` and clears the cookie; needs `Fluyo-Client: web` |
 
 These are browser routes and stay out of the OpenAPI document. The API accepts the session cookie
@@ -744,7 +744,7 @@ the audit log and in one overview, where the admin or the owner can withdraw it.
 | Tags and metadata | Stored in the index database beside the files |
 | Search | A full-text index over names, content, tags and metadata, updated on every change |
 | Change feed | Every change is an event; agents, ingestion pipelines and the web UI follow the same feed |
-| Browser editing | `fluyo serve` is the WOPI host for Collabora. Until then Open in Word opens an Office file in the desktop program over WebDAV (`ms-word:ofe\|u\|<address>`); `openInDesktop` in `web/src/lib/drive.ts` is the one place that decides it |
+| Browser editing | Collabora Online (CODE, pinned by digest) runs in the instance when documents are switched on (`deploy/collabora/`, one replica, no autoscaler), on its own port for the browser (31980 locally). Its WOPI host allow-list names only `fluyo serve`, as Collabora reaches it on its Service (`http://fluyo:8080`). `fluyo serve --documents-url` (env `FLUYO_DOCUMENTS_URL`) names where it reaches Collabora (`http://collabora:9980`) and reads the editor's addresses from its WOPI discovery (`/hosting/discovery`, package `internal/documents`); `/auth/me` says `documents: on` or `off`, so the web app offers the browser only when it is on. `fluyo serve` is the WOPI host for Collabora. Open in Word opens an Office file in the desktop program over WebDAV (`ms-word:ofe\|u\|<address>`); `openInDesktop` in `web/src/lib/drive.ts` is the one place that decides it |
 
 **Reaching the drive.**
 

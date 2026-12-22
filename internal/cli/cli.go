@@ -22,6 +22,7 @@ import (
 
 	"github.com/felixfaassen/fluyo/internal/calendar"
 	"github.com/felixfaassen/fluyo/internal/config"
+	"github.com/felixfaassen/fluyo/internal/documents"
 	"github.com/felixfaassen/fluyo/internal/drive"
 	"github.com/felixfaassen/fluyo/internal/mcp"
 	"github.com/felixfaassen/fluyo/internal/oidc"
@@ -49,8 +50,8 @@ Commands:
   booking <verb> [flags]        your booking page: its hours, free times and bookings; see fluyo booking --help
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
-  upgrade [--context C] [--yes] [--drive]  install or upgrade the instance to this release; --drive switches the drive on
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR]  run the Fluyo API, MCP server, drive and web app
+  upgrade [--context C] [--yes] [--drive] [--documents|--no-documents]  install or upgrade the instance to this release; --drive switches the drive on, --documents browser editing (Collabora Online)
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR] [--documents-url URL]  run the Fluyo API, MCP server, drive and web app
   drive <verb> [flags]          the organisation's drive: list, search, versions, and mount it; see fluyo drive --help
   app-password list|new|remove  app passwords for programs that cannot use this login (Office, DAVx5, the system's WebDAV mount); see fluyo app-password --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
@@ -322,6 +323,7 @@ func (a *app) serve(args []string) error {
 	driveDir := fs.String("drive-dir", os.Getenv("FLUYO_DRIVE_DIR"), "directory of the drive: its files, versions and index, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)")
 	everyone := fs.String("everyone-group", os.Getenv("FLUYO_EVERYONE_GROUP"), "address of the Stalwart group of every person, which deploy/install.sh makes; with --calendars-group it turns on the calendar settings for everyone (env FLUYO_EVERYONE_GROUP)")
 	calendars := fs.String("calendars-group", os.Getenv("FLUYO_CALENDARS_GROUP"), "address of the Stalwart group of the admins, whose account holds the calendars shared with everyone (env FLUYO_CALENDARS_GROUP)")
+	documentsURL := fs.String("documents-url", os.Getenv("FLUYO_DOCUMENTS_URL"), "`url` this server reaches Collabora Online on, for its WOPI discovery at <url>/hosting/discovery; empty switches browser editing off (env FLUYO_DOCUMENTS_URL)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -367,6 +369,11 @@ func (a *app) serve(args []string) error {
 		defer func() { _ = d.Close() }()
 		c.Drive = d
 	}
+	c.Documents = documents.New(*documentsURL, a.http)
+	docs := "off"
+	if c.Documents != nil {
+		docs = "on " + c.Documents.URL
+	}
 	mux, api := apiserver.New(c)
 	mux.Handle("/", web.Handler(c.StyleDomains))
 	if *mcpMode == "on" {
@@ -384,7 +391,7 @@ func (a *app) serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(a.out, "Serving the Fluyo API for %s on http://%s/api/v1/ (spec: /api/v1/openapi.json, MCP: /mcp %s, web app: %s/)\n", s, ln.Addr(), *mcpMode, c.Web.PublicURL)
+	_, _ = fmt.Fprintf(a.out, "Serving the Fluyo API for %s on http://%s/api/v1/ (spec: /api/v1/openapi.json, MCP: /mcp %s, web app: %s/, documents %s)\n", s, ln.Addr(), *mcpMode, c.Web.PublicURL, docs)
 	go c.Scheduler.Run(context.Background(), time.Minute)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	return srv.Serve(ln)

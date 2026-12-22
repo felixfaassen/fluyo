@@ -25,6 +25,7 @@ Run every command from the repository root in zsh.
   | 31465 | SMTP submission over TLS |
   | 31993 | IMAP over TLS |
   | 31880 | Fluyo API and web app (`http://127.0.0.1:31880/`) |
+  | 31980 | Collabora Online, when documents are on (`http://127.0.0.1:31980`) |
 
 ## Install
 
@@ -72,6 +73,9 @@ Flags, each with an environment variable as an alternative:
 | `--domain` | `FLUYO_DOMAIN` | `fluyo.test` |
 | `--hostname` | `FLUYO_HOSTNAME` | `mail.<domain>` |
 | `--public-host` | `FLUYO_PUBLIC_HOST` | `localhost` |
+
+`--drive` and `--documents` (or `--no-documents`) switch the drive and browser editing on (or
+off); see the list below.
 
 The public host is the name the browser and the CLI reach the instance on; the host name is the
 mail server's own name (SMTP greeting, message ids).
@@ -130,6 +134,29 @@ What the install sets up:
   This order follows from Kubernetes' volume protection and has not yet been run on an instance.
   The API's memory limit is 256Mi, since its working set reached 126Mi with the drive on. See
   [Drive](cli.md#drive).
+- **Documents (browser editing)**, off until switched on: `fluyo upgrade --documents` (or `sh
+  deploy/install.sh --documents`) applies [`deploy/collabora/`](../deploy/collabora/): Collabora
+  Online (CODE, image `collabora/code` pinned by digest), one replica without an autoscaler, on
+  NodePort 31980 for the browser and Service `collabora:9980` for the API. Every later install keeps
+  it while Deployment `collabora` exists; `fluyo upgrade --no-documents` deletes it again and prints
+  `changed: documents off`. It holds no files of its own (every save goes back to the drive over
+  WOPI), so switching it off loses nothing. The install sets `FLUYO_DOCUMENTS_URL` in ConfigMap
+  `fluyo-instance` to `http://collabora:9980`, or empty with documents off, and `fluyo serve
+  --documents-url` reads it: the API's start line ends in `documents on http://collabora:9980` or
+  `documents off`, and the web app offers editing in the browser only when it is on. Settings, in
+  [`deploy/collabora/collabora.yaml`](../deploy/collabora/collabora.yaml):
+  - `aliasgroup1=http://fluyo:8080`: the only WOPI host Collabora accepts is the API, as it reaches it
+    on its Service; a file from any other host is refused.
+  - `server_name=127.0.0.1:31980`: the editor's addresses in the WOPI discovery carry the NodePort,
+    so a browser reaches them. `--o:net.frame_ancestors=127.0.0.1:31880` lets the web app frame the
+    editor. Change both together with `--public-url` in `deploy/fluyo/fluyo.yaml`.
+  - Plain HTTP, as for the API on 31880; one spare document process
+    (`--o:num_prespawn_children=1`) and no admin console.
+  - Memory: requests 384Mi, limit 1536Mi, an estimate for the local instance: about 300Mi idle,
+    then about 150Mi for the first open document and 50Mi for each further one. Check the node's
+    free memory before switching it on: `kubectl -n fluyo top pod`.
+  The first start pulls a large image and copies Collabora's document template; the install waits
+  up to ten minutes for it.
 - **The web app** at `http://127.0.0.1:31880/`, served by the same API. Its sign-in goes through
   Stalwart on `https://localhost:31443`. The browser shows a certificate warning there once,
   unless you trust the instance's CA (below).
@@ -253,8 +280,11 @@ OK    IMAP on port 31993 reads the message
 OK    JMAP finds the message
 OK    OIDC discovery at https://localhost:31443
 OK    Fluyo API on port 31880
+OK    Collabora on port 31980
 all checks passed
 ```
+
+The Collabora line shows only with documents on: it checks that the WOPI discovery offers `docx`.
 
 A failing check prints `FAIL` with the last lines of its output, and the script exits 1.
 
@@ -314,7 +344,8 @@ its own `deploy/`. Upgrading is running the `fluyo` of the target release:
    ./fluyo upgrade
    ```
 
-   It shows the current and target image of each engine and asks to continue. The install
+   It shows the current and target image of each engine and asks to continue; Collabora shows
+   `(not installed)` while documents are off, and stays off unless you pass `--documents`. The install
    applies the manifests, runs the manual steps the engine's release notes demand (each once per
    instance, recorded in ConfigMap `fluyo-steps`, printed as `done: step …`), and ends with the
    smoke test. The `Recreate` strategy stops the old Stalwart pod before the new one starts,
@@ -381,7 +412,9 @@ For Fluyo developers; the result reaches users in the next release.
    (`gh api repos/stalwartlabs/stalwart/releases`) and list their manual steps, patch releases
    included (see the [Stalwart spike](research/2026-12-stalwart-spike.md#upgrade-v121-to-v122)).
 2. Change the `image:` line in [`deploy/stalwart/stalwart.yaml`](../deploy/stalwart/stalwart.yaml)
-   to the new tag and digest of the multi-architecture index.
+   (or [`deploy/collabora/collabora.yaml`](../deploy/collabora/collabora.yaml) for Collabora,
+   whose notes are on collaboraonline.com) to the new tag and digest of the multi-architecture
+   index.
 3. Add each manual step to `deploy/install.sh` under step 11 as `once <key> <command>`, so
    `fluyo upgrade` runs it once per instance.
 4. Open the pull request. CI's `contract` workflow installs the change on a clean kind cluster

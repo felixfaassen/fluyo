@@ -10,3 +10,4 @@ nodes:
       - {containerPort: 31465, hostPort: 31465}
       - {containerPort: 31993, hostPort: 31993}
       - {containerPort: 31880, hostPort: 31880}
+      - {containerPort: 31980, hostPort: 31980}

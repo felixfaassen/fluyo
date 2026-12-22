@@ -1,7 +1,7 @@
 name: contract
 
-# Installs Fluyo on a clean kind cluster with `fluyo upgrade`, then runs the Stalwart and API
-# contract tests and checks the memory budget. Runs on every change to what Fluyo uses of
+# Installs Fluyo on a clean kind cluster with `fluyo upgrade`, then runs the Stalwart, API and
+# Collabora contract tests and checks the memory budget. Runs on every change to what Fluyo uses of
 # Stalwart and to the API that runs beside it.
 on:
   pull_request:
@@ -15,6 +15,7 @@ on:
       - internal/server/**
       - internal/audit/**
       - internal/drive/**
+      - internal/documents/**
       - Dockerfile
       - Makefile
       - .github/workflows/contract.yml
@@ -30,7 +31,7 @@ env:
 jobs:
   contract:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -46,9 +47,10 @@ jobs:
       - run: make build
       # A dev build runs the API image built here; install.sh loads it into kind.
       - run: make image
-      # --drive: the drive on, with its volume, so the drive contract test reaches it.
+      # --drive: the drive on, with its volume, so the drive contract test reaches it. --documents:
+      # Collabora Online on, so the documents contract test reaches it.
       - name: Install on the clean cluster
-        run: ./fluyo upgrade --yes --context kind-fluyo --drive
+        run: ./fluyo upgrade --yes --context kind-fluyo --drive --documents
       # The install's membership with real people (docs/deploy.md, "Groups for everyone"): felix is in
       # --admins, noor is not but starts in calendars and in a third group. The next run adds both to
       # everyone, felix to calendars, takes noor out of calendars and leaves the third group.
@@ -58,6 +60,7 @@ jobs:
         run: |
           ./fluyo upgrade --yes --context kind-fluyo | tee "$RUNNER_TEMP/second.log"
           grep -qx 'changed: group members of 2 accounts' "$RUNNER_TEMP/second.log"
+          grep -qx 'unchanged: documents on (deployment collabora exists)' "$RUNNER_TEMP/second.log"
           ! grep -E '^(created|changed): (group |secret/fluyo-groups)' "$RUNNER_TEMP/second.log"
           sh contract/install-members.sh check --context kind-fluyo
       # A third run makes no second group and changes nothing.
@@ -85,6 +88,19 @@ jobs:
         env:
           FLUYO_CONTEXT: kind-fluyo
         run: go test -tags contract -p 1 -v -count=1 ./internal/calendar/...
+      # Browser editing off and on again (docs/deploy.md): --no-documents removes Collabora and the
+      # API's setting, --documents brings both back and the documents contract test passes again.
+      - name: Documents off and on again
+        env:
+          FLUYO_CONTEXT: kind-fluyo
+        run: |
+          ./fluyo upgrade --yes --context kind-fluyo --no-documents | tee "$RUNNER_TEMP/off.log"
+          grep -qx 'changed: documents off' "$RUNNER_TEMP/off.log"
+          if kubectl --context kind-fluyo -n fluyo get deploy collabora; then echo "::error::collabora still deployed"; exit 1; fi
+          test -z "$(kubectl --context kind-fluyo -n fluyo get configmap fluyo-instance -o 'jsonpath={.data.FLUYO_DOCUMENTS_URL}')"
+          kubectl --context kind-fluyo -n fluyo logs deploy/fluyo | grep -q 'documents off)'
+          ./fluyo upgrade --yes --context kind-fluyo --documents
+          go test -tags contract -v -count=1 -run '^TestDocumentsContract$' ./contract
       # The container's cgroup gives the working set (usage minus inactive file cache, what
       # `kubectl top` reports) without installing metrics-server, which kind lacks.
       - name: Memory budget
@@ -105,3 +121,6 @@ jobs:
       - name: Fluyo API log
         if: failure()
         run: kubectl --context kind-fluyo -n fluyo logs deploy/fluyo --tail=200
+      - name: Collabora log
+        if: failure()
+        run: kubectl --context kind-fluyo -n fluyo logs deploy/collabora --tail=200
