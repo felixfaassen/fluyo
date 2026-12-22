@@ -34,6 +34,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo signature fields set [--name N] [--role R] [--phone P] [--api URL]` | Sets your own fields in the signature; a flag left out keeps its value, an empty one clears it |
 | `fluyo admin signature show \| set [--html] [--file F] [--api URL]` | Prints or sets the signature for everyone, read from `F` or stdin; with `--html` the HTML signature as JSON, and `set` prints what Fluyo left out of the code; admins only |
 | `fluyo admin booking show \| set [--allowed=true\|false] [--ahead DAYS] [--notice MINUTES] [--agents=true\|false]` | Prints or changes the booking policy for everyone; admins only; see [Booking page](#booking-page) |
+| `fluyo admin booking style \| set-style [--file F \| --clear] [--people=true\|false] [--domains a.com,b.com]` | Prints or changes the look of the public booking pages for everyone; admins only; see [Booking page style](booking-style.md) |
 | `fluyo tui [--api URL]` | Triages mail from the keyboard in a terminal UI; see [Terminal UI](#terminal-ui) |
 | `fluyo drive mount \| token` | The drive spike's prototype; see [Drive (spike prototype)](#drive-spike-prototype) |
 
@@ -154,6 +155,8 @@ you are away. After that every setting can change here too.
 | `booking list` | `list-bookings`: coming bookings and those of the last 30 days, with who made them |
 | `booking offer --minutes N --at T [--at T ...] [--title T] [--subject S] [--name N] [--email <addr>] [--tz Z]` | `offer-times`: offers up to 12 times for one mail and prints the block to put in it, one link per time; the first time booked releases the others (see [Offered times](architecture.md#offered-times)) |
 | `booking offer-show <link>` | `read-offer`: an offer you made, its block and, once booked, the time chosen |
+| `booking style` | `get-settings-booking-style`: your own style sheet for your booking page and offers, and whether your organisation allows one |
+| `booking set-style --file F \| --clear` | `put-settings-booking-style`: replaces it, read from `F` (`-` is stdin); 403 while your organisation does not allow one. See [Booking page style](booking-style.md) |
 
 An admin sets the policy every booking page and offer keeps to (see
 [Booking policy](architecture.md#booking-policy)), on the Admin page of the web app or here. Both
@@ -163,6 +166,8 @@ operations answer 403 to anyone not in `fluyo serve --admins`, and both land in 
 | --- | --- |
 | `admin booking show` | `get-admin-booking`: whether booking links are allowed, the longest window, the shortest notice and whether outside agents may book |
 | `admin booking set [--allowed=true\|false] [--ahead DAYS] [--notice MINUTES] [--agents=true\|false]` | `set-admin-booking`; flags left out keep their value |
+| `admin booking style` | `get-admin-booking-style`: the look of the public booking pages: the style sheet, whether people may add their own, the allowed domains |
+| `admin booking set-style [--file F \| --clear] [--people=true\|false] [--domains a.com,b.com]` | `set-admin-booking-style`; flags left out keep their value. See [Booking page style](booking-style.md) |
 
 ## Terminal UI
 

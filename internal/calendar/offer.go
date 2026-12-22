@@ -135,6 +135,7 @@ type OfferPage struct {
 	Booked   bool      `json:"booked" doc:"One of the times is booked, and the others are released"`
 	Guest    Guest     `json:"guest,omitzero" doc:"Who the times are for, to fill in the form"`
 	Options  []Option  `json:"options" doc:"The times, earliest first"`
+	Styles   []string  `json:"styles,omitempty" doc:"The style sheets the page loads, in order: the organisation's, then the person's; paths on this server"`
 }
 
 // Page is o as the public page shows it at now, with busy the host's busy time over the options and

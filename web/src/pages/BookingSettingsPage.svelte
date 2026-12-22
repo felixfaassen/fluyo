@@ -5,7 +5,7 @@
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
-  import { api, type ApiError, type Booking, type BookingPage, type Made, type Weekday } from "../lib/api";
+  import { api, ApiError, type Booking, type BookingPage, type Made, type Weekday } from "../lib/api";
   import { aheadLabel, choices, clock, dayOf, lengthLabel, noticeLabel, weekdays } from "../lib/booking";
   import { announce, nav } from "../lib/state.svelte";
 
@@ -127,6 +127,11 @@
   const minutesOf = (m: Made) => Math.round((new Date(m.end).getTime() - new Date(m.start).getTime()) / 60_000);
 </script>
 
+{#snippet unloaded()}
+  <States title="This part did not load" text="Fluyo may have been updated since this tab opened, or the connection dropped. Try again to load the current version."
+    art="unplugged" error={new ApiError(0, "This part did not load.", "")} onretry={() => location.reload()} />
+{/snippet}
+
 {#if asking}
   <ConfirmDialog title="Get a new link?" text="The old link stops working, also in mail you already sent. Your signature carries the new one from now on. Bookings made stay."
     confirm="Get a new link" icon="restore" busy={renewing} onconfirm={renew} oncancel={() => (asking = false)} />
@@ -246,6 +251,8 @@
         </section>
       </div>
     </div>
+    <!-- The page's look loads as a chunk of its own. -->
+    {#await import("../components/PageStyleEditor.svelte") then m}<m.default mode="own" name={page.name} title={b.title} />{:catch}{@render unloaded()}{/await}
   {/if}
 </div>
 

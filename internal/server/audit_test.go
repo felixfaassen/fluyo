@@ -26,7 +26,7 @@ func entries(t *testing.T, c Config) []audit.Entry {
 // TestEveryOperationWritesOneEntry walks the OpenAPI document, so a new endpoint that writes no
 // entry, or more than one, fails here. The public booking page and offers of times answer without
 // signing in and write their own entries, one per booking attempt (TestBookingPage, TestOfferTimes);
-// viewing them writes none.
+// viewing them, or loading their style sheets, writes none.
 func TestEveryOperationWritesOneEntry(t *testing.T) {
 	c := config(t, &fake{})
 	_, api := New(c)
@@ -56,7 +56,7 @@ func TestEveryOperationWritesOneEntry(t *testing.T) {
 			n = len(all)
 		}
 	}
-	if n+skipped != len(operations(api)) || n < 15 || skipped != 4 {
+	if n+skipped != len(operations(api)) || n < 15 || skipped != 7 {
 		t.Fatalf("walked %d operations and skipped %d public ones, the API has %d", n, skipped, len(operations(api)))
 	}
 }

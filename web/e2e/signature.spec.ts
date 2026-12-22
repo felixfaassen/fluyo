@@ -17,6 +17,9 @@ async function stub(page: Page, admin: boolean) {
     [...(h.lines ?? []).map((l) => (l.bold ? `<b>${fill(l.text)}</b>` : fill(l.text))), ...(h.links ?? []).map((k) => `<a href="${k.url}">${k.text}</a>`)].join("<br>");
   const body = () => ({ ...st, accountName: "Noor Bakker", email: "noor@x.test", signature: render(), signatureHtml: renderHTML(st.html), admin, people: ["daan@x.test"] });
   await page.route("**/auth/me", (r) => json(r, { user: "noor@x.test", admin }));
+  await page.route("**/api/v1/admin/booking/style", (r) => admin
+    ? json(r, { css: "", peopleMayAdd: false, domains: [] })
+    : json(r, { detail: "only a Fluyo admin may read or change the settings for everyone" }, 403));
   await page.route("**/api/v1/admin/booking", (r) => admin
     ? json(r, { allowed: true, maxAheadDays: 56, minNoticeMinutes: 0, outsideAgents: true })
     : json(r, { detail: "only a Fluyo admin may read or change the settings for everyone" }, 403));

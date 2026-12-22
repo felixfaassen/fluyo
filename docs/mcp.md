@@ -545,6 +545,36 @@ makes changes. Change the booking policy for everyone in the user's organisation
 | `minNoticeMinutes` | integer | yes | minimum 0; maximum 43200 | Shortest notice: no booking starts sooner than this many minutes from now |
 | `outsideAgents` | boolean | yes |  | Outside agents may book through the API (book-slot and book-offer with agent); off: such a booking answers 403 |
 
+## booking_page_style
+
+read-only. Read the user's own style sheet for their booking page and offers of times, whether their organisation lets them add one, the organisation's sheet it goes on top of, and the outside domains pictures and fonts may come from.
+
+No arguments.
+
+## set_booking_page_style
+
+makes changes. Replace the user's own style sheet for their booking page and offers of times (CSS, at most 64 KB; empty removes it). It loads after the organisation's. No @import or name fluyo-pin; url() only to a data: URL or https on an allowed domain. The page's stable class names are in docs/booking-style.md. Only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `css` | string | yes |  | Your style sheet; empty removes it |
+
+## org_booking_style
+
+read-only. Read the look of the public booking pages for everyone in the user's organisation: its style sheet, whether people may add their own, and the outside domains pictures and fonts may come from. Only an admin may; for anyone else it fails.
+
+No arguments.
+
+## set_org_booking_style
+
+makes changes. Change the look of the public booking pages for everyone in the user's organisation; it replaces the whole style, so read org_booking_style first and send it back with only what the user asked to change. Same CSS rules as set_booking_page_style. Only an admin may, and only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `css` | string | yes |  | The organisation's style sheet for the public booking and offer pages, at most 64 KB; empty: the Fluyo look. No @import; url() only to a data: URL or https on an allowed domain |
+| `domains` | array of string | yes | maxItems 20 | Outside domains pictures and fonts may come from, such as fonts.gstatic.com; a domain allows its subdomains too. Empty: only data: URLs |
+| `peopleMayAdd` | boolean | yes |  | People may add their own style sheet on top of the organisation's |
+
 ## search_contacts
 
 read-only. Find the user's contacts by words in their name, address, phone or organization, by name; without q, list them all. Use it to turn a name into an address.

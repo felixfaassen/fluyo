@@ -264,6 +264,7 @@ func registerOffers(api huma.API, c Config) {
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}
+		out.Styles = c.styles(o.Host, "/api/v1/offer/"+in.Link+"/style.css")
 		return &struct{ Body calendar.OfferPage }{out}, nil
 	})
 
