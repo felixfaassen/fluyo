@@ -24,10 +24,6 @@ var (
 	mountCheck   func() error
 )
 
-// winfspHint is the answer on Windows without WinFsp, which the mount needs.
-const winfspHint = "the drive mount on Windows needs WinFsp: install it from https://winfsp.dev/rel/ " +
-	"(or run winget install WinFsp.WinFsp), then run fluyo drive mount again"
-
 // Mount mounts the drive with rclone and blocks until it is unmounted (Ctrl-C unmounts).
 func Mount(ctx context.Context, c MountConfig) error {
 	_, mountFn := mountlib.ResolveMountMethod(mountMethod)

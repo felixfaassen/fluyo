@@ -66,7 +66,10 @@ func TestMountLinux(t *testing.T) {
 			t.Logf("unmount: %v %s", err, out)
 		}
 		select {
-		case <-done:
+		case err := <-done:
+			if err != nil {
+				t.Logf("the mount ended: %v", err)
+			}
 		case <-time.After(10 * time.Second):
 			t.Error("the mount did not end after the unmount")
 		}

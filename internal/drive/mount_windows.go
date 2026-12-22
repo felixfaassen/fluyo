@@ -5,12 +5,16 @@ import (
 	"path/filepath"
 	"runtime"
 	"syscall"
-	"unsafe"
 
 	// Windows: WinFsp through cgofuse, which loads WinFsp's DLL at run time and needs no cgo. rclone
 	// compiles the package only with the build tag cmount, which the Makefile's builds carry.
 	_ "github.com/rclone/rclone/cmd/cmount"
+	"golang.org/x/sys/windows/registry"
 )
+
+// winfspHint is the answer on Windows without WinFsp, which the mount needs.
+const winfspHint = "the drive mount on Windows needs WinFsp: install it from https://winfsp.dev/rel/ " +
+	"(or run winget install WinFsp.WinFsp), then run fluyo drive mount again"
 
 func init() {
 	mountMethod = "cmount"
@@ -26,23 +30,18 @@ func winfspInstalled() error {
 		_ = dll.Release()
 		return nil
 	}
-	errMissing := errors.New(winfspHint)
-	key, _ := syscall.UTF16PtrFromString(`Software\WinFsp`)
-	var h syscall.Handle
-	if syscall.RegOpenKeyEx(syscall.HKEY_LOCAL_MACHINE, key, 0, syscall.KEY_READ|syscall.KEY_WOW64_32KEY, &h) != nil {
-		return errMissing
-	}
-	defer func() { _ = syscall.RegCloseKey(h) }()
-	var buf [syscall.MAX_PATH]uint16
-	var typ uint32
-	size := uint32(len(buf) * 2)
-	val, _ := syscall.UTF16PtrFromString("InstallDir")
-	if syscall.RegQueryValueEx(h, val, nil, &typ, (*byte)(unsafe.Pointer(&buf[0])), &size) != nil || typ != syscall.REG_SZ {
-		return errMissing
-	}
-	dll, err := syscall.LoadDLL(filepath.Join(syscall.UTF16ToString(buf[:]), "bin", name))
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `Software\WinFsp`, registry.QUERY_VALUE|registry.WOW64_32KEY)
 	if err != nil {
-		return errMissing
+		return errors.New(winfspHint)
+	}
+	defer func() { _ = k.Close() }()
+	dir, _, err := k.GetStringValue("InstallDir")
+	if err != nil {
+		return errors.New(winfspHint)
+	}
+	dll, err := syscall.LoadDLL(filepath.Join(dir, "bin", name))
+	if err != nil {
+		return errors.New(winfspHint)
 	}
 	_ = dll.Release()
 	return nil
