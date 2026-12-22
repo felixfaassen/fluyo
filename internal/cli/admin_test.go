@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -68,5 +70,55 @@ func TestAdminBookingVerbs(t *testing.T) {
 	}
 	if code := h.run("admin", "booking", "set", "--ahead", "90"); code != 1 {
 		t.Errorf("a window past 8 weeks: exit %d", code)
+	}
+}
+
+// TestStyleVerbs: the admin sets the look of the public pages from a file, with domains and people's
+// own sheets; a person's own sheet is refused until that is allowed; an outside url() is refused.
+func TestStyleVerbs(t *testing.T) {
+	f, h := loggedIn(t)
+	sheet := filepath.Join(t.TempDir(), "brand.css")
+	if err := os.WriteFile(sheet, []byte(".fluyo-title { color: #b3261e }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := h.run("admin", "booking", "style"); code != 1 || !strings.Contains(h.err.String(), "only a Fluyo admin") {
+		t.Errorf("style as a non-admin: exit %d %q", code, h.err.String())
+	}
+	f.admin.Store(true)
+	for _, tc := range []struct {
+		args []string
+		out  string
+	}{
+		{[]string{"admin", "booking", "style"}, "People's own style: not allowed\nOutside domains:    none; only data: URLs\nStyle sheet: none\n"},
+		{[]string{"admin", "booking", "set-style", "--file", sheet, "--domains", "fonts.gstatic.com, CDN.example.com"},
+			"People's own style: not allowed\nOutside domains:    fonts.gstatic.com, cdn.example.com\nStyle sheet:\n.fluyo-title { color: #b3261e }\n"},
+		{[]string{"booking", "style"}, "Your own style: not allowed; a saved one is kept but not served\nYour style sheet: none\n"},
+	} {
+		h.out.Reset()
+		if code := h.run(tc.args...); code != 0 || h.out.String() != tc.out {
+			t.Errorf("%v: exit %d\n%s\nwant\n%s%s", tc.args, code, h.out.String(), tc.out, h.err.String())
+		}
+	}
+	h.err.Reset()
+	if code := h.run("booking", "set-style", "--file", sheet); code != 1 || !strings.Contains(h.err.String(), "does not let people add their own") {
+		t.Errorf("own sheet while not allowed: exit %d %q", code, h.err.String())
+	}
+	h.out.Reset()
+	if code := h.run("admin", "booking", "set-style", "--people=true"); code != 0 || !strings.Contains(h.out.String(), "People's own style: allowed\nOutside domains:    fonts.gstatic.com, cdn.example.com\nStyle sheet:\n.fluyo-title") {
+		t.Errorf("allow people, keeping the rest: exit %d %s", code, h.out.String())
+	}
+	h.app.in = strings.NewReader(".fluyo-logo { background: url(https://evil.test/logo.png) }")
+	h.err.Reset()
+	if code := h.run("booking", "set-style", "--file", "-"); code != 1 || !strings.Contains(h.err.String(), "not an allowed domain") {
+		t.Errorf("outside url: exit %d %q", code, h.err.String())
+	}
+	h.out.Reset()
+	if code := h.run("booking", "set-style", "--file", sheet); code != 0 || !strings.Contains(h.out.String(), "Your own style: allowed\nYour style sheet:\n.fluyo-title") {
+		t.Errorf("own sheet: exit %d %s %s", code, h.out.String(), h.err.String())
+	}
+	for _, bad := range [][]string{{"booking", "set-style"}, {"booking", "set-style", "--clear", "--file", sheet}, {"admin", "booking", "set-style", "--people=maybe"}} {
+		if code := h.run(bad...); code != 2 {
+			t.Errorf("%v: exit %d, want 2", bad, code)
+		}
 	}
 }

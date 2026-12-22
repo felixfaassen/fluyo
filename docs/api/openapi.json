@@ -2309,6 +2309,16 @@
             "format": "date-time",
             "type": "string"
           },
+          "styles": {
+            "description": "The style sheets the page loads, in order: the organisation's, then the person's; paths on this server",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "subject": {
             "description": "Subject of the mail the times came in",
             "type": "string"
@@ -2424,6 +2434,16 @@
               "null"
             ]
           },
+          "styles": {
+            "description": "The style sheets the page loads, in order: the organisation's, then the person's; paths on this server",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "timeZone": {
             "description": "IANA time zone of the host's hours",
             "type": "string"
@@ -2488,6 +2508,70 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "OwnStyle": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Your organisation lets people add their own style sheet; while off, a saved one is kept but not served",
+            "type": "boolean"
+          },
+          "css": {
+            "description": "Your own style sheet, on top of the organisation's; empty: none",
+            "type": "string"
+          },
+          "domains": {
+            "description": "The outside domains pictures and fonts may come from",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "org": {
+            "description": "The organisation's style sheet, which yours goes on top of",
+            "type": "string"
+          }
+        },
+        "required": [
+          "css",
+          "allowed",
+          "org",
+          "domains"
+        ],
+        "type": "object"
+      },
+      "PageStyle": {
+        "additionalProperties": false,
+        "properties": {
+          "css": {
+            "description": "The organisation's style sheet for the public booking and offer pages, at most 64 KB; empty: the Fluyo look. No @import; url() only to a data: URL or https on an allowed domain",
+            "type": "string"
+          },
+          "domains": {
+            "description": "Outside domains pictures and fonts may come from, such as fonts.gstatic.com; a domain allows its subdomains too. Empty: only data: URLs",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "peopleMayAdd": {
+            "description": "People may add their own style sheet on top of the organisation's",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "css",
+          "peopleMayAdd",
+          "domains"
         ],
         "type": "object"
       },
@@ -2642,6 +2726,19 @@
         "required": [
           "at",
           "ids"
+        ],
+        "type": "object"
+      },
+      "Put-settings-booking-styleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "css": {
+            "description": "Your style sheet; empty removes it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "css"
         ],
         "type": "object"
       },
@@ -3587,6 +3684,78 @@
         ]
       }
     },
+    "/api/v1/admin/booking/style": {
+      "get": {
+        "description": "The organisation's style sheet for the public booking and offer pages, whether people may add their own on top, and the outside domains pictures and fonts may come from. Without a saved style: none, people may not, no domains. Only the accounts fluyo serve names in --admins may read it; anyone else gets 403.",
+        "operationId": "get-admin-booking-style",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageStyle"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The look of the public booking pages for everyone (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "put": {
+        "description": "Replaces the style; it applies at once to every booking page and offer of times, never to the app itself. No @import; url() only to a data: URL for a picture or font, an https address on an allowed domain, or #id. At most 64 KB. A sheet that breaks a rule answers 400 and says which. The pages' Content-Security-Policy lets pictures and fonts load only from Fluyo, data: URLs and these domains. The booking controls and the privacy notice stay visible whatever the sheet says. With peopleMayAdd off, people's own sheets are kept but not served. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
+        "operationId": "set-admin-booking-style",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageStyle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageStyle"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the look of the public booking pages for everyone (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/agents": {
       "get": {
         "operationId": "list-agents",
@@ -3943,6 +4112,65 @@
         },
         "security": [],
         "summary": "Book a time on a booking page, without signing in",
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/api/v1/book/{link}/style.css": {
+      "get": {
+        "description": "text/css; empty while they have none or their organisation does not allow one. An unknown link answers 404.",
+        "operationId": "get-booking-style",
+        "parameters": [
+          {
+            "description": "The page's link",
+            "in": "path",
+            "name": "link",
+            "required": true,
+            "schema": {
+              "description": "The page's link",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/css": {}
+            },
+            "description": "The style sheet",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "A person's own style sheet for their booking page, without signing in",
         "tags": [
           "Booking"
         ]
@@ -7327,6 +7555,65 @@
         ]
       }
     },
+    "/api/v1/offer/{link}/style.css": {
+      "get": {
+        "description": "text/css; empty while they have none or their organisation does not allow one. An unknown link answers 404.",
+        "operationId": "get-offer-style",
+        "parameters": [
+          {
+            "description": "The offer's link",
+            "in": "path",
+            "name": "link",
+            "required": true,
+            "schema": {
+              "description": "The offer's link",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/css": {}
+            },
+            "description": "The style sheet",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "The style sheet of an offer's person, without signing in",
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
     "/api/v1/settings/booking": {
       "get": {
         "description": "Without a saved page: the defaults (weekdays 09:00 to 12:00 and 13:00 to 17:00, 30 minutes, off).",
@@ -7426,6 +7713,78 @@
           }
         },
         "summary": "Give your booking page a new link",
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/api/v1/settings/booking/style": {
+      "get": {
+        "description": "Your style sheet for your booking page and your offers of times, on top of the organisation's, whether your organisation lets you add one, its sheet and the outside domains pictures and fonts may come from.",
+        "operationId": "get-settings-booking-style",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnStyle"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Your own look for your booking page",
+        "tags": [
+          "Booking"
+        ]
+      },
+      "put": {
+        "description": "Replaces your style sheet; it loads after the organisation's on your booking page and your offers of times. No @import; url() only to a data: URL for a picture or font, an https address on an allowed domain, or #id. At most 64 KB. A sheet that breaks a rule answers 400 and says which. While your organisation does not let people add their own, a sheet answers 403; an empty one always saves.",
+        "operationId": "put-settings-booking-style",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Put-settings-booking-styleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnStyle"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set your own look for your booking page",
         "tags": [
           "Booking"
         ]
@@ -7770,6 +8129,52 @@
         "summary": "Set the signature for everyone (admins only)",
         "tags": [
           "Settings"
+        ]
+      }
+    },
+    "/api/v1/style/org.css": {
+      "get": {
+        "description": "text/css; empty without one. The booking and offer pages name it in styles when there is one.",
+        "operationId": "get-style-org",
+        "responses": {
+          "200": {
+            "content": {
+              "text/css": {}
+            },
+            "description": "The style sheet",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "The organisation's style sheet for the public pages, without signing in",
+        "tags": [
+          "Booking"
         ]
       }
     }

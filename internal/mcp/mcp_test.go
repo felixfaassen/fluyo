@@ -221,8 +221,9 @@ func TestToolsCoverAPI(t *testing.T) {
 			if slices.Contains([]string{"show-images", "block-images", "list-image-senders"}, o.OperationID) {
 				continue
 			}
-			// The public booking page and offers are for visitors and outside agents, who use the API without a Fluyo sign-in.
-			if slices.Contains([]string{"get-booking-page", "book-slot", "get-offer", "book-offer"}, o.OperationID) {
+			// The public booking page and offers are for visitors and outside agents, who use the API without a Fluyo sign-in;
+			// their style sheets are for the visitor's browser.
+			if slices.Contains([]string{"get-booking-page", "book-slot", "get-offer", "book-offer", "get-style-org", "get-booking-style", "get-offer-style"}, o.OperationID) {
 				continue
 			}
 			// A new booking link breaks the link in every mail already sent: the person's own choice, in the web app or the CLI.

@@ -183,6 +183,18 @@ var tools = []tool{
 	{name: "set_booking_policy", ops: []string{"set-admin-booking"}, desc: "Change the booking policy for everyone in the user's " +
 		"organisation; it applies at once to every booking page and offer of times. It replaces the whole policy, so read booking_policy " +
 		"first and send it back with only what the user asked to change. Only an admin may, and only when the user asked for it."},
+	{name: "booking_page_style", ops: []string{"get-settings-booking-style"}, readOnly: true, desc: "Read the user's own style sheet for " +
+		"their booking page and offers of times, whether their organisation lets them add one, the organisation's sheet it goes on top of, " +
+		"and the outside domains pictures and fonts may come from."},
+	{name: "set_booking_page_style", ops: []string{"put-settings-booking-style"}, desc: "Replace the user's own style sheet for their " +
+		"booking page and offers of times (CSS, at most 64 KB; empty removes it). It loads after the organisation's. No @import; url() only " +
+		"to a data: URL or https on an allowed domain. The page's stable class names are in docs/booking-style.md. Only when the user asked for it."},
+	{name: "org_booking_style", ops: []string{"get-admin-booking-style"}, readOnly: true, desc: "Read the look of the public booking " +
+		"pages for everyone in the user's organisation: its style sheet, whether people may add their own, and the outside domains " +
+		"pictures and fonts may come from. Only an admin may; for anyone else it fails."},
+	{name: "set_org_booking_style", ops: []string{"set-admin-booking-style"}, desc: "Change the look of the public booking pages for " +
+		"everyone in the user's organisation; it replaces the whole style, so read org_booking_style first and send it back with only " +
+		"what the user asked to change. Same CSS rules as set_booking_page_style. Only an admin may, and only when the user asked for it."},
 	{name: "search_contacts", ops: []string{"list-contacts"}, readOnly: true, desc: "Find the user's contacts by words in their name, address, " +
 		"phone or organization, by name; without q, list them all. Use it to turn a name into an address."},
 	{name: "read_contact", ops: []string{"read-contact"}, readOnly: true, desc: "Read one contact by the id search_contacts gave."},

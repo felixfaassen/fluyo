@@ -39,6 +39,10 @@ type Setting struct {
 	// BookingPolicy is the organisation's rule for booking links (#105); only the Org entry holds it,
 	// and nil is calendar.DefaultPolicy.
 	BookingPolicy *calendar.Policy `json:"bookingPolicy,omitempty"`
+	// PageStyle is the organisation's look for the public booking and offer pages (#104); only the Org
+	// entry holds it. PageCSS is a person's own style sheet on top, served only while PageStyle allows it.
+	PageStyle *calendar.PageStyle `json:"pageStyle,omitempty"`
+	PageCSS   string              `json:"pageCSS,omitempty"`
 }
 
 // Picture is a stored picture of the HTML signature: PNG, JPEG or GIF.

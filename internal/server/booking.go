@@ -727,6 +727,7 @@ func registerBooking(api huma.API, c Config) {
 		if err != nil {
 			return nil, apiErr(ctx, err)
 		}
+		out.Body.Styles = c.styles(person, "/api/v1/book/"+in.Link+"/style.css")
 		return out, nil
 	})
 
