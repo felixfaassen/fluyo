@@ -14,6 +14,7 @@ on:
       - internal/calendar/**
       - internal/server/**
       - internal/audit/**
+      - internal/drive/**
       - Dockerfile
       - Makefile
       - .github/workflows/contract.yml
@@ -45,8 +46,9 @@ jobs:
       - run: make build
       # A dev build runs the API image built here; install.sh loads it into kind.
       - run: make image
+      # --drive: the drive on, with its volume, so the drive contract test reaches it.
       - name: Install on the clean cluster
-        run: ./fluyo upgrade --yes --context kind-fluyo
+        run: ./fluyo upgrade --yes --context kind-fluyo --drive
       - name: Contract tests
         env:
           FLUYO_CONTEXT: kind-fluyo

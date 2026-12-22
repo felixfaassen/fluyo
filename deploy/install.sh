@@ -23,8 +23,17 @@ case $IMAGE in
     ;;
 esac
 
-# 1. Manifests (Kustomize is built into kubectl).
-kubectl --context "$CONTEXT" apply -k "$(dirname "$0")"
+# 1. Manifests (Kustomize is built into kubectl). With the drive on, deploy/drive/ adds its volume
+# and switches it on in the API; a volume fluyo-drive from an earlier run keeps it on.
+if [ "$DRIVE" = no ] && k get pvc fluyo-drive >/dev/null 2>&1; then
+  DRIVE=yes
+  printf 'unchanged: drive on (volume fluyo-drive exists)\n'
+fi
+if [ "$DRIVE" = yes ]; then
+  kubectl --context "$CONTEXT" apply -k "$(dirname "$0")/drive"
+else
+  kubectl --context "$CONTEXT" apply -k "$(dirname "$0")"
+fi
 
 # 2. Secrets: generated once, never overwritten.
 ensure_secret stalwart-admin admin

@@ -1,0 +1,15 @@
+# The instance with the drive on: deploy/ (the same three resources as deploy/kustomization.yaml),
+# plus volume fluyo-drive for the drive's files, versions and index, mounted in the API with
+# FLUYO_DRIVE_DIR pointing at it. deploy/install.sh applies this instead of deploy/ when run with
+# --drive, or when the volume exists already. See docs/deploy.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fluyo
+resources:
+  - ../namespace
+  - ../stalwart
+  - ../fluyo
+  - volume.yaml
+patches:
+  - path: api.yaml
+    target: {kind: Deployment, name: fluyo}
