@@ -53,9 +53,10 @@ upgrade or install the instance with `./fluyo-darwin-arm64 upgrade` (see [Deploy
 
 | Workflow | When | What fails it |
 | --- | --- | --- |
-| `ci` | every pull request and push to `main` | `make check`; the linux/amd64 binary above `BINARY_BUDGET_BYTES` (25 MB) |
+| `ci` | every pull request and push to `main` | `make check`, which includes the browser test and the linux/amd64 binary above `BINARY_BUDGET_BYTES` (25 MB) |
 | `contract` | pull requests touching `deploy/`, `contract/`, `internal/oidc/`, `internal/jmap/`, `internal/mail/`, `internal/server/`, `internal/audit/`, the `Dockerfile` or the `Makefile`; by hand | `fluyo upgrade` on a clean kind cluster with a locally built API image; the Stalwart and API contract tests; Stalwart's memory working set above `STALWART_MEMORY_BUDGET_MIB` (400 MiB) |
 | `release` | a pushed `v*` tag | a build, upload or image push failure |
 
-Each budget is one value in its workflow's `env:`. A failure names the budget and the measured
-value.
+Each budget is one value: the binary budget in the `Makefile` (`make binary-budget`, part of
+`make check`), Stalwart's memory budget in the `contract` workflow's `env:`. A failure names the
+budget and the measured value.

@@ -6,12 +6,14 @@ const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 const link = "abcdefghijklmnopqrstuvwxyz";
-const origin = "http://127.0.0.1:4173";
+// The preview server's origin (baseURL in playwright.config.ts: its port comes from E2E_PORT).
+let origin = "";
 
 // Offer times (row 25): Noor draws three times in a new mail to Tomás, and Tomás, without an account,
 // books the second from the link in it. The API is stubbed the way the server answers.
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
+  origin = baseURL ?? "";
   await page.clock.setFixedTime(new Date("2026-12-01T08:00:00Z"));
 });
 

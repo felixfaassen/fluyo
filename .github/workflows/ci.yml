@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Budget: size of the linux/amd64 release binary, in bytes (25 MB).
-  BINARY_BUDGET_BYTES: 25000000
-
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -29,18 +25,12 @@ jobs:
         with:
           version: v2.15.0
           install-only: true
-      # Builds the web app first, then the Go checks and the web checks.
-      - run: make check
-      - name: Browser test
+      # Chromium and its system libraries for the browser test; --with-deps needs root, so it runs
+      # here and make check only finds Chromium installed.
+      - name: Install Chromium
         run: |
+          make web/node_modules/.package-lock.json
           npx --prefix web playwright install --with-deps chromium
-          npm --prefix web run e2e
-      - name: Binary size budget
-        run: |
-          make build GOOS=linux GOARCH=amd64 OUT=fluyo-linux-amd64
-          size=$(stat -c %s fluyo-linux-amd64)
-          echo "fluyo linux/amd64: $size bytes (budget BINARY_BUDGET_BYTES=$BINARY_BUDGET_BYTES)"
-          if [ "$size" -gt "$BINARY_BUDGET_BYTES" ]; then
-            echo "::error::budget BINARY_BUDGET_BYTES exceeded: fluyo linux/amd64 is $size bytes, budget $BINARY_BUDGET_BYTES bytes"
-            exit 1
-          fi
+      # Builds the web app first, then the Go checks, the web checks, the browser test and the
+      # binary budget (Makefile).
+      - run: make check
