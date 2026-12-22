@@ -478,8 +478,8 @@ desktop program and saves back there. A folder of 10,000 files draws only the ro
 j and k walk the rows.
 
 Left out until their issues: Share link and Shared links (#130), the Versions tab and Details with
-tags and fields (#128, #129), the search field in the head (#129), and Move into a group's folder
-from your own folder in one step. Download takes files; a folder downloads from a mounted drive.
+tags and fields (#128, #129), and the search field in the head (#129). Download takes files; a folder
+downloads from a mounted drive.
 
 ![Drive row 1. All folders](images/design/row-26-the-drive-all-folders.png)
 
