@@ -28,10 +28,12 @@ jobs:
       - name: Build
         run: |
           mkdir -p dist
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             os=${target%/*}
             arch=${target#*/}
-            make build GOOS="$os" GOARCH="$arch" VERSION="$GITHUB_REF_NAME" OUT="dist/fluyo-$os-$arch"
+            ext=""
+            if [ "$os" = windows ]; then ext=.exe; fi
+            make build GOOS="$os" GOARCH="$arch" VERSION="$GITHUB_REF_NAME" OUT="dist/fluyo-$os-$arch$ext"
           done
           cd dist
           sha256sum fluyo-* >SHA256SUMS

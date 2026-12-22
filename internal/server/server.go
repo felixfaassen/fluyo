@@ -54,6 +54,9 @@ type Mailer interface {
 	Restore(ctx context.Context, s mail.Stream, ids []string) ([]string, error)
 	Pile(ctx context.Context, p mail.Stream, on bool, at time.Time, ids []string) ([]mail.Outcome, []mail.Before, error)
 	SchedulerKey(ctx context.Context) (string, error)
+	AppPasswords(ctx context.Context) ([]mail.AppPassword, error)
+	CreateAppPassword(ctx context.Context, device string) (mail.AppPassword, string, error)
+	DeleteAppPassword(ctx context.Context, id string) error
 	SaveDraft(ctx context.Context, d mail.Draft) (string, error)
 	ReadDraft(ctx context.Context, id string) (mail.SavedDraft, error)
 	Drafts(ctx context.Context, p mail.Page) ([]mail.DraftSummary, error)
@@ -181,6 +184,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerStyle(api, c)
 	registerOrg(api, c)
 	registerDrive(api, c)
+	registerAppPasswords(api, c)
 	if c.Web != nil {
 		c.Web.Register(mux, c.isAdmin, c.signedIn)
 	}

@@ -103,7 +103,7 @@ Priority: **M** = MVP (first daily use by one person), **S** = needed for the Re
 | P13 | Fluyo runs fully with AI switched off | M |
 | P14 | The CLI discovers what is already there and configures itself: the instance from a mail address, the Kubernetes context, installed AI tools and local model runners. Flags and config override every discovered value | M |
 | P15 | Agents are users: an agent acts on behalf of a person within limits that person sets, or has its own account with its own rights. The audit log names the agent and the person it acted for | M |
-| P16 | Budgets for page load, binary size and memory are measured in CI | M |
+| P16 | Budgets for page load, binary size and memory are measured in CI. The `fluyo` binary is at most 40 MB on Linux, macOS and Windows: it carries the drive mount (rclone, about 12 MB), so `fluyo drive mount` works from the one download, with no second build to find and keep in step | M |
 | P17 | Every module works with third-party clients over its open protocol, and this is tested per release against a fixed set (Outlook, Thunderbird, Apple Mail and Calendar, the iOS and Android defaults) | M |
 | P18 | Export of all data of a person or the whole organisation in standard formats (mbox or EML, iCalendar, vCard, plain files) | S |
 

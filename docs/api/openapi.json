@@ -18,6 +18,54 @@
         ],
         "type": "object"
       },
+      "AppPassword": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "description": "When it was made",
+            "format": "date-time",
+            "type": "string"
+          },
+          "device": {
+            "description": "The device or program it is for, as named when it was made",
+            "type": "string"
+          },
+          "expires": {
+            "description": "When it stops working; absent: never",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The app password's id, for delete-app-password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "device",
+          "created"
+        ],
+        "type": "object"
+      },
+      "AppPasswordList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Oldest first",
+            "items": {
+              "$ref": "#/components/schemas/AppPassword"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Article": {
         "additionalProperties": false,
         "properties": {
@@ -709,6 +757,21 @@
         },
         "required": [
           "count"
+        ],
+        "type": "object"
+      },
+      "Create-app-passwordRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "description": "The device or program it is for, e.g. Office on the laptop",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "device"
         ],
         "type": "object"
       },
@@ -2447,6 +2510,45 @@
         "required": [
           "folder",
           "ids"
+        ],
+        "type": "object"
+      },
+      "NewAppPassword": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "description": "When it was made",
+            "format": "date-time",
+            "type": "string"
+          },
+          "device": {
+            "description": "The device or program it is for, as named when it was made",
+            "type": "string"
+          },
+          "expires": {
+            "description": "When it stops working; absent: never",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The app password's id, for delete-app-password",
+            "type": "string"
+          },
+          "secret": {
+            "description": "The password; the mail server keeps only a hash, so it is shown this once",
+            "type": "string"
+          },
+          "user": {
+            "description": "The user name to sign in with, beside the password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "secret",
+          "id",
+          "device",
+          "created"
         ],
         "type": "object"
       },
@@ -5005,6 +5107,116 @@
         "summary": "Grant an agent operations",
         "tags": [
           "Agents"
+        ]
+      }
+    },
+    "/api/v1/app-passwords": {
+      "get": {
+        "description": "An app password signs in one device's programs that cannot use Fluyo's login: the system's own WebDAV mount (Finder, Windows Explorer, davfs2), Office over WebDAV, DAVx5 and mail apps. The list shows each one's device and dates, never the password. It needs a sign-in that may manage credentials (Stalwart's security scope): the web app's, or the one-off sign-in of fluyo app-password; the CLI's stored token and agents get 403.",
+        "operationId": "list-app-passwords",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPasswordList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List your app passwords",
+        "tags": [
+          "App passwords"
+        ]
+      },
+      "post": {
+        "description": "An app password signs in one device's programs that cannot use Fluyo's login: the system's own WebDAV mount (Finder, Windows Explorer, davfs2), Office over WebDAV, DAVx5 and mail apps. One per device: a device name you already have one for answers 409. The password is in this answer only. It needs a sign-in that may manage credentials (Stalwart's security scope): the web app's, or the one-off sign-in of fluyo app-password; the CLI's stored token and agents get 403.",
+        "operationId": "create-app-password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Create-app-passwordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewAppPassword"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make an app password for one device",
+        "tags": [
+          "App passwords"
+        ]
+      }
+    },
+    "/api/v1/app-passwords/{id}": {
+      "delete": {
+        "description": "The device signed in with it is refused from then on; the drive may let it in for up to 30 seconds more. An id you have no app password by answers 404. It needs a sign-in that may manage credentials (Stalwart's security scope): the web app's, or the one-off sign-in of fluyo app-password; the CLI's stored token and agents get 403.",
+        "operationId": "delete-app-password",
+        "parameters": [
+          {
+            "description": "The app password's id, as list-app-passwords gives it",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The app password's id, as list-app-passwords gives it",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Revoke an app password",
+        "tags": [
+          "App passwords"
         ]
       }
     },

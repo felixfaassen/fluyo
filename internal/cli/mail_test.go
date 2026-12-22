@@ -257,7 +257,32 @@ func (s *stubMail) Pile(_ context.Context, p mail.Stream, on bool, at time.Time,
 	return out, []mail.Before{{ID: ids[0], MailboxIDs: []string{"in"}, Seen: true}}, s.record(call)
 }
 
-func (s *stubMail) SchedulerKey(context.Context) (string, error)          { return "", nil }
+func (s *stubMail) SchedulerKey(context.Context) (string, error) { return "", nil }
+
+// App passwords, for fluyo app-password.
+func (s *stubMail) AppPasswords(context.Context) ([]mail.AppPassword, error) {
+	if err := s.record("AppPasswords"); err != nil {
+		return nil, err
+	}
+	return []mail.AppPassword{{ID: "ap1", Device: "Phone (DAVx5)", Created: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}}, nil
+}
+
+func (s *stubMail) CreateAppPassword(_ context.Context, device string) (mail.AppPassword, string, error) {
+	if err := s.record("CreateAppPassword " + device); err != nil {
+		return mail.AppPassword{}, "", err
+	}
+	return mail.AppPassword{ID: "ap2", Device: device, Created: time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)}, "app_s3cret", nil
+}
+
+func (s *stubMail) DeleteAppPassword(_ context.Context, id string) error {
+	if err := s.record("DeleteAppPassword " + id); err != nil {
+		return err
+	}
+	if id != "ap1" {
+		return mail.ErrNotFound
+	}
+	return nil
+}
 func (s *stubMail) SaveDraft(context.Context, mail.Draft) (string, error) { return "d", nil }
 
 func (s *stubMail) ReadDraft(_ context.Context, id string) (mail.SavedDraft, error) {
