@@ -114,12 +114,14 @@ What the install sets up:
   `http://127.0.0.1:31880/mcp`; `--mcp=off` in [`deploy/fluyo/fluyo.yaml`](../deploy/fluyo/fluyo.yaml)
   switches that off for everyone. See [Audit and agents](cli.md#audit-and-agents) and
   [MCP](cli.md#mcp).
-- **The drive (spike prototype):** volume `fluyo-drive` (PVC, 10Gi) on every install, and an
-  optional ConfigMap `fluyo-drive` that switches the drive on with `FLUYO_DRIVE_DIR` and
-  `FLUYO_DRIVE_FOLDERS`; without it the drive stays off. The API's memory limit is 256Mi, since its
-  working set reached 126Mi with the drive on. See the
-  [drive spike report](research/2026-12-drive-spike.md) and
-  [Drive (spike prototype)](cli.md#drive-spike-prototype).
+- **The drive**, off until switched on: `fluyo upgrade --drive` (or `sh deploy/install.sh
+  --drive`) applies [`deploy/drive/`](../deploy/drive/) instead of `deploy/`, which adds volume
+  `fluyo-drive` (PVC, 10Gi) for the drive's files, versions and index, mounts it in the API and
+  sets `FLUYO_DRIVE_DIR`. An instance that never switches it on has no such volume. Once the volume
+  exists, every later install keeps the drive on, without the flag. To switch it off, delete the
+  volume (`kubectl -n fluyo delete pvc fluyo-drive`, which deletes the drive's files) and run the
+  install again; unverified until it is done on an instance. The API's memory limit is 256Mi, since its working set reached 126Mi with the
+  drive on. See [Drive](cli.md#drive).
 - **The web app** at `http://127.0.0.1:31880/`, served by the same API. Its sign-in goes through
   Stalwart on `https://localhost:31443`. The browser shows a certificate warning there once,
   unless you trust the instance's CA (below).

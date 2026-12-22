@@ -19,7 +19,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo booking <verb>` | Your booking page: its hours, lengths and limits, the free times it offers, booking for someone, what was booked, and times offered in a mail; see [Booking page](#booking-page) |
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
-| `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
+| `fluyo upgrade [--context C] [--yes] [--drive]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. `--drive` switches the drive on, with its volume. See [Deploy](deploy.md#upgrade) |
 | `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off] [--admins A,B]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants, settings, scheduler keys and booking keys in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. `--admins` lists the Stalwart account names (the login name, such as `felix`) that may change the settings for everyone: the signature and the booking policy. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
 | `fluyo audit [--since T] [--until T] [--agent A] [--operation OP] [--limit N] [--json] [--api URL]` | Your audit log, newest first: time, actor, agent, the person it acted for, client, operation, status, targets, instruction. `T` is RFC 3339. `--json` prints the API's entries. See [Audit and agents](#audit-and-agents) |
 | `fluyo agent grant <name> --allow <op,...> --client <id> [--api URL]` | Lets agent `<name>` call the listed operation ids for you, with tokens issued to OIDC client `<id>`. Replaces an earlier grant of that name |
@@ -36,7 +36,8 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo admin booking show \| set [--allowed=true\|false] [--ahead DAYS] [--notice MINUTES] [--agents=true\|false]` | Prints or changes the booking policy for everyone; admins only; see [Booking page](#booking-page) |
 | `fluyo admin booking style \| set-style [--file F \| --clear] [--people=true\|false] [--domains a.com,b.com]` | Prints or changes the look of the public booking pages for everyone; admins only; see [Booking page style](booking-style.md) |
 | `fluyo tui [--api URL]` | Triages mail from the keyboard in a terminal UI; see [Terminal UI](#terminal-ui) |
-| `fluyo drive mount \| token` | The drive spike's prototype; see [Drive (spike prototype)](#drive-spike-prototype) |
+| `fluyo drive list \| search \| versions \| version \| mount \| token` | The organisation's drive: list a folder, find by name, a file's versions, and mount it; see [Drive](#drive) |
+| `fluyo admin drive folders \| folder \| remove \| locks \| unlock \| hand-over` | The drive's top-level folders and their groups, its locks, and the folders of people who left; admins only; see [Drive](#drive) |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error.
 
@@ -44,16 +45,40 @@ Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error.
 when stdout is a terminal, in the accent colour on terminals with 24-bit colour (`COLORTERM`
 `truecolor` or `24bit`) unless `NO_COLOR` is set. It never shows in a pipe or with `--json`.
 
-## Drive (spike prototype)
+## Drive
 
-The drive is the prototype from the [drive spike](research/2026-12-drive-spike.md), off by default.
-`fluyo serve --drive-dir DIR --drive-folders Team=team,Board=board` (env `FLUYO_DRIVE_DIR`,
-`FLUYO_DRIVE_FOLDERS`) switches it on: files in `DIR`, WebDAV at `/dav/drive/`, and each top-level
-folder open to the members of the Stalwart group after `=`. `fluyo drive mount [--api URL] [--user
-U] <mountpoint>` mounts it with rclone (NFS on macOS, FUSE on Linux, WinFsp on Windows) and signs in
-with the token of `fluyo login`, or as `U` with the app password in `FLUYO_DRIVE_PASSWORD`. The mount
-exists only in a build with `-tags drivemount`; the default binary answers with how to get it.
-`fluyo drive token` prints the access token rclone signs in with.
+The drive is one folder tree for the organisation (see [Drive](architecture.md#drive)), off until
+the instance runs `fluyo serve --drive-dir DIR` (env `FLUYO_DRIVE_DIR`; `fluyo upgrade --drive`
+on the local instance): files, versions and the index database in `DIR`, WebDAV at `/dav/drive/`.
+
+- **Top-level folders are the admin's.** `fluyo admin drive folder Clients --write
+  sales@example.com --read board@example.com` creates `Clients`, or replaces its groups: the
+  members of a `--write` group open it and change what is inside, those of a `--read` group open
+  and download. Each group is named by its address and must be a group in Stalwart's directory;
+  these are the same groups mail uses, and who is in them is changed in Stalwart. Access holds for
+  everything inside the folder, where people make subfolders freely. Someone removed from a group
+  loses the folder within a minute. `fluyo admin drive folders` lists them, `remove` removes an
+  empty one.
+- **Everyone has a folder of their own**, `People/<account>`, made on their first visit. When a
+  person leaves, `fluyo admin drive hand-over <account>` passes it to the admin who runs it.
+- **Locks.** Word, PowerPoint and the operating systems lock a file they open. A lock lasts at most
+  an hour unless the program refreshes it. `fluyo admin drive locks` lists them and `unlock <path>`
+  breaks the locks on a path, for a lock nobody can release. A write without the lock onto a locked
+  file, such as one from `fluyo drive mount`, which ignores locks, is kept beside the file as
+  `name (conflict <account> <date time>).ext`; nothing is overwritten.
+- **Reading.** `fluyo drive list [path]` lists a folder (the root: your top-level folders and
+  People), `search <text>` finds names, `versions <path>` lists a file's versions and
+  `version <path> <id> [-o file]` downloads one. Every save keeps a version; a folder that is
+  renamed takes its files' versions along.
+- **Mounting.** `fluyo drive mount [--api URL] [--user U] <mountpoint>` mounts the drive with
+  rclone (NFS on macOS, FUSE on Linux, WinFsp on Windows) and signs in with the token of
+  `fluyo login`, or as `U` with the app password in `FLUYO_DRIVE_PASSWORD`. The mount exists only in
+  a build with `-tags drivemount`; the default binary answers with how to get it. `fluyo drive
+  token` prints the access token rclone signs in with. Other WebDAV clients sign in with a
+  Stalwart app password.
+- **Audit.** Every write over WebDAV is an entry in the writer's audit log, client `webdav`,
+  operation `dav-` and the method (`dav-put`, `dav-move`, …) or `dav-conflict-copy`, with the paths
+  as targets; the drive's API operations are audited like every other.
 
 ## Mail
 
