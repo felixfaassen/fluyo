@@ -24,11 +24,25 @@ case $IMAGE in
 esac
 
 # 1. Manifests (Kustomize is built into kubectl). With the drive on, deploy/drive/ adds its volume
-# and switches it on in the API; a volume fluyo-drive from an earlier run keeps it on.
-if [ "$DRIVE" = no ] && k get pvc fluyo-drive >/dev/null 2>&1; then
-  DRIVE=yes
-  printf 'unchanged: drive on (volume fluyo-drive exists)\n'
-fi
+# and switches it on in the API; a volume fluyo-drive from an earlier run keeps it on. A volume
+# being deleted counts as gone: this run takes it out of the API, so Kubernetes can remove it.
+# Only an answer from the cluster decides: not found (also before the first install, without the
+# namespace) means no volume, any other error stops the install with the drive as it was.
+VOLUME=$(k get pvc fluyo-drive --ignore-not-found -o 'jsonpath={.metadata.name}:{.metadata.deletionTimestamp}') ||
+  die "cannot read volume fluyo-drive; the drive stays as it was"
+case $VOLUME in
+  '') ;;
+  fluyo-drive:)
+    if [ "$DRIVE" = no ]; then
+      DRIVE=yes
+      printf 'unchanged: drive on (volume fluyo-drive exists)\n'
+    fi
+    ;;
+  *)
+    [ "$DRIVE" = no ] || die "volume fluyo-drive is being deleted; run again with --drive once it is gone"
+    printf 'changed: drive off (volume fluyo-drive is being deleted)\n'
+    ;;
+esac
 if [ "$DRIVE" = yes ]; then
   kubectl --context "$CONTEXT" apply -k "$(dirname "$0")/drive"
 else
