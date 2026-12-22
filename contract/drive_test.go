@@ -24,7 +24,8 @@ import (
 // and accounts: a top-level folder linked to a group, members who can and people who cannot open
 // it (a calendar of the group shared with someone included), removal from the group closing it
 // within a minute, a person's own folder passing to the admin, and the conflict copy of a write
-// without the lock token. For an account given Impersonate, the folder follows its session. It then checks
+// without the lock token, and versions: Office-style saves, a rename, a restore and the retention
+// rule. For an account given Impersonate, the folder follows its session. It then checks
 // that the deployed API runs with the drive on.
 func TestDriveContract(t *testing.T) {
 	ctx := context.Background()
@@ -257,6 +258,54 @@ func TestDriveContract(t *testing.T) {
 	t.Log("OK a write without the lock token lands beside the file as " + cp)
 	resp, body = req(adm, "DELETE", "/api/v1/admin/drive/locks?path=/"+enc+"/plan.txt", "")
 	want("the admin breaks the lock", resp, body, 200)
+
+	// Versions: 20 Office-style saves (a temporary file moved over the document), a rename that
+	// keeps the history, a restore, and the retention rule pruning.
+	for i := range 20 {
+		resp, body = req(mem, "PUT", "/dav/drive/"+enc+"/~WRD0000.tmp", fmt.Sprintf("save %d", i+1))
+		want("save: the temporary file", resp, body, 201)
+		resp, body = req(mem, "MOVE", "/dav/drive/"+enc+"/~WRD0000.tmp", "", "Destination", "/dav/drive/"+enc+"/report.docx", "Overwrite", "T")
+		if resp.StatusCode != 201 && resp.StatusCode != 204 {
+			t.Fatalf("save %d: MOVE answers %d %s", i+1, resp.StatusCode, body)
+		}
+	}
+	resp, body = req(mem, "MOVE", "/dav/drive/"+enc+"/report.docx", "", "Destination", "/dav/drive/"+enc+"/report%202027.docx")
+	want("rename", resp, body, 201)
+	var vs struct{ Items []drive.FileVersion }
+	versions := func() {
+		t.Helper()
+		resp, body := req(mem2, "GET", "/api/v1/drive/versions?path=/"+enc+"/report%202027.docx", "")
+		vs.Items = nil
+		if want("versions", resp, body, 200); json.Unmarshal([]byte(body), &vs) != nil {
+			t.Fatalf("versions: %s", body)
+		}
+	}
+	if versions(); len(vs.Items) != 20 {
+		t.Fatalf("20 saves and a rename give %d versions", len(vs.Items))
+	}
+	t.Log("OK 20 Office-style saves give 20 versions, and a rename keeps them")
+	first := vs.Items[0].ID
+	resp, body = req(mem2, "POST", "/api/v1/drive/versions/"+first+"/restore?path=/"+enc+"/report%202027.docx", "")
+	want("restore", resp, body, 200)
+	if _, body = req(mem, "GET", "/dav/drive/"+enc+"/report%202027.docx", ""); body != "save 1" {
+		t.Fatalf("after the restore the file reads %q", body)
+	}
+	if versions(); len(vs.Items) != 21 || vs.Items[0].ID != first {
+		t.Fatalf("after the restore: %d versions", len(vs.Items))
+	}
+	rs, err := log.Entries(func(e audit.Entry) bool { return e.Operation == "restore-drive-version" })
+	if err != nil || len(rs) != 1 || rs[0].Status != 200 || !strings.EqualFold(rs[0].Actor, ownFolder(mem2)) {
+		t.Fatalf("audit of the restore: %+v %v", rs, err)
+	}
+	t.Log("OK a restore makes a 21st version with the first content, and is audited")
+	resp, body = req(mem, "PUT", "/api/v1/admin/drive/retention", `{"days":365,"max":5}`)
+	want("a member sets the retention rule", resp, body, 403)
+	resp, body = req(adm, "PUT", "/api/v1/admin/drive/retention", `{"days":365,"max":5}`)
+	want("the admin sets the retention rule", resp, body, 200)
+	if versions(); len(vs.Items) != 5 || vs.Items[4].ID == first {
+		t.Fatalf("after a rule of 5: %d versions", len(vs.Items))
+	}
+	t.Log("OK the retention rule prunes to 5 versions")
 
 	// Removal from the group closes the folder within a minute.
 	member(mem, false)

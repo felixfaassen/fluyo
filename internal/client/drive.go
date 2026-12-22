@@ -38,6 +38,27 @@ func (c *Client) DriveVersion(ctx context.Context, path, id string, w io.Writer)
 	return err
 }
 
+// RestoreDriveVersion puts one version of a file back as its newest version, which it returns.
+func (c *Client) RestoreDriveVersion(ctx context.Context, path, id string) (drive.FileVersion, []byte, error) {
+	var out drive.FileVersion
+	raw, err := c.do(ctx, "restore-drive-version", id, http.MethodPost, "/drive/versions/"+url.PathEscape(id)+"/restore?"+url.Values{"path": {path}}.Encode(), nil, &out)
+	return out, raw, err
+}
+
+// DriveRetention returns how long the drive keeps versions; only an admin may.
+func (c *Client) DriveRetention(ctx context.Context) (drive.Retention, []byte, error) {
+	var out drive.Retention
+	raw, err := c.do(ctx, "get-drive-retention", "", http.MethodGet, "/admin/drive/retention", nil, &out)
+	return out, raw, err
+}
+
+// SetDriveRetention sets how long the drive keeps versions; only an admin may.
+func (c *Client) SetDriveRetention(ctx context.Context, r drive.Retention) (drive.Retention, []byte, error) {
+	var out drive.Retention
+	raw, err := c.do(ctx, "set-drive-retention", "", http.MethodPut, "/admin/drive/retention", r, &out)
+	return out, raw, err
+}
+
 // DriveFolders lists the drive's top-level folders and their groups; only an admin may.
 func (c *Client) DriveFolders(ctx context.Context) ([]drive.TopFolder, []byte, error) {
 	var out struct{ Items []drive.TopFolder }
