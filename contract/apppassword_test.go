@@ -3,11 +3,14 @@
 package contract
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/mail"
 	"github.com/felixfaassen/fluyo/internal/oidc"
 )
 
@@ -25,6 +28,31 @@ func TestAppPasswordContract(t *testing.T) {
 	call(t, cliTok, nil, "GET", "/api/v1/app-passwords", nil, 403, nil)
 	call(t, cliTok, nil, "POST", "/api/v1/app-passwords", map[string]string{"device": "Contract laptop"}, 403, nil)
 	t.Log("OK the CLI's token may not manage app passwords")
+
+	// The mail layer against Stalwart itself, so a refusal shows Stalwart's own error type.
+	ctx := context.Background()
+	jc := &jmap.Client{HTTP: hc, Server: base, Token: secTok}
+	if raw, err := jc.Call(ctx, jmap.Invocation{"x:AppPassword/get", map[string]any{}, "0"}); err != nil {
+		t.Fatalf("x:AppPassword/get: %v", err)
+	} else {
+		t.Logf("x:AppPassword/get answers %s", raw[0])
+	}
+	m := mail.New(jc)
+	if _, err := m.AppPasswords(ctx); err != nil {
+		t.Fatalf("list through the mail layer: %v", err)
+	}
+	p, secret, err := m.CreateAppPassword(ctx, "Contract probe")
+	if err != nil {
+		raw, _ := jc.Call(ctx, jmap.Invocation{"x:AppPassword/set", map[string]any{"create": map[string]any{"a": map[string]any{"description": "Contract raw"}}}, "0"})
+		t.Fatalf("create through the mail layer: %v; a raw create answers %s", err, raw)
+	}
+	if secret == "" {
+		t.Fatal("no secret")
+	}
+	if err := m.DeleteAppPassword(ctx, p.ID); err != nil {
+		t.Fatalf("revoke through the mail layer: %v", err)
+	}
+	t.Log("OK the mail layer lists, makes and revokes app passwords on Stalwart")
 
 	var made struct{ ID, Device, User, Secret string }
 	call(t, secTok, nil, "POST", "/api/v1/app-passwords", map[string]string{"device": "Contract laptop"}, 201, &made)
