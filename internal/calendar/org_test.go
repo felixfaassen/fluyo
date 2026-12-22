@@ -55,13 +55,19 @@ func fakeOrg(t *testing.T, answer func(method string, args map[string]any) strin
 	return c, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), calls...) }
 }
 
-// principals answers the group lookup: the everyone address is principal g, of type typ.
+// principals answers the group lookup: the everyone address is principal g, of type typ, with the
+// address in other case. typ "loose" is a group with another address, as a filter that matches
+// more loosely than exact would find.
 func principals(name string, args map[string]any, typ string) (string, bool) {
+	email := strings.ToUpper(testOrg.Everyone)
+	if typ == "loose" {
+		typ, email = "group", "everyone-5f3a-old@x.test"
+	}
 	switch name {
 	case "Principal/query":
 		return `{"ids":["g"]}`, true
 	case "Principal/get":
-		return `{"list":[{"id":"g","type":"` + typ + `"}]}`, true
+		return `{"list":[{"id":"g","type":"` + typ + `","email":"` + email + `"}]}`, true
 	}
 	return "", false
 }
@@ -104,6 +110,7 @@ func TestShareDefault(t *testing.T) {
 		{name: "already", share: `{"g":{"mayReadFreeBusy":true,"mayReadItems":true}}`, typ: "group", details: true},
 		{name: "already busy", share: `{"x":{"mayReadFreeBusy":true}}`, typ: "group"},
 		{name: "not a group", share: `{}`, typ: "individual", details: true, err: ErrNoGroup},
+		{name: "another address", share: `{}`, typ: "loose", details: true, err: ErrNoGroup},
 		{name: "limit", share: `{}`, typ: "group", details: true, want: `{"shareWith/g":{"mayReadFreeBusy":true,"mayReadItems":true}}`,
 			setAnswer: `{"notUpdated":{"d":{"type":"invalidProperties","description":"Maximum number of shares per item exceeded"}}}`, err: ErrShareLimit},
 	} {

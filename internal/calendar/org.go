@@ -60,7 +60,7 @@ func (c *Calendar) group(ctx context.Context, addr string) (string, error) {
 	}
 	res, err := c.call(ctx,
 		jmap.Invocation{"Principal/query", map[string]any{"accountId": c.c.AccountID(), "filter": map[string]any{"email": addr}}, "q"},
-		jmap.Invocation{"Principal/get", map[string]any{"accountId": c.c.AccountID(), "properties": []string{"type"},
+		jmap.Invocation{"Principal/get", map[string]any{"accountId": c.c.AccountID(), "properties": []string{"type", "email"},
 			"#ids": map[string]any{"resultOf": "q", "name": "Principal/query", "path": "/ids"}}, "g"})
 	if err != nil {
 		return "", err
@@ -69,11 +69,14 @@ func (c *Calendar) group(ctx context.Context, addr string) (string, error) {
 		IDs []string `json:"ids"`
 	}
 	var g struct {
-		List []struct{ ID, Type string } `json:"list"`
+		List []struct{ ID, Type, Email string } `json:"list"`
 	}
 	_ = json.Unmarshal(res[0], &q)
 	_ = json.Unmarshal(res[1], &g)
-	if len(q.IDs) != 1 || len(g.List) != 1 || g.List[0].ID != q.IDs[0] || g.List[0].Type != "group" {
+	// The address must be the group's own: a filter that matches more loosely than exact finds
+	// nothing that passes.
+	if len(q.IDs) != 1 || len(g.List) != 1 || g.List[0].ID != q.IDs[0] || g.List[0].Type != "group" ||
+		!strings.EqualFold(g.List[0].Email, addr) {
 		return "", fmt.Errorf("%w: %s is not one group on this instance", ErrNoGroup, addr)
 	}
 	return q.IDs[0], nil
