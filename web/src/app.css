@@ -2,8 +2,9 @@
    (virtual:tokens.css) or a layout dimension (design/layout.css). */
 
 /* The pin sheet of the public booking pages (public/book-pin.css) puts its rules in this layer. Declared
-   here, before any custom style sheet loads, it is the first layer, so its !important rules win. */
-@layer fluyo-pin;
+   here, before any custom style sheet loads, it is the first layer, and pin the first layer inside it,
+   so its !important rules win, also over a layer a custom sheet makes inside fluyo-pin. */
+@layer fluyo-pin.pin;
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }

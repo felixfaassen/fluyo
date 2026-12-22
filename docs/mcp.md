@@ -553,7 +553,7 @@ No arguments.
 
 ## set_booking_page_style
 
-makes changes. Replace the user's own style sheet for their booking page and offers of times (CSS, at most 64 KB; empty removes it). It loads after the organisation's. No @import; url() only to a data: URL or https on an allowed domain. The page's stable class names are in docs/booking-style.md. Only when the user asked for it.
+makes changes. Replace the user's own style sheet for their booking page and offers of times (CSS, at most 64 KB; empty removes it). It loads after the organisation's. No @import or name fluyo-pin; url() only to a data: URL or https on an allowed domain. The page's stable class names are in docs/booking-style.md. Only when the user asked for it.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |

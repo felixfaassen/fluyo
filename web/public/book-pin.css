@@ -1,11 +1,14 @@
 /* The pin sheet of the public booking and offer pages (docs/booking-style.md). It loads after the
    organisation's and the person's own style sheets and keeps the booking controls and the privacy
-   notice on screen whatever those say: display, visibility, opacity, position, clip-path and
-   content-visibility are pinned with !important. Its rules sit in the layer fluyo-pin, which the
-   app's own styles declare first: an important rule in the first layer wins over every other
-   important rule, a layered or unlayered one in a custom sheet included, whatever its specificity.
+   notice on screen and usable whatever those say: display, visibility, opacity, position, clip-path,
+   content-visibility, pointer-events, interactivity, the transforms, overflow, max-height, filter,
+   mask and zoom are pinned with !important. Its rules sit in the layer fluyo-pin.pin, which the app's
+   own styles declare first: an important rule in the first layer wins over every other important
+   rule, a layered or unlayered one in a custom sheet included, whatever its specificity. A custom
+   sheet that names fluyo-pin is refused when it is saved; one that got past would still lose, since
+   pin is the first layer inside fluyo-pin and important rules directly in fluyo-pin come after it.
    A file of its own, outside the app's bundle, so the app itself never loads it. */
-@layer fluyo-pin {
+@layer fluyo-pin.pin {
   html, body, #app, .fluyo-page, .fluyo-frame, .fluyo-layout, .fluyo-intro, .fluyo-lengths, .fluyo-length, .fluyo-card,
   .fluyo-month, .fluyo-month-head, .fluyo-month-nav, .fluyo-days, .fluyo-day, .fluyo-times, .fluyo-taken, .fluyo-slots, .fluyo-slot,
   .fluyo-next, .fluyo-details, .fluyo-back, .fluyo-fields, .fluyo-field, .fluyo-input, .fluyo-actions, .fluyo-submit, .fluyo-done,
@@ -15,6 +18,17 @@
     position: static !important;
     clip-path: none !important;
     content-visibility: visible !important;
+    pointer-events: auto !important;
+    interactivity: auto !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+    rotate: none !important;
+    overflow: visible !important;
+    max-height: none !important;
+    filter: none !important;
+    mask: none !important;
+    zoom: 1 !important;
   }
   html, body, #app, .fluyo-page, .fluyo-privacy { display: block !important; }
   .fluyo-page { position: relative !important; }
@@ -24,7 +38,11 @@
   .fluyo-lengths, .fluyo-back, .fluyo-next, .fluyo-submit { display: inline-flex !important; }
   .fluyo-days, .fluyo-fields, .fluyo-page-book .fluyo-slots { display: grid !important; }
   .fluyo-length, .fluyo-slot, .fluyo-input { display: inline-block !important; }
-  /* A control that cannot be used yet keeps its dimmed look. */
+  /* A control that cannot be used yet keeps its dimmed look, and a pressed one its press. */
   .fluyo-month-nav:disabled { opacity: .5 !important; }
   .fluyo-next:disabled, .fluyo-submit:disabled { opacity: .55 !important; }
+  .press:active:is(.fluyo-length, .fluyo-month-nav, .fluyo-day, .fluyo-slot, .fluyo-next, .fluyo-submit) { transform: var(--press) !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .press:active:is(.fluyo-length, .fluyo-month-nav, .fluyo-day, .fluyo-slot, .fluyo-next, .fluyo-submit) { transform: none !important; }
+  }
 }

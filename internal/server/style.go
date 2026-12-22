@@ -57,7 +57,7 @@ func css(s string) *cssOutput {
 	return &cssOutput{ContentType: "text/css; charset=utf-8", CacheControl: "no-cache", NoSniff: "nosniff", Body: []byte(s)}
 }
 
-const styleRules = "No @import; url() only to a data: URL for a picture or font, an https address on an allowed domain, or #id. At most 64 KB."
+const styleRules = "No @import and no name fluyo-pin; url() only to a data: URL for a picture or font, an https address on an allowed domain, or #id. At most 64 KB."
 
 func registerStyle(api huma.API, c Config) {
 	me := func(ctx context.Context) string { return ctx.Value(identityKey{}).(Identity).User }
@@ -80,7 +80,7 @@ func registerStyle(api huma.API, c Config) {
 		Summary: "Set the look of the public booking pages for everyone (admins only)", Tags: []string{"Admin"},
 		Description: "Replaces the style; it applies at once to every booking page and offer of times, never to the app itself. " + styleRules +
 			" A sheet that breaks a rule answers 400 and says which. The pages' Content-Security-Policy lets pictures and fonts load only " +
-			"from Fluyo, data: URLs and these domains. The booking controls and the privacy notice stay visible whatever the sheet says. " +
+			"from Fluyo, data: URLs and these domains. The properties that hide or disable the booking controls and the privacy notice are pinned (docs/booking-style.md). " +
 			"With peopleMayAdd off, people's own sheets are kept but not served. Only the accounts fluyo serve names in --admins may set it; " +
 			"anyone else gets 403.",
 	}, func(ctx context.Context, in *struct{ Body calendar.PageStyle }) (*struct{ Body calendar.PageStyle }, error) {

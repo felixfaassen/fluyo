@@ -25,6 +25,11 @@ Saving refuses a sheet that breaks one, and says which:
 - `url()` only to a `data:image/…` or `data:font/…` URL, to `#id`, or to an `https://` address on an
   allowed domain or one of its subdomains, without a port. `image-set()` and `src()` are refused;
   name each picture or font with `url()`.
+- No name `fluyo-pin`: that is the cascade layer of Fluyo's pin sheet (below), so `@layer fluyo-pin`
+  and `@layer fluyo-pin.x` are refused, with escapes decoded.
+
+Fluyo reads the sheet the way a browser does (CSS Syntax 3): newlines normalised, comments
+skipped, escapes decoded and a quoted `url()` read as a string, so none of these hides a URL or a name.
 
 The pages also carry a Content-Security-Policy that loads styles only from Fluyo, pictures and fonts
 only from Fluyo, `data:` URLs and the allowed domains, and nothing inline. A load that slips past the
@@ -32,11 +37,26 @@ check is blocked by the browser.
 
 ## What a sheet cannot change
 
-The booking controls (lengths, month, days, times, the form and its buttons) and the privacy line
-under the page stay on screen. After your sheets, the page loads a small Fluyo sheet that pins their
-`display`, `visibility`, `opacity`, `position`, `clip-path` and `content-visibility`, and those of
-every element around them. It wins over any rule of yours, `!important` and cascade layers included.
-Colours, fonts, sizes, borders, spacing and backgrounds are yours to change.
+After your sheets, the page loads a small Fluyo sheet that pins these properties of the booking
+controls (lengths, month, days, times, the form and its buttons), of the privacy line under the page,
+and of every element around them: `display`, `visibility`, `opacity`, `position`, `clip-path`,
+`content-visibility`, `pointer-events`, `interactivity`, `transform`, `translate`, `scale`, `rotate`,
+`overflow`, `max-height`, `filter`, `mask` and `zoom`. It wins over any rule of yours, `!important`
+and cascade layers included, a layer named inside `fluyo-pin` too.
+
+What the pin does not cover, so a careless or hostile sheet can still make a control or the privacy
+line hard to see or reach:
+
+- colour and type: `color: transparent`, a colour equal to the background, `font-size: 0`,
+  `line-height`, `text-indent`, `letter-spacing`;
+- size: `width`, `height`, `max-width`, `min-*` and `padding` or `margin` that shrink or push an
+  element away;
+- covering: an element or a `::before` / `::after` placed over a control with `position` and
+  `z-index` (elements outside the list above, and pseudo-elements, are not pinned);
+- `content` on a pseudo-element, which adds text but cannot remove the page's own.
+
+Colours, fonts, sizes, borders, spacing and backgrounds are yours to change; the admin decides who
+may write a sheet at all.
 
 ## Order and specificity
 
@@ -126,3 +146,13 @@ A colour, a font from an allowed domain and a logo as a data: URL:
 ```
 
 The font needs `fonts.gstatic.com` among the admin's allowed domains.
+
+## Allowed domains also receive
+
+A domain the admin allows is where the page fetches pictures and fonts from, and so also somewhere a
+sheet can send to: every fetch tells its host when a visitor opened the page, and a font split by
+`unicode-range` on `.fluyo-input` tells the font host which characters a visitor typed into the form.
+Allow only hosts your organisation trusts with that, such as your own CDN or a font service you
+use. Never allow a domain where anyone can put files and read the access log, such as `github.io` or
+the shared subdomains of a public CDN. With no domains allowed, a sheet can load only `data:` URLs and
+sends nothing anywhere.

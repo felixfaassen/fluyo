@@ -3716,7 +3716,7 @@
         ]
       },
       "put": {
-        "description": "Replaces the style; it applies at once to every booking page and offer of times, never to the app itself. No @import; url() only to a data: URL for a picture or font, an https address on an allowed domain, or #id. At most 64 KB. A sheet that breaks a rule answers 400 and says which. The pages' Content-Security-Policy lets pictures and fonts load only from Fluyo, data: URLs and these domains. The booking controls and the privacy notice stay visible whatever the sheet says. With peopleMayAdd off, people's own sheets are kept but not served. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
+        "description": "Replaces the style; it applies at once to every booking page and offer of times, never to the app itself. No @import and no name fluyo-pin; url() only to a data: URL for a picture or font, an https address on an allowed domain, or #id. At most 64 KB. A sheet that breaks a rule answers 400 and says which. The pages' Content-Security-Policy lets pictures and fonts load only from Fluyo, data: URLs and these domains. The properties that hide or disable the booking controls and the privacy notice are pinned (docs/booking-style.md). With peopleMayAdd off, people's own sheets are kept but not served. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
         "operationId": "set-admin-booking-style",
         "requestBody": {
           "content": {
@@ -7750,7 +7750,7 @@
         ]
       },
       "put": {
-        "description": "Replaces your style sheet; it loads after the organisation's on your booking page and your offers of times. No @import; url() only to a data: URL for a picture or font, an https address on an allowed domain, or #id. At most 64 KB. A sheet that breaks a rule answers 400 and says which. While your organisation does not let people add their own, a sheet answers 403; an empty one always saves.",
+        "description": "Replaces your style sheet; it loads after the organisation's on your booking page and your offers of times. No @import and no name fluyo-pin; url() only to a data: URL for a picture or font, an https address on an allowed domain, or #id. At most 64 KB. A sheet that breaks a rule answers 400 and says which. While your organisation does not let people add their own, a sheet answers 403; an empty one always saves.",
         "operationId": "put-settings-booking-style",
         "requestBody": {
           "content": {

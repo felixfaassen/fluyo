@@ -187,7 +187,7 @@ var tools = []tool{
 		"their booking page and offers of times, whether their organisation lets them add one, the organisation's sheet it goes on top of, " +
 		"and the outside domains pictures and fonts may come from."},
 	{name: "set_booking_page_style", ops: []string{"put-settings-booking-style"}, desc: "Replace the user's own style sheet for their " +
-		"booking page and offers of times (CSS, at most 64 KB; empty removes it). It loads after the organisation's. No @import; url() only " +
+		"booking page and offers of times (CSS, at most 64 KB; empty removes it). It loads after the organisation's. No @import or name fluyo-pin; url() only " +
 		"to a data: URL or https on an allowed domain. The page's stable class names are in docs/booking-style.md. Only when the user asked for it."},
 	{name: "org_booking_style", ops: []string{"get-admin-booking-style"}, readOnly: true, desc: "Read the look of the public booking " +
 		"pages for everyone in the user's organisation: its style sheet, whether people may add their own, and the outside domains " +

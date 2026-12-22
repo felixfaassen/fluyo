@@ -134,7 +134,7 @@
       <div class="field">
         <span class="label t-small">{changed ? "Preview, not saved yet" : "Preview"}</span>
         <iframe bind:this={frame} src="/book-preview" title="Preview of the booking page" class="preview" data-testid={`${mode}-style-preview`}></iframe>
-        <span class="muted t-small">Sample times. The booking controls and the privacy line stay visible whatever the style says.</span>
+        <span class="muted t-small">Sample times. The booking controls and the privacy line stay on screen: the style cannot hide or disable them.</span>
       </div>
     </div>
   {/if}

@@ -539,9 +539,11 @@ rules for people who write the sheets; this is how it works.
   style|set-style` and `fluyo booking style|set-style`, MCP the `org_booking_style`,
   `set_org_booking_style`, `booking_page_style` and `set_booking_page_style` tools.
 - **Checked when saved.** `calendar.CheckCSS` refuses a sheet over 64 KB, any `@import`, `image-set()`
-  and `src()`, and a `url()` to anything but a `data:image/` or `data:font/` URL, a fragment, or
-  https on an allowed domain or its subdomain; comments are skipped and CSS escapes decoded first. The
-  answer is 400 and names what is wrong. A person's sheet is checked against the domains at the time;
+  and `src()`, the name `fluyo-pin`, and a `url()` to anything but a `data:image/` or `data:font/`
+  URL, a fragment, or https on an allowed domain or its subdomain. It scans as CSS Syntax 3
+  tokenises: CR, CR LF and FF normalised to LF and NUL to U+FFFD first, comments skipped, escapes
+  decoded, and a quoted `url()` argument read as a string, after which the scan goes on as the
+  browser's does. The answer is 400 and names what is wrong. A person's sheet is checked against the domains at the time;
   a domain the admin takes away later is blocked by the CSP.
 - **Served.** `get-booking-page` and `get-offer` list the sheets to load in `styles`: the
   organisation's at `/api/v1/style/org.css`, then the person's at `/api/v1/book/{link}/style.css` or
@@ -551,12 +553,15 @@ rules for people who write the sheets; this is how it works.
 - **Content-Security-Policy.** `/book/` and `/t/` get their own policy from the web handler
   (`web.PublicCSP`): scripts, styles and requests only from Fluyo, no inline styles, pictures and fonts
   from Fluyo, `data:` and the allowed domains, no framing. The app's own pages keep their policy.
-- **Controls stay visible.** After the custom sheets the page loads `/book-pin.css`, which pins
-  `display`, `visibility`, `opacity`, `position`, `clip-path` and `content-visibility` of the booking
-  controls, the privacy line and every element around them with `!important`, inside the cascade
-  layer `fluyo-pin`. The app's own CSS declares that layer first, so its important rules beat every
-  important rule a custom sheet can write, layered or not, whatever its specificity. A browser test
-  loads a sheet that hides them and checks they stay on screen.
+- **Controls stay visible.** After the custom sheets the page loads `/book-pin.css`, which pins the
+  properties that hide or disable an element (the list is in
+  [Booking page style](booking-style.md#what-a-sheet-cannot-change)) on the booking controls, the
+  privacy line and every element around them with `!important`, inside the cascade layer
+  `fluyo-pin.pin`. The app's own CSS declares that layer first, so its important rules beat every
+  important rule a custom sheet can write, layered or not, whatever its specificity; a sheet that
+  names `fluyo-pin` is refused, and one that got past would still lose, as `pin` is the first layer
+  inside `fluyo-pin`. Browser tests load sheets that hide the controls, write into `fluyo-pin`, or
+  make the controls unusable, and check they stay on screen and take a click.
 - **Preview.** Settings › Booking link and the Admin page load the editor as a chunk of its own. Its
   preview is the booking page itself at `/book-preview` in an iframe, with sample times and the sheets
   as typed posted to it (`postMessage`, same origin only). That path has the public pages' policy,

@@ -86,6 +86,36 @@ html body .fluyo-page .fluyo-card .fluyo-times .fluyo-slots { position: absolute
   await page.screenshot({ path: "test-results/booking-style-hidden.png", fullPage: true });
 });
 
+// The save check refuses a sheet that names fluyo-pin; this is one that got past it anyway, and the
+// ways to make the controls unusable or shrink them away that the pin covers too.
+test("a sheet that writes into the pin's layer, or makes the controls unusable, still leaves them on screen and working", async ({ page }) => {
+  await publicPage(page, `
+@layer fluyo-pin.x { .fluyo-privacy, .fluyo-slot { display: none !important; } }
+@layer fluyo-pin { html body #app .fluyo-page p.fluyo-privacy, html body #app .fluyo-page button.fluyo-next { display: none !important; visibility: hidden !important; } }
+.fluyo-slot, .fluyo-next, .fluyo-day, .fluyo-submit { pointer-events: none !important; }
+.fluyo-card { transform: scale(0) !important; max-height: 0 !important; overflow: hidden !important; }
+.fluyo-times { scale: 0 !important; filter: opacity(0) !important; }
+.fluyo-days { zoom: 0.01 !important; mask: linear-gradient(transparent, transparent) !important; }`);
+  await page.goto(`/book/${link}`);
+  await expect(page.getByText("This page shows only free or taken")).toBeVisible();
+  const card = page.locator(".fluyo-card").first();
+  await expect(card).toHaveCSS("transform", "none");
+  await expect(card).toHaveCSS("max-height", "none");
+  await expect(card).toHaveCSS("overflow", "visible");
+  await expect(page.locator(".fluyo-times")).toHaveCSS("scale", "none");
+  await expect(page.locator(".fluyo-times")).toHaveCSS("filter", "none");
+  await expect(page.locator(".fluyo-days")).toHaveCSS("zoom", "1");
+  const slot = page.getByRole("button", { name: "09:00", exact: true });
+  await expect(slot).toBeVisible();
+  await expect(slot).toHaveCSS("pointer-events", "auto");
+  // A real click, which Playwright refuses on an element that does not take it.
+  await slot.click();
+  await expect(slot).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Next: your details" }).click();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Book 09:00" })).toBeVisible();
+});
+
 test("the person's own sheet shows in the preview before it is saved, on top of the organisation's", async ({ page }) => {
   const st: BookingPage = {
     on: true, title: "Intro call with Noor", lengths: [30], timeZone: "Europe/Amsterdam", bufferBefore: 0, bufferAfter: 0, noticeMinutes: 240, aheadDays: 28, maxPerDay: 0,

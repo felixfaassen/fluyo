@@ -60,7 +60,10 @@ func (p *PageStyle) Clean() error {
 // CheckCSS refuses a style sheet that is too large or would load anything from outside: any @import,
 // and url() to anything but a data: URL for a picture or font, https on one of domains (or a
 // subdomain), or a fragment (#id). image-set() and src() name URLs without url(), so they are refused
-// too. Comments are skipped and CSS escapes decoded first, so neither hides a URL. The page's
+// too, and so is the name fluyo-pin anywhere: a rule in that cascade layer, or a layer inside it,
+// would beat the pin sheet that keeps the booking controls visible. The sheet is read the way a
+// browser tokenises it (CSS Syntax 3): newlines normalised first, comments skipped, escapes decoded,
+// a quoted url() argument read as a string, so none of them hides a URL or a name. The page's
 // Content-Security-Policy blocks the same loads; this says so when the sheet is saved.
 func CheckCSS(css string, domains []string) error {
 	if len(css) > MaxCSS {
@@ -69,8 +72,10 @@ func CheckCSS(css string, domains []string) error {
 	if !utf8.ValidString(css) {
 		return fmt.Errorf("%w: the style sheet is not UTF-8 text", ErrInvalid)
 	}
-	return scanCSS(css, func(kind, v string) error {
+	return scanCSS(normalise(css), func(kind, v string) error {
 		switch {
+		case v == PinLayer && (kind == "ident" || kind == "at"):
+			return fmt.Errorf("%w: the name %s is Fluyo's own; it keeps the booking controls visible. Use another layer name", ErrInvalid, PinLayer)
 		case kind == "at" && v == "import":
 			return fmt.Errorf("%w: @import is not allowed; put the rules in this style sheet itself", ErrInvalid)
 		case kind == "func" && (v == "image-set" || v == "-webkit-image-set" || v == "src"):
@@ -80,6 +85,15 @@ func CheckCSS(css string, domains []string) error {
 		}
 		return nil
 	})
+}
+
+// PinLayer is the cascade layer of the pin sheet (web/public/book-pin.css); no custom sheet may name it.
+const PinLayer = "fluyo-pin"
+
+// normalise does what CSS Syntax 3 §3.3 does before tokenising: CR LF, CR and FF become LF, NUL
+// becomes U+FFFD. The scanner then sees the same newlines, and so the same escapes and strings, as a browser.
+func normalise(css string) string {
+	return strings.NewReplacer("\r\n", "\n", "\r", "\n", "\f", "\n", "\x00", "\uFFFD").Replace(css)
 }
 
 func checkURL(raw string, domains []string) error {
@@ -108,8 +122,10 @@ func checkURL(raw string, domains []string) error {
 	return fmt.Errorf("%w: url(%s) is on %s, which is not an allowed domain; an admin can allow it on the Admin page", ErrInvalid, short, host)
 }
 
-// scanCSS calls visit for every at-rule ("at"), function ("func") and url() ("url") in css, with
-// the name lowered or the URL as written, comments skipped and escapes decoded.
+// scanCSS calls visit for every at-rule ("at"), function ("func"), other name ("ident") and url()
+// ("url") in css, which normalise has prepared, with the name lowered or the URL as written,
+// comments skipped and escapes decoded. A quoted url() argument is a string, after which the scan
+// goes on as the browser's does; an unquoted one runs to the first ), as a url or bad-url token does.
 func scanCSS(css string, visit func(kind, v string) error) error {
 	i := 0
 	n := len(css)
@@ -144,6 +160,8 @@ func scanCSS(css string, visit func(kind, v string) error) error {
 				if err := visit("func", name); err != nil {
 					return err
 				}
+			} else if err := visit("ident", name); err != nil {
+				return err
 			}
 			i = max(j, i+1)
 		default:
@@ -196,7 +214,7 @@ func readEscape(s string, i int) (rune, int) {
 	if j < len(s) && (s[j] == ' ' || s[j] == '\t' || s[j] == '\n') {
 		j++
 	}
-	if v == 0 || v > utf8.MaxRune {
+	if v == 0 || v > utf8.MaxRune || v >= 0xD800 && v <= 0xDFFF {
 		v = utf8.RuneError
 	}
 	return v, j
@@ -241,31 +259,26 @@ func readString(s string, i int) (string, int) {
 	return b.String(), i
 }
 
-// readURL reads the argument of url( from i: a quoted string or the bare URL up to ), and returns it
-// and the index after the closing parenthesis.
+// readURL reads the argument of url( from i and returns it with the index the scan goes on from: for
+// a quoted URL the index after its string, for a bare one the index after the closing parenthesis.
 func readURL(s string, i int) (string, int) {
-	for i < len(s) && strings.IndexByte(" \t\n\r\f", s[i]) >= 0 {
+	for i < len(s) && strings.IndexByte(" \t\n", s[i]) >= 0 {
 		i++
 	}
-	var u string
 	if i < len(s) && (s[i] == '"' || s[i] == '\'') {
-		u, i = readString(s, i)
-	} else {
-		var b strings.Builder
-		for i < len(s) && s[i] != ')' {
-			if s[i] == '\\' && i+1 < len(s) {
-				r, j := readEscape(s, i+1)
-				b.WriteRune(r)
-				i = j
-				continue
-			}
-			b.WriteByte(s[i])
-			i++
+		// url( and a string: a function token, so what follows the string is tokenised as usual.
+		return readString(s, i)
+	}
+	var b strings.Builder
+	for i < len(s) && s[i] != ')' {
+		if s[i] == '\\' && i+1 < len(s) && s[i+1] != '\n' {
+			r, j := readEscape(s, i+1)
+			b.WriteRune(r)
+			i = j
+			continue
 		}
-		u = b.String()
+		b.WriteByte(s[i])
+		i++
 	}
-	if end := strings.IndexByte(s[i:], ')'); end >= 0 {
-		return u, i + end + 1
-	}
-	return u, len(s)
+	return b.String(), min(i+1, len(s))
 }
