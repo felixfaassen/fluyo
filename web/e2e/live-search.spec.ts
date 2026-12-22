@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-// Live search: typing shows the matching conversations without Enter (row 13 of the canvas).
+// Live search: typing shows the matching conversations without Enter (row 13 of the Mail canvas).
 
 const json = (route: Route, body: unknown, status = 200, headers: Record<string, string> = {}) =>
   route.fulfill({ status, contentType: "application/json", headers, body: JSON.stringify(body) }).catch(() => {}); // an aborted search has no one to answer

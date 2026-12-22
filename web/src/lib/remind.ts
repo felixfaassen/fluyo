@@ -73,7 +73,7 @@ function since(d: Date, now: Date): string {
   return `${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })}`;
 }
 
-/** The line under a pile's title, as the canvas writes it. */
+/** The line under a pile's title, as the Mail canvas writes it. */
 export function pileSummary(pile: "toreply" | "keep" | "remind", items: { receivedAt: string; remindAt?: string }[], now: Date): string {
   const n = items.length;
   if (pile === "keep") return `${plural(n, "message", "messages")} you want to hold on to.`;

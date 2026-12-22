@@ -6,7 +6,7 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Icon from "./Icon.svelte";
 
-  // An event open beside the calendar (row 19): what, when and where, Private, and everyone invited
+  // An event open beside the calendar (Calendar canvas row 1): what, when and where, Private, and everyone invited
   // with their answer. You answer an invitation here too; the organiser edits, writes to everyone or deletes.
   let { event, editable, owner, onclose, onedit, onchanged }: {
     event: CalEvent; editable: boolean; owner: string; onclose: () => void; onedit: () => void; onchanged: (e: CalEvent | null) => void;

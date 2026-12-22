@@ -1,5 +1,5 @@
 <script lang="ts">
-  // DatePicker of the canvas: three quick moments, or a day from the month and a time.
+  // DatePicker of the Mail canvas: three quick moments, or a day from the month and a time.
   import { choices, confirmLabel, isoDay, monthGrid, picked } from "../lib/remind";
   import Icon from "./Icon.svelte";
 

@@ -3,7 +3,7 @@
   import { api, type Signature } from "../lib/api";
   import { nav } from "../lib/state.svelte";
 
-  // The signature under New message and the reply field (canvas rows 8 and 17): read-only, as the server
+  // The signature under New message and the reply field (Mail canvas rows 8 and 17): read-only, as the server
   // adds it once when the message is sent. Nothing shows while it loads, when it fails, or when there is none.
   // sign is the choice for this message only: undefined follows the person's setting for new messages,
   // or for replies and forwards (reply).

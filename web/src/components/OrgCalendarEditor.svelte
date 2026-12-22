@@ -4,7 +4,7 @@
   import { api, type ApiError, type OrgCalendar } from "../lib/api";
   import { announce } from "../lib/state.svelte";
 
-  // Admin › Calendar (canvas row 24, docs/architecture.md "Calendars for everyone"): what colleagues
+  // Admin › Calendar (Calendar canvas row 6, docs/architecture.md "Calendars for everyone"): what colleagues
   // see of each other's default calendar, the calendars the admins share with everyone, and the rooms.
   // Each person's calendar follows the choice at their next visit to the web app; the counts say how
   // far that has got. Rooms are made in the mail server, so they show without a switch.

@@ -4,7 +4,7 @@
   import { zone } from "../lib/calendar";
   import Icon from "./Icon.svelte";
 
-  // The times inserted in a new message (row 25), as a card in the text: the options per day, each a
+  // The times inserted in a new message (Calendar canvas row 7), as a card in the text: the options per day, each a
   // link, with Change times and a button to take them out, and the text after them. The mail carries
   // them as text, one link per time, which Fluyo sends as buttons in its HTML part.
   let { offer = $bindable(), text = $bindable(), after = $bindable(), onchange }: {

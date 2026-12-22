@@ -12,10 +12,10 @@
   import { andList, shortName } from "../lib/format";
   import { announce, drafts, go, handle, replace, searchBack, startWith } from "../lib/state.svelte";
 
-  // New message, row 5 of the canvas: To, Cc and Bcc as chips with the people mailed with, a subject,
+  // New message, row 5 of the Mail canvas: To, Cc and Bcc as chips with the people mailed with, a subject,
   // the text and files. Fluyo saves it in Drafts at each pause in typing, as a new version in place of the
   // last, so every mail app sees it; id opens a saved draft again. Sending takes it out of Drafts.
-  // Offer times (row 25, ⌘⇧O) opens your week beside the message; the times drawn there go in the text as
+  // Offer times (Calendar canvas row 7, ⌘⇧O) opens your week beside the message; the times drawn there go in the text as
   // a block with one link per time, shown here as a card between the text before and after it.
   let { id = "" }: { id?: string } = $props();
 

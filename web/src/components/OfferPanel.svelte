@@ -10,7 +10,7 @@
   import { merged, offerLengths, slotsOf } from "../lib/offertime";
   import { session } from "../lib/state.svelte";
 
-  // Offer times, row 25 of the canvas: your week beside the mail, with your busy time and that of
+  // Offer times, row 7 of the Calendar canvas: your week beside the mail, with your busy time and that of
   // colleagues among the recipients. Drag in free time to draw a block; a block longer than the
   // length splits into options of that length; a click on an option takes it out. Insert makes the
   // offer and hands its block to the mail. A phone shows one day at a time, under a strip of the week.
