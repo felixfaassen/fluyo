@@ -39,7 +39,7 @@ test("Drive: a folder shows its groups, a lock and a conflict copy; a click open
   const pv = page.getByTestId("drive-preview");
   await expect(pv.getByTestId("open-in-office")).toHaveText("Open in Word");
   await expect(pv.getByTestId("open-in-office")).toHaveAttribute("href", /^ms-word:ofe\|u\|http:\/\/[^/]+\/dav\/drive\/Projects\/Havenkwartier\/offer-havenkwartier\.docx$/);
-  await expect(pv).toContainText("daan@x.test has it open");
+  await expect(pv).toContainText("Daan has it open");
   await pv.getByRole("button", { name: "Close the preview" }).click();
   await expect(pv).toHaveCount(0);
 
@@ -126,6 +126,49 @@ test("Drive: Upload sends a large file in parts and shows it in the tray and the
   expect(d.requests.filter((r) => r.startsWith("part /Projects/Havenkwartier/survey.zip"))).toEqual(["part /Projects/Havenkwartier/survey.zip 0", `part /Projects/Havenkwartier/survey.zip ${8 * 1024 * 1024}`]);
   expect(d.requests).toContain("PUT /Projects/Havenkwartier/empty.txt");
   expect(d.nodes.get("/Projects/Havenkwartier/survey.zip")?.size).toBe(big);
+});
+
+test("Drive: each upload lands in the folder it was dropped in, while an earlier one still runs", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  let release = () => {};
+  d.hold = new Promise((done) => (release = done));
+  const pick = (names: string[]) =>
+    page.getByTestId("upload-input").evaluate((input: HTMLInputElement, ns) => {
+      const t = new DataTransfer();
+      for (const n of ns) t.items.add(new File(["x"], n));
+      input.files = t.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, names);
+  await pick(["a.txt", "b.txt"]);
+  await expect(page.getByTestId("upload-tray").getByRole("status")).toHaveText("Uploading 2 files to Havenkwartier");
+  await page.getByRole("navigation", { name: "Where you are" }).getByRole("link", { name: "Drive" }).click();
+  await page.getByTestId("drive-list").locator("a.name", { hasText: "Sales" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
+  await pick(["c.txt"]);
+  await expect(page.getByTestId("upload-tray").getByRole("status")).toHaveText("Uploading 3 files to 2 folders");
+  release();
+  d.hold = null;
+  await expect(page.getByTestId("upload-tray").getByRole("status")).toHaveText("Uploaded 3 files to 2 folders");
+  expect([...d.nodes.keys()].filter((k) => /\/[abc]\.txt$/.test(k)).sort()).toEqual(["/Projects/Havenkwartier/a.txt", "/Projects/Havenkwartier/b.txt", "/Sales/c.txt"]);
+  await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "c.txt" })).toBeVisible();
+  await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "a.txt" })).toHaveCount(0);
+});
+
+test("Drive: Undo with z from another folder puts the items back where they came from", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  await page.getByRole("checkbox", { name: "Select site-plan.pdf" }).check();
+  await page.getByTestId("drive-selection").getByRole("button", { name: "Move" }).click();
+  await page.getByTestId("move-dialog").getByRole("button", { name: "Sales", exact: true }).click();
+  await page.getByTestId("move-confirm").click();
+  await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "site-plan.pdf" })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Where you are" }).getByRole("link", { name: "Drive" }).click();
+  await page.getByTestId("drive-list").locator("a.name", { hasText: "Archive" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Archive" })).toBeVisible();
+  await page.locator("body").press("z");
+  await expect(page.getByRole("status").filter({ hasText: "back in" })).toHaveText(/site-plan\.pdf back in Projects › Havenkwartier/);
+  expect(d.nodes.has("/Projects/Havenkwartier/site-plan.pdf")).toBe(true);
+  expect(d.nodes.has("/Sales/site-plan.pdf")).toBe(false);
+  expect(d.nodes.has("/Archive/site-plan.pdf")).toBe(false);
 });
 
 test("Drive: dragging files over the list shows where they go", async ({ page }) => {

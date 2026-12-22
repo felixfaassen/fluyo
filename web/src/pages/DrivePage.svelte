@@ -213,13 +213,15 @@
 
   // Move, with undo.
   async function moveTo(dest: string) {
+    // Undo may run later from another page (z): it keeps the folder the items came from.
+    const src = path, srcLabel = where(path);
     const names = dialog === "move" ? [...doomed] : [];
     dialog = null;
     const done: string[] = [];
     let failed: ApiError | null = null;
     for (const n of names) {
       try {
-        await move(join(path, n), join(dest, n));
+        await move(join(src, n), join(dest, n));
         done.push(n);
       } catch (e) {
         failed = e as ApiError;
@@ -230,9 +232,19 @@
     if (failed) return void announce(`${done.length ? `Moved ${done.length} of ${names.length}. ` : ""}${failed.message}`);
     const what = names.length === 1 ? names[0] : `${names.length} items`;
     announce(`Moved ${what} to ${where(dest)}.`, async () => {
-      for (const n of done) await move(join(dest, n), join(path, n)).catch(() => {});
+      let back = 0;
+      let refused: ApiError | null = null;
+      for (const n of done) {
+        try {
+          await move(join(dest, n), join(src, n));
+          back++;
+        } catch (e) {
+          refused = e as ApiError;
+        }
+      }
       await load(true);
-      announce(`${what} back in ${title}.`);
+      if (refused) return void announce(`${back ? `Moved ${back} of ${done.length} back to ${srcLabel}. ` : ""}${refused.message}`);
+      announce(`${what} back in ${srcLabel}.`);
     });
   }
 
@@ -280,35 +292,34 @@
   }
 
   // Upload: by the button or dropped on the list; one file after another, each in parts.
-  interface Up { name: string; size: number; sent: number; state: "waiting" | "uploading" | "paused" | "done" | "failed"; error?: string }
+  interface Up { name: string; dir: string; size: number; sent: number; state: "waiting" | "uploading" | "paused" | "done" | "failed"; error?: string }
   let ups = $state<Up[]>([]);
   let trayOpen = $state(false);
-  let target = "";
   let running = false;
   function add(files: FileList | File[] | null) {
     const list = [...(files ?? [])];
     if (!list.length || !canWrite) return;
     if (ups.every((u) => u.state === "done" || u.state === "failed")) ups = [];
-    const queue = list.map((f) => ({ file: f, up: { name: f.name, size: f.size, sent: 0, state: "waiting" as const } }));
+    const dir = path;
+    const queue = list.map((f) => ({ file: f, dir, up: { name: f.name, dir, size: f.size, sent: 0, state: "waiting" as const } }));
     ups = [...ups, ...queue.map((q) => q.up)];
     trayOpen = true;
-    target = path;
     void run(queue);
   }
-  let pending: { file: File; up: Up }[] = [];
-  async function run(queue: { file: File; up: Up }[]) {
+  let pending: { file: File; dir: string; up: Up }[] = [];
+  async function run(queue: { file: File; dir: string; up: Up }[]) {
     pending.push(...queue);
     if (running) return;
     running = true;
     while (pending.length) {
-      const { file } = pending.shift()!;
-      const i = ups.findIndex((u) => u.name === file.name && u.state === "waiting");
+      const { file, dir } = pending.shift()!;
+      const i = ups.findIndex((u) => u.name === file.name && u.dir === dir && u.state === "waiting");
       const set = (patch: Partial<Up>) => { if (i >= 0) ups[i] = { ...ups[i], ...patch }; };
       set({ state: "uploading" });
       try {
-        const put = await upload(file, join(target, file.name), (p) => set({ sent: p.sent, state: p.waiting ? "paused" : "uploading" }));
+        const put = await upload(file, join(dir, file.name), (p) => set({ sent: p.sent, state: p.waiting ? "paused" : "uploading" }));
         set({ state: "done", sent: file.size });
-        if (target === path) {
+        if (dir === path) {
           fresh = [...fresh, baseName(put.path)];
           await load(true);
         }
@@ -319,10 +330,13 @@
     }
     running = false;
   }
+  const several = $derived(new Set(ups.map((u) => u.dir)).size > 1);
   const upTitle = $derived.by(() => {
     const left = ups.filter((u) => u.state !== "done" && u.state !== "failed").length;
     const n = ups.length === 1 ? "1 file" : `${ups.length} files`;
-    return left ? `Uploading ${n} to ${label(target)}` : ups.some((u) => u.state === "failed") ? `Uploaded ${ups.filter((u) => u.state === "done").length} of ${n}` : `Uploaded ${n} to ${label(target)}`;
+    const dirs = [...new Set(ups.map((u) => u.dir))];
+    const to = dirs.length === 1 ? label(dirs[0]) : `${dirs.length} folders`;
+    return left ? `Uploading ${n} to ${to}` : ups.some((u) => u.state === "failed") ? `Uploaded ${ups.filter((u) => u.state === "done").length} of ${n}` : `Uploaded ${n} to ${to}`;
   });
   const upState = (u: Up) =>
     u.state === "done" ? "Done" : u.state === "failed" ? "Failed" : u.state === "waiting" ? "Waiting" : u.state === "paused" ? "Connection lost, carrying on…" : `${size(u.sent)} of ${size(u.size)}`;
@@ -398,7 +412,7 @@
       <div role="status" class="banner" data-testid="conflict-banner">
         <span class="mark" aria-hidden="true"><Icon name="copy" /></span>
         <span class="banner-text"><strong>A conflict copy of {conflict.original}</strong>
-          <span class="t-small">{conflict.by} saved the file at {conflict.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} while someone had it open. That save is kept beside it, so nothing was overwritten. Open both, keep what you need in one, and delete the other.</span></span>
+          <span class="t-small">{firstName(conflict.by)} saved the file at {conflict.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} while someone had it open. That save is kept beside it, so nothing was overwritten. Open both, keep what you need in one, and delete the other.</span></span>
         <span class="banner-acts">
           <button type="button" class="btn btn-s press focus" onclick={() => conflict && download([conflict.original, conflict.copy])}>Download both</button>
           {#if canWrite}<button type="button" class="btn btn-s press focus" onclick={() => conflict && ask("delete", [conflict.copy])}>Delete the copy</button>{/if}
@@ -503,7 +517,7 @@
           {/if}
         </section>
         {#if panelItem}
-          <DrivePreview item={panelItem} path={join(path, panelItem.name)} where={where(path)} who={(a) => a} onclose={() => (preview = "")} />
+          <DrivePreview item={panelItem} path={join(path, panelItem.name)} where={where(path)} who={firstName} onclose={() => (preview = "")} />
         {/if}
       </div>
     {/if}
@@ -525,7 +539,7 @@
       <button type="button" class="btn btn-s btn-ghost press focus" onclick={() => (trayOpen = false)}>{ups.every((u) => u.state === "done" || u.state === "failed") ? "Close" : "Hide"}</button></div>
     {#each ups as u, i (i)}
       <div class="up">
-        <span class="up-line t-small"><span class="ellipsis up-name">{u.name}</span><span class="muted up-state" class:error={u.state === "failed"}>{upState(u)}</span></span>
+        <span class="up-line t-small"><span class="ellipsis up-name">{u.name}{#if several}<span class="muted"> · {label(u.dir)}</span>{/if}</span><span class="muted up-state" class:error={u.state === "failed"}>{upState(u)}</span></span>
         <span role="progressbar" aria-label={u.name} aria-valuenow={u.size ? Math.round((u.sent / u.size) * 100) : u.state === "done" ? 100 : 0} aria-valuemin="0" aria-valuemax="100" class="bar">
           <span class="fill" class:done={u.state === "done"} style="width: {u.size ? (u.sent / u.size) * 100 : u.state === "done" ? 100 : 0}%"></span></span>
         {#if u.error}<span class="t-caption error">{u.error}</span>{/if}

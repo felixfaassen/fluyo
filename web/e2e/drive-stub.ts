@@ -21,6 +21,8 @@ export class Drive {
     Archive: [{ group: "everyone@x.test", access: "read" }],
   };
   parts = new Map<string, number>();
+  /** While set, every part waits for it: an upload stays in flight. */
+  hold: Promise<void> | null = null;
   requests: string[] = [];
 
   constructor() {
@@ -70,7 +72,8 @@ export class Drive {
     });
     return json(r, { items, access: this.access(p) });
   }
-  upload(r: Route) {
+  async upload(r: Route) {
+    if (this.hold && r.request().method() === "PUT") await this.hold;
     const u = new URL(r.request().url());
     const path = u.searchParams.get("path")!;
     const size = Number(u.searchParams.get("size"));
