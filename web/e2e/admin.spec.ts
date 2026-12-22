@@ -201,12 +201,14 @@ test("Admin, Drive: top-level folders with their groups and links, a leaver's fo
 test("Admin, Drive: how long versions stay; a shorter rule asks first, since it removes versions at once", async ({ page }) => {
   let rule = { days: 365, max: 100 };
   const puts: unknown[] = [];
+  let refuse = false;
   await stub(page, true);
   await page.route("**/api/v1/admin/drive/folders", (r) => json(r, { items: [] }));
   await page.route("**/api/v1/admin/drive/locks", (r) => json(r, { items: [] }));
   await page.route("**/api/v1/admin/drive/people", (r) => json(r, { items: [] }));
   await page.route("**/api/v1/admin/drive/retention", (r) => {
     if (r.request().method() === "PUT") {
+      if (refuse) return json(r, { detail: "the drive is not reachable" }, 503);
       rule = r.request().postDataJSON();
       puts.push(rule);
     }
@@ -237,4 +239,11 @@ test("Admin, Drive: how long versions stay; a shorter rule asks first, since it 
   await page.getByRole("alertdialog").getByRole("button", { name: "Change the rule" }).click();
   await expect(max).toHaveValue("50");
   expect(puts).toEqual([{ days: 1095, max: 100 }, { days: 1095, max: 50 }]);
+
+  // A refused save says so, and the field goes back to the rule in force.
+  refuse = true;
+  await days.selectOption("3650");
+  await expect(sec.getByRole("alert")).toContainText("Not saved.");
+  await expect(days).toHaveValue("1095");
+  expect(puts).toHaveLength(2);
 });

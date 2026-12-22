@@ -119,6 +119,8 @@
       announce(`Versions now stay for ${keepFor(rule.days)}, at most ${rule.max} for each file.`);
     } catch (err) {
       ruleError = (err as ApiError).message;
+      // The refused value stays out of the fields: they show the rule in force.
+      drawn++;
     }
   }
   const stricterText = $derived.by(() => {
