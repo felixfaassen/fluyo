@@ -1,4 +1,4 @@
-// The date and layout logic of the calendar (rows 19 to 21 of the canvas): which days a view shows,
+// The date and layout logic of the calendar (rows 1 to 3 of the Calendar canvas): which days a view shows,
 // where an event sits in the time grid, how its time reads, and what an invitation in mail holds.
 import type { Attendee, CalEvent, Period } from "./api";
 

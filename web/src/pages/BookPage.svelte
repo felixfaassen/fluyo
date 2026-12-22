@@ -11,10 +11,10 @@
   import { zone } from "../lib/calendar";
   import { compared } from "../lib/offertime";
 
-  // A person's booking page, canvas row 23, for visitors without an account: pick a length, a day
+  // A person's booking page, Calendar canvas row 5, for visitors without an account: pick a length, a day
   // and a time from the host's free times, then a name and address; the host's calendar gets the
   // event and the visitor an invitation. The page only learns free or taken.
-  // With option, it shows the times offered in one mail (row 25, /t/<link>/<option>) in the visitor's
+  // With option, it shows the times offered in one mail (Calendar canvas row 7, /t/<link>/<option>) in the visitor's
   // own time, that option chosen, and the name and address filled in from the mail; booking one
   // releases the others, and an option no longer free leaves the rest of the mail's times to pick.
   // With preview, it is the page in an iframe of Settings › Booking link or the Admin page: the

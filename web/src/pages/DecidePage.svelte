@@ -8,7 +8,7 @@
   import { decideSender, go, handle, lists, load } from "../lib/state.svelte";
   import { domainOf, waiting } from "../lib/triage";
 
-  // New senders, deciding on one sender (row 2 of the canvas): their first mail and the decision,
+  // New senders, deciding on one sender (row 2 of the Mail canvas): their first mail and the decision,
   // for this address or for anyone at its domain.
   let { addr }: { addr: string } = $props();
 

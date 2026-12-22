@@ -10,7 +10,7 @@
   import MagazineView from "./MagazineView.svelte";
   import { byMonth, clearedText, counts } from "../lib/triage";
 
-  // Updates and Receipts, row 4 of the canvas: the stream with its counts and Clear all, which Undo reverses.
+  // Updates and Receipts, row 4 of the Mail canvas: the stream with its counts and Clear all, which Undo reverses.
   let { stream }: { stream: "updates" | "receipts" } = $props();
   const list = $derived(lists[stream]);
   const name = $derived(nameOf(stream));
@@ -36,7 +36,7 @@
     },
   };
   const unread = $derived(list.items.filter((m) => m.unread));
-  // The calm header (row 16): one subtitle, then one toolbar.
+  // The calm header (Mail canvas row 16): one subtitle, then one toolbar.
   const subtitle = $derived(
     reading ? (unread.length ? `What your newsletters wrote, story by story. ${unread.length} unread.` : "Nothing unread. Stories from your newsletters show here.")
     : stream === "updates" && list.items.length ? `Newest first. ${unread.length ? `${unread.length} unread of ${list.items.length}.` : `${list.items.length} in all, all read.`}`

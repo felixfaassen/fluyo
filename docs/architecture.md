@@ -201,7 +201,7 @@ embedded in the `fluyo` binary. `fluyo serve` serves it at `/`: a path without a
 (`/stream/keep`, `/message/<id>`) gets `index.html`, while `/api/`, `/auth/`, `/mcp` and
 `/healthz` never fall back to it. The app calls the same API as the CLI and MCP, so every action
 lands in the audit log, with client `web`. Its look comes from the design system's `tokens.json`,
-copied unchanged into `web/src/design/`; see [Web mail design](design.md) and
+copied unchanged into `web/src/design/`; see [Web app design](design.md) and
 [`web/README.md`](../web/README.md).
 
 Opening a conversation reads its newest message in the stream (`read-message`), loads the whole
@@ -292,15 +292,36 @@ address is the account's own: the name of the account in the JMAP session, which
 the account's primary address. Stalwart makes one identity per address the account may send from,
 in alphabetical order, the address of every group the person is in included, so the first identity
 can be a group's. Without an identity for the own address, sending fails with an error and nothing
-goes out. Every surface (API, CLI, MCP, web) goes through the same `mail` function. Wherever Fluyo
-lists a person's own addresses (a reply to everyone and the people to suggest leave them out; the
-calendar's own addresses decide who organises and who is invited), the group addresses are left out:
-a group shows in its members' session as an account named by its primary address. An invitation
-that went to such a group is the group's to answer, and answering it names the group. The known
-limit is [#121](https://github.com/felixfaassen/fluyo/issues/121): a group's aliases and its
-addresses on a domain's other names are not in the session, so those lists still count them as the
-person's own (sending is exact either way), and Stalwart stores the calendar's identities once, so
-after a rename or a newly joined group the calendar lags behind the mail.
+goes out. Every surface (API, CLI, MCP, web) goes through the same `mail` function.
+
+**A person's own addresses.** Stalwart lets a member of a group send from, and organise from, every
+address of the group: its primary address, its aliases and its names on the domain's other names.
+The session shows only the group's primary address, as an account of its own, and `Principal/get`
+gives only a principal's primary address. Fluyo therefore asks `Principal/query` by address for
+each identity and calendar address, 16 queries per request (Stalwart's `maxCallsInRequest`):
+Stalwart resolves aliases and other domain names, and an address is the person's own when the
+answer is their own account alone (`jmap.Client.OwnAddresses`). A reply to everyone and the people
+to suggest leave only those out, so a group and its aliases stay recipients; the calendar's own
+addresses decide who organises and who is invited. Sending, drafts and the signature match the
+account's own address directly and ask the directory nothing. An invitation that went to an
+address the directory gives another principal, a group, is the group's to answer, and answering
+it names the group; an address that is nobody's, such as the person's old address after a rename,
+gets the plain "not invited". A key that may not query the directory, such as the booking key, falls back to
+the session: an address is the person's own unless another account in the session is named by it.
+A booking key only organises one event from the host's own address, which the fallback leaves
+exact.
+
+**Calendar addresses after a rename.** Stalwart stores a person's calendar addresses
+(`ParticipantIdentity`) once, when they are first read, and never refreshes them. After an admin
+renames an account, mail sends from the new address, while the stored default calendar address is
+still the old one, the new one is missing, and Stalwart sends no invitation for an event organised
+from the old address (`TestOwnAddressesContract`). Fluyo organises from the account's own address,
+as it sends from it, and whenever the stored default is another address, it makes the own address
+the default with the person's token (`ParticipantIdentity/set`, creating it when missing), on the
+first calendar call after the rename. A refused change other than the booking key's is logged and
+tried again on the next call; two first calls at the same moment can leave a duplicate address,
+which organises and receives the same. The booking key may not change them: a booking made with it
+before the host's next calendar call is still organised from the new address and reaches the guest.
 
 Files go up first with `upload-attachment` (the raw file as the request body) and are sent by the
 blob id it returns. The limit is the mail server's own, `maxSizeUpload` in Stalwart's JMAP session
@@ -345,7 +366,7 @@ keyword `$fluyo-unsigned` or `$fluyo-signed`. Drafts stay
 plain, and compose stays plain text; the web app shows the rendered signature read-only under it. A
 message with pictures in its signature may carry Stalwart's `hasAttachment` flag.
 
-**The keyboard** works from page load with the same keys as the TUI (canvas row 14; `?` or "All
+**The keyboard** works from page load with the same keys as the TUI (Mail canvas row 14; `?` or "All
 keys" on a list page shows them). One handler in `App.svelte` takes every key, except while
 typing in a field, while a dialog is open, or with Ctrl, Cmd or Alt held. Each list marks its rows
 with `data-row` and `data-label`; one row is selected at a time, the first on a page just opened.
@@ -431,7 +452,7 @@ calendar method; the API then answers 401, and the next `fluyo login`, `fluyo mc
 sign-in asks for the new scopes, registering a new client where Stalwart refuses them for the old one.
 
 **In the web app.** Calendar (`/calendar`), Plan a meeting (`/calendar/plan`) and Contacts
-(`/contacts`) call the same API (#96; [Web mail design](design.md), rows 19 to 22). The web app
+(`/contacts`) call the same API (#96; [Web app design](design.md), Calendar canvas rows 1 to 4). The web app
 keeps no calendar state of its own: a colleague's calendar beside yours is a calendar shared with
 you, and the colleagues switched off are kept on the device. The organisation's calendars sit beside
 yours one by one, and each room as a chip that starts off; a room switched on shows its busy time
@@ -444,7 +465,7 @@ the event panel or the invitation card), and shows nothing at zero.
 
 ### Calendars for everyone
 
-The Admin page's Calendar section (canvas row 24, #122) sets what colleagues see of each other's
+The Admin page's Calendar section (Calendar canvas row 6, #122) sets what colleagues see of each other's
 default calendar, makes calendars everyone reads, and lists the rooms. The routes come from the
 organisation calendar spike (`docs/research/2026-12-org-calendar-spike.md`, PR #117).
 `fluyo serve` holds no Stalwart admin key here either: every change is made with the token of the
@@ -494,7 +515,7 @@ person it concerns, and the admin's work in Stalwart happens at install time.
 
 ### Booking page
 
-Every person can turn on a booking page (canvas row 23): a stable, unguessable link,
+Every person can turn on a booking page (Calendar canvas row 5): a stable, unguessable link,
 `<public URL>/book/<26 base32 characters>`, that `fluyo serve` serves without a sign-in. A visitor
 picks a length, a day and a free time, then gives a name and address; the event lands in the
 host's calendar and the visitor gets an invitation. The link fills the `{booking}` field of the
@@ -562,7 +583,7 @@ signature for everyone, and its line drops out while the page is off.
 
 ### Booking policy
 
-An admin sets one policy for every booking link (#105, canvas row 24), on the Admin page of the web
+An admin sets one policy for every booking link (#105, Calendar canvas row 6), on the Admin page of the web
 app, with `fluyo admin booking show|set`, or with the `booking_policy` and `set_booking_policy`
 tools. `get-admin-booking` and `set-admin-booking` (`/api/v1/admin/booking`) answer 403 to anyone not
 in `fluyo serve --admins` and are audited like every call. The policy (`calendar.Policy`) lives in the
@@ -637,7 +658,7 @@ rules for people who write the sheets; this is how it works.
 
 ### Offered times
 
-While writing a mail a person can offer a few times (canvas row 25, #103): in the web app they draw
+While writing a mail a person can offer a few times (Calendar canvas row 7, #103): in the web app they draw
 them on their week beside the message (Offer times, ⌘⇧O), and an agent or the CLI names them. The
 mail gets a block with one link per time; the recipient opens one and books it with one click, and
 the meeting lands in both calendars. An offer is a booking page of its own with fixed times, so it

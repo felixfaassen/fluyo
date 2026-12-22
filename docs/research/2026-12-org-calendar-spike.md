@@ -1,6 +1,6 @@
 # Spike: organisation-wide calendar settings on Stalwart (December 2026)
 
-Spike from 22 December 2026 for issue #113. Canvas row 24 asks for two settings for everyone:
+Spike from 22 December 2026 for issue #113. Calendar canvas row 6 asks for two settings for everyone:
 what colleagues see of each other's calendar by default, and calendars shared with everyone
 (office closures, team holidays, bookable rooms, board meetings) with a New shared calendar
 button. This spike checks which Stalwart route can carry them while `fluyo serve` acts with each

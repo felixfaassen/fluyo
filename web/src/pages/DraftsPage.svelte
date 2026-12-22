@@ -6,7 +6,7 @@
   import { listTime } from "../lib/format";
   import { drafts, go, loadDrafts } from "../lib/state.svelte";
 
-  // Drafts, next to row 5 of the canvas: the messages started and not sent, newest first, in Fluyo
+  // Drafts, next to row 5 of the Mail canvas: the messages started and not sent, newest first, in Fluyo
   // or any other mail app. A row opens New message with the draft.
   $effect(() => untrack(() => void loadDrafts()));
   const href = (id: string) => `/compose/${encodeURIComponent(id)}`;

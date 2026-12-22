@@ -9,7 +9,7 @@
   import { saveAppearance } from "../lib/theme";
   import Icon from "./Icon.svelte";
 
-  // The appearance button (canvas row 18): the contrast icon at the top right of every page, and in
+  // The appearance button (Mail canvas row 18): the contrast icon at the top right of every page, and in
   // the phone header; its menu holds Light, Dark and System, with a check on the one in use.
   const options = [
     { key: "light", label: "Light", icon: "sun" },

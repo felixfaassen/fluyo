@@ -5,7 +5,7 @@
   import { announce, answered, go, handle, session } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
 
-  // The invitation card of row 21, above the text of an invitation mail: the event, who else is
+  // The invitation card of Calendar canvas row 3, above the text of an invitation mail: the event, who else is
   // invited, a clash with your calendar, and Going, Maybe or No. The answer goes to the organiser: by
   // mail to someone outside, straight into the event of a colleague on the same instance.
   let { file, from }: { file: Attachment; from: string } = $props();

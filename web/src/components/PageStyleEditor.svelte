@@ -4,7 +4,7 @@
   import { api, type ApiError, type Offers, type Period } from "../lib/api";
   import { announce } from "../lib/state.svelte";
 
-  // The look of the public booking and offer pages (docs/booking-style.md), asked for on canvas row 23.
+  // The look of the public booking and offer pages (docs/booking-style.md), asked for on Calendar canvas row 5.
   // On the Admin page (org): the organisation's style sheet, whether people may add their own and the
   // outside domains for pictures and fonts. Under Settings › Booking link (own): the person's own sheet
   // on top, when the admin allows it. The preview beside it is the booking page itself in an iframe,

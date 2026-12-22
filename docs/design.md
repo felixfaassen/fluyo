@@ -1,21 +1,31 @@
-# Web mail design
+# Web app design
 
-The web mail is designed in Claude Design. Version 1 and the second round (rows 11 to 15) are
+The web app is designed in Claude Design. Version 1 and the second round (Mail rows 11 to 15) are
 approved; build each screen from its frame.
 
-- **Fluyo web mail: flows**, the canvas in Claude Design: every screen as a frame, desktop at 1440
+- **Three canvases** in Claude Design, one per module: every screen as a frame, desktop at 1440
   wide and phone at 390, built from the design system's components.
+  - **Fluyo flows: Mail**: rows 1 to 18, the mail screens. It was "Fluyo web mail: flows"; its row
+    numbers stay the same.
+  - **Fluyo flows: Calendar**: rows 1 to 7, the calendar, contacts, booking and Admin screens. They
+    were rows 19 to 25 of the mail canvas.
+  - **Fluyo flows: Drive**: rows 1 to 7, the drive. They were rows 26 to 32 of the mail canvas.
+
+  A row that moved keeps its old number in its title, as "(was row N)".
 - **Fluyo Design System** in Claude Design: the tokens, the principles, the voice and one card per
   component with its markup and rules.
 
-Those two are the source and the place to edit. The images on this page are PNG exports of the
-canvas rows, rendered headless; export them again when a row changes.
+Those are the source and the place to edit. The images on this page are PNG exports of the canvas
+rows, rendered headless; export them again when a row changes. Their file names carry the numbers
+of the single canvas they came from: `row-19-…` is Calendar row 1.
 
 ## Screens and issues
 
-The canvas has twenty-two numbered rows. Each row maps to the issues that build it.
+Each row maps to the issues that build it.
 
-| Row on the canvas | Issues |
+### Mail
+
+| Row on the Mail canvas | Issues |
 | --- | --- |
 | 1. Inbox and reading | #14 |
 | 2. New senders | #15; the decide page and the domain choice are #47 |
@@ -35,36 +45,66 @@ The canvas has twenty-two numbered rows. Each row maps to the issues that build 
 | 16. Updates as a magazine | #83: every story of a newsletter is an article, the calm header of Updates and Receipts |
 | 17. HTML signatures | #80: the HTML signature for everyone with a logo and links, next to the plain-text one |
 | 18. Dark mode | #61: every screen in dark, and the appearance switch |
-| 19. Calendar | #96: week and day, colleagues beside yours, an event open; the booking link is #97 |
-| 20. Plan a meeting | #96: colleagues side by side and a free time for everyone; offering times by mail is #103 |
-| 21. Invitations | #96: the invitation card in the mail with Going, Maybe and No |
-| 22. Contacts | #96: the list with the letter groups, search, one contact with recent mail; the Admin page is #105 |
-| 24. Admin | #105: the booking policy and the signature for everyone; #122: the calendar section |
 
-## The rows
+### Calendar
+
+| Row on the Calendar canvas | Issues |
+| --- | --- |
+| 1. Calendar (was row 19) | #96: week and day, colleagues beside yours, an event open; the booking link is #97 |
+| 2. Plan a meeting (was row 20) | #96: colleagues side by side and a free time for everyone; offering times by mail is #103 |
+| 3. Invitations (was row 21) | #96: the invitation card in the mail with Going, Maybe and No |
+| 4. Contacts (was row 22) | #96: the list with the letter groups, search, one contact with recent mail; the Admin page is #105 |
+| 5. Booking link (was row 23) | #97: the booking link settings and the public booking page |
+| 6. Admin page (was row 24) | #105: the booking policy and the signature for everyone; #122: the calendar section |
+| 7. Offer times (was row 25) | #103: times drawn in your week, sent in a mail and booked from it |
+
+### Drive
+
+| Row on the Drive canvas | Issues |
+| --- | --- |
+| 1. The drive in the browser (was row 26) | #127: All folders, a folder, upload, rename, move, delete, preview; Open in Word is #126 |
+| 2. Versions (was row 27) | #128: every save a version, restore one |
+| 3. Tags, fields and search (was row 28) | #129: classification, tags and fields, and search over names, contents, tags and fields |
+| 4. Links outside Bakker Advies (was row 29) | #130: a link to a file or folder with an end date and an optional password, Shared links |
+| 5. Admin: the drive (was row 30) | #124: top-level folders and their groups, own folders, locks; #128: how long versions stay; #130: the link policy |
+| 6. Drive on your computer (was row 31) | #126: the mount, app passwords per device |
+| 7. Drive states (was row 32) | #124: locks, conflict copies, a folder that closed; #127: empty and error |
+
+Build the Drive rows from their frames on the canvas; this page carries no exports of them.
+
+### The sidebar
+
+The drive review changed the sidebar on the canvases. This is approved design that the web app does
+not follow yet; #127 builds it:
+
+- **Actions and Find are gone.** Board sits under Plan, beside Calendar and Contacts.
+- **Files is now Attachments**, under Piles, followed by Archive, Trash and Drafts.
+- **Drive** is a group of its own with All folders, your own folder and Shared links.
+
+## The Mail canvas
 
 ### 1. Inbox and reading
 
-![Canvas row 1. Inbox and reading](images/design/row-01-inbox-and-reading.png)
+![Mail row 1. Inbox and reading](images/design/row-01-inbox-and-reading.png)
 
 ### 2. New senders
 
-![Canvas row 2. New senders](images/design/row-02-new-senders.png)
+![Mail row 2. New senders](images/design/row-02-new-senders.png)
 
 ### 3. Shared components
 
-![Canvas row 3. Shared components](images/design/row-03-shared-components.png)
+![Mail row 3. Shared components](images/design/row-03-shared-components.png)
 
 ### 4. Updates, Receipts and the reading view
 
-![Canvas row 4. Updates, Receipts and the reading view](images/design/row-04-updates-receipts-and-the-reading-view.png)
+![Mail row 4. Updates, Receipts and the reading view](images/design/row-04-updates-receipts-and-the-reading-view.png)
 
 The reading view, one moment per frame: an update scrolled past is marked read, `n` jumps to the
 next sender, a sender hidden from the reading view with undo, a wide HTML update shown as its text
 and an update with no text, the end of the column, nothing to read, and the phone with the next ten
 loading.
 
-![Canvas row 4. The reading view](images/design/row-04-the-reading-view.png)
+![Mail row 4. The reading view](images/design/row-04-the-reading-view.png)
 
 Updates as articles (#71): each update with HTML shows in its sender's own layout at reading width,
 with a hero picture when images load. Remote images stay blocked until "Show images from this
@@ -72,32 +112,33 @@ sender", which can be undone. A wide newsletter shrinks to fit, a newsletter tha
 shows its description while blocked, and "See the original layout" opens it at the width it was
 sent. Plain-text mail stays text.
 
-![Canvas row 4. Updates as articles](images/design/row-04-updates-as-articles.png)
+![Mail row 4. Updates as articles](images/design/row-04-updates-as-articles.png)
 
 Row 16 turns the reading view into a magazine of stories; the column of whole updates above is
 where it started.
 
 ### 5. A thread and writing
 
-![Canvas row 5. A thread and writing](images/design/row-05-a-thread-and-writing.png)
+![Mail row 5. A thread and writing](images/design/row-05-a-thread-and-writing.png)
 
 Writing a new message: New message filled in, an address suggestion, an address that is not one,
 a file over the upload limit, sending failed with the message kept, Discard asking first, Drafts
-under Find, and New message on a phone. Errors take the `status.error` tokens.
+under Find, and New message on a phone. Errors take the `status.error` tokens. The approved sidebar
+now puts Drafts under Piles (see [The sidebar](#the-sidebar)).
 
-![Canvas row 5. Writing a new message](images/design/row-05-writing-a-new-message.png)
+![Mail row 5. Writing a new message](images/design/row-05-writing-a-new-message.png)
 
 ### 6. To reply, Keep and Remind me
 
-![Canvas row 6. To reply, Keep and Remind me](images/design/row-06-to-reply-keep-and-remind-me.png)
+![Mail row 6. To reply, Keep and Remind me](images/design/row-06-to-reply-keep-and-remind-me.png)
 
 ### 7. The board
 
-![Canvas row 7. The board](images/design/row-07-the-board.png)
+![Mail row 7. The board](images/design/row-07-the-board.png)
 
 ### 8. Files and signatures
 
-![Canvas row 8. Files and signatures](images/design/row-08-files-and-signatures.png)
+![Mail row 8. Files and signatures](images/design/row-08-files-and-signatures.png)
 
 The states of Files (#17): the list, Files on a phone, a type picked, a search on file names,
 senders and what's inside (a file found by a word inside its message says so), no file matching, no files yet, the next page loading at the end of the list, and a file
@@ -105,30 +146,30 @@ selected from the keyboard (`j`/`k`, `↵` opens its conversation, `/` searches 
 carry no counts and the sender is searched in the same field. On a phone the date joins the
 sender and a long name wraps.
 
-![Canvas row 8. The states of Files](images/design/row-08-files-states.png)
+![Mail row 8. The states of Files](images/design/row-08-files-states.png)
 
 Signatures as built (#18), replacing the two first-draft signature frames above: the admin edits one
 plain-text template with `{name}`, `{role}`, `{phone}` and `{email}`, with a live preview; each person
 fills in their own details; a line with an empty field drops out; New message and the reply field
 show the signature under the text, read-only, added once when sent. Desktop and phone.
 
-![Canvas row 8. Signatures](images/design/row-08-signatures.png)
+![Mail row 8. Signatures](images/design/row-08-signatures.png)
 
 ### 9. Empty, loading, error, and the Inbox on a phone
 
-![Canvas row 9. Empty, loading, error, and the Inbox on a phone](images/design/row-09-empty-loading-error-and-the-inbox-on-a-phone.png)
+![Mail row 9. Empty, loading, error, and the Inbox on a phone](images/design/row-09-empty-loading-error-and-the-inbox-on-a-phone.png)
 
 ### 10. New components
 
-![Canvas row 10. New components](images/design/row-10-new-components.png)
+![Mail row 10. New components](images/design/row-10-new-components.png)
 
 ### 11. Conversations
 
-![Canvas row 11. Conversations](images/design/row-11-conversations.png)
+![Mail row 11. Conversations](images/design/row-11-conversations.png)
 
 ### 12. Archive, delete and move
 
-![Canvas row 12. Archive, delete and move](images/design/row-12-archive-delete-and-move.png)
+![Mail row 12. Archive, delete and move](images/design/row-12-archive-delete-and-move.png)
 
 The piles in the selection bar, on one line on a desktop: the count, then To reply, Keep and
 Remind me, then Archive and Delete, then More (⋯) with Mark unread, Move to… and Spam, and Clear at
@@ -136,19 +177,19 @@ the right. In a pile's own view the button that takes the selection off it stand
 place. The Archive and the trash keep Restore and Delete. On a phone each group wraps as a whole and
 Clear stays at the right of the first line; `v` opens More on Move to….
 
-![Canvas row 12. The piles in the selection bar](images/design/row-12-the-piles-in-the-selection-bar.png)
+![Mail row 12. The piles in the selection bar](images/design/row-12-the-piles-in-the-selection-bar.png)
 
 ### 13. Search
 
-![Canvas row 13. Search](images/design/row-13-search.png)
+![Mail row 13. Search](images/design/row-13-search.png)
 
 ### 14. The keyboard
 
-![Canvas row 14. The keyboard](images/design/row-14-the-keyboard.png)
+![Mail row 14. The keyboard](images/design/row-14-the-keyboard.png)
 
 ### 15. New components and layout tokens
 
-![Canvas row 15. New components and layout tokens](images/design/row-15-new-components-and-layout-tokens.png)
+![Mail row 15. New components and layout tokens](images/design/row-15-new-components-and-layout-tokens.png)
 
 ### 16. Updates as a magazine
 
@@ -157,39 +198,39 @@ story with a picture as the lead, then Today, Yesterday and Earlier this week in
 story with a picture shows it above its title; one without is a text card. An unread newsletter's
 stories carry a dot. The magazine holds the last seven days; older stories stay in the list.
 
-![Canvas row 16. Updates as a magazine](images/design/row-16-updates-as-a-magazine.png)
+![Mail row 16. Updates as a magazine](images/design/row-16-updates-as-a-magazine.png)
 
 An opened story (`/updates/story/<id>`): its title, the sender and the newsletter it came from, its
 picture and text, then Read on the sender's site, See the original mail and Hide the sender here,
 and More from this newsletter. `j` and `k` go to the next and previous story, `u` back to the
 magazine.
 
-![Canvas row 16. An opened story](images/design/row-16-updates-as-a-magazine-an-opened-story.png)
+![Mail row 16. An opened story](images/design/row-16-updates-as-a-magazine-an-opened-story.png)
 
 On a phone the magazine is one column, each story a row with its picture small at the right.
 
-![Canvas row 16. On a phone](images/design/row-16-updates-as-a-magazine-on-a-phone.png)
+![Mail row 16. On a phone](images/design/row-16-updates-as-a-magazine-on-a-phone.png)
 
 The calm header of Updates and Receipts: the title with one subtitle, then one toolbar with the
 view toggle on the left and Search, All keys and Clear all on the right.
 
-![Canvas row 16. The header](images/design/row-16-updates-as-a-magazine-the-header.png)
+![Mail row 16. The header](images/design/row-16-updates-as-a-magazine-the-header.png)
 
 A sender whose pictures are blocked: their stories show as text cards, with one hint to load them.
 
-![Canvas row 16. Pictures blocked](images/design/row-16-updates-as-a-magazine-pictures-blocked.png)
+![Mail row 16. Pictures blocked](images/design/row-16-updates-as-a-magazine-pictures-blocked.png)
 
 Plain-text mail is one story in its own words; a newsletter without separate stories shows as its
 sender sent it.
 
-![Canvas row 16. Plain text and not split](images/design/row-16-updates-as-a-magazine-plain-text-and-not-split.png)
+![Mail row 16. Plain text and not split](images/design/row-16-updates-as-a-magazine-plain-text-and-not-split.png)
 
-![Canvas row 16. Empty and loading](images/design/row-16-updates-as-a-magazine-empty-and-loading.png)
+![Mail row 16. Empty and loading](images/design/row-16-updates-as-a-magazine-empty-and-loading.png)
 
 How Fluyo finds the stories: by the newsletter's headings, by repeated cards with a picture, a title
 and a link, and by repeated table sections; the header and the footer stay out.
 
-![Canvas row 16. How stories are found](images/design/row-16-updates-as-a-magazine-how-stories-are-found.png)
+![Mail row 16. How stories are found](images/design/row-16-updates-as-a-magazine-how-stories-are-found.png)
 
 ### 17. HTML signatures
 
@@ -198,44 +239,44 @@ the house colour, lines with fields and links, or HTML code. The preview renders
 it, for the admin or any person under As, and as the recipient's mail app shows it. Mail goes out as
 HTML and plain text: text-only mail apps get the plain signature. Compose stays plain text.
 
-![Canvas row 17. HTML signatures](images/design/row-17-html-signatures.png)
+![Mail row 17. HTML signatures](images/design/row-17-html-signatures.png)
 
 HTML code mode: fields and `{logo}` fill in, and a quiet note says what Fluyo leaves out when it
 saves, such as a script or an outside font.
 
-![Canvas row 17. HTML code](images/design/row-17-html-signatures-html-code.png)
+![Mail row 17. HTML code](images/design/row-17-html-signatures-html-code.png)
 
 No HTML signature yet: mail carries the plain one, and the admin starts from its lines or from empty.
 
-![Canvas row 17. No HTML yet](images/design/row-17-html-signatures-no-html-yet.png)
+![Mail row 17. No HTML yet](images/design/row-17-html-signatures-no-html-yet.png)
 
 A logo over 1 MB (200 KB in the frame), or an SVG, is not added; the editor says why and keeps the current logo.
 
-![Canvas row 17. Logo too large](images/design/row-17-html-signatures-logo-too-large.png)
+![Mail row 17. Logo too large](images/design/row-17-html-signatures-logo-too-large.png)
 
-![Canvas row 17. Logo of the wrong type](images/design/row-17-html-signatures-logo-wrong-type.png)
+![Mail row 17. Logo of the wrong type](images/design/row-17-html-signatures-logo-wrong-type.png)
 
 An empty field takes its dot or comma with it; a line whose fields are all empty is left out.
 
-![Canvas row 17. An empty field](images/design/row-17-html-signatures-empty-field.png)
+![Mail row 17. An empty field](images/design/row-17-html-signatures-empty-field.png)
 
 New message and the reply field show the rendered signature read-only, added once when sent.
 
-![Canvas row 17. New message](images/design/row-17-html-signatures-new-message.png)
+![Mail row 17. New message](images/design/row-17-html-signatures-new-message.png)
 
-![Canvas row 17. Reply](images/design/row-17-html-signatures-reply.png)
+![Mail row 17. Reply](images/design/row-17-html-signatures-reply.png)
 
 Your signature: Copy for another mail app (the rendered signature) and Copy the HTML code, for
 Outlook, Apple Mail and Thunderbird.
 
-![Canvas row 17. Copy for another mail app](images/design/row-17-html-signatures-copy-for-another-mail-app.png)
+![Mail row 17. Copy for another mail app](images/design/row-17-html-signatures-copy-for-another-mail-app.png)
 
-![Canvas row 17. On a phone](images/design/row-17-html-signatures-on-a-phone.png)
+![Mail row 17. On a phone](images/design/row-17-html-signatures-on-a-phone.png)
 
 The decisions the row put to the user: compose stays plain text, and an empty field takes its
 separator with it.
 
-![Canvas row 17. Open decisions](images/design/row-17-html-signatures-open-decisions.png)
+![Mail row 17. Open decisions](images/design/row-17-html-signatures-open-decisions.png)
 
 ### 18. Dark mode
 
@@ -249,19 +290,21 @@ shows the wrong mode first. The status line inverts: dark in light mode, light i
 Mail styled by its sender, the HTML reading frame, keeps the sender's own colours on a light
 surface in both modes, so newsletters stay readable. HTML signatures show the same way.
 
-![Canvas row 18. Inbox in dark](images/design/row-18-dark-mode-inbox.png)
+![Mail row 18. Inbox in dark](images/design/row-18-dark-mode-inbox.png)
 
-![Canvas row 18. A conversation in dark](images/design/row-18-dark-mode-conversation.png)
+![Mail row 18. A conversation in dark](images/design/row-18-dark-mode-conversation.png)
 
-![Canvas row 18. New senders in dark](images/design/row-18-dark-mode-new-senders.png)
+![Mail row 18. New senders in dark](images/design/row-18-dark-mode-new-senders.png)
 
-![Canvas row 18. Updates in dark](images/design/row-18-dark-mode-updates.png)
+![Mail row 18. Updates in dark](images/design/row-18-dark-mode-updates.png)
 
-![Canvas row 18. The Inbox on a phone in dark](images/design/row-18-dark-mode-inbox-on-a-phone.png)
+![Mail row 18. The Inbox on a phone in dark](images/design/row-18-dark-mode-inbox-on-a-phone.png)
 
-![Canvas row 18. The appearance switch](images/design/row-18-dark-mode-the-switch.png)
+![Mail row 18. The appearance switch](images/design/row-18-dark-mode-the-switch.png)
 
-### 19. Calendar
+## The Calendar canvas
+
+### 1. Calendar (was row 19)
 
 Calendar in the sidebar (#96) opens your week: Monday to Friday, with Saturday and Sunday when an
 event falls on them, in a time grid from 08:00 to 18:00 that widens to any event outside it. Day
@@ -277,7 +320,7 @@ The organisation's calendars (#122), such as Office closures, sit in the same ro
 "Shared with everyone" under the name. Each room is a chip that starts off. Switched on, the room
 shows when it is booked, as Busy, from the free-time call. As built:
 
-![Canvas row 19. The organisation's calendar and a room beside yours, as built](images/design/row-19-calendar-organisation-and-room.png)
+![Calendar row 1. The organisation's calendar and a room beside yours, as built](images/design/row-19-calendar-organisation-and-room.png)
 
 An event opens in a panel on the right: whose calendar, the time, place and description, the
 Private switch, your answer (Going, Maybe or No) when you are invited, and everyone invited with
@@ -286,29 +329,29 @@ their answer. The organiser can edit, move and delete it; moving it asks everyon
 Keys: ← and → a week or day, `t` today, `d` and `w` the view, `n` a new event, `j` and `k` the
 events, ↵ opens one, Esc closes it. Repeating events, rooms and attachments on events are later.
 
-![Canvas row 19. Week](images/design/row-19-calendar-week.png)
+![Calendar row 1. Week](images/design/row-19-calendar-week.png)
 
-![Canvas row 19. Day](images/design/row-19-calendar-day.png)
+![Calendar row 1. Day](images/design/row-19-calendar-day.png)
 
-![Canvas row 19. An event open](images/design/row-19-calendar-an-event-open.png)
+![Calendar row 1. An event open](images/design/row-19-calendar-an-event-open.png)
 
-![Canvas row 19. Week in dark](images/design/row-19-calendar-week-in-dark.png)
+![Calendar row 1. Week in dark](images/design/row-19-calendar-week-in-dark.png)
 
-![Canvas row 19. An event open in dark](images/design/row-19-calendar-an-event-open-in-dark.png)
+![Calendar row 1. An event open in dark](images/design/row-19-calendar-an-event-open-in-dark.png)
 
-![Canvas row 19. On a phone](images/design/row-19-calendar-on-a-phone.png)
+![Calendar row 1. On a phone](images/design/row-19-calendar-on-a-phone.png)
 
-![Canvas row 19. On a phone in dark](images/design/row-19-calendar-on-a-phone-in-dark.png)
+![Calendar row 1. On a phone in dark](images/design/row-19-calendar-on-a-phone-in-dark.png)
 
-![Canvas row 19. An event on a phone](images/design/row-19-calendar-an-event-on-a-phone.png)
+![Calendar row 1. An event on a phone](images/design/row-19-calendar-an-event-on-a-phone.png)
 
 The time grid and the event details as components:
 
-![Canvas row 19. The time grid](images/design/row-19-calendar-time-grid.png)
+![Calendar row 1. The time grid](images/design/row-19-calendar-time-grid.png)
 
-![Canvas row 19. Event details](images/design/row-19-calendar-event-details.png)
+![Calendar row 1. Event details](images/design/row-19-calendar-event-details.png)
 
-### 20. Plan a meeting
+### 2. Plan a meeting (was row 20)
 
 New event takes a title, the day and time, people, a place, a description and Private. With people
 in it, the dialog checks their free time for that hour and says "Free for all three" or "Not
@@ -319,13 +362,13 @@ the first three times in the next two weeks that suit everyone (`find-free-time`
 you pick. A click on the grid picks a time yourself. Send invitations creates the event; the
 invitations go out by mail. More options opens the full dialog.
 
-![Canvas row 20. New event](images/design/row-20-plan-a-meeting-new-event.png)
+![Calendar row 2. New event](images/design/row-20-plan-a-meeting-new-event.png)
 
-![Canvas row 20. Plan a meeting](images/design/row-20-plan-a-meeting.png)
+![Calendar row 2. Plan a meeting](images/design/row-20-plan-a-meeting.png)
 
-![Canvas row 20. Plan a meeting in dark](images/design/row-20-plan-a-meeting-in-dark.png)
+![Calendar row 2. Plan a meeting in dark](images/design/row-20-plan-a-meeting-in-dark.png)
 
-### 21. Invitations
+### 3. Invitations (was row 21)
 
 An invitation mail (one with a `text/calendar` part) shows a card above the text: the day as a
 tile, who invites you, the title, time and place, who else is invited and their answers, and a
@@ -334,15 +377,15 @@ to the organiser: by mail to someone outside, and straight into the event of a c
 instance. The same answer is in the event's panel in the calendar. Proposing
 another time and a note with the answer are later.
 
-![Canvas row 21. Invitations](images/design/row-21-invitations.png)
+![Calendar row 3. Invitations](images/design/row-21-invitations.png)
 
-![Canvas row 21. Invitations in dark](images/design/row-21-invitations-in-dark.png)
+![Calendar row 3. Invitations in dark](images/design/row-21-invitations-in-dark.png)
 
-![Canvas row 21. On a phone](images/design/row-21-invitations-on-a-phone.png)
+![Calendar row 3. On a phone](images/design/row-21-invitations-on-a-phone.png)
 
-![Canvas row 21. The card](images/design/row-21-invitations-the-card.png)
+![Calendar row 3. The card](images/design/row-21-invitations-the-card.png)
 
-### 22. Contacts
+### 4. Contacts (was row 22)
 
 Contacts in the sidebar lists everyone by name, under their letter, with the company and address,
 and a Colleague tag for addresses at your own domain. The letter groups A–D to U–Z jump through
@@ -354,24 +397,24 @@ rest. New contact and Edit take a name, a company, addresses and numbers. Keys: 
 people, `/` search, `n` a new contact, `e` edit. Notes on contacts and contacts gathered from mail
 are later; the Admin page is #105.
 
-![Canvas row 22. Contacts](images/design/row-22-contacts.png)
+![Calendar row 4. Contacts](images/design/row-22-contacts.png)
 
-![Canvas row 22. Search](images/design/row-22-contacts-search.png)
+![Calendar row 4. Search](images/design/row-22-contacts-search.png)
 
-![Canvas row 22. Contacts in dark](images/design/row-22-contacts-in-dark.png)
+![Calendar row 4. Contacts in dark](images/design/row-22-contacts-in-dark.png)
 
-![Canvas row 22. On a phone](images/design/row-22-contacts-on-a-phone.png)
+![Calendar row 4. On a phone](images/design/row-22-contacts-on-a-phone.png)
 
-![Canvas row 22. A contact on a phone](images/design/row-22-contacts-a-contact-on-a-phone.png)
+![Calendar row 4. A contact on a phone](images/design/row-22-contacts-a-contact-on-a-phone.png)
 
-### 24. Admin
+### 6. Admin page (was row 24)
 
 Admin sits in the sidebar above the account, for admins alone (`/auth/me` says `admin`); anyone else
 who opens `/admin` reads that only an admin can change this. The page loads as a chunk of its own.
 Booking links holds two switches (people may make a booking link, outside agents may book through
 the API) and two choices (the longest window and the shortest notice); every change saves at once.
 Signature for everyone holds the plain template, saved when the field loses focus, with a preview
-under the admin's own details and links to the full editor (`/admin/signature`, rows 8 and 17).
+under the admin's own details and links to the full editor (`/admin/signature`, Mail rows 8 and 17).
 Settings › Signature › Everyone moved here; its old address leads to this section.
 
 Calendar (#122) comes first and loads as a chunk of its own. Two choices set what colleagues see of
@@ -380,7 +423,7 @@ counts the people whose calendar has the setting now and those whose calendar is
 as many people as the mail server allows. Calendars shared with everyone each have a switch: off
 keeps a calendar for the admins. New shared calendar asks for a name and makes one that everyone
 reads. The rooms are listed as "Bookable by everyone" with their address. On an instance without the
-groups the section says to run `fluyo upgrade`. Two things differ from the canvas:
+groups the section says to run `fluyo upgrade`. Two things differ from the Calendar canvas:
 
 - **Rooms have no switch.** Rooms are made and shared in Stalwart, and Fluyo has no rights to take
   one away from everyone, so a switch would promise what it cannot do.
@@ -389,13 +432,13 @@ groups the section says to run `fluyo upgrade`. Two things differ from the canva
 
 As built:
 
-![Canvas row 24. Admin](images/design/row-24-admin.png)
+![Calendar row 6. Admin](images/design/row-24-admin.png)
 
-![Canvas row 24. Admin in dark](images/design/row-24-admin-in-dark.png)
+![Calendar row 6. Admin in dark](images/design/row-24-admin-in-dark.png)
 
-![Canvas row 24. Admin on a phone](images/design/row-24-admin-on-a-phone.png)
+![Calendar row 6. Admin on a phone](images/design/row-24-admin-on-a-phone.png)
 
-### 25. Offer times
+### 7. Offer times (was row 25)
 
 Offer times (the button under a new message, or ⌘⇧O) opens your week beside the message, with your
 own busy time and that of colleagues among the recipients. Drag in a free stretch to draw a time; a

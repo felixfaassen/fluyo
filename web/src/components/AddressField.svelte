@@ -5,7 +5,7 @@
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
 
-  // One address field of New message (row 5): the people added as chips, what is typed, and under it
+  // One address field of New message (Mail canvas row 5): the people added as chips, what is typed, and under it
   // the people mailed with who match. ↓ ↑ walk them, ↵ or tab adds one; a comma, ↵ or leaving the field
   // adds what was typed, marked when it is no mail address. Backspace in an empty field takes the last one out.
   let { id, label, list = $bindable(), bad = $bindable(), typed = $bindable(), people, taken, placeholder = "", end, onchange }: {

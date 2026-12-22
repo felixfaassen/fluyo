@@ -6,7 +6,7 @@
   import { announce, handle } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
 
-  // New contact and Edit (row 22): a name, the company, addresses and numbers, one per line.
+  // New contact and Edit (Calendar canvas row 4): a name, the company, addresses and numbers, one per line.
   let { contact = null, onclose, onsaved }: { contact?: Contact | null; onclose: () => void; onsaved: (c: Contact) => void } = $props();
 
   const was = untrack(() => contact);

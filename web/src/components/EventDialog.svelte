@@ -6,7 +6,7 @@
   import AddressField from "./AddressField.svelte";
   import Icon from "./Icon.svelte";
 
-  // New event and Edit, row 20 of the canvas: the title, the day and times, the people with whether
+  // New event and Edit, row 2 of the Calendar canvas: the title, the day and times, the people with whether
   // they are all free then, where, a description and Private. With people it sends invitations;
   // a new time on an event asks everyone again. Repeat, rooms and the video call come later.
   let { event = null, start, end, people: given = [], calendarName, onclose, onsaved }: {
