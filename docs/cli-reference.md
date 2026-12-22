@@ -1295,7 +1295,7 @@ Usage: fluyo serve [flags]
 
 Flags:
   -admins string
-    	comma-separated Stalwart account names (the login name) that may change the settings for everyone: the signature and the booking policy
+    	comma-separated Stalwart account names (the login name) that may change the settings for everyone: the signature, the booking policy and the calendar settings; deploy/install.sh makes the members of group calendars match it
   -calendars-group string
     	address of the Stalwart group of the admins, whose account holds the calendars shared with everyone (env FLUYO_CALENDARS_GROUP)
   -data string
