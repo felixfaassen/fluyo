@@ -105,13 +105,18 @@ type Config struct {
 	Bookings *Bookings
 	// Drive serves /dav/drive/ and /api/v1/drive/ (the drive spike, `fluyo serve --drive-dir`); nil serves neither.
 	Drive http.Handler
+	// Org names the organisation's groups deploy/install.sh makes (`fluyo serve --everyone-group`,
+	// --calendars-group); without them the calendar settings for everyone answer 409.
+	Org calendar.Org
 
-	follows *followTimes // New sets it: when list-stream last applied Follow, per person
+	follows  *followTimes // New sets it: when list-stream last applied Follow, per person
+	orgTimes *followTimes // New sets it: when a list read last tried to apply the calendar setting for everyone
 }
 
 // New builds the API. The OpenAPI document is served at /api/v1/openapi.json, liveness at /healthz.
 func New(c Config) (*http.ServeMux, huma.API) {
 	c.follows = &followTimes{at: map[string]time.Time{}}
+	c.orgTimes = &followTimes{at: map[string]time.Time{}}
 	cfg := huma.DefaultConfig("Fluyo API", "1.0.0")
 	cfg.Info.Description = "Mail for the Fluyo CLI, TUI, MCP server and web UI. " +
 		"Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains. " +
@@ -172,8 +177,9 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerOffers(api, c)
 	registerAdmin(api, c)
 	registerStyle(api, c)
+	registerOrg(api, c)
 	if c.Web != nil {
-		c.Web.Register(mux, c.isAdmin)
+		c.Web.Register(mux, c.isAdmin, c.signedIn)
 	}
 	if c.Drive != nil {
 		mux.Handle("/dav/drive/", c.Drive)
@@ -288,6 +294,7 @@ func register(api huma.API, c Config) {
 			updatesKey(ctx, c, x)
 		}
 		follow(ctx, c, x)
+		c.orgShare(ctx, false)
 		items, err := x.List(ctx, mail.Stream(in.Stream), in.page())
 		return list(ctx, items, err)
 	})
@@ -619,6 +626,12 @@ func apiErr(ctx context.Context, err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, calendar.ErrForbidden):
 		return huma.Error403Forbidden("not allowed: the calendar or address book is shared with you read-only")
+	case errors.Is(err, calendar.ErrNoGroup):
+		return huma.Error409Conflict("The organisation's groups are missing on the mail server. Run fluyo upgrade to make them again.")
+	case errors.Is(err, calendar.ErrNotEditor):
+		return huma.Error409Conflict("You are not in the group that edits the shared calendars. It follows the admins at the next fluyo upgrade.")
+	case errors.Is(err, calendar.ErrShareLimit):
+		return huma.Error409Conflict("The calendar is already shared with as many people as the mail server allows.")
 	case errors.Is(err, calendar.ErrScope):
 		// The token predates calendars and contacts; a new sign-in asks for them.
 		return huma.Error401Unauthorized("sign in again to use calendars and contacts")

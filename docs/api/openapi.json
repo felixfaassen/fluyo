@@ -554,6 +554,10 @@
             "description": "Name",
             "type": "string"
           },
+          "org": {
+            "description": "True for a calendar of the organisation, shared with everyone by the Fluyo admins",
+            "type": "boolean"
+          },
           "owner": {
             "description": "Whose calendar it is: the account's name, an address or a group",
             "type": "string"
@@ -691,6 +695,21 @@
         },
         "required": [
           "count"
+        ],
+        "type": "object"
+      },
+      "Create-shared-calendarRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Name, such as Office closures",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -875,7 +894,7 @@
             "type": "string"
           },
           "operation": {
-            "description": "OpenAPI operation id; create-scheduler-key when a first reminder created the account's scheduler key, return-remind when the scheduler brought a message back (targets: the old and the new message id); create-booking-key when turning the booking page on created its key; book-slot for a visitor's booking on the public page (actor: the host; agent: the agent as it named itself; targets: the event id once booked, the guest's address and the start); book-offer for a booking of a time offered in a mail (targets: the event id once booked, the offer's link, the guest's address and the start)",
+            "description": "OpenAPI operation id; create-scheduler-key when a first reminder created the account's scheduler key, return-remind when the scheduler brought a message back (targets: the old and the new message id); create-booking-key when turning the booking page on created its key; share-calendar-org when Fluyo applied the organisation's calendar setting to the person's default calendar (targets: details or busy; status 409 when the calendar was at the share limit); book-slot for a visitor's booking on the public page (actor: the host; agent: the agent as it named itself; targets: the event id once booked, the guest's address and the start); book-offer for a booking of a time offered in a mail (targets: the event id once booked, the offer's link, the guest's address and the start)",
             "type": "string"
           },
           "prev": {
@@ -1674,6 +1693,25 @@
             "description": "By start",
             "items": {
               "$ref": "#/components/schemas/Event"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "List-roomsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "By name",
+            "items": {
+              "$ref": "#/components/schemas/Room"
             },
             "type": [
               "array",
@@ -2494,6 +2532,57 @@
         ],
         "type": "object"
       },
+      "OrgSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "description": "People whose default calendar has the current setting. Fluyo applies it with each person's own sign-in, when they next sign in to or open the web app",
+            "format": "int64",
+            "type": "integer"
+          },
+          "atLimit": {
+            "description": "People whose calendar could not take it: it is already shared with as many people as the mail server allows (10)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "calendars": {
+            "description": "The organisation's calendars, by name",
+            "items": {
+              "$ref": "#/components/schemas/SharedCal"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "colleagues": {
+            "description": "What colleagues see of each other's default calendar. details: titles, times and places. busy: only free and busy, which every user on the instance sees anyway",
+            "enum": [
+              "details",
+              "busy"
+            ],
+            "type": "string"
+          },
+          "rooms": {
+            "description": "The rooms, made in Stalwart; everyone books one by inviting its address",
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "colleagues",
+          "applied",
+          "atLimit",
+          "calendars",
+          "rooms"
+        ],
+        "type": "object"
+      },
       "Outcome": {
         "additionalProperties": false,
         "properties": {
@@ -2856,6 +2945,33 @@
         ],
         "type": "object"
       },
+      "Room": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "description": "Description, as the admin set it in Stalwart",
+            "type": "string"
+          },
+          "email": {
+            "description": "Address to invite the room by",
+            "type": "string"
+          },
+          "id": {
+            "description": "The room's principal id",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "type": "object"
+      },
       "SavedDraft": {
         "additionalProperties": false,
         "properties": {
@@ -2970,6 +3086,36 @@
         ],
         "type": "object"
       },
+      "Set-admin-calendarRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "colleagues": {
+            "description": "details: titles, times and places. busy: only free and busy",
+            "enum": [
+              "details",
+              "busy"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "colleagues"
+        ],
+        "type": "object"
+      },
+      "Set-shared-calendarRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "shared": {
+            "description": "true: everyone reads it; false: only the admins",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shared"
+        ],
+        "type": "object"
+      },
       "Set-signature-templateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2981,6 +3127,29 @@
         },
         "required": [
           "template"
+        ],
+        "type": "object"
+      },
+      "SharedCal": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Calendar id, as list-calendars gives it",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name",
+            "type": "string"
+          },
+          "shared": {
+            "description": "true: everyone reads it; false: only the editors, the Fluyo admins",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "shared"
         ],
         "type": "object"
       },
@@ -3756,6 +3925,175 @@
         ]
       }
     },
+    "/api/v1/admin/calendar": {
+      "get": {
+        "description": "What colleagues see of each other's default calendar, how many people have that setting, the organisation's calendars and the rooms. Without a choice made, colleagues see only free and busy. Only the accounts fluyo serve names in --admins may; anyone else gets 403. Without the groups deploy/install.sh makes (fluyo upgrade), 409.",
+        "operationId": "get-admin-calendar",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The calendar settings for everyone (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "put": {
+        "description": "details shares each person's default calendar with the group of everyone: colleagues see titles, times and places. busy takes that share away: colleagues see only free and busy. Fluyo changes each calendar with the person's own sign-in, when they next sign in to or open the web app (an audit entry share-calendar-org in their log); a person's other shares stay, and anyone can still mark one event private. Yours changes at once. Only the accounts fluyo serve names in --admins may; anyone else gets 403. Without the groups deploy/install.sh makes (fluyo upgrade), 409.",
+        "operationId": "set-admin-calendar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Set-admin-calendarRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set what colleagues see of each other's calendars (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/calendar/shared": {
+      "post": {
+        "description": "Makes a calendar of the organisation, such as office closures or team holidays, in the account of the group calendars: everyone reads it in their calendar, only the Fluyo admins change it. Add its events like any other, with its id as the calendar of create-event. Only the accounts fluyo serve names in --admins may; anyone else gets 403. Without the groups deploy/install.sh makes (fluyo upgrade), 409.",
+        "operationId": "create-shared-calendar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Create-shared-calendarRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedCal"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a calendar everyone reads (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/calendar/shared/{id}": {
+      "patch": {
+        "description": "shared false keeps the calendar for the Fluyo admins only, such as board meetings; true lets everyone read it again. Only the accounts fluyo serve names in --admins may; anyone else gets 403. Without the groups deploy/install.sh makes (fluyo upgrade), 409.",
+        "operationId": "set-shared-calendar",
+        "parameters": [
+          {
+            "description": "Calendar id, as get-admin-calendar gives it",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Calendar id, as get-admin-calendar gives it",
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Set-shared-calendarRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedCal"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Share an organisation calendar with everyone, or stop (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/agents": {
       "get": {
         "operationId": "list-agents",
@@ -4321,6 +4659,7 @@
     },
     "/api/v1/calendar/calendars": {
       "get": {
+        "description": "Your own calendars, a colleague's they shared with you, and the organisation's calendars everyone reads (org). The accounts of the organisation's groups are left out: their own calendars are no one's.",
         "operationId": "list-calendars",
         "responses": {
           "200": {
@@ -4805,6 +5144,38 @@
         "summary": "Read an offer of times you made",
         "tags": [
           "Booking"
+        ]
+      }
+    },
+    "/api/v1/calendar/rooms": {
+      "get": {
+        "description": "Every room on this instance, by name. Book one by inviting its address to an event (create-event or update-event addAttendees): the room accepts a free time and declines a clash by itself, and the answer shows on the event. Its busy time comes from find-free-time with its address. Rooms are made by the administrator in Stalwart.",
+        "operationId": "list-rooms",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List-roomsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the rooms you can book",
+        "tags": [
+          "Calendar"
         ]
       }
     },

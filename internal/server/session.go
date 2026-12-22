@@ -112,13 +112,14 @@ func (w *Web) setCookie(rw http.ResponseWriter, name, value, path string, maxAge
 	})
 }
 
-// Register adds the /auth routes to mux; admin says whether a person is a Fluyo admin, for /auth/me.
-func (w *Web) Register(mux *http.ServeMux, admin func(user string) bool) {
+// Register adds the /auth routes to mux; admin says whether a person is a Fluyo admin, for /auth/me;
+// signedIn, when set, runs after each sign-in with the new token, off the request.
+func (w *Web) Register(mux *http.ServeMux, admin func(user string) bool, signedIn func(ctx context.Context, token, user string)) {
 	if w.sessions == nil {
 		w.pending, w.sessions = map[string]pendingLogin{}, map[string]*session{}
 	}
 	mux.HandleFunc("GET /auth/login", w.login)
-	mux.HandleFunc("GET /auth/callback", w.callback)
+	mux.HandleFunc("GET /auth/callback", func(rw http.ResponseWriter, r *http.Request) { w.callback(rw, r, signedIn) })
 	mux.HandleFunc("POST /auth/logout", w.logout)
 	mux.HandleFunc("GET /auth/me", func(rw http.ResponseWriter, r *http.Request) { w.me(rw, r, admin) })
 }
@@ -146,7 +147,7 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 	http.Redirect(rw, r, oc.AuthURL(w.redirect(), state, base64.RawURLEncoding.EncodeToString(sum[:])), http.StatusFound)
 }
 
-func (w *Web) callback(rw http.ResponseWriter, r *http.Request) {
+func (w *Web) callback(rw http.ResponseWriter, r *http.Request, signedIn func(ctx context.Context, token, user string)) {
 	fail := func(reason string, err error) {
 		slog.Warn("web login failed", "reason", reason, "err", err)
 		http.Redirect(rw, r, "/login?error="+reason, http.StatusFound)
@@ -197,6 +198,9 @@ func (w *Web) callback(rw http.ResponseWriter, r *http.Request) {
 	w.sessions[sid] = &session{user: id.User, tok: tok, used: now}
 	w.mu.Unlock()
 	w.setCookie(rw, sessionCookie, sid, "/", 0, http.SameSiteStrictMode)
+	if signedIn != nil {
+		go signedIn(context.WithoutCancel(r.Context()), tok.AccessToken, id.User)
+	}
 	http.Redirect(rw, r, "/", http.StatusFound)
 }
 

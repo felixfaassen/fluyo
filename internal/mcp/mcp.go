@@ -183,6 +183,21 @@ var tools = []tool{
 	{name: "set_booking_policy", ops: []string{"set-admin-booking"}, desc: "Change the booking policy for everyone in the user's " +
 		"organisation; it applies at once to every booking page and offer of times. It replaces the whole policy, so read booking_policy " +
 		"first and send it back with only what the user asked to change. Only an admin may, and only when the user asked for it."},
+	{name: "list_rooms", ops: []string{"list-rooms"}, readOnly: true, desc: "List the rooms the user can book, by name, with their " +
+		"addresses. Book a room by inviting its address with create_event or update_event: the room accepts a free time and declines a " +
+		"clash by itself, and its answer shows on the event. find_free_time with its address shows when it is free."},
+	{name: "org_calendar", ops: []string{"get-admin-calendar"}, readOnly: true, desc: "Read the calendar settings for everyone in the " +
+		"user's organisation: what colleagues see of each other's default calendar (details or busy), how many people have that " +
+		"setting and how many are at the share limit, the organisation's calendars and the rooms. Only an admin may; for anyone else it fails."},
+	{name: "set_org_calendar", ops: []string{"set-admin-calendar"}, desc: "Set what colleagues in the user's organisation see of each " +
+		"other's default calendar: details (titles, times and places) or busy (only free and busy). Each person's calendar follows when " +
+		"they next open the web app. Only an admin may, and only when the user asked for it."},
+	{name: "create_shared_calendar", ops: []string{"create-shared-calendar"}, desc: "Make a calendar of the organisation that everyone " +
+		"reads and only the admins change, such as office closures or team holidays. Add events to it with create_event and its id as " +
+		"calendar. Only an admin may, and only when the user asked for it."},
+	{name: "share_org_calendar", ops: []string{"set-shared-calendar"}, desc: "Share one of the organisation's calendars with everyone " +
+		"(shared true), or keep it for the admins only (shared false). Take the id from org_calendar. Only an admin may, and only when " +
+		"the user asked for it."},
 	{name: "booking_page_style", ops: []string{"get-settings-booking-style"}, readOnly: true, desc: "Read the user's own style sheet for " +
 		"their booking page and offers of times, whether their organisation lets them add one, the organisation's sheet it goes on top of, " +
 		"and the outside domains pictures and fonts may come from."},

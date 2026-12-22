@@ -40,8 +40,9 @@ const DefaultTimeZone = "Europe/Amsterdam"
 
 // Calendar is one user's calendars and contacts.
 type Calendar struct {
-	c  *jmap.Client
-	me []string // the user's calendar addresses, lower case; the first is the default
+	c   *jmap.Client
+	me  []string // the user's calendar addresses, lower case; the first is the default
+	org Org      // the organisation's groups, whose accounts the lists leave out (Hiding)
 }
 
 // New wraps a JMAP client bound to one user's access token.
@@ -56,6 +57,7 @@ type Cal struct {
 	Mine     bool   `json:"mine" doc:"True for your own calendars"`
 	Default  bool   `json:"default,omitempty" doc:"True for the calendar a new event goes to"`
 	ReadOnly bool   `json:"readOnly" doc:"True when you may read the calendar but not change its events"`
+	Org      bool   `json:"org,omitempty" doc:"True for a calendar of the organisation, shared with everyone by the Fluyo admins"`
 }
 
 // Attendee is one participant of an event.
@@ -243,7 +245,8 @@ func (c *Calendar) Me(ctx context.Context) ([]string, error) {
 	return me, nil
 }
 
-// calAccounts lists the session's accounts with calendars: the user's own first.
+// calAccounts lists the session's accounts with calendars: the user's own first. The everyone
+// group's account is left out: every member holds it in their session, with full rights.
 func (c *Calendar) calAccounts(ctx context.Context) ([]string, map[string]jmap.Account, error) {
 	all, err := c.c.Accounts(ctx)
 	if err != nil {
@@ -251,6 +254,9 @@ func (c *Calendar) calAccounts(ctx context.Context) ([]string, map[string]jmap.A
 	}
 	var ids []string
 	for id, a := range all {
+		if c.org.Everyone != "" && strings.EqualFold(a.Name, c.org.Everyone) {
+			continue
+		}
 		if _, ok := a.Capabilities["urn:ietf:params:jmap:calendars"]; ok && id != c.c.AccountID() {
 			ids = append(ids, id)
 		}
@@ -264,7 +270,8 @@ func (c *Calendar) calAccounts(ctx context.Context) ([]string, map[string]jmap.A
 
 // --- calendars ---
 
-// Calendars lists the user's own calendars and those shared with them.
+// Calendars lists the user's own calendars and those shared with them. In the calendars group's
+// account only the organisation's calendars count: the group's own default calendar is left out.
 func (c *Calendar) Calendars(ctx context.Context) ([]Cal, error) {
 	ids, accts, err := c.calAccounts(ctx)
 	if err != nil {
@@ -292,10 +299,14 @@ func (c *Calendar) Calendars(ctx context.Context) ([]Cal, error) {
 			} `json:"list"`
 		}
 		_ = json.Unmarshal(res[i], &g)
+		org := c.org.Calendars != "" && strings.EqualFold(accts[a].Name, c.org.Calendars)
 		for _, x := range g.List {
+			if org && x.IsDefault {
+				continue
+			}
 			out = append(out, Cal{
 				ID: c.join(a, x.ID), Name: x.Name, Color: x.Color, Owner: accts[a].Name, Mine: a == c.c.AccountID(),
-				Default: x.IsDefault && a == c.c.AccountID(), ReadOnly: !x.MyRights.MayWriteAll,
+				Default: x.IsDefault && a == c.c.AccountID(), ReadOnly: !x.MyRights.MayWriteAll, Org: org,
 			})
 		}
 	}

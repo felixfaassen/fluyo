@@ -32,10 +32,18 @@ export interface Server {
   meetings: Meeting[];
   responses: { who: Who; id: string; status: string }[];
   ics: string;
+  /** The organisation's calendar settings are on: a calendar shared with everyone, and a room. */
+  org: boolean;
+  /** Events in the organisation's calendar "Office closures". */
+  closures: { id: string; title: string; start: string; end: string }[];
+  /** When the room is booked. */
+  roomBusy: { start: string; end: string }[];
 }
 
+export const room = { id: "r1", name: "Room Maas", email: "maas@bakker.test" };
+
 export function server(): Server {
-  return { who: "noor", meetings: [], responses: [], ics: "" };
+  return { who: "noor", meetings: [], responses: [], ics: "", org: false, closures: [], roomBusy: [] };
 }
 
 const has = (m: Meeting, w: Who) => m.organizer === w || m.attendees.some((a) => a.who === w);
@@ -87,8 +95,9 @@ export async function stub(page: Page, s: Server) {
         w === s.who
           ? { id: "cal", name: people[w].name, owner: people[w].email, mine: true, readOnly: false, default: true }
           : { id: `${w}.cal`, name: people[w].name, owner: people[w].email, mine: false, readOnly: true },
-      ),
+      ).concat(s.org ? [{ id: "cals.office", name: "Office closures", owner: "calendars@bakker.test", mine: false, readOnly: true, org: true } as never] : []),
     }));
+  await page.route("**/api/v1/calendar/rooms", (r) => json(r, { items: s.org ? [room] : [] }));
   // The invitations who has not answered: meetings organised by someone else, still needs-action. The
   // tests' meetings all lie ahead of the page's clock; the server leaves out those that ended.
   await page.route("**/api/v1/calendar/invitations/count", (r) =>
@@ -101,6 +110,8 @@ export async function stub(page: Page, s: Server) {
     const items = s.meetings
       .filter((m) => new Date(m.start) < before && new Date(m.end) > after)
       .flatMap((m) => (Object.keys(people) as Who[]).filter((w) => has(m, w)).map((w) => view(m, w, s.who)))
+      .concat(s.org ? s.closures.filter((c) => new Date(c.start) < before && new Date(c.end) > after)
+        .map((c) => ({ ...c, id: `cals.${c.id}`, calendarIds: ["cals.office"], privacy: "public" }) as never) : [])
       .sort((a, b) => a.start.localeCompare(b.start));
     return json(r, { items });
   });
@@ -166,7 +177,8 @@ export async function stub(page: Page, s: Server) {
       if (en > st && [1, 2, 3, 4, 5].includes(d.getDay())) slots.push({ start: st.toISOString(), end: en.toISOString() });
     }
     const busy = (w: Who) => s.meetings.filter((m) => has(m, w)).map((m) => ({ start: m.start, end: m.end, ...(m.privacy === "private" && w !== s.who ? {} : { title: m.title }) }));
-    const asked: Who[] = [s.who, ...(b.people as string[]).map((e) => whoOf(e) as Who)];
-    return json(r, { slots, people: asked.map((w) => ({ email: people[w].email, busy: busy(w) })) });
+    const rooms = (b.people as string[]).filter((e) => e === room.email);
+    const asked: Who[] = [s.who, ...(b.people as string[]).filter((e) => e !== room.email).map((e) => whoOf(e) as Who)];
+    return json(r, { slots, people: [...asked.map((w) => ({ email: people[w].email, busy: busy(w) })), ...rooms.map((e) => ({ email: e, busy: s.roomBusy }))] });
   });
 }

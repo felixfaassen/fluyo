@@ -18,13 +18,13 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--drive-dir DIR --drive-folders F=G]  run the Fluyo API, MCP server and web app
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR --drive-folders F=G]  run the Fluyo API, MCP server and web app
   drive mount|token             the drive prototype: mount it with rclone; see fluyo drive --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
   signature show|fields set     your signature, and your own fields in it; see fluyo signature --help
-  admin booking|signature show|set  the booking policy and the signature for everyone (admins only); see fluyo admin --help
+  admin booking|calendar|signature  the booking policy, the calendar settings and the signature for everyone (admins only); see fluyo admin --help
   tui [--api URL]               triage mail from the keyboard in a terminal UI
 ```
 
@@ -660,6 +660,7 @@ Verbs:
   respond      answer an invitation; the organizer gets the answer
   invitations  how many invitations you have not answered yet, among your next 500 events; list shows them, respond answers one
   free         when you and these colleagues are all free, from everyone's busy time in one request
+  rooms        the rooms you can book; invite a room's address to an event and it accepts a free time or declines a clash by itself
 
 Every verb takes --json and --api <url>. `fluyo calendar <verb> --help` shows its flags.
 ```
@@ -862,6 +863,23 @@ Flags:
     	IANA time zone the times are in, such as Europe/Amsterdam (default: this machine's)
   -weekends
     	Saturday and Sunday count too
+```
+
+## fluyo calendar rooms
+
+```
+Usage: fluyo calendar rooms 
+
+the rooms you can book; invite a room's address to an event and it accepts a free time or declines a clash by itself.
+
+Example:
+  fluyo calendar rooms
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
 ```
 
 ## fluyo contacts
@@ -1277,13 +1295,17 @@ Usage: fluyo serve [flags]
 
 Flags:
   -admins string
-    	comma-separated Stalwart account names (the login name) that may change the settings for everyone: the signature and the booking policy
+    	comma-separated Stalwart account names (the login name) that may change the settings for everyone: the signature, the booking policy and the calendar settings; deploy/install.sh makes the members of group calendars match it
+  -calendars-group string
+    	address of the Stalwart group of the admins, whose account holds the calendars shared with everyone (env FLUYO_CALENDARS_GROUP)
   -data string
     	directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)
   -drive-dir string
     	directory of the drive prototype, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)
   -drive-folders string
     	the drive's top-level folders and the Stalwart group that opens each, e.g. Team=team,Board=board (env FLUYO_DRIVE_FOLDERS)
+  -everyone-group string
+    	address of the Stalwart group of every person, which deploy/install.sh makes; with --calendars-group it turns on the calendar settings for everyone (env FLUYO_EVERYONE_GROUP)
   -listen string
     	address to listen on (default "127.0.0.1:8080")
   -mcp string
@@ -1457,6 +1479,7 @@ Settings for everyone; only the accounts fluyo serve names in --admins may read 
 
 Areas:
   booking show|set                    the booking policy every booking link keeps to; see fluyo admin booking --help
+  calendar show|set|new|share         what colleagues see of each other's calendars, and the calendars everyone shares; see fluyo admin calendar --help
   signature show|set                  the signature for everyone, below
 
 The signature for everyone: plain text with {name}, {role}, {phone} and {email}, filled from each
@@ -1568,6 +1591,88 @@ Flags:
     	print the API's JSON
   -people string
     	true: people may add their own style sheet on top; false: theirs are kept but not served
+```
+
+## fluyo admin calendar
+
+```
+Usage: fluyo admin calendar <verb> [flags]
+
+Verbs:
+  show   what colleagues see of each other's calendars, how many people have that setting, the organisation's calendars and the rooms
+  set    what colleagues see of each other's default calendar: details (titles, times and places) or busy (only free and busy); each calendar follows when its owner next opens the web app
+  new    make a calendar everyone reads and only the admins change, such as office closures
+  share  share an organisation calendar with everyone, or keep it for the admins only
+
+Every verb takes --json and --api <url>. `fluyo admin calendar <verb> --help` shows its flags.
+```
+
+## fluyo admin calendar show
+
+```
+Usage: fluyo admin calendar show 
+
+what colleagues see of each other's calendars, how many people have that setting, the organisation's calendars and the rooms.
+
+Example:
+  fluyo admin calendar show
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin calendar set
+
+```
+Usage: fluyo admin calendar set details|busy
+
+what colleagues see of each other's default calendar: details (titles, times and places) or busy (only free and busy); each calendar follows when its owner next opens the web app.
+
+Example:
+  fluyo admin calendar set details
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin calendar new
+
+```
+Usage: fluyo admin calendar new <name>
+
+make a calendar everyone reads and only the admins change, such as office closures.
+
+Example:
+  fluyo admin calendar new "Office closures"
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin calendar share
+
+```
+Usage: fluyo admin calendar share <id> on|off
+
+share an organisation calendar with everyone, or keep it for the admins only.
+
+Example:
+  fluyo admin calendar share k.b off
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
 ```
 
 ## fluyo tui

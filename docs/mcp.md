@@ -545,6 +545,43 @@ makes changes. Change the booking policy for everyone in the user's organisation
 | `minNoticeMinutes` | integer | yes | minimum 0; maximum 43200 | Shortest notice: no booking starts sooner than this many minutes from now |
 | `outsideAgents` | boolean | yes |  | Outside agents may book through the API (book-slot and book-offer with agent); off: such a booking answers 403 |
 
+## list_rooms
+
+read-only. List the rooms the user can book, by name, with their addresses. Book a room by inviting its address with create_event or update_event: the room accepts a free time and declines a clash by itself, and its answer shows on the event. find_free_time with its address shows when it is free.
+
+No arguments.
+
+## org_calendar
+
+read-only. Read the calendar settings for everyone in the user's organisation: what colleagues see of each other's default calendar (details or busy), how many people have that setting and how many are at the share limit, the organisation's calendars and the rooms. Only an admin may; for anyone else it fails.
+
+No arguments.
+
+## set_org_calendar
+
+makes changes. Set what colleagues in the user's organisation see of each other's default calendar: details (titles, times and places) or busy (only free and busy). Each person's calendar follows when they next open the web app. Only an admin may, and only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `colleagues` | string | yes | `details`, `busy` | details: titles, times and places. busy: only free and busy |
+
+## create_shared_calendar
+
+makes changes. Make a calendar of the organisation that everyone reads and only the admins change, such as office closures or team holidays. Add events to it with create_event and its id as calendar. Only an admin may, and only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | minLength 1; maxLength 255 | Name, such as Office closures |
+
+## share_org_calendar
+
+makes changes. Share one of the organisation's calendars with everyone (shared true), or keep it for the admins only (shared false). Take the id from org_calendar. Only an admin may, and only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | maxLength 512 | Calendar id, as get-admin-calendar gives it |
+| `shared` | boolean | yes |  | true: everyone reads it; false: only the admins |
+
 ## booking_page_style
 
 read-only. Read the user's own style sheet for their booking page and offers of times, whether their organisation lets them add one, the organisation's sheet it goes on top of, and the outside domains pictures and fonts may come from.

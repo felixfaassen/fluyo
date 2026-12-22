@@ -1,15 +1,44 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import type { Policy } from "../src/lib/api";
+import type { OrgCalendar, Policy } from "../src/lib/api";
 import { renderSignature } from "../src/lib/signature";
 
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-// A stubbed server for the Admin page: the booking policy and the signature template, both refused
-// (403) to anyone but an admin, as the API does.
-async function stub(page: Page, admin: boolean) {
+// A stubbed server for the Admin page: the calendar settings, the booking policy and the signature
+// template, all refused (403) to anyone but an admin, as the API does. groups: false is an instance
+// whose install made no groups yet (409).
+async function stub(page: Page, admin: boolean, groups = true) {
   const policy: Policy = { allowed: true, maxAheadDays: 56, minNoticeMinutes: 0, outsideAgents: true };
-  const st = { template: "{name}\n{role}, Bakker Advies", policies: [] as Policy[] };
+  const st = { template: "{name}\n{role}, Bakker Advies", policies: [] as Policy[], colleagues: [] as string[], made: [] as string[], shared: [] as { id: string; shared: boolean }[] };
+  const org: OrgCalendar = {
+    colleagues: "details", applied: 6, atLimit: 1,
+    calendars: [{ id: "cal1.a", name: "Office closures", shared: true }, { id: "cal1.b", name: "Board meetings", shared: false }],
+    rooms: [{ id: "r1", name: "Room Maas", email: "maas@x.test" }],
+  };
+  await page.route("**/api/v1/admin/calendar**", (r) => {
+    if (!admin) return json(r, { detail: "only a Fluyo admin" }, 403);
+    if (!groups) return json(r, { detail: "this instance has no groups for everyone yet" }, 409);
+    const req = r.request();
+    if (req.method() === "PUT") {
+      org.colleagues = req.postDataJSON().colleagues;
+      st.colleagues.push(org.colleagues);
+      org.applied = 1;
+    } else if (req.method() === "POST") {
+      const c = { id: `cal1.n${st.made.length}`, name: req.postDataJSON().name, shared: true };
+      st.made.push(c.name);
+      org.calendars = [...(org.calendars ?? []), c];
+      return json(r, c, 201);
+    } else if (req.method() === "PATCH") {
+      const id = decodeURIComponent(new URL(req.url()).pathname.split("/").at(-1) ?? "");
+      const c = org.calendars?.find((x) => x.id === id);
+      if (!c) return json(r, { detail: "not found" }, 404);
+      c.shared = req.postDataJSON().shared;
+      st.shared.push({ id, shared: c.shared });
+      return json(r, c);
+    }
+    return json(r, org);
+  });
   const sig = () => ({
     template: st.template, name: "", role: "Adviseur mobiliteit", phone: "", accountName: "Noor Bakker", email: "noor@x.test", booking: "",
     signature: renderSignature(st.template, { name: "Noor Bakker", role: "Adviseur mobiliteit", phone: "", email: "noor@x.test" }),
@@ -41,8 +70,6 @@ test("an admin opens Admin from the sidebar and changes each setting for everyon
   await page.getByRole("navigation", { name: "Mail" }).getByRole("link", { name: "Admin" }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "Admin", exact: true })).toBeVisible();
-  // The calendar settings wait for their own issue: no controls for them yet.
-  await expect(page.getByRole("heading", { name: "Calendar" })).toHaveCount(0);
 
   await page.getByRole("switch", { name: "People may make a booking link" }).click();
   await expect.poll(() => st.policies.at(-1)?.allowed).toBe(false);
@@ -83,4 +110,43 @@ test("a person who is not an admin sees no Admin page", async ({ page }) => {
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Only an admin can change this" })).toBeVisible();
   await expect(page.getByRole("switch")).toHaveCount(0);
+});
+
+test("an admin sets what colleagues see, and makes and switches the calendars shared with everyone", async ({ page }) => {
+  const st = await stub(page, true);
+  await page.goto("/admin");
+  await page.getByRole("navigation", { name: "On this page" }).getByRole("link", { name: "Calendar" }).click();
+  await expect(page).toHaveURL(/\/admin#adm-cal$/);
+  const cal = page.getByTestId("org-calendar");
+  await expect(cal.getByRole("heading", { name: "Calendar" })).toBeVisible();
+  await expect(cal.getByRole("radio", { name: /Titles, times and places/ })).toBeChecked();
+  await expect(page.getByTestId("org-calendar-counts")).toContainText("6 people have this setting now.");
+  await expect(page.getByTestId("org-calendar-counts")).toContainText("1 person already shares their calendar with as many people as the mail server allows");
+
+  await cal.getByRole("radio", { name: /Only free and busy/ }).check();
+  await expect.poll(() => st.colleagues).toEqual(["busy"]);
+  await expect(page.getByTestId("org-calendar-counts")).toContainText("1 person has this setting now.");
+
+  await expect(cal.getByRole("switch", { name: "Office closures" })).toHaveAttribute("aria-checked", "true");
+  await cal.getByRole("switch", { name: "Board meetings" }).click();
+  await expect.poll(() => st.shared).toEqual([{ id: "cal1.b", shared: true }]);
+  await expect(cal.getByRole("switch", { name: "Board meetings" })).toHaveAttribute("aria-checked", "true");
+  // Rooms are made in the mail server: listed, with no switch.
+  await expect(cal.getByTestId("room")).toContainText("Room Maas");
+  await expect(cal.getByRole("switch", { name: "Room Maas" })).toHaveCount(0);
+
+  await cal.getByRole("button", { name: "New shared calendar" }).click();
+  await cal.getByLabel("Name").fill("Team holidays");
+  await cal.getByRole("button", { name: "Share with everyone" }).click();
+  await expect.poll(() => st.made).toEqual(["Team holidays"]);
+  await expect(cal.getByRole("switch", { name: "Team holidays" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("status").filter({ hasText: "Team holidays is shared with everyone." })).toBeVisible();
+});
+
+test("on an instance without the groups the calendar section says how to add them", async ({ page }) => {
+  await stub(page, true, false);
+  await page.goto("/admin");
+  await expect(page.getByTestId("org-calendar-off")).toContainText("fluyo upgrade");
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "People may make a booking link" })).toBeVisible();
 });

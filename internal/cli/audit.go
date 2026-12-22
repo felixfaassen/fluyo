@@ -21,7 +21,7 @@ import (
 )
 
 // serveConfig opens the audit log and the grants in data, the config directory when empty.
-func (a *app) serveConfig(server, data string) (apiserver.Config, error) {
+func (a *app) serveConfig(server, data string, org calendar.Org) (apiserver.Config, error) {
 	if data == "" {
 		p, err := config.Path()
 		if err != nil {
@@ -64,9 +64,9 @@ func (a *app) serveConfig(server, data string) (apiserver.Config, error) {
 			return mail.New(&jmap.Client{HTTP: a.http, Server: server, Token: tok}).WithStories(stories)
 		},
 		Calendar: func(tok string) apiserver.Calendar {
-			return calendar.New(&jmap.Client{HTTP: a.http, Server: server, Token: tok})
+			return calendar.New(&jmap.Client{HTTP: a.http, Server: server, Token: tok}).Hiding(org)
 		},
-		Who: who, Log: log, Grants: grants,
+		Org: org, Who: who, Log: log, Grants: grants,
 	}, nil
 }
 

@@ -9,15 +9,20 @@ package calendar_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/felixfaassen/fluyo/internal/calendar"
 	"github.com/felixfaassen/fluyo/internal/jmap"
+	"github.com/felixfaassen/fluyo/internal/mail"
 )
 
 // fresh is u's calendar on a new session, so accounts shared or joined since sign-in show.
@@ -102,7 +107,9 @@ func call(t *testing.T, hc *http.Client, u user, inv jmap.Invocation) json.RawMe
 
 // TestOrgCalendarContract: a default shared with a group by its owner, read by a member who joins
 // later; a group-owned calendar that members read and cannot change; a room that accepts a free
-// time and declines a clash.
+// time and declines a clash. Then the groups deploy/install.sh made: both exist and refuse mail, a
+// member's Fluyo mail leaves from their own address, and Fluyo's own calls share a default
+// calendar, make a calendar everyone reads, list the rooms and hide the group accounts.
 func TestOrgCalendarContract(t *testing.T) {
 	ctx := context.Background()
 	hc := httpClient(t)
@@ -312,4 +319,222 @@ func TestOrgCalendarContract(t *testing.T) {
 		t.Fatalf("the room answers a clash with %q", st)
 	}
 	t.Log("OK a room accepts a free time and declines a clash by itself")
+
+	installGroups(t, ctx, hc, admin, tag, b, adm, roomAddr)
+}
+
+// installGroups checks the groups deploy/install.sh made (docs/deploy.md, "Groups for everyone")
+// and Fluyo's calls on them. b and adm are users of the test; they join the install's groups by
+// patch, as the install does, and leave them when they are destroyed.
+func installGroups(t *testing.T, ctx context.Context, hc *http.Client, admin, tag string, b, adm user, roomAddr string) {
+	t.Helper()
+	out, err := exec.Command("kubectl", "--context", kubeContext, "-n", "fluyo", "get", "secret", "fluyo-groups",
+		"-o", "jsonpath={.data.everyone}").Output()
+	if err != nil {
+		t.Fatalf("reading Secret fluyo-groups: %v", err)
+	}
+	name, err := base64.StdEncoding.DecodeString(string(out))
+	if err != nil || !strings.HasPrefix(string(name), "everyone-") || len(name) < len("everyone-")+16 {
+		t.Fatalf("Secret fluyo-groups names %q, want everyone-<16 hex>", name)
+	}
+	org := calendar.Org{Everyone: string(name) + "@" + domain, Calendars: "calendars@" + domain}
+	var all struct {
+		List []struct {
+			ID             string          `json:"id"`
+			Type           string          `json:"@type"`
+			Name           string          `json:"name"`
+			MemberGroupIDs map[string]bool `json:"memberGroupIds"`
+			Permissions    struct {
+				Disabled map[string]bool `json:"disabledPermissions"`
+			} `json:"permissions"`
+		} `json:"list"`
+	}
+	adminCall(t, hc, admin, `["x:Account/get",{},"0"]`, &all)
+	ids := map[string]string{}
+	for _, x := range all.List {
+		ids[x.Name] = x.ID
+		if x.Name == string(name) || x.Name == "calendars" {
+			if x.Type != "Group" || !x.Permissions.Disabled["emailReceive"] || !x.Permissions.Disabled["emailSend"] {
+				t.Fatalf("%s: type %q, disabled %v; want a group that takes no mail", x.Name, x.Type, x.Permissions.Disabled)
+			}
+		}
+	}
+	everyone, calendars := ids[string(name)], ids["calendars"]
+	if everyone == "" || calendars == "" {
+		t.Fatalf("the install's groups: everyone %q, calendars %q", everyone, calendars)
+	}
+	for _, x := range all.List {
+		if (x.Name == "admin" || x.Name == "smoke") && x.MemberGroupIDs[everyone] {
+			t.Fatalf("%s is in the group of everyone", x.Name)
+		}
+	}
+	t.Log("OK the install made both groups, with their mail off, and left admin and smoke out")
+
+	// Ten groups to share z's calendar with, for the share limit below; made before z, so they are
+	// removed after z.
+	var others []string
+	dom := domainID(t, hc, admin)
+	for i := range 10 {
+		others = append(others, newPrincipal(t, hc, admin, map[string]any{"@type": "Group", "name": fmt.Sprintf("orgct-%s-fill%d", tag, i), "domainId": dom}))
+	}
+
+	// A person who joins before any mail call sends from their own address, not the group's.
+	z := newUser(t, hc, admin, "orgct-"+tag+"-z", true)
+	zID := accountID(t, hc, z)
+	joinGroup(t, hc, admin, zID, everyone)
+	joinGroup(t, hc, admin, accountID(t, hc, b), everyone)
+	joinGroup(t, hc, admin, accountID(t, hc, adm), everyone)
+	joinGroup(t, hc, admin, accountID(t, hc, adm), calendars)
+	zm := mail.New(&jmap.Client{HTTP: hc, Server: base, Token: z.jc.Token})
+	bm := mail.New(&jmap.Client{HTTP: hc, Server: base, Token: b.jc.Token})
+	subject := "Org from " + tag
+	if _, err := zm.Send(ctx, mail.Draft{To: []jmap.Address{{Email: b.addr}}, Subject: subject, Text: "From check"}); err != nil {
+		t.Fatalf("Send as a new member: %v", err)
+	}
+	retry(t, "the new member's message arrives", func() error {
+		res, err := bm.Search(ctx, mail.Query{Text: "Org from " + tag}, mail.Page{Limit: 5})
+		if err != nil || len(res) == 0 {
+			return fmt.Errorf("not there (%w)", err)
+		}
+		msg, err := bm.Read(ctx, res[0].ID)
+		if err != nil {
+			return err
+		}
+		if len(msg.From) != 1 || !strings.EqualFold(msg.From[0].Email, z.addr) {
+			t.Fatalf("From %+v, want %s", msg.From, z.addr)
+		}
+		return nil
+	})
+	t.Log("OK a new member of the group sends through Fluyo from their own address")
+
+	// Mail to the group is refused; the sender gets a bounce.
+	if _, err := zm.Send(ctx, mail.Draft{To: []jmap.Address{{Email: org.Everyone}}, Subject: "To everyone " + tag, Text: "x"}); err != nil {
+		t.Fatalf("Send to the group: %v", err)
+	}
+	retry(t, "the bounce of mail to the group arrives", func() error {
+		var q struct{ IDs []string }
+		_ = json.Unmarshal(call(t, hc, z, jmap.Invocation{"Email/query", map[string]any{"accountId": zID,
+			"filter": map[string]any{"subject": "Failed to deliver"}}, "0"}), &q)
+		if len(q.IDs) == 0 {
+			return fmt.Errorf("no bounce yet")
+		}
+		return nil
+	})
+	t.Log("OK mail to the group is refused and bounces")
+
+	// What colleagues see, with Fluyo's own call: the group is found by address, the entry patched.
+	zc := calendar.New(&jmap.Client{HTTP: hc, Server: base, Token: z.jc.Token}).Hiding(org)
+	ams, _ := time.LoadLocation("Europe/Amsterdam")
+	day := time.Now().In(ams).AddDate(0, 0, 9)
+	start := time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, ams)
+	title := "Org z " + tag
+	if _, err := zc.Create(ctx, calendar.NewEvent{Title: title, Start: start, End: start.Add(time.Hour), Location: "Room Maas"}); err != nil {
+		t.Fatal(err)
+	}
+	reads := func() bool {
+		bc, _ := fresh(hc, b)
+		l, err := bc.Events(ctx, start.Add(-time.Hour), start.Add(2*time.Hour), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range l {
+			if e.Title == title {
+				return true
+			}
+		}
+		return false
+	}
+	if err := zc.ShareDefault(ctx, true); err != nil {
+		t.Fatalf("ShareDefault details: %v", err)
+	}
+	if !reads() {
+		t.Fatal("a colleague does not read the title after ShareDefault details")
+	}
+	if err := zc.ShareDefault(ctx, false); err != nil {
+		t.Fatalf("ShareDefault busy: %v", err)
+	}
+	if reads() {
+		t.Fatal("a colleague still reads the title after ShareDefault busy")
+	}
+	t.Log("OK ShareDefault shares the default calendar with the install's group and takes it away")
+
+	// The group accounts stay out of the lists.
+	zc, _ = fresh(hc, z)
+	cals, err := zc.Hiding(org).Calendars(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range cals {
+		if strings.EqualFold(x.Owner, org.Everyone) || strings.EqualFold(x.Owner, org.Calendars) && !x.Org {
+			t.Fatalf("Calendars lists %+v", x)
+		}
+	}
+	t.Log("OK the group accounts stay out of the calendar list")
+
+	// A calendar everyone reads, made by an admin in the calendars group's account.
+	ac := calendar.New(&jmap.Client{HTTP: hc, Server: base, Token: adm.jc.Token}).Hiding(org)
+	oc, err := ac.CreateShared(ctx, "Office closures "+tag)
+	if err != nil {
+		t.Fatalf("CreateShared: %v", err)
+	}
+	t.Cleanup(func() {
+		acct, local, _ := strings.Cut(oc.ID, ".")
+		_ = call(t, hc, adm, jmap.Invocation{"Calendar/set", map[string]any{"accountId": acct, "destroy": []string{local}, "onDestroyRemoveEvents": true}, "0"})
+	})
+	bc, _ := fresh(hc, b)
+	bcals, err := bc.Hiding(org).Calendars(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, x := range bcals {
+		if x.ID == oc.ID && x.Org && x.ReadOnly {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("a colleague's calendars %+v lack %+v as the organisation's, read-only", bcals, oc)
+	}
+	if s, err := ac.SetShared(ctx, oc.ID, false); err != nil || s.Shared {
+		t.Fatalf("SetShared off: %+v %v", s, err)
+	}
+	list, err := ac.SharedCalendars(ctx)
+	if err != nil || !slices.ContainsFunc(list, func(x calendar.SharedCal) bool { return x.ID == oc.ID && !x.Shared }) {
+		t.Fatalf("SharedCalendars %+v %v", list, err)
+	}
+	if _, err := zc.Hiding(org).CreateShared(ctx, "Not allowed "+tag); !errors.Is(err, calendar.ErrNotEditor) {
+		t.Fatalf("CreateShared as a reader: %v, want ErrNotEditor", err)
+	}
+	t.Log("OK an admin makes a calendar everyone reads, and keeps it for the admins")
+
+	rooms, err := ac.Rooms(ctx)
+	if err != nil || !slices.ContainsFunc(rooms, func(r calendar.Room) bool { return r.Email == roomAddr }) {
+		t.Fatalf("Rooms %+v %v, want %s", rooms, err, roomAddr)
+	}
+	t.Log("OK Rooms lists the room")
+
+	// A calendar shared with the most people Stalwart allows refuses the group's entry.
+	zc, _ = fresh(hc, z)
+	zcals, err := zc.Calendars(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def := ""
+	for _, x := range zcals {
+		if x.Default {
+			def = x.ID
+		}
+	}
+	patch := map[string]any{}
+	for _, id := range others {
+		patch["shareWith/"+id] = map[string]bool{"mayReadFreeBusy": true}
+	}
+	raw := call(t, hc, z, jmap.Invocation{"Calendar/set", map[string]any{"accountId": zID, "update": map[string]any{def: patch}}, "0"})
+	if !strings.Contains(string(raw), `"updated"`) {
+		t.Fatalf("sharing with %d accounts: %s", len(others), raw)
+	}
+	if err := zc.Hiding(org).ShareDefault(ctx, true); !errors.Is(err, calendar.ErrShareLimit) {
+		t.Fatalf("ShareDefault at %d shares: %v, want ErrShareLimit", len(others), err)
+	}
+	t.Log("OK a calendar at the share limit answers ErrShareLimit")
 }

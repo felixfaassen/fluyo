@@ -174,8 +174,8 @@ func TestCalendarCoversAPI(t *testing.T) {
 			}
 		}
 	}
-	if n != 13 {
-		t.Errorf("spec has %d calendar and contact operations, want 13", n)
+	if n != 14 {
+		t.Errorf("spec has %d calendar and contact operations, want 14", n)
 	}
 }
 

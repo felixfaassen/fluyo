@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { people, server, stub } from "./calendar-stub";
+import { people, room, server, stub } from "./calendar-stub";
 
 // The calendar (#96): Noor plans a meeting with two colleagues, moves it, Daan declines, and Noor
 // sees his No; a private event is Busy in a colleague's calendar. Wednesday 9 December 2026, 10:45.
@@ -114,6 +114,32 @@ test("a private event shows as busy to a colleague", async ({ page }) => {
   // Switched off, Femke's column goes.
   await page.getByRole("button", { name: people.femke.name }).click();
   await expect(page.getByTestId("event").filter({ hasText: "Busy" })).toHaveCount(0);
+});
+
+test("the organisation's calendar shows beside yours, and a room shows when it is booked once switched on", async ({ page }) => {
+  const s = server();
+  s.org = true;
+  s.closures.push({ id: "c1", title: "Office closed for the move", start: new Date("2026-12-09T09:00:00").toISOString(), end: new Date("2026-12-09T12:00:00").toISOString() });
+  s.roomBusy.push({ start: new Date("2026-12-09T14:00:00").toISOString(), end: new Date("2026-12-09T15:00:00").toISOString() });
+  await stub(page, s);
+  await page.goto("/calendar?view=day&date=2026-12-09");
+
+  const closures = page.getByRole("button", { name: "Office closures" });
+  await expect(closures).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("event").filter({ hasText: "Office closed for the move" })).toBeVisible();
+  await expect(page.getByText("Shared with everyone")).toBeVisible();
+
+  // A room starts off; switched on, its busy time shows, and it stays on in this browser.
+  const maas = page.getByRole("button", { name: room.name });
+  await expect(maas).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("event").filter({ hasText: "Busy" })).toHaveCount(0);
+  await maas.click();
+  await expect(page.getByTestId("event").filter({ hasText: "Busy" })).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: room.name })).toHaveAttribute("aria-pressed", "true");
+
+  await closures.click();
+  await expect(page.getByTestId("event").filter({ hasText: "Office closed for the move" })).toHaveCount(0);
 });
 
 test("the keys move through the weeks and switch the view", async ({ page }) => {

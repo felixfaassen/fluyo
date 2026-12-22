@@ -332,6 +332,13 @@ type followTimes struct {
 	at map[string]time.Time
 }
 
+// claim counts user's check as run now, whatever ran before.
+func (f *followTimes) claim(user string, now time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.at[user] = now
+}
+
 // due reports whether user's check may run now, and if so counts it as run.
 func (f *followTimes) due(user string, now time.Time) bool {
 	f.mu.Lock()

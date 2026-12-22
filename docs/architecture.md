@@ -433,12 +433,64 @@ sign-in asks for the new scopes, registering a new client where Stalwart refuses
 **In the web app.** Calendar (`/calendar`), Plan a meeting (`/calendar/plan`) and Contacts
 (`/contacts`) call the same API (#96; [Web mail design](design.md), rows 19 to 22). The web app
 keeps no calendar state of its own: a colleague's calendar beside yours is a calendar shared with
-you, and the colleagues switched off are kept on the device. An invitation mail shows its card from
+you, and the colleagues switched off are kept on the device. The organisation's calendars sit beside
+yours one by one, and each room as a chip that starts off; a room switched on shows its busy time
+from `find-free-time` ([Calendars for everyone](#calendars-for-everyone)). An invitation mail shows its card from
 the message's `text/calendar` part: the app reads the part, finds the event in the person's own
 calendar by start and title, and answers with `respond-event`. The count beside Calendar in the
 sidebar is `count-invitations`, like unread mail: it loads with the other sidebar counts and again
 on every refresh, drops at once when the person answers an invitation that had no answer yet (in
 the event panel or the invitation card), and shows nothing at zero.
+
+### Calendars for everyone
+
+The Admin page's Calendar section (canvas row 24, #122) sets what colleagues see of each other's
+default calendar, makes calendars everyone reads, and lists the rooms. The routes come from the
+organisation calendar spike (`docs/research/2026-12-org-calendar-spike.md`, PR #117).
+`fluyo serve` holds no Stalwart admin key here either: every change is made with the token of the
+person it concerns, and the admin's work in Stalwart happens at install time.
+
+- **Two groups, made by the install.** `deploy/install.sh` (and so `fluyo upgrade`) makes the group
+  `everyone-<random>` (every `User` account but `admin` and `smoke`) and the group `calendars` (the
+  accounts in `--admins`), and keeps their members in step on every run, by patch, so a person's
+  other groups stay ([deploy](deploy.md#groups-for-everyone)). The API learns their addresses from
+  `--everyone-group` and `--calendars-group` (ConfigMap `fluyo-instance`); without them the
+  operations below answer 409.
+- **What colleagues see.** The admin's choice and a version live in `settings.json` (`@org`). At a
+  web sign-in, and on the person's next list read in the web app (`list-stream`,
+  `list-calendars`, at most once a minute like the follow check), Fluyo compares the version it last
+  applied for that person. When it differs, it looks up the group with `Principal/query` by its
+  address, checks with `Principal/get` that the answer is one principal of type `group`, and
+  patches only `shareWith/<id>` on the person's default calendar:
+  `{"mayReadFreeBusy":true,"mayReadItems":true}` for titles, times and places, `null` for only
+  free and busy (busy time is open to every user anyway). No id is kept in config: a wrong id lands
+  on whichever account owns it. A calendar already at Stalwart's 10 sharees answers "Maximum number
+  of shares per item exceeded"; Fluyo records that person as at the limit, tries again at their
+  next sign-in, and the Admin page counts both groups of people. Each change is an audit entry
+  `share-calendar-org` in the person's log. A person who never opens the web app keeps their
+  calendar as it was.
+- **Calendars shared with everyone.** `create-shared-calendar` is `Calendar/set create` in the
+  `calendars` group's account with the admin's own token, `shareWith` the everyone group with read
+  rights; only members of `calendars` can change it. `set-shared-calendar` patches that one entry
+  (board meetings: the admins only). Their events are added like any other, with the calendar's id.
+- **Rooms.** The admin makes rooms in Stalwart (resource, kind `room`, automatic booking).
+  `list-rooms` is `Principal/query` with `type: location`; an event books a room by inviting its
+  address, and Stalwart accepts a free time or declines a clash. The web app shows a room's busy
+  time beside yours with `find-free-time`.
+- **The group accounts stay out of Fluyo's lists.** Stalwart puts both groups in every member's
+  session with full rights. `list-calendars` and `list-events` leave the everyone account out whole,
+  and the `calendars` account's own default calendar; its other calendars come with `org: true`.
+  Mail lists read the person's own account only, and the From choices and the calendar's own
+  addresses leave every group address out ([The address a message comes
+  from](#the-fluyo-layer)). That hiding is Fluyo's own: IMAP, CalDAV and JMAP clients such as
+  Thunderbird and DAVx5 still show both accounts to their members and offer the group's address as
+  a From.
+
+| Operation | JMAP |
+| --- | --- |
+| `get-admin-calendar`, `set-admin-calendar` | `settings.json`; `Principal/query` and `/get` for the group, `Calendar/get` and `/set` on the admin's own default calendar; `Calendar/get` in the `calendars` account; `Principal/query` for rooms |
+| `create-shared-calendar`, `set-shared-calendar` | `Calendar/set` in the `calendars` group's account |
+| `list-rooms` | `Principal/query` `type: location` and `Principal/get` |
 
 ### Booking page
 
