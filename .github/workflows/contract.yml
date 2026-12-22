@@ -56,8 +56,9 @@ jobs:
         env:
           FLUYO_CONTEXT: kind-fluyo
         run: go test -tags contract -v -count=1 ./internal/mail/...
-      # Calendars, invitations, free time, contacts and booking with the booking key, with throwaway
-      # accounts removed at the end.
+      # Calendars, invitations, free time, contacts, booking with the booking key, and sharing with a
+      # group, group-owned calendars and rooms, with throwaway accounts, groups and rooms removed at
+      # the end.
       # -p 1: suites in parallel trip Stalwart's rate limit on OIDC discovery (HTTP 429).
       - name: Calendar, contacts and booking contract tests
         env:

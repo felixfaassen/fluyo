@@ -41,3 +41,5 @@ One line per document. Files marked *generated* come from the code: `make docs` 
   [manual script](research/2026-12-drive-spike-manual.md) covers Office, Windows, Finder and Android.
 - [Calendar spike](research/2026-12-calendar-spike.md): sharing, privacy, availability,
   invitations and contacts checked on Stalwart, with JMAP or CalDAV per operation.
+- [Organisation calendar spike](research/2026-12-org-calendar-spike.md): sharing with everyone,
+  group-owned calendars and rooms on Stalwart without an admin key, with the build proposed.
