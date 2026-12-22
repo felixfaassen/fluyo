@@ -266,8 +266,15 @@
     }
   }
   const counting = $derived(Object.values(tallies).some((t) => t === null));
+  // Keep it, a finished delete or another folder ends the count: a deep folder stops listing.
+  $effect(() => {
+    if (dialog !== "delete") tallyCtl?.abort();
+  });
 
-  /** What a refused delete says: a folder with a file open below names the file and who has it. */
+  /**
+   * What a refused delete says: a folder with a file open below names the file and who has it. The count
+   * notes locks on files only; a folder below locked as a whole (depth infinity) gets the general words.
+   */
   function refusal(name: string, e: ApiError): ApiError {
     if (e.status !== 423 || !byName(name)?.dir) return e;
     const l = tallies[name]?.locked;
