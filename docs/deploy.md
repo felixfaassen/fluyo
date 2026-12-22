@@ -114,12 +114,20 @@ What the install sets up:
   `http://127.0.0.1:31880/mcp`; `--mcp=off` in [`deploy/fluyo/fluyo.yaml`](../deploy/fluyo/fluyo.yaml)
   switches that off for everyone. See [Audit and agents](cli.md#audit-and-agents) and
   [MCP](cli.md#mcp).
-- **The drive (spike prototype):** volume `fluyo-drive` (PVC, 10Gi) on every install, and an
-  optional ConfigMap `fluyo-drive` that switches the drive on with `FLUYO_DRIVE_DIR` and
-  `FLUYO_DRIVE_FOLDERS`; without it the drive stays off. The API's memory limit is 256Mi, since its
-  working set reached 126Mi with the drive on. See the
-  [drive spike report](research/2026-12-drive-spike.md) and
-  [Drive (spike prototype)](cli.md#drive-spike-prototype).
+- **The drive**, off until switched on: `fluyo upgrade --drive` (or `sh deploy/install.sh
+  --drive`) applies [`deploy/drive/`](../deploy/drive/) instead of `deploy/`, which adds volume
+  `fluyo-drive` (PVC, 10Gi) for the drive's files, versions and index, mounts it in the API and
+  sets `FLUYO_DRIVE_DIR`. An instance that never switches it on has no such volume. Once the volume
+  exists, every later install keeps the drive on, without the flag; an install that cannot read
+  the volume stops, with the drive as it was. To switch it off:
+  1. `kubectl -n fluyo delete pvc fluyo-drive --wait=false`. The volume stays `Terminating` while
+     the API mounts it. With the default reclaim policy (`Delete`) the drive's files, versions and
+     index go with it; back them up first.
+  2. `fluyo upgrade` (without `--drive`). It counts a volume being deleted as gone and applies
+     `deploy/`, which takes the mount out of the API; Kubernetes then removes the volume.
+  This order follows from Kubernetes' volume protection and has not yet been run on an instance.
+  The API's memory limit is 256Mi, since its working set reached 126Mi with the drive on. See
+  [Drive](cli.md#drive).
 - **The web app** at `http://127.0.0.1:31880/`, served by the same API. Its sign-in goes through
   Stalwart on `https://localhost:31443`. The browser shows a certificate warning there once,
   unless you trust the instance's CA (below).

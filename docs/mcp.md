@@ -612,6 +612,76 @@ makes changes. Change the look of the public booking pages for everyone in the u
 | `domains` | array of string | yes | maxItems 20 | Outside domains pictures and fonts may come from, such as fonts.gstatic.com; a domain allows its subdomains too. Empty: only data: URLs |
 | `peopleMayAdd` | boolean | yes |  | People may add their own style sheet on top of the organisation's |
 
+## list_drive
+
+read-only. List one folder of the organisation's drive: its files and folders with size and last change. path / lists the top-level folders the user may open and People, which holds the user's own folder as People/<their account name>. Take a folder's path from an earlier listing or from search_drive.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | no | default /; maxLength 4096 | A path in the drive, from its root: /Clients/Acme/offer.docx. / is the root, which lists the top-level folders you may open and People |
+
+## search_drive
+
+read-only. Find files and folders in the drive whose name holds q, case ignored, in the folders the user may open. Returns paths; list_drive lists a folder, drive_versions a file's history.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `limit` | integer | no | default 50; minimum 1; maximum 500 | Number of paths to return |
+| `q` | string | no | minLength 1; maxLength 255 | Part of a name |
+
+## drive_versions
+
+read-only. List the saved versions of one file in the drive, oldest first, with size and time. Take the path from list_drive or search_drive.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | no | default /; maxLength 4096 | A path in the drive, from its root: /Clients/Acme/offer.docx. / is the root, which lists the top-level folders you may open and People |
+
+## drive_folders
+
+read-only. List the drive's top-level folders and the groups that open each, with read or write access. Only an admin may; for anyone else it fails.
+
+No arguments.
+
+## set_drive_folder
+
+makes changes. Create a top-level folder of the drive, or replace the groups that open it: each group by its mail address in the directory, with read or write access. It replaces every group the folder had, so read drive_folders first and send the whole list. Fluyo does not change who is in a group; that is done in the mail server. Only an admin may, and only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `groups` | array of object {access, group} | yes | maxItems 50 | The groups that open the folder; empty leaves it to no one but keeps it |
+| `name` | string | yes | maxLength 255 | The top-level folder's name |
+
+## delete_drive_folder
+
+makes changes. Remove an empty top-level folder of the drive. A folder with anything in it is refused. Only an admin may, and only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | maxLength 255 | The top-level folder's name |
+
+## drive_locks
+
+read-only. List the locks programs hold on files and folders in the drive, with who holds each and until when. Only an admin may; for anyone else it fails.
+
+No arguments.
+
+## break_drive_lock
+
+makes changes. Break every lock on exactly one path of the drive, whoever holds it, for a lock its holder cannot release. Take the path from drive_locks. Only an admin may, and only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `path` | string | no | minLength 1; maxLength 4096 | The locked path, as list-drive-locks gives it |
+
+## hand_over_drive_folder
+
+makes changes. Pass the own folder of a person who left, People/<name>, to the user: from then on only the user opens it, and the person no longer does. Only an admin may, and only when the user asked for it for that person.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | maxLength 255 | The person's full user name (local part and domain), which names their folder |
+
 ## search_contacts
 
 read-only. Find the user's contacts by words in their name, address, phone or organization, by name; without q, list them all. Use it to turn a name into an address.

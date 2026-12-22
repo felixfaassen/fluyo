@@ -96,6 +96,7 @@ func (a *app) upgrade(ctx context.Context, args []string) error {
 	fs.SetOutput(a.errOut)
 	kctx := fs.String("context", envOr("FLUYO_CONTEXT", "rancher-desktop"), "kubectl context of the cluster")
 	yes := fs.Bool("yes", false, "apply without asking")
+	withDrive := fs.Bool("drive", false, "switch the drive on, with its volume fluyo-drive; it stays on once the volume exists")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -154,7 +155,11 @@ func (a *app) upgrade(ctx context.Context, args []string) error {
 		return err
 	}
 	for _, script := range []string{"install.sh", "smoke-test.sh"} {
-		cmd := exec.CommandContext(ctx, "sh", filepath.Join(dir, script), "--context", *kctx) //nolint:gosec // G204: fixed scripts from this binary
+		args := []string{filepath.Join(dir, script), "--context", *kctx}
+		if *withDrive {
+			args = append(args, "--drive")
+		}
+		cmd := exec.CommandContext(ctx, "sh", args...) //nolint:gosec // G204: fixed scripts from this binary
 		cmd.Stdout, cmd.Stderr = a.out, a.errOut
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("%s: %w", script, err)

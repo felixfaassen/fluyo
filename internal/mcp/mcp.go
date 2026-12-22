@@ -1,4 +1,4 @@
-// Package mcp serves the Fluyo API's mail, triage, calendar and contact operations as MCP tools at /mcp. A tool
+// Package mcp serves the Fluyo API's mail, triage, calendar, contact and drive operations as MCP tools at /mcp. A tool
 // call is an in-process request to the API with the caller's own token, so it is authenticated,
 // grant-checked and audited exactly like any other client's call, as client mcp.
 package mcp
@@ -210,6 +210,28 @@ var tools = []tool{
 	{name: "set_org_booking_style", ops: []string{"set-admin-booking-style"}, desc: "Change the look of the public booking pages for " +
 		"everyone in the user's organisation; it replaces the whole style, so read org_booking_style first and send it back with only " +
 		"what the user asked to change. Same CSS rules as set_booking_page_style. Only an admin may, and only when the user asked for it."},
+	{name: "list_drive", ops: []string{"list-drive"}, readOnly: true, desc: "List one folder of the organisation's drive: its files and " +
+		"folders with size and last change. path / lists the top-level folders the user may open and People, which holds the user's own " +
+		"folder as People/<their account name>. Take a folder's path from an earlier listing or from search_drive."},
+	{name: "search_drive", ops: []string{"search-drive"}, readOnly: true, desc: "Find files and folders in the drive whose name holds q, " +
+		"case ignored, in the folders the user may open. Returns paths; list_drive lists a folder, drive_versions a file's history."},
+	{name: "drive_versions", ops: []string{"list-drive-versions"}, readOnly: true, desc: "List the saved versions of one file in the drive, " +
+		"oldest first, with size and time. Take the path from list_drive or search_drive."},
+	{name: "drive_folders", ops: []string{"list-drive-folders"}, readOnly: true, desc: "List the drive's top-level folders and the groups " +
+		"that open each, with read or write access. Only an admin may; for anyone else it fails."},
+	{name: "set_drive_folder", ops: []string{"put-drive-folder"}, desc: "Create a top-level folder of the drive, or replace the groups that " +
+		"open it: each group by its mail address in the directory, with read or write access. It replaces every group the folder had, so read " +
+		"drive_folders first and send the whole list. Fluyo does not change who is in a group; that is done in the mail server. Only an admin " +
+		"may, and only when the user asked for it."},
+	{name: "delete_drive_folder", ops: []string{"delete-drive-folder"}, desc: "Remove an empty top-level folder of the drive. A folder with " +
+		"anything in it is refused. Only an admin may, and only when the user asked for it."},
+	{name: "drive_locks", ops: []string{"list-drive-locks"}, readOnly: true, desc: "List the locks programs hold on files and folders " +
+		"in the drive, with who holds each and until when. Only an admin may; for anyone else it fails."},
+	{name: "break_drive_lock", ops: []string{"break-drive-lock"}, desc: "Break every lock on exactly one path of the drive, whoever holds it, " +
+		"for a lock its holder cannot release. Take the path from drive_locks. Only an admin may, and only when the user asked for it."},
+	{name: "hand_over_drive_folder", ops: []string{"hand-over-drive-folder"}, desc: "Pass the own folder of a person who left, People/<name>, " +
+		"to the user: from then on only the user opens it, and the person no longer does. Only an admin may, and only when the user asked for it " +
+		"for that person."},
 	{name: "search_contacts", ops: []string{"list-contacts"}, readOnly: true, desc: "Find the user's contacts by words in their name, address, " +
 		"phone or organization, by name; without q, list them all. Use it to turn a name into an address."},
 	{name: "read_contact", ops: []string{"read-contact"}, readOnly: true, desc: "Read one contact by the id search_contacts gave."},
@@ -225,6 +247,8 @@ func lister(tool string) string {
 		return "list_events"
 	case strings.Contains(tool, "contact"):
 		return "search_contacts"
+	case strings.Contains(tool, "drive"):
+		return "list_drive or search_drive"
 	}
 	return "list_stream or search"
 }

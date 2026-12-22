@@ -14,6 +14,7 @@ on:
       - internal/calendar/**
       - internal/server/**
       - internal/audit/**
+      - internal/drive/**
       - Dockerfile
       - Makefile
       - .github/workflows/contract.yml
@@ -45,8 +46,9 @@ jobs:
       - run: make build
       # A dev build runs the API image built here; install.sh loads it into kind.
       - run: make image
+      # --drive: the drive on, with its volume, so the drive contract test reaches it.
       - name: Install on the clean cluster
-        run: ./fluyo upgrade --yes --context kind-fluyo
+        run: ./fluyo upgrade --yes --context kind-fluyo --drive
       # The install's membership with real people (docs/deploy.md, "Groups for everyone"): felix is in
       # --admins, noor is not but starts in calendars and in a third group. The next run adds both to
       # everyone, felix to calendars, takes noor out of calendars and leaves the third group.

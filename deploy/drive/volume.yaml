@@ -1,0 +1,11 @@
+# The drive's files, versions and index database; created when the drive is switched on, and kept
+# when it is switched off again.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fluyo-drive
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi

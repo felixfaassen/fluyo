@@ -1,12 +1,14 @@
-// Package drive is the prototype of Fluyo's drive (spike, issue #99): plain files on a volume,
-// served over WebDAV at /dav/drive/ with a lock table that survives restarts, top-level folders
-// opened by Stalwart groups, a name index and a version per save. A small JSON API at
-// /api/v1/drive/ lists, searches and reads versions. `fluyo serve --drive-dir` switches it on.
+// Package drive is Fluyo's drive: one folder tree for the organisation, kept as plain files on a
+// volume and served over WebDAV at /dav/drive/. The admin creates the top-level folders and links
+// Stalwart groups to them; access inherits downward. Each person has a folder of their own under
+// People/. Locks survive a restart, a write without the lock token onto a locked file is kept as a
+// conflict copy beside it, every save keeps a version, and every write is in the audit log.
+// `fluyo serve --drive-dir` switches it on; internal/server serves its JSON operations.
 package drive
 
 import (
-	"crypto/sha256"
-	"encoding/json"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"io"
 	"log/slog"
@@ -21,55 +23,55 @@ import (
 
 	bolt "go.etcd.io/bbolt"
 	"golang.org/x/net/webdav"
+
+	"github.com/felixfaassen/fluyo/internal/audit"
 )
 
 const (
 	davPrefix = "/dav/drive"
-	apiPrefix = "/api/v1/drive/"
-	// sessionTTL bounds how long a removed group member keeps access.
+	// sessionTTL bounds how long a person removed from a group keeps access.
 	sessionTTL = 30 * time.Second
+	// People is the top-level folder that holds each person's own folder.
+	People = "People"
+	// MaxLock is the longest a WebDAV lock lasts; clients ask for longer (Infinite) and refresh anyway.
+	MaxLock = time.Hour
 )
 
 // Config is what the drive runs on.
 type Config struct {
 	// Dir holds files/, versions/, tmp/ and index.db.
 	Dir string
-	// Folders links each top-level folder to the Stalwart group (its login name) whose members may open it.
-	Folders map[string]string
 	// Server is Stalwart's URL; HTTP reaches it. A request's Authorization header (a bearer token from
-	// `fluyo login`, or Basic with a password or app password) is checked against its JMAP session.
+	// `fluyo login`, or Basic with an app password) is checked against its JMAP session.
 	Server string
 	HTTP   *http.Client
 	Now    func() time.Time
+	// Log receives an entry for every write over WebDAV; nil writes none.
+	Log *audit.Log
 }
 
-// Drive serves the drive; it is an http.Handler for /dav/drive/ and /api/v1/drive/.
+// Drive serves the drive over WebDAV at /dav/drive/; its methods serve the JSON operations.
 type Drive struct {
 	files, versions, tmp string
-	folders              map[string]string
 	server               string
 	http                 *http.Client
 	now                  func() time.Time
+	log                  *audit.Log
 	db                   *bolt.DB
 	index                index
 	locks                *Locks
 
 	mu       sync.Mutex
-	sessions map[[32]byte]session
+	sessions map[[32]byte]Session
+	handMu   sync.Mutex // one hand-over at a time, so two never pick the same name
 }
 
-type session struct {
-	User   string
-	Groups map[string]bool
-	At     time.Time
-}
-
-// Open opens the drive in c.Dir, creates the configured top-level folders and rebuilds the name index.
+// Open opens the drive in c.Dir, creates People/ and rebuilds the name index.
 func Open(c Config) (*Drive, error) {
 	d := &Drive{
 		files: filepath.Join(c.Dir, "files"), versions: filepath.Join(c.Dir, "versions"), tmp: filepath.Join(c.Dir, "tmp"),
-		folders: c.Folders, server: strings.TrimRight(c.Server, "/"), http: c.HTTP, now: c.Now,
-		sessions: map[[32]byte]session{},
+		server: strings.TrimRight(c.Server, "/"), http: c.HTTP, now: c.Now, log: c.Log,
+		sessions: map[[32]byte]Session{},
 	}
 	if d.http == nil {
 		d.http = http.DefaultClient
@@ -77,16 +79,8 @@ func Open(c Config) (*Drive, error) {
 	if d.now == nil {
 		d.now = time.Now
 	}
-	for _, dir := range []string{d.files, d.versions, d.tmp} {
+	for _, dir := range []string{d.files, d.versions, d.tmp, filepath.Join(d.files, People)} {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
-			return nil, err
-		}
-	}
-	for name := range c.Folders {
-		if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
-			return nil, errors.New("drive: a top-level folder name is one path segment: " + name)
-		}
-		if err := os.MkdirAll(filepath.Join(d.files, name), 0o750); err != nil {
 			return nil, err
 		}
 	}
@@ -101,10 +95,21 @@ func Open(c Config) (*Drive, error) {
 		return nil, err
 	}
 	d.db, d.index = db, index{db}
-	if d.locks, err = NewLocks(db); err != nil {
-		return nil, errors.Join(err, db.Close())
+	err = db.Update(func(tx *bolt.Tx) error {
+		for _, b := range [][]byte{foldersBucket, ownersBucket} {
+			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		d.locks, err = NewLocks(db)
 	}
-	if err := d.index.rebuild(d.files); err != nil {
+	if err == nil {
+		err = d.index.rebuild(d.files)
+	}
+	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
 	return d, nil
@@ -113,103 +118,56 @@ func Open(c Config) (*Drive, error) {
 // Close closes the index database.
 func (d *Drive) Close() error { return d.db.Close() }
 
-var errUnauthorized = errors.New("drive: not signed in")
-
-// session resolves the request's credentials with Stalwart: the user and the groups, which are the
-// shared accounts in the user's JMAP session. Answers are cached for sessionTTL.
-func (d *Drive) session(r *http.Request) (session, error) {
-	auth := r.Header.Get("Authorization")
-	if auth == "" {
-		return session{}, errUnauthorized
-	}
-	key := sha256.Sum256([]byte(auth))
-	now := d.now()
-	d.mu.Lock()
-	s, ok := d.sessions[key]
-	d.mu.Unlock()
-	if ok && now.Sub(s.At) < sessionTTL {
-		return s, nil
-	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, d.server+"/jmap/session", nil)
-	if err != nil {
-		return session{}, err
-	}
-	req.Header.Set("Authorization", auth)
-	resp, err := d.http.Do(req)
-	if err != nil {
-		return session{}, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return session{}, errUnauthorized
-	}
-	var js struct {
-		Username string `json:"username"`
-		Accounts map[string]struct {
-			Name       string `json:"name"`
-			IsPersonal bool   `json:"isPersonal"`
-		} `json:"accounts"`
-	}
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&js) != nil || js.Username == "" {
-		return session{}, errors.New("drive: Stalwart session HTTP " + strconv.Itoa(resp.StatusCode))
-	}
-	local := func(s string) string { l, _, _ := strings.Cut(s, "@"); return l }
-	s = session{User: local(js.Username), Groups: map[string]bool{}, At: now}
-	for _, a := range js.Accounts {
-		if !a.IsPersonal {
-			s.Groups[local(a.Name)] = true
-		}
-	}
-	d.mu.Lock()
-	for k, v := range d.sessions {
-		if now.Sub(v.At) >= sessionTTL {
-			delete(d.sessions, k)
-		}
-	}
-	d.sessions[key] = s
-	d.mu.Unlock()
-	return s, nil
-}
-
-// allowed is the set of top-level folders s may open.
-func (d *Drive) allowed(s session) map[string]bool {
-	out := map[string]bool{}
-	for f, g := range d.folders {
-		if s.Groups[g] {
-			out[f] = true
-		}
-	}
-	return out
-}
-
+// ServeHTTP serves WebDAV at /dav/drive/.
 func (d *Drive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s, err := d.session(r)
-	if errors.Is(err, errUnauthorized) {
+	rid := newRequestID()
+	w.Header().Set("Fluyo-Request-Id", rid)
+	s, err := d.Session(r.Context(), r.Header.Get("Authorization"))
+	if errors.Is(err, ErrUnauthorized) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="Fluyo drive", charset="UTF-8"`)
 		http.Error(w, "sign in with your account name and an app password, or a bearer token from fluyo login", http.StatusUnauthorized)
 		return
 	}
 	if err != nil {
-		slog.Error("drive: session", "err", err)
+		slog.Error("drive: session", "err", err, "request_id", rid)
 		http.Error(w, "the mail server did not answer", http.StatusBadGateway)
 		return
 	}
-	allowed := d.allowed(s)
-	if strings.HasPrefix(r.URL.Path, apiPrefix) {
-		d.api(w, r, allowed)
+	v, err := d.view(s)
+	if err != nil {
+		slog.Error("drive: access", "err", err, "request_id", rid)
+		http.Error(w, "drive error", http.StatusInternalServerError)
+		return
+	}
+	write := writes[r.Method]
+	if write && d.log != nil && d.log.Err() != nil {
+		http.Error(w, "audit log unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	name := strings.TrimPrefix(r.URL.Path, davPrefix)
-	if !d.may(r.Method, name, allowed) {
+	if !v.may(r.Method, name) {
 		http.Error(w, "no access to this folder", http.StatusForbidden)
 		return
 	}
-	if dst := r.Header.Get("Destination"); dst != "" {
-		u, err := url.Parse(dst)
-		if err != nil || !strings.HasPrefix(u.Path, davPrefix+"/") || !d.may(r.Method, strings.TrimPrefix(u.Path, davPrefix), allowed) {
+	dst := ""
+	if h := r.Header.Get("Destination"); h != "" {
+		u, err := url.Parse(h)
+		if err != nil || !strings.HasPrefix(u.Path, davPrefix+"/") || !v.may(http.MethodPut, strings.TrimPrefix(u.Path, davPrefix)) {
 			http.Error(w, "no access to the destination", http.StatusForbidden)
 			return
 		}
+		dst = clean(strings.TrimPrefix(u.Path, davPrefix))
+	}
+	if r.Method == "LOCK" {
+		capTimeout(r)
+	}
+	op, targets := "dav-"+strings.ToLower(r.Method), []string{clean(name)}
+	if dst != "" {
+		targets = append(targets, dst)
+	}
+	if orig, cp, ok := d.conflictCopy(r, s, name, dst); ok {
+		op, targets = "dav-conflict-copy", []string{orig, cp}
+		w.Header().Set("Fluyo-Conflict-Copy", cp)
 	}
 	ctx := r.Context()
 	if r.Method == http.MethodPut {
@@ -219,32 +177,81 @@ func (d *Drive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h := &webdav.Handler{
 		Prefix:     davPrefix,
-		FileSystem: userFS{d, allowed},
-		LockSystem: d.locks.For(s.User),
+		FileSystem: userFS{d, v},
+		LockSystem: d.locks.For(s.Name, r.Method == "LOCK"),
 		Logger: func(r *http.Request, err error) {
 			if err != nil {
-				slog.Info("drive", "method", r.Method, "path", r.URL.Path, "user", s.User, "err", err)
+				slog.Info("drive", "method", r.Method, "path", r.URL.Path, "user", s.User, "err", err, "request_id", rid)
 			}
 		},
 	}
-	h.ServeHTTP(w, r.WithContext(ctx))
+	sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+	h.ServeHTTP(sw, r.WithContext(ctx))
+	if write {
+		d.audit(audit.Entry{Actor: s.User, Client: "webdav", Operation: op, Targets: targets, Status: sw.status, RequestID: rid})
+	}
 }
 
-// may reports whether method may run on name: the root can only be read, a top-level folder only
-// in a folder the user may open, and top-level folders are made and removed by the admin.
-func (d *Drive) may(method, name string, allowed map[string]bool) bool {
-	t := top(name)
-	read := method == http.MethodOptions || method == "PROPFIND" || method == http.MethodGet || method == http.MethodHead
-	if t == "" {
-		return read
+// writes are the WebDAV methods that change the drive; each gets an audit entry.
+var writes = map[string]bool{
+	http.MethodPut: true, http.MethodDelete: true, "MKCOL": true, "MOVE": true, "COPY": true,
+	"PROPPATCH": true, "LOCK": true, "UNLOCK": true,
+}
+
+// audit appends e to the log, if there is one. An entry that cannot be written is printed whole to
+// the error log; the log then refuses every later write, as the API does.
+func (d *Drive) audit(e audit.Entry) {
+	if d.log == nil {
+		return
 	}
-	if !allowed[t] {
-		return false
+	e.Time = d.now().UTC()
+	if err := d.log.Append(e); err != nil {
+		slog.Error("AUDIT ENTRY NOT WRITTEN; the drive refuses every write until it restarts", "err", err, "entry", e)
 	}
-	if clean(name) == "/"+t {
-		return read || method == "LOCK" || method == "UNLOCK" || method == "PROPPATCH"
+}
+
+// capTimeout rewrites a LOCK's Timeout header to at most MaxLock, so the answer tells the client
+// the time it really got.
+func capTimeout(r *http.Request) {
+	r.Header.Set("Timeout", "Second-"+strconv.FormatInt(int64(lockDuration(r.Header.Get("Timeout"))/time.Second), 10))
+}
+
+// lockDuration is the duration a Timeout header asks for, capped to MaxLock; Infinite, a missing
+// or unreadable header and anything longer get MaxLock.
+func lockDuration(h string) time.Duration {
+	for _, t := range strings.Split(h, ",") {
+		t = strings.TrimSpace(t)
+		if s, ok := strings.CutPrefix(t, "Second-"); ok {
+			if n, err := strconv.ParseInt(s, 10, 64); err == nil && n > 0 && n < int64(MaxLock/time.Second) {
+				return time.Duration(n) * time.Second
+			}
+		}
 	}
-	return true
+	return MaxLock
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	wrote  bool
+}
+
+func (s *statusWriter) WriteHeader(code int) {
+	if !s.wrote {
+		s.status, s.wrote = code, true
+	}
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusWriter) Write(b []byte) (int, error) {
+	s.wrote = true
+	return s.ResponseWriter.Write(b)
+}
+
+func newRequestID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // errBody records a broken upload, so the file being written is dropped instead of put in place.

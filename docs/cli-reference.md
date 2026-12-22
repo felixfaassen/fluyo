@@ -17,14 +17,14 @@ Commands:
   booking <verb> [flags]        your booking page: its hours, free times and bookings; see fluyo booking --help
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
-  upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR --drive-folders F=G]  run the Fluyo API, MCP server and web app
-  drive mount|token             the drive prototype: mount it with rclone; see fluyo drive --help
+  upgrade [--context C] [--yes] [--drive]  install or upgrade the instance to this release; --drive switches the drive on
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR]  run the Fluyo API, MCP server, drive and web app
+  drive <verb> [flags]          the organisation's drive: list, search, versions, and mount it; see fluyo drive --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
   signature show|fields set     your signature, and your own fields in it; see fluyo signature --help
-  admin booking|calendar|signature  the booking policy, the calendar settings and the signature for everyone (admins only); see fluyo admin --help
+  admin booking|calendar|drive|signature ...  the booking policy, the calendar settings, the drive's folders and locks, and the signature for everyone (admins only); see fluyo admin --help
   tui [--api URL]               triage mail from the keyboard in a terminal UI
 ```
 
@@ -1246,6 +1246,112 @@ Flags:
     	print the API's JSON
 ```
 
+## fluyo drive
+
+```
+Usage: fluyo drive <verb> [flags]
+
+Verbs:
+  list      the files and folders in a folder of the drive; without a path the top-level folders you may open and People, your own folder's home
+  search    paths in the folders you may open whose name holds the text, case ignored
+  versions  the saved versions of a file, oldest first
+  version   download one version of a file by the id `fluyo drive versions` shows; to stdout without -o
+  mount     mount the drive with rclone: NFS on macOS, FUSE on Linux, WinFsp on Windows; see fluyo drive mount --help
+  token     print an access token for the drive (rclone runs it to sign in)
+
+Every verb takes --json and --api <url>. `fluyo drive <verb> --help` shows its flags.
+```
+
+## fluyo drive list
+
+```
+Usage: fluyo drive list [path]
+
+the files and folders in a folder of the drive; without a path the top-level folders you may open and People, your own folder's home.
+
+Example:
+  fluyo drive list /Clients/Acme
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo drive search
+
+```
+Usage: fluyo drive search <text> [--limit N]
+
+paths in the folders you may open whose name holds the text, case ignored.
+
+Example:
+  fluyo drive search offer
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -limit int
+    	number of paths, 1 to 500 (default 50)
+```
+
+## fluyo drive versions
+
+```
+Usage: fluyo drive versions <path>
+
+the saved versions of a file, oldest first.
+
+Example:
+  fluyo drive versions /Clients/Acme/offer.docx
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo drive version
+
+```
+Usage: fluyo drive version <path> <id> [-o path]
+
+download one version of a file by the id `fluyo drive versions` shows; to stdout without -o.
+
+Example:
+  fluyo drive version /Clients/Acme/offer.docx 1765314240000000000 -o offer-old.docx
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -o path
+    	write the version to path
+```
+
+## fluyo drive mount
+
+```
+Usage: fluyo drive mount [flags]
+
+Flags:
+  -api string
+    	Fluyo API base URL, e.g. http://127.0.0.1:31880 (default: config key api)
+  -cache-dir string
+    	directory of the file cache (default: rclone's cache directory)
+  -cache-max-size string
+    	size the file cache may reach before the oldest unused files are evicted (default "10G")
+  -dir-cache-time duration
+    	how long a folder listing is trusted before the server is asked again (default 10s)
+  -user string
+    	sign in with Basic as this account, the password (an app password) from env FLUYO_DRIVE_PASSWORD; default: the token of fluyo login
+```
+
 ## fluyo doctor
 
 ```
@@ -1284,6 +1390,8 @@ Usage: fluyo upgrade [flags]
 Flags:
   -context string
     	kubectl context of the cluster (default "rancher-desktop")
+  -drive
+    	switch the drive on, with its volume fluyo-drive; it stays on once the volume exists
   -yes
     	apply without asking
 ```
@@ -1301,9 +1409,7 @@ Flags:
   -data string
     	directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)
   -drive-dir string
-    	directory of the drive prototype, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)
-  -drive-folders string
-    	the drive's top-level folders and the Stalwart group that opens each, e.g. Team=team,Board=board (env FLUYO_DRIVE_FOLDERS)
+    	directory of the drive: its files, versions and index, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)
   -everyone-group string
     	address of the Stalwart group of every person, which deploy/install.sh makes; with --calendars-group it turns on the calendar settings for everyone (env FLUYO_EVERYONE_GROUP)
   -listen string
@@ -1480,6 +1586,8 @@ Settings for everyone; only the accounts fluyo serve names in --admins may read 
 Areas:
   booking show|set                    the booking policy every booking link keeps to; see fluyo admin booking --help
   calendar show|set|new|share         what colleagues see of each other's calendars, and the calendars everyone shares; see fluyo admin calendar --help
+  drive folders|folder|remove|locks|unlock|hand-over
+                                      the drive's top-level folders, their groups, locks and the folders of people who left; see fluyo admin drive --help
   signature show|set                  the signature for everyone, below
 
 The signature for everyone: plain text with {name}, {role}, {phone} and {email}, filled from each
@@ -1667,6 +1775,128 @@ share an organisation calendar with everyone, or keep it for the admins only.
 
 Example:
   fluyo admin calendar share k.b off
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin drive
+
+```
+Usage: fluyo admin drive <verb> [flags]
+
+Verbs:
+  folders    the drive's top-level folders and the groups that open each
+  folder     create a top-level folder, or replace the groups that open it: each group by its mail address in Stalwart; none leaves it to no one
+  remove     remove an empty top-level folder
+  locks      the locks programs hold on files and folders, with who holds each and until when
+  unlock     break every lock on exactly this path, whoever holds it
+  hand-over  take over the own folder of a person who left: People/<user>, renamed to <user> (left <date>), passes to you
+
+Every verb takes --json and --api <url>. `fluyo admin drive <verb> --help` shows its flags.
+```
+
+## fluyo admin drive folders
+
+```
+Usage: fluyo admin drive folders 
+
+the drive's top-level folders and the groups that open each.
+
+Example:
+  fluyo admin drive folders
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin drive folder
+
+```
+Usage: fluyo admin drive folder <name> [--write <group>]... [--read <group>]...
+
+create a top-level folder, or replace the groups that open it: each group by its mail address in Stalwart; none leaves it to no one.
+
+Example:
+  fluyo admin drive folder Clients --write sales@example.com --read board@example.com
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+  -read address
+    	a group whose members open the folder and download from it, by its address; repeat for more
+  -write address
+    	a group whose members open the folder and change what is in it, by its address; repeat for more
+```
+
+## fluyo admin drive remove
+
+```
+Usage: fluyo admin drive remove <name>
+
+remove an empty top-level folder.
+
+Example:
+  fluyo admin drive remove Old
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin drive locks
+
+```
+Usage: fluyo admin drive locks 
+
+the locks programs hold on files and folders, with who holds each and until when.
+
+Example:
+  fluyo admin drive locks
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin drive unlock
+
+```
+Usage: fluyo admin drive unlock <path>
+
+break every lock on exactly this path, whoever holds it.
+
+Example:
+  fluyo admin drive unlock /Clients/Acme/offer.docx
+
+Flags:
+  -api url
+    	Fluyo API url (default: config key "api")
+  -json
+    	print the API's JSON
+```
+
+## fluyo admin drive hand-over
+
+```
+Usage: fluyo admin drive hand-over <user>
+
+take over the own folder of a person who left: People/<user>, renamed to <user> (left <date>), passes to you.
+
+Example:
+  fluyo admin drive hand-over anna@example.com
 
 Flags:
   -api url
