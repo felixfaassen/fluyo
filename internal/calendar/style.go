@@ -186,7 +186,7 @@ func readEscape(s string, i int) (rune, int) {
 	j := i
 	var v rune
 	for j < len(s) && j-i < 6 && isHex(s[j]) {
-		v = v*16 + rune(hexVal(s[j]))
+		v = v*16 + hexVal(s[j])
 		j++
 	}
 	if j == i {
@@ -204,14 +204,14 @@ func readEscape(s string, i int) (rune, int) {
 
 func isHex(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
 
-func hexVal(c byte) int {
+func hexVal(c byte) rune {
 	switch {
 	case c >= 'a':
-		return int(c-'a') + 10
+		return rune(c-'a') + 10
 	case c >= 'A':
-		return int(c-'A') + 10
+		return rune(c-'A') + 10
 	}
-	return int(c - '0')
+	return rune(c - '0')
 }
 
 // readString reads the quoted string at i, its escapes decoded; it returns its text and the index after it.

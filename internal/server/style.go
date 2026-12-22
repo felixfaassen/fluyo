@@ -144,7 +144,7 @@ func registerStyle(api huma.API, c Config) {
 		Security: []map[string][]string{},
 		Summary:  "The organisation's style sheet for the public pages, without signing in", Tags: []string{"Booking"},
 		Description: "text/css; empty without one. The booking and offer pages name it in styles when there is one.",
-		Responses: map[string]*huma.Response{"200": {Description: "The style sheet", Content: map[string]*huma.MediaType{"text/css": {}}}},
+		Responses:   map[string]*huma.Response{"200": {Description: "The style sheet", Content: map[string]*huma.MediaType{"text/css": {}}}},
 	}, func(context.Context, *struct{}) (*cssOutput, error) {
 		return css(c.pageStyle().CSS), nil
 	})
@@ -163,7 +163,7 @@ func registerStyle(api huma.API, c Config) {
 		Security: []map[string][]string{},
 		Summary:  "A person's own style sheet for their booking page, without signing in", Tags: []string{"Booking"},
 		Description: "text/css; empty while they have none or their organisation does not allow one. An unknown link answers 404.",
-		Responses: map[string]*huma.Response{"200": {Description: "The style sheet", Content: map[string]*huma.MediaType{"text/css": {}}}},
+		Responses:   map[string]*huma.Response{"200": {Description: "The style sheet", Content: map[string]*huma.MediaType{"text/css": {}}}},
 	}, func(_ context.Context, in *struct {
 		Link string `path:"link" maxLength:"64" doc:"The page's link"`
 	}) (*cssOutput, error) {
@@ -178,7 +178,7 @@ func registerStyle(api huma.API, c Config) {
 		Security: []map[string][]string{},
 		Summary:  "The style sheet of an offer's person, without signing in", Tags: []string{"Booking"},
 		Description: "text/css; empty while they have none or their organisation does not allow one. An unknown link answers 404.",
-		Responses: map[string]*huma.Response{"200": {Description: "The style sheet", Content: map[string]*huma.MediaType{"text/css": {}}}},
+		Responses:   map[string]*huma.Response{"200": {Description: "The style sheet", Content: map[string]*huma.MediaType{"text/css": {}}}},
 	}, func(_ context.Context, in *struct {
 		Link string `path:"link" maxLength:"64" doc:"The offer's link"`
 	}) (*cssOutput, error) {

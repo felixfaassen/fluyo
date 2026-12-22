@@ -125,6 +125,7 @@ test("the host turns the page on, picks lengths and hours, and sees who booked",
   await page.route("**/auth/me", (r) => json(r, { user: "noor@x.test" }));
   await page.route("**/api/v1/mail/**", (r) => json(r, { items: [] }));
   await page.route("**/api/v1/calendar/bookings", (r) => json(r, { items: made }));
+  await page.route("**/api/v1/settings/booking/style", (r) => json(r, { css: "", allowed: false, org: "", domains: [] }));
   await page.route("**/api/v1/settings/booking", (r) => {
     if (r.request().method() === "GET") return json(r, st);
     const b = r.request().postDataJSON() as Booking;
@@ -166,6 +167,7 @@ test("under the organisation's policy a buffer change saves, and sends back the 
   await page.route("**/auth/me", (r) => json(r, { user: "noor@x.test" }));
   await page.route("**/api/v1/mail/**", (r) => json(r, { items: [] }));
   await page.route("**/api/v1/calendar/bookings", (r) => json(r, { items: [] }));
+  await page.route("**/api/v1/settings/booking/style", (r) => json(r, { css: "", allowed: false, org: "", domains: [] }));
   await page.route("**/api/v1/settings/booking", (r) => {
     if (r.request().method() === "GET") return json(r, st);
     const b = r.request().postDataJSON() as Booking;

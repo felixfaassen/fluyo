@@ -17,6 +17,7 @@ async function stub(page: Page, admin: boolean) {
   });
   await page.route("**/auth/me", (r) => json(r, { user: "noor@x.test", admin }));
   await page.route("**/api/v1/mail/**", (r) => json(r, { items: [] }));
+  await page.route("**/api/v1/admin/booking/style", (r) => admin ? json(r, { css: "", peopleMayAdd: false, domains: [] }) : json(r, { detail: "only a Fluyo admin" }, 403));
   await page.route("**/api/v1/admin/booking", (r) => {
     if (!admin) return json(r, { detail: "only a Fluyo admin may read or change the settings for everyone" }, 403);
     if (r.request().method() === "PUT") {
