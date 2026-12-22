@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -56,7 +57,7 @@ func validName(name string) error {
 	switch {
 	case name == "" || name == "." || name == "..":
 		return fmt.Errorf("%w: a folder needs a name", ErrInvalid)
-	case len(name) > 255:
+	case len(name) > maxName:
 		return fmt.Errorf("%w: a name is at most 255 bytes", ErrInvalid)
 	case strings.ContainsAny(name, `/\:*?"<>|`):
 		return fmt.Errorf(`%w: a name holds none of / \ : * ? " < > |`, ErrInvalid)
@@ -163,6 +164,11 @@ func (d *Drive) DeleteFolder(name string) error {
 	if err := d.index.remove("/" + name); err != nil {
 		return err
 	}
+	// The versions of files deleted from the folder go with it: a folder made later under the same
+	// name, for other groups, starts without them.
+	if err := os.RemoveAll(filepath.Join(d.versions, name)); err != nil {
+		return err
+	}
 	return d.db.Update(func(tx *bolt.Tx) error { return tx.Bucket(foldersBucket).Delete([]byte(name)) })
 }
 
@@ -178,20 +184,60 @@ func (d *Drive) owners() (map[string]string, error) {
 	return out, err
 }
 
-// HandOver passes the folder People/<person> to the account named to: from then on only to opens
-// it. The admin does this when a person leaves; the folder and its versions stay as they are.
-func (d *Drive) HandOver(person, to string) error {
+// HandOver passes the folder People/<person> to the account named to, and returns its new path.
+// The admin does this when a person leaves. The folder is renamed to `<person> (left <date>)`,
+// with its versions, and from then on only to opens it; an account by the name person later gets
+// a new folder of its own. Both are user names, as the session gives them, compared lower-cased.
+func (d *Drive) HandOver(person, to string) (string, error) {
+	person, to = strings.ToLower(person), strings.ToLower(to)
 	if err := validName(person); err != nil {
-		return err
+		return "", err
 	}
-	to, _, _ = strings.Cut(to, "@")
 	if err := validName(to); err != nil {
-		return err
+		return "", err
+	}
+	owners, err := d.owners()
+	if err != nil {
+		return "", err
+	}
+	from := "/" + People + "/" + person
+	if _, handed := owners[person]; handed {
+		return "", ErrNotFound // a folder already handed over: hand it on by moving what it holds
 	}
 	if fi, err := os.Stat(filepath.Join(d.files, People, person)); err != nil || !fi.IsDir() {
-		return ErrNotFound
+		return "", ErrNotFound
 	}
-	return d.db.Update(func(tx *bolt.Tx) error { return tx.Bucket(ownersBucket).Put([]byte(person), []byte(to)) })
+	d.handMu.Lock()
+	defer d.handMu.Unlock()
+	day := d.now().UTC().Format("2006-01-02")
+	left := ""
+	for n := 1; ; n++ {
+		left = person + " (left " + day + ")"
+		if n > 1 {
+			left = person + " (left " + day + " " + strconv.Itoa(n) + ")"
+		}
+		_, err := os.Stat(filepath.Join(d.files, People, left))
+		if errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	if err := validName(left); err != nil {
+		return "", err
+	}
+	dst := "/" + People + "/" + left
+	if err := os.Rename(filepath.Join(d.files, People, person), filepath.Join(d.files, People, left)); err != nil {
+		return "", err
+	}
+	if err := d.index.rename(from, dst); err != nil {
+		return "", err
+	}
+	if err := d.moveVersions(from, dst); err != nil {
+		return "", err
+	}
+	return dst, d.db.Update(func(tx *bolt.Tx) error { return tx.Bucket(ownersBucket).Put([]byte(left), []byte(to)) })
 }
 
 // CheckGroup looks the address up in Stalwart's directory with the caller's own token and checks

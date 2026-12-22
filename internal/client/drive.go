@@ -76,7 +76,11 @@ func (c *Client) BreakDriveLock(ctx context.Context, path string) (int, []byte, 
 }
 
 // HandOverDriveFolder passes the own folder of a person who left to the caller; only an admin may.
-func (c *Client) HandOverDriveFolder(ctx context.Context, person string) error {
-	_, err := c.do(ctx, "hand-over-drive-folder", person, http.MethodPost, "/admin/drive/people/"+url.PathEscape(person)+"/hand-over", nil, nil)
-	return err
+// It returns the folder's path now.
+func (c *Client) HandOverDriveFolder(ctx context.Context, person string) (string, []byte, error) {
+	var out struct {
+		Folder string `json:"folder"`
+	}
+	raw, err := c.do(ctx, "hand-over-drive-folder", person, http.MethodPost, "/admin/drive/people/"+url.PathEscape(person)+"/hand-over", nil, &out)
+	return out.Folder, raw, err
 }

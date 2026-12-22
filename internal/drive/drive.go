@@ -63,6 +63,7 @@ type Drive struct {
 
 	mu       sync.Mutex
 	sessions map[[32]byte]Session
+	handMu   sync.Mutex // one hand-over at a time, so two never pick the same name
 }
 
 // Open opens the drive in c.Dir, creates People/ and rebuilds the name index.
@@ -151,7 +152,7 @@ func (d *Drive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	dst := ""
 	if h := r.Header.Get("Destination"); h != "" {
 		u, err := url.Parse(h)
-		if err != nil || !strings.HasPrefix(u.Path, davPrefix+"/") || !v.may(r.Method, strings.TrimPrefix(u.Path, davPrefix)) {
+		if err != nil || !strings.HasPrefix(u.Path, davPrefix+"/") || !v.may(http.MethodPut, strings.TrimPrefix(u.Path, davPrefix)) {
 			http.Error(w, "no access to the destination", http.StatusForbidden)
 			return
 		}

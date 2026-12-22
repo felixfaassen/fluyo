@@ -643,7 +643,7 @@ makes changes. Pass the own folder of a person who left, People/<name>, to the u
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
-| `name` | string | yes | maxLength 255 | The person's account name, which names their folder |
+| `name` | string | yes | maxLength 255 | The person's full user name (local part and domain), which names their folder |
 
 ## search_contacts
 

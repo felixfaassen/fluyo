@@ -7,11 +7,15 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	bolt "go.etcd.io/bbolt"
 	"golang.org/x/net/webdav"
@@ -60,14 +64,18 @@ func (s *stalwart) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	shared := map[string]any{"urn:ietf:params:jmap:mail": map[string]any{}, "urn:ietf:params:jmap:calendars": map[string]any{}}
 	all := map[string]any{"urn:ietf:params:jmap:mail": map[string]any{}, "urn:ietf:params:jmap:calendars": map[string]any{},
 		"urn:ietf:params:jmap:submission": map[string]any{}}
-	acc := map[string]any{"p": map[string]any{"name": user + "@fluyo.test", "isPersonal": true, "accountCapabilities": all}}
+	name := user // a token with a domain is the user name itself, as typed (case kept)
+	if !strings.Contains(user, "@") {
+		name = user + "@fluyo.test"
+	}
+	acc := map[string]any{"p": map[string]any{"name": name, "isPersonal": true, "accountCapabilities": all}}
 	for _, g := range gs {
 		acc[g] = map[string]any{"name": g + "@fluyo.test", "isPersonal": false, "accountCapabilities": all}
 	}
 	for _, g := range s.shared[user] {
 		acc["s"+g] = map[string]any{"name": g + "@fluyo.test", "isPersonal": false, "accountCapabilities": shared}
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"username": user + "@fluyo.test", "accounts": acc,
+	_ = json.NewEncoder(w).Encode(map[string]any{"username": name, "accounts": acc,
 		"apiUrl": s.srv.URL + "/jmap/", "primaryAccounts": map[string]string{"urn:ietf:params:jmap:mail": "p"}})
 }
 
@@ -82,7 +90,8 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{t: t, now: time.Unix(1e9, 0), st: &stalwart{
-		groups:    map[string][]string{"anna": {"team"}, "ben": {"team"}, "carl": {}, "dora": {"readers"}, "erik": {}},
+		groups: map[string][]string{"anna": {"team"}, "ben": {"team"}, "carl": {}, "dora": {"readers"}, "erik": {},
+			"jan@a.example": {"team"}, "Jan@B.example": {"team"}},
 		shared:    map[string][]string{"erik": {"team"}},
 		directory: map[string]string{"team@fluyo.test": "group", "anna@fluyo.test": "individual"},
 	}}
@@ -214,35 +223,110 @@ func TestReadAccess(t *testing.T) {
 
 func TestOwnFolderAndHandOver(t *testing.T) {
 	e := newEnv(t)
-	if w := e.do("anna", "PUT", "/dav/drive/People/anna/notes.txt", "mine"); w.Code != http.StatusCreated {
+	const anna = "/dav/drive/People/anna@fluyo.test"
+	if w := e.do("anna", "PUT", anna+"/notes.txt", "mine"); w.Code != http.StatusCreated {
 		t.Fatalf("anna in her own folder: %d", w.Code)
 	}
-	if w := e.do("ben", "GET", "/dav/drive/People/anna/notes.txt", ""); w.Code != http.StatusForbidden {
+	if w := e.do("ben", "GET", anna+"/notes.txt", ""); w.Code != http.StatusForbidden {
 		t.Errorf("ben in anna's folder: %d, want 403", w.Code)
 	}
-	if es, _ := e.as("ben").List("/People"); names(es) != "ben" {
-		t.Errorf("People for ben: %q, want only ben", names(es))
+	if es, _ := e.as("ben").List("/People"); names(es) != "ben@fluyo.test" {
+		t.Errorf("People for ben: %q, want only ben@fluyo.test", names(es))
 	}
-	if w := e.do("anna", "DELETE", "/dav/drive/People/anna", ""); w.Code != http.StatusForbidden {
+	if w := e.do("anna", "DELETE", anna, ""); w.Code != http.StatusForbidden {
 		t.Errorf("anna removes her own folder: %d, want 403", w.Code)
 	}
 	if w := e.do("anna", "PUT", "/dav/drive/People/x.txt", "x"); w.Code != http.StatusForbidden {
 		t.Errorf("a file in People: %d, want 403", w.Code)
 	}
-	if err := e.d.HandOver("anna", "carl@fluyo.test"); err != nil {
-		t.Fatal(err)
+	e.now = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	folder, err := e.d.HandOver("Anna@fluyo.test", "Carl@fluyo.test")
+	if err != nil || folder != "/People/anna@fluyo.test (left 2026-12-09)" {
+		t.Fatalf("hand-over: %q %v", folder, err)
 	}
-	if w := e.do("carl", "GET", "/dav/drive/People/anna/notes.txt", ""); w.Code != http.StatusOK || w.Body.String() != "mine" {
+	left := "/dav/drive" + strings.ReplaceAll(folder, " ", "%20")
+	if w := e.do("carl", "GET", left+"/notes.txt", ""); w.Code != http.StatusOK || w.Body.String() != "mine" {
 		t.Errorf("carl after the hand-over: %d %s", w.Code, w.Body)
 	}
-	if w := e.do("anna", "GET", "/dav/drive/People/anna/notes.txt", ""); w.Code != http.StatusForbidden {
+	if vs, _ := e.d.Versions(folder + "/notes.txt"); len(vs) != 1 {
+		t.Errorf("the versions did not follow the folder: %v", vs)
+	}
+	if w := e.do("anna", "GET", left+"/notes.txt", ""); w.Code != http.StatusForbidden {
 		t.Errorf("anna after the hand-over: %d, want 403", w.Code)
 	}
-	if es, _ := e.as("carl").List("/People"); names(es) != "anna,carl" {
+	if es, _ := e.as("carl").List("/People"); names(es) != "anna@fluyo.test (left 2026-12-09),carl@fluyo.test" {
 		t.Errorf("People for carl: %q", names(es))
 	}
-	if err := e.d.HandOver("nobody", "carl"); !errors.Is(err, ErrNotFound) {
+	// anna's account comes back (rehired): she gets a new, empty folder of her own.
+	if w := e.do("anna", "GET", anna+"/notes.txt", ""); w.Code != http.StatusNotFound {
+		t.Errorf("anna's new folder holds the old file: %d", w.Code)
+	}
+	if es, _ := e.as("anna").List("/People"); names(es) != "anna@fluyo.test" {
+		t.Errorf("People for anna again: %q", names(es))
+	}
+	if _, err := e.d.HandOver("anna@fluyo.test (left 2026-12-09)", "carl@fluyo.test"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a second hand-over of the handed folder: %v", err)
+	}
+	if _, err := e.d.HandOver("nobody@fluyo.test", "carl@fluyo.test"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("hand-over of a folder that is not there: %v", err)
+	}
+}
+
+// Stalwart tells accounts apart by local part and domain: jan@a.example and jan@b.example are two
+// people, with two folders and their own locks.
+func TestTwoDomainsSameLocalPart(t *testing.T) {
+	e := newEnv(t)
+	const a, b = "jan@a.example", "Jan@B.example"
+	if w := e.do(a, "PUT", "/dav/drive/People/jan@a.example/a.txt", "a's"); w.Code != http.StatusCreated {
+		t.Fatalf("jan@a in their folder: %d", w.Code)
+	}
+	for _, m := range []string{"GET", "PUT"} {
+		if w := e.do(b, m, "/dav/drive/People/jan@a.example/a.txt", "b's"); w.Code != http.StatusForbidden {
+			t.Errorf("jan@b %s in jan@a's folder: %d, want 403", m, w.Code)
+		}
+	}
+	if es, _ := e.as(b).List("/People"); names(es) != "jan@b.example" {
+		t.Errorf("People for jan@b: %q", names(es))
+	}
+	e.do(a, "PUT", "/dav/drive/Team/plan.docx", "v1")
+	w := e.do(a, "LOCK", "/dav/drive/Team/plan.docx", lockBody, "Timeout", "Second-600")
+	tok := w.Header().Get("Lock-Token")
+	if w.Code != http.StatusOK || tok == "" {
+		t.Fatalf("LOCK: %d", w.Code)
+	}
+	if w := e.do(b, "PUT", "/dav/drive/Team/plan.docx", "b's", "If", "("+tok+")"); w.Code == http.StatusCreated {
+		t.Error("jan@b wrote with jan@a's lock token")
+	}
+	if w := e.do(b, "UNLOCK", "/dav/drive/Team/plan.docx", "", "Lock-Token", tok); w.Code != http.StatusForbidden {
+		t.Errorf("jan@b UNLOCK of jan@a's lock: %d, want 403", w.Code)
+	}
+	if ls, _ := e.d.Locks().List(); len(ls) != 1 || ls[0].User != "jan@a.example" {
+		t.Errorf("locks: %+v", ls)
+	}
+	// A hand-over to an admin on one domain opens the folder to that admin only.
+	if _, err := e.d.HandOver(a, "jan@b.example"); err != nil {
+		t.Fatal(err)
+	}
+	if es, _ := e.as(b).List("/People"); !strings.Contains(names(es), "jan@a.example (left") {
+		t.Errorf("People for jan@b after the hand-over: %q", names(es))
+	}
+	if es, _ := e.as(a).List("/People"); names(es) != "jan@a.example" {
+		t.Errorf("People for jan@a after the hand-over: %q", names(es))
+	}
+}
+
+// A member with read access copies a file out of the folder into their own.
+func TestCopyNeedsReadOnTheSource(t *testing.T) {
+	e := newEnv(t)
+	e.do("anna", "PUT", "/dav/drive/Team/a.txt", "team's")
+	if w := e.do("dora", "COPY", "/dav/drive/Team/a.txt", "", "Destination", "http://example.com/dav/drive/People/dora@fluyo.test/a.txt"); w.Code != http.StatusCreated {
+		t.Errorf("dora COPY into her own folder: %d, want 201", w.Code)
+	}
+	if w := e.do("dora", "COPY", "/dav/drive/Team/a.txt", "", "Destination", "http://example.com/dav/drive/Team/b.txt"); w.Code != http.StatusForbidden {
+		t.Errorf("dora COPY within the folder she reads: %d, want 403", w.Code)
+	}
+	if w := e.do("dora", "COPY", "/dav/drive/Board/x.txt", "", "Destination", "http://example.com/dav/drive/People/dora@fluyo.test/x.txt"); w.Code != http.StatusForbidden {
+		t.Errorf("dora COPY from a folder she cannot open: %d, want 403", w.Code)
 	}
 }
 
@@ -385,7 +469,7 @@ func TestConflictCopy(t *testing.T) {
 	}
 	e.now = time.Date(2026, 12, 9, 21, 4, 30, 0, time.UTC)
 	w := e.do("ben", "PUT", "/dav/drive/Team/deck.pptx", "ben's")
-	const cp = "/Team/deck (conflict ben 2026-12-09 21.04).pptx"
+	const cp = "/Team/deck (conflict ben@fluyo.test 2026-12-09 21.04 UTC).pptx"
 	if w.Code != http.StatusCreated || w.Header().Get("Fluyo-Conflict-Copy") != cp {
 		t.Fatalf("ben PUT: %d %q", w.Code, w.Header().Get("Fluyo-Conflict-Copy"))
 	}
@@ -398,7 +482,7 @@ func TestConflictCopy(t *testing.T) {
 	// A save by rename onto the locked file: the MOVE lands beside it too, under the next free name.
 	e.do("ben", "PUT", "/dav/drive/Team/~tmp", "ben again")
 	w = e.do("ben", "MOVE", "/dav/drive/Team/~tmp", "", "Destination", "http://x/dav/drive/Team/deck.pptx")
-	const cp2 = "/Team/deck (conflict ben 2026-12-09 21.04 2).pptx"
+	const cp2 = "/Team/deck (conflict ben@fluyo.test 2026-12-09 21.04 UTC 2).pptx"
 	if w.Code != http.StatusCreated || w.Header().Get("Fluyo-Conflict-Copy") != cp2 {
 		t.Fatalf("ben MOVE: %d %q", w.Code, w.Header().Get("Fluyo-Conflict-Copy"))
 	}
@@ -411,6 +495,79 @@ func TestConflictCopy(t *testing.T) {
 	}
 }
 
+// A locked file with a long name: the copy's stem is shortened so the name fits in 255 bytes.
+func TestConflictCopyLongName(t *testing.T) {
+	e := newEnv(t)
+	long := strings.Repeat("é", 118) + ".docx" // 241 bytes
+	p := "/dav/drive/Team/" + url.PathEscape(long)
+	if w := e.do("anna", "PUT", p, "anna's"); w.Code != http.StatusCreated {
+		t.Fatalf("PUT: %d", w.Code)
+	}
+	if w := e.do("anna", "LOCK", p, lockBody, "Timeout", "Second-600"); w.Code != http.StatusOK {
+		t.Fatalf("LOCK: %d", w.Code)
+	}
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- e.do("ben", "PUT", p, "ben's") }()
+	select {
+	case w := <-done:
+		cp := w.Header().Get("Fluyo-Conflict-Copy")
+		base := path.Base(cp)
+		if w.Code != http.StatusCreated || len(base) > 255 || !utf8.ValidString(base) || !strings.HasSuffix(base, " UTC).docx") {
+			t.Fatalf("ben PUT: %d %q (%d bytes)", w.Code, cp, len(base))
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the write without the token hangs")
+	}
+}
+
+// When the file system cannot say whether a name is free, the write is refused as any write onto a
+// locked file is.
+func TestConflictCopyStatError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every folder")
+	}
+	e := newEnv(t)
+	e.do("anna", "MKCOL", "/dav/drive/Team/sub", "")
+	e.do("anna", "PUT", "/dav/drive/Team/sub/a.txt", "anna's")
+	if w := e.do("anna", "LOCK", "/dav/drive/Team/sub/a.txt", lockBody, "Timeout", "Second-600"); w.Code != http.StatusOK {
+		t.Fatalf("LOCK: %d", w.Code)
+	}
+	dir := filepath.Join(e.d.files, "Team", "sub")
+	if err := os.Chmod(dir, 0o300); err != nil { // write and search, no listing: Stat still works
+		t.Fatal(err)
+	}
+	if _, ok := e.d.conflictName("/Team/sub/a.txt", "ben@fluyo.test"); !ok {
+		t.Error("a folder without read permission blocks the name")
+	}
+	if err := os.Chmod(dir, 0o200); err != nil { // no search: every Stat inside fails
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o750) })
+	if cp, ok := e.d.conflictName("/Team/sub/a.txt", "ben@fluyo.test"); ok {
+		t.Errorf("a name was given while Stat fails: %q", cp)
+	}
+}
+
+// Removing a folder removes the versions of files deleted from it: a folder made later under the
+// same name, for another group, starts without them.
+func TestDeleteFolderTakesItsVersions(t *testing.T) {
+	e := newEnv(t)
+	e.do("anna", "PUT", "/dav/drive/Team/pay.xlsx", "v1")
+	e.do("anna", "PUT", "/dav/drive/Team/pay.xlsx", "v2")
+	if w := e.do("anna", "DELETE", "/dav/drive/Team/pay.xlsx", ""); w.Code != http.StatusNoContent {
+		t.Fatalf("DELETE: %d", w.Code)
+	}
+	if err := e.d.DeleteFolder("Team"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.PutFolder(TopFolder{Name: "Team", Groups: []GroupLink{{Group: "readers@fluyo.test", Access: Read}}}); err != nil {
+		t.Fatal(err)
+	}
+	if vs, err := e.as("dora").Versions("/Team/pay.xlsx"); len(vs) != 0 {
+		t.Errorf("the new folder's reader sees the old versions: %v %v", vs, err)
+	}
+}
+
 // A lock lasts at most MaxLock, whatever the client asks; an admin breaks it.
 func TestLockCapAndBreak(t *testing.T) {
 	e := newEnv(t)
@@ -420,7 +577,7 @@ func TestLockCapAndBreak(t *testing.T) {
 		t.Fatalf("LOCK Infinite: %d %s", w.Code, w.Body)
 	}
 	ls, err := e.d.Locks().List()
-	if err != nil || len(ls) != 1 || ls[0].Path != "/Team" || ls[0].Depth != "infinity" || ls[0].User != "anna" || ls[0].Expires.After(time.Now().Add(MaxLock)) || ls[0].Expires.Before(time.Now().Add(MaxLock-time.Minute)) {
+	if err != nil || len(ls) != 1 || ls[0].Path != "/Team" || ls[0].Depth != "infinity" || ls[0].User != "anna@fluyo.test" || ls[0].Expires.After(time.Now().Add(MaxLock)) || ls[0].Expires.Before(time.Now().Add(MaxLock-time.Minute)) {
 		t.Fatalf("locks: %+v %v", ls, err)
 	}
 	if w := e.do("ben", "PUT", "/dav/drive/Team/b.txt", "x"); w.Code != http.StatusLocked {

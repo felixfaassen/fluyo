@@ -57,15 +57,19 @@ on the local instance): files, versions and the index database in `DIR`, WebDAV 
   and download. Each group is named by its address and must be a group in Stalwart's directory;
   these are the same groups mail uses, and who is in them is changed in Stalwart. Access holds for
   everything inside the folder, where people make subfolders freely. Someone removed from a group
-  loses the folder within a minute. `fluyo admin drive folders` lists them, `remove` removes an
+  loses the folder within a minute. One exception: an account with Stalwart's Impersonate
+  permission opens the folder when a member shared a calendar or mailbox of the group with it
+  (see [Drive](architecture.md#drive)). `fluyo admin drive folders` lists them, `remove` removes an
   empty one.
-- **Everyone has a folder of their own**, `People/<account>`, made on their first visit. When a
-  person leaves, `fluyo admin drive hand-over <account>` passes it to the admin who runs it.
+- **Everyone has a folder of their own**, `People/<user name>`, named by the full user name
+  lower-cased (`People/jan@example.com`) and made on their first visit. When a person leaves,
+  `fluyo admin drive hand-over jan@example.com` renames it to `jan@example.com (left <date>)` and
+  passes it to the admin who runs it; an account by that name later gets a new folder.
 - **Locks.** Word, PowerPoint and the operating systems lock a file they open. A lock lasts at most
   an hour unless the program refreshes it. `fluyo admin drive locks` lists them and `unlock <path>`
   breaks the locks on a path, for a lock nobody can release. A write without the lock onto a locked
   file, such as one from `fluyo drive mount`, which ignores locks, is kept beside the file as
-  `name (conflict <account> <date time>).ext`; nothing is overwritten.
+  `name (conflict <user name> <date time> UTC).ext`; nothing is overwritten.
 - **Reading.** `fluyo drive list [path]` lists a folder (the root: your top-level folders and
   People), `search <text>` finds names, `versions <path>` lists a file's versions and
   `version <path> <id> [-o file]` downloads one. Every save keeps a version; a folder that is

@@ -1689,7 +1689,7 @@ Verbs:
   remove     remove an empty top-level folder
   locks      the locks programs hold on files and folders, with who holds each and until when
   unlock     break every lock on exactly this path, whoever holds it
-  hand-over  take over the own folder of a person who left: People/<account> passes to you
+  hand-over  take over the own folder of a person who left: People/<user>, renamed to <user> (left <date>), passes to you
 
 Every verb takes --json and --api <url>. `fluyo admin drive <verb> --help` shows its flags.
 ```
@@ -1786,12 +1786,12 @@ Flags:
 ## fluyo admin drive hand-over
 
 ```
-Usage: fluyo admin drive hand-over <account>
+Usage: fluyo admin drive hand-over <user>
 
-take over the own folder of a person who left: People/<account> passes to you.
+take over the own folder of a person who left: People/<user>, renamed to <user> (left <date>), passes to you.
 
 Example:
-  fluyo admin drive hand-over anna
+  fluyo admin drive hand-over anna@example.com
 
 Flags:
   -api url

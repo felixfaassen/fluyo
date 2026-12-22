@@ -207,7 +207,9 @@ func registerDrive(api huma.API, c Config) {
 		Description: "Links the Stalwart groups whose members may open the folder, replacing the groups it had. These are the " +
 			"groups mail uses: create a group and its members in Stalwart; Fluyo does not change who is in a group. Each group is " +
 			"looked up by its address in the directory and must be one group, or the answer is 422. A person removed from a group " +
-			"loses the folder within a minute, on every path. People is reserved for each person's own folder.",
+			"loses the folder within a minute, on every path. People is reserved for each person's own folder. " +
+			"Stalwart counts an account with the Impersonate permission (the admin role holds it) as a member of every shared " +
+			"account it sees: when a member shares a calendar or mailbox of the group with such an account, it opens the folder too.",
 	}, func(ctx context.Context, in *struct {
 		FolderName
 		Body struct {
@@ -309,17 +311,31 @@ func registerDrive(api huma.API, c Config) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "hand-over-drive-folder", Method: http.MethodPost, Path: adminPrefix + "/drive/people/{name}/hand-over",
-		DefaultStatus: http.StatusNoContent,
-		Summary:       "Take over the own folder of a person who left (admins only)", Tags: []string{"Admin"},
-		Description: "The folder People/<name> passes to you: from then on only you open it, under People in your own drive, and " +
-			"the person no longer does. Its files and versions stay as they are; move what the organisation keeps into a " +
-			"top-level folder. A name without a folder answers 404.",
+		Summary: "Take over the own folder of a person who left (admins only)", Tags: []string{"Admin"},
+		Description: "The folder People/<name> passes to you, renamed to `<name> (left <date>)`: from then on only you open it, " +
+			"under People in your own drive, and the person no longer does. Its files and versions stay as they are; move " +
+			"what the organisation keeps into a top-level folder. An account by that name later gets a new folder of its own. " +
+			"A name without a folder, or a folder already handed over, answers 404.",
 	}, func(ctx context.Context, in *struct {
-		Name string `path:"name" maxLength:"255" doc:"The person's account name, which names their folder"`
-	}) (*struct{}, error) {
+		Name string `path:"name" maxLength:"255" doc:"The person's full user name (local part and domain), which names their folder"`
+	}) (*struct {
+		Body struct {
+			Folder string `json:"folder" doc:"The folder's path now, under People"`
+		}
+	}, error) {
 		if err := admin(ctx); err != nil {
 			return nil, err
 		}
-		return nil, driveErr(ctx, c.Drive.HandOver(in.Name, me(ctx)))
+		folder, err := c.Drive.HandOver(in.Name, me(ctx))
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		out := &struct {
+			Body struct {
+				Folder string `json:"folder" doc:"The folder's path now, under People"`
+			}
+		}{}
+		out.Body.Folder = folder
+		return out, nil
 	})
 }

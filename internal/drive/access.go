@@ -23,7 +23,9 @@ var ErrForbidden = errors.New("drive: no access")
 type Session struct {
 	// User is the session's user name, as the audit log names the actor.
 	User string
-	// Name is its part before any @: the account name, which names the person's own folder.
+	// Name is the user name lower-cased, local part and domain: it names the person's own folder
+	// and owns their locks. Stalwart tells accounts apart by both, so jan@a.example and
+	// jan@b.example are two people.
 	Name string
 	// Groups are the lower-case addresses of the groups the person is a member of.
 	Groups map[string]bool
@@ -76,8 +78,7 @@ func (d *Drive) Session(ctx context.Context, authorization string) (Session, err
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&js) != nil || js.Username == "" {
 		return Session{}, errors.New("drive: Stalwart session HTTP " + strconv.Itoa(resp.StatusCode))
 	}
-	local, _, _ := strings.Cut(js.Username, "@")
-	s = Session{User: js.Username, Name: local, Groups: map[string]bool{}, at: now}
+	s = Session{User: js.Username, Name: strings.ToLower(js.Username), Groups: map[string]bool{}, at: now}
 	for _, a := range js.Accounts {
 		if _, member := a.Capabilities[memberCapability]; !a.IsPersonal && member && strings.Contains(a.Name, "@") {
 			s.Groups[strings.ToLower(a.Name)] = true
@@ -126,7 +127,7 @@ func (d *Drive) view(s Session) (view, error) {
 			v.people[folder] = true
 		}
 	}
-	if _, handed := owners[s.Name]; !handed && validName(s.Name) == nil {
+	if validName(s.Name) == nil {
 		v.people[s.Name] = true
 		dir := filepath.Join(d.files, People, s.Name)
 		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
@@ -182,9 +183,11 @@ func (v view) lists(name string) bool {
 
 // may reports whether method may run on name. The root and People/ can only be read; a folder that
 // decides access (a top-level folder, a person's folder) can be read, locked and have properties
-// set, never moved or removed: the admin makes and removes top-level folders.
+// set, never moved or removed: the admin makes and removes top-level folders. A COPY reads its
+// source; ServeHTTP checks its destination as a write.
 func (v view) may(method, name string) bool {
-	read := method == http.MethodOptions || method == "PROPFIND" || method == http.MethodGet || method == http.MethodHead
+	read := method == http.MethodOptions || method == "PROPFIND" || method == http.MethodGet || method == http.MethodHead ||
+		method == "COPY"
 	r := root(name)
 	switch {
 	case r == "":

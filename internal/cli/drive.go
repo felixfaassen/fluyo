@@ -174,14 +174,19 @@ var adminDriveVerbs = []mailVerb{
 			_, err = fmt.Fprintf(a.out, "Broke %d lock(s) on %s\n", n, c.args[0])
 			return err
 		}},
-	{name: "hand-over", args: "<account>", nargs: 1, summary: "take over the own folder of a person who left: People/<account> passes to you",
-		example: "fluyo admin drive hand-over anna", ops: []string{"hand-over-drive-folder"},
+	{name: "hand-over", args: "<user>", nargs: 1, summary: "take over the own folder of a person who left: People/<user>, renamed to <user> (left <date>), passes to you",
+		example: "fluyo admin drive hand-over anna@example.com", ops: []string{"hand-over-drive-folder"},
 		run: func(a *app, ctx context.Context, c *mailCmd) error {
 			cl, err := a.client(ctx, c)
 			if err != nil {
 				return err
 			}
-			return a.printDone(c, "People/"+c.args[0]+" is yours now", cl.HandOverDriveFolder(ctx, c.args[0]))
+			folder, raw, err := cl.HandOverDriveFolder(ctx, c.args[0])
+			if err != nil || *c.json {
+				return a.printJSON(raw, err)
+			}
+			_, err = fmt.Fprintln(a.out, folder+" is yours now")
+			return err
 		}},
 }
 

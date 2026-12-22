@@ -150,13 +150,14 @@ func TestDriveOperations(t *testing.T) {
 	}
 
 	// alice leaves; the admin takes her folder over.
-	if rec := do("PUT", "/dav/drive/People/alice/notes.txt", "alice", "hers"); rec.Code != http.StatusCreated {
+	if rec := do("PUT", "/dav/drive/People/alice@x.test/notes.txt", "alice", "hers"); rec.Code != http.StatusCreated {
 		t.Fatalf("alice's own folder: %d", rec.Code)
 	}
-	if rec := do("POST", "/api/v1/admin/drive/people/alice/hand-over", "tok", ""); rec.Code != http.StatusNoContent {
+	rec = do("POST", "/api/v1/admin/drive/people/alice@x.test/hand-over", "tok", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"folder":"/People/alice@x.test (left `) {
 		t.Fatalf("hand-over: %d %s", rec.Code, rec.Body)
 	}
-	if rec := do("GET", "/api/v1/drive/list?path=/People", "tok", ""); !strings.Contains(rec.Body.String(), `"name":"alice"`) {
+	if rec := do("GET", "/api/v1/drive/list?path=/People", "tok", ""); !strings.Contains(rec.Body.String(), `"name":"alice@x.test (left `) {
 		t.Fatalf("People for the admin: %s", rec.Body)
 	}
 
