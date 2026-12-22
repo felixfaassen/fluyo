@@ -31,6 +31,9 @@ type fakeStore struct {
 	script      string           // the text of the fluyo Sieve script, once written
 	unindexed   string           // a message id the from filter misses, as an index that lags delivery
 	uploads     []string         // the content types of uploaded blobs
+	// identities is what Identity/get returns, nil for the one identity of the account's own address.
+	identities []any
+	submitted  []string // the identity ids of the submissions
 }
 
 // maxObjectsInGet is the fake's cap on the ids of one get call and the updates of one set call,
@@ -50,7 +53,10 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			_ = json.NewEncoder(w).Encode(map[string]any{"apiUrl": srv.URL + "/api", "uploadUrl": srv.URL + "/upload/{accountId}",
-				"primaryAccounts": map[string]string{"urn:ietf:params:jmap:mail": "a"}})
+				"primaryAccounts": map[string]string{"urn:ietf:params:jmap:mail": "a"},
+				// Stalwart names an account by its primary address; a group the user is in shows as an account of its own.
+				"accounts": map[string]any{"a": map[string]any{"name": "noor@example.nl", "isPersonal": true},
+					"g": map[string]any{"name": "Team@example.nl", "isPersonal": false}}})
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/upload/") {
@@ -95,8 +101,13 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 				}
 				res = map[string]any{"created": created}
 			case "Identity/get":
-				res = map[string]any{"list": []any{map[string]any{"id": "me", "name": "Noor", "email": "noor@example.nl"}}}
+				ids := f.identities
+				if ids == nil {
+					ids = []any{map[string]any{"id": "me", "name": "Noor", "email": "noor@example.nl"}}
+				}
+				res = map[string]any{"list": ids}
 			case "EmailSubmission/set":
+				f.submitted = append(f.submitted, fmt.Sprint(args["create"].(map[string]any)["s"].(map[string]any)["identityId"]))
 				res = map[string]any{"created": map[string]any{"s": map[string]any{"id": "sub"}}}
 			case "SieveScript/get":
 				res = map[string]any{"state": "s", "list": []any{}}

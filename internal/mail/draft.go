@@ -59,11 +59,11 @@ func (m *Mail) SaveDraft(ctx context.Context, d Draft) (string, error) {
 			return "", err
 		}
 	}
-	ids, err := m.identities(ctx)
+	me, err := m.sender(ctx)
 	if err != nil {
 		return "", err
 	}
-	e := m.compose(d, ids[0], old.InReplyTo, old.References)
+	e := m.compose(d, me, old.InReplyTo, old.References)
 	if d.Sign != nil {
 		kw := map[bool]string{true: kwSigned, false: kwUnsigned}[*d.Sign]
 		e["keywords"] = map[string]bool{"$draft": true, "$seen": true, kw: true}

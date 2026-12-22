@@ -199,7 +199,9 @@ func (c *Calendar) set(ctx context.Context, method, what string, args map[string
 	return "", nil
 }
 
-// Me returns the user's calendar addresses, the default first.
+// Me returns the user's own calendar addresses, the default first. The addresses of the groups
+// the user is in are left out (jmap.Client.OtherAddresses): an invitation to a group is no
+// invitation to the user, and an event the user organises carries their own address.
 func (c *Calendar) Me(ctx context.Context) ([]string, error) {
 	if c.me != nil {
 		return c.me, nil
@@ -218,9 +220,16 @@ func (c *Calendar) Me(ctx context.Context) ([]string, error) {
 		} `json:"list"`
 	}
 	_ = json.Unmarshal(res[0], &g)
+	others, err := c.c.OtherAddresses(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var me []string
 	for _, p := range g.List {
 		a := strings.ToLower(strings.TrimPrefix(p.CalendarAddress, "mailto:"))
+		if others[a] {
+			continue // a group's address: Stalwart lists one for each group the user is in
+		}
 		if p.IsDefault {
 			me = append([]string{a}, me...)
 		} else {

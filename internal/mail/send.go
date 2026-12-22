@@ -109,7 +109,9 @@ type identity struct {
 	ID, Name, Email string
 }
 
-// identities returns the account's sending identities; the first one sends.
+// identities returns the identities of the user's own addresses. Stalwart also gives a member of
+// a group an identity for the group's address; those are left out (jmap.Client.OtherAddresses),
+// so a reply to everyone keeps the group as a recipient.
 func (m *Mail) identities(ctx context.Context) ([]identity, error) {
 	res, err := m.c.Call(ctx, jmap.Invocation{"Identity/get", map[string]any{"accountId": m.acct}, "0"})
 	if err != nil {
@@ -121,10 +123,38 @@ func (m *Mail) identities(ctx context.Context) ([]identity, error) {
 	if err := decode(res[0], &ids); err != nil {
 		return nil, err
 	}
-	if len(ids.List) == 0 {
-		return nil, fmt.Errorf("%w: account has no sending identity", jmap.ErrServer)
+	others, err := m.c.OtherAddresses(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return ids.List, nil
+	var out []identity
+	for _, i := range ids.List {
+		if !others[strings.ToLower(i.Email)] {
+			out = append(out, i)
+		}
+	}
+	return out, nil
+}
+
+// sender returns the identity the user sends, drafts and signs from: the one whose address is
+// the account's own (jmap.Client.OwnAddress). Identity/get lists every address the account may
+// send from in alphabetical order, the address of each group the user is in included, so the
+// first one may be a group's; without an identity for the own address sender fails.
+func (m *Mail) sender(ctx context.Context) (identity, error) {
+	ids, err := m.identities(ctx)
+	if err != nil {
+		return identity{}, err
+	}
+	own, err := m.c.OwnAddress(ctx)
+	if err != nil {
+		return identity{}, err
+	}
+	for _, i := range ids {
+		if strings.EqualFold(i.Email, own) {
+			return i, nil
+		}
+	}
+	return identity{}, fmt.Errorf("%w: no sending identity has the account's own address %s", jmap.ErrServer, own)
 }
 
 // submit sends d; atts are attachments already in the account (a forward's), by blob id, sent
@@ -142,11 +172,10 @@ func (m *Mail) submit(ctx context.Context, d Draft, inReplyTo, refs []string, at
 			inReplyTo, refs = dr.InReplyTo, dr.References
 		}
 	}
-	ids, err := m.identities(ctx)
+	me, err := m.sender(ctx)
 	if err != nil {
 		return "", err
 	}
-	me := ids[0]
 	d.blobs = nil
 	for _, p := range d.Pictures {
 		if d.html == "" {
