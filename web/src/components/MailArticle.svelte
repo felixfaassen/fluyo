@@ -8,7 +8,7 @@
   import { api, type Article } from "../lib/api";
   import { announce, handle } from "../lib/state.svelte";
 
-  // A message in its sender's own layout, row 4 of the canvas (#71): a sandboxed frame without
+  // A message in its sender's own layout, row 4 of the Mail canvas (#71): a sandboxed frame without
   // scripts, sized to its content and fit to the reading width. The hero picture goes above top;
   // fallback shows a message without HTML, and any message until its article arrives.
   let { id, sender, name, top, fallback }: { id: string; sender: string; name: string; top?: Snippet; fallback: Snippet } = $props();

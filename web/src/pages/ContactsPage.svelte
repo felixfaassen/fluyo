@@ -12,7 +12,7 @@
   import { latest } from "../lib/search";
   import { cursor, go, handle, pageKeys, replace, route, session, startWith } from "../lib/state.svelte";
 
-  // Contacts, row 22 of the canvas: everyone by name with the letter groups to jump to, a search on
+  // Contacts, row 4 of the Calendar canvas: everyone by name with the letter groups to jump to, a search on
   // names, companies and addresses, and one contact with their recent mail (a mail search on the
   // address) and the next event together. The address holds both (/contacts?q=&id=).
   const s = $derived.by(() => {

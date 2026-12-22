@@ -1,4 +1,4 @@
-// The logic of Contacts (row 22 of the canvas): the letter groups, the list with its letters, and who is a colleague.
+// The logic of Contacts (row 4 of the Calendar canvas): the letter groups, the list with its letters, and who is a colleague.
 import type { Contact } from "./api";
 
 /** The letter switcher's groups, A–D to U–Z. */

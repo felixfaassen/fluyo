@@ -7,7 +7,7 @@
   import Icon from "./Icon.svelte";
   import StatusPill from "./StatusPill.svelte";
 
-  // A search result (row 13 of the canvas): a conversation with its place and piles as pills, the
+  // A search result (row 13 of the Mail canvas): a conversation with its place and piles as pills, the
   // searched words highlighted, and the attachments whose names hold one.
   let { m, words }: { m: Summary; words: string[] } = $props();
   const href = $derived(`/message/${encodeURIComponent(m.id)}${m.in === "trash" ? "?trash=true" : ""}`);

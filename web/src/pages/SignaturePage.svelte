@@ -7,7 +7,7 @@
   import { renderSignature } from "../lib/signature";
   import { announce, nav } from "../lib/state.svelte";
 
-  // Your signature, canvas row 8: the admin sets the template for everyone, each person fills in
+  // Your signature, Mail canvas row 8: the admin sets the template for everyone, each person fills in
   // their own fields. A field left empty leaves its line out.
   let { onlogout }: { onlogout: () => void } = $props();
   let s = $state<Signature | null>(null);
@@ -24,7 +24,7 @@
   // The preview fills in as you type, as the server will: a line with an empty field drops out.
   const preview = $derived(s ? renderSignature(s.template, { name: name || s.accountName, role, phone, email: s.email, booking: s.booking ?? "" }) : "");
 
-  // Copies for Outlook, Apple Mail and Thunderbird (canvas row 17): the rendered signature, or its code.
+  // Copies for Outlook, Apple Mail and Thunderbird (Mail canvas row 17): the rendered signature, or its code.
   let copied = $state<"" | "rich" | "code">("");
   async function copy(how: "rich" | "code") {
     const html = s?.signatureHtml ?? "";

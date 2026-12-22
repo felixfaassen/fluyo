@@ -9,7 +9,7 @@
   import { dayName, magazine, storyHref } from "../lib/stories";
   import { announce, go, handle, here, live, markSeen, stories as changed } from "../lib/state.svelte";
 
-  // An opened story, row 16 of the canvas: the story alone, read on the sender's site, the whole
+  // An opened story, row 16 of the Mail canvas: the story alone, read on the sender's site, the whole
   // mail one link away. j and k walk the magazine's stories, u goes back to it.
   let { id }: { id: string } = $props();
 

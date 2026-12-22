@@ -6,7 +6,7 @@
   import { announce, session } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
 
-  // Times offered in a mail, as Fluyo's own web mail shows them (row 25): a card above the text, each
+  // Times offered in a mail, as Fluyo's own web mail shows them (Calendar canvas row 7): a card above the text, each
   // time with whether your calendar is free then and a Book button. Book books it on the sender's
   // booking page with your name and address: it lands in their calendar, you get the invitation, and
   // the other times are released. The plain links in the text work too.

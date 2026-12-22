@@ -9,7 +9,7 @@
   import { api } from "../lib/api";
   import { act, announce, folderList, folders, handle, lists, load, loadFolder } from "../lib/state.svelte";
 
-  // Row 12 of the canvas: the Archive and the trash, each conversation with Restore, the trash with
+  // Row 12 of the Mail canvas: the Archive and the trash, each conversation with Restore, the trash with
   // Empty trash behind a ConfirmDialog; and any folder made in a mail client, by its id.
   let { kind, id = "" }: { kind: "archive" | "trash" | "folder"; id?: string } = $props();
   const list = $derived(kind === "folder" ? folderList : lists[kind]);

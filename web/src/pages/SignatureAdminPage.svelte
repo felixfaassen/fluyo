@@ -7,7 +7,7 @@
   import { renderSignature, signatureFields } from "../lib/signature";
   import { announce, nav } from "../lib/state.svelte";
 
-  // The signature for everyone, canvas rows 8 and 17: an HTML signature (blocks or HTML code) next to the
+  // The signature for everyone, Mail canvas rows 8 and 17: an HTML signature (blocks or HTML code) next to the
   // plain-text template that text-only mail apps get. The server refuses anyone but an admin (403),
   // renders the preview and sanitises the code.
   let s = $state<Signature | null>(null);

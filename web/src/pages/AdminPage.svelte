@@ -8,7 +8,7 @@
   import { renderSignature } from "../lib/signature";
   import { announce, nav } from "../lib/state.svelte";
 
-  // Admin, canvas row 24: the settings for everyone. The calendar settings, booking links (the policy
+  // Admin, Calendar canvas row 6: the settings for everyone. The calendar settings, booking links (the policy
   // every booking page and offer keeps to) and the signature for everyone. The server refuses anyone but an admin (403); every
   // change saves at once and lands in the audit log.
   let policy = $state<Policy | null>(null);

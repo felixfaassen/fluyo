@@ -8,7 +8,7 @@
   import { addDays, clock, dateValue, dayTitle, fromDateValue, gridHours, sameDay, slotText, startOfDay, timeSpan, within, zone } from "../lib/calendar";
   import { announce, go, handle, pageKeys, route, session } from "../lib/state.svelte";
 
-  // Plan a meeting, row 20 of the canvas: pick colleagues, see their days side by side, and take a
+  // Plan a meeting, row 2 of the Calendar canvas: pick colleagues, see their days side by side, and take a
   // time that is free for everyone (find-free-time), then send the invitations. The address can carry
   // who, the title and the day (/calendar/plan?with=a@x,b@x&title=…&day=2026-12-10).
   const q = untrack(() => new URLSearchParams(route.search));

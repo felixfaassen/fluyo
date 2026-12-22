@@ -104,7 +104,7 @@
     searchBack.label = pageName;
   });
 
-  // The selected row (row 14 of the canvas). Every list marks its rows with data-row (an id) and
+  // The selected row (row 14 of the Mail canvas). Every list marks its rows with data-row (an id) and
   // data-label (what a screen reader hears); the keys walk them in the order the page shows them.
   const rows = () => [...document.querySelectorAll<HTMLElement>("main [data-row]")];
   const target = (r: HTMLElement) => (r.matches("a, [tabindex]") ? r : r.querySelector<HTMLElement>("a"));

@@ -45,7 +45,7 @@
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
 
-  // The time grid of row 19: days or people as columns, the hours down the side, each event at its time.
+  // The time grid of Calendar canvas row 1: days or people as columns, the hours down the side, each event at its time.
   // Events that overlap share the width; a colleague beside yours in the week is a narrow bar with the
   // title as its tooltip. onpick, when set, takes a click on empty time as a start, in hours of that column.
   // ondraw, when set, draws a stretch: a drag with the mouse, or a touch held a moment and then dragged,
