@@ -13,12 +13,17 @@ logged every answer: runs [50926822999](https://github.com/felixfaassen/fluyo/ac
 and [50928531312](https://github.com/felixfaassen/fluyo/actions/runs/50928531312) (probe file
 `internal/calendar/org_probe_contract_test.go` at commit `631c045`). Checks 1 to 6 gave the
 same answers in both runs; check 7 tested a different API key in each run, and the first run's
-groups were left behind (see [Clean-up](#clean-up)). Where a run alone cannot say why, the row cites Stalwart's source at tag `v1.2.2`
-(commit `9944df8`). Check 8, on the mail of a group account, ran later in runs
-[50935797032](https://github.com/felixfaassen/fluyo/actions/runs/50935797032) and
-[50937863843](https://github.com/felixfaassen/fluyo/actions/runs/50937863843) (probe
-`TestOrgMailProbe` at commit `bed62fc`; the first of the two had an invalid Sieve script, so its
-Sieve answer is left out). The routes that work stay as `TestOrgCalendarContract` in
+groups were left behind (see [Clean-up](#clean-up)). Where a run alone cannot say why, the row
+cites Stalwart's source at tag `v1.2.2` (commit `9944df8`). Check 8, on the mail of a group
+account, ran later with the probe `TestOrgMailProbe`: run
+[50935797032](https://github.com/felixfaassen/fluyo/actions/runs/50935797032) with its first
+version (commit `84c61b1`), which had no send-as from the member's own account, an invalid Sieve
+script, and looked for the bounce under the subject "Undeliverable", so it logged "nothing" where
+the bounce came as "Failed to deliver message"; and run
+[50937863843](https://github.com/felixfaassen/fluyo/actions/runs/50937863843) with the corrected
+version (commit `bed62fc`), whose answers check 8 quotes. Check 9 ran in run
+[50942687072](https://github.com/felixfaassen/fluyo/actions/runs/50942687072) (probe
+`TestOrgGroupAddressProbe` at commit `12096cb`). The routes that work stay as `TestOrgCalendarContract` in
 `internal/calendar/org_contract_test.go`, so an engine bump that changes one fails CI.
 
 ## Result
@@ -42,6 +47,10 @@ Sieve answer is left out). The routes that work stay as `TestOrgCalendarContract
   a Sieve script on it. Disabling `emailReceive` and `emailSend` on the group refuses mail to it;
   sending as the group stays possible. The build gives the group a random address and turns its
   mail off.
+- **Groups always have an address (check 9).** Stalwart refuses a group without `domainId`. A
+  person who joins a group before their first `Identity/get` gets the group's identity first,
+  and Fluyo's own send then goes out from the group's address. The build makes Fluyo send from
+  the person's own address.
 
 ## Setup used for the checks
 
@@ -69,7 +78,8 @@ Sieve answer is left out). The routes that work stay as `TestOrgCalendarContract
 | 5 | A group owns a calendar that everyone reads | `J adm '[["Calendar/set",{"accountId":"<shared>","create":{"oc":{"name":"Office closures …","shareWith":{"<everyone>":{"mayReadFreeBusy":true,"mayReadItems":true}}}}},"0"]]'`; `adm` adds an all-day event with `CalendarEvent/set` in `<shared>`; `b` reads the day; `b` tries the same `CalendarEvent/set` | `adm` gets `created` with every right in `myRights`; the event is created. `b` reads `title="Office closed …"` from account `<shared>`, where `Calendar/get` shows `b` only `mayReadFreeBusy` and `mayReadItems`. `b`'s create answers `notCreated` `forbidden`, "You are not allowed to add calendar events to calendar c." | **Confirmed** |
 | 6 | A room books itself | The admin creates `{"@type":"Resource","name":"<tag>-room","kind":"room","capacity":8,"location":"First floor","booking":{"@type":"Automatic","allowConflicts":false,"allowRecurring":true,"allowExternal":false}}`; `J a '[["Principal/query",{"accountId":"<a>","filter":{"type":"location"}},"q"],["Principal/get",…]]'`; `a` invites the room address with `Calendar.Create` (14:00 to 15:00); `b` invites it for the same hour, then for 16:00 | The query returns the room with `type: "location"` and `mayGetAvailability: true`. The room answers `accepted` for `a`, `declined` for `b`'s clash and `accepted` for 16:00. `b` reads the room's busy time with `Principal/getAvailability` (two periods, `event: null`); the room's calendar itself is `accountNotFound` for a user who is no delegate. Source: `crates/groupware/src/calendar/booking.rs` (`book_resource`, `BookingRequest::evaluate`) | **Confirmed** |
 | 7 | A narrowly scoped admin key | The admin creates its own `x:ApiKey` with `permissions` `Replace` `{authenticate, sysAccountGet, sysAccountQuery, sysAccountUpdate}`, then one with `Disable` `{sysAccountPasswordUpdate, sysAccountPasswordGet, sysAccountDestroy}`; with each it adds `c` to `shared` and sets `c`'s password; source: `crates/common/src/auth/permissions.rs` (`can_set_permissions`) | First key: both updates `forbidden`, "You are not authorized to grant permissions: jmapQuotaGet, jmapPrincipalGetAvailability, … and 262 more". Second key: both `forbidden`, "You are not authorized to grant permissions: sysAccountPasswordUpdate, sysAccountPasswordGet"; `c` cannot sign in with the new password (401). The second key reads `x:Sharing` and creates a group. Stalwart requires the caller to hold every permission of the account it updates, and a regular user holds `sysAccountPasswordUpdate` and `sysAccountPasswordGet` for their own password | **No narrow key**: see [The admin-key route](#the-admin-key-route) |
-| 8 | What a member can do with the mail of a group account, and whether the admin can stop it | `b` (member of the group) reads `Identity/get` in the group account and in their own; writes a message in the group's Drafts and submits it with the group's identity, then the same from their own account; uploads `redirect "<b>";` into the group account and creates it with `SieveScript/set` and `onSuccessActivateScript`; `a` sends to the group. Then the admin sets the group's `permissions` to `{"@type":"Merge","disabledPermissions":{"emailReceive":true,"emailSend":true}}` and both are tried again. Source: `crates/email/src/message/delivery.rs` (`emailReceive` checked on the recipient's token), `crates/email/src/sieve/ingest.rs` (Sieve-generated mail dropped without `emailSend`) | Both accounts hold an identity for the group's address; `b`'s own account got it without asking. Both submissions answer `created`, and `a` receives two messages from `<group>@fluyo.test`. The script is created with `isActive: true`; `a`'s mail to the group lands in `b`'s own Inbox and the group's Inbox keeps no copy. With the two permissions disabled, `a`'s mail is refused at `RCPT TO` with `550 (5.5.0) This account is not authorized to receive email.`, `a` gets "Failed to deliver message" from `MAILER-DAEMON`, and nothing reaches the group or `b`. Sending as the group still works: `a` receives "Send-as after …" from the group's address, because submission checks the sender's own `emailSend`. The script stays in place and readable to members | **Every member can send as the group; the admin can stop mail to it** |
+| 8 | What a member can do with the mail of a group account, and whether the admin can stop it | `b` (member of the group) reads `Identity/get` in the group account and in their own; writes a message in the group's Drafts and submits it with the group's identity, then the same from their own account; uploads `redirect "<b>";` into the group account and creates it with `SieveScript/set` and `onSuccessActivateScript`; `a` sends to the group. Then the admin sets the group's `permissions` to `{"@type":"Merge","disabledPermissions":{"emailReceive":true,"emailSend":true}}` and both are tried again. Source: `crates/email/src/message/delivery.rs` (`emailReceive` checked on the recipient's token), `crates/email/src/sieve/ingest.rs` (Sieve-generated mail dropped without `emailSend`) | Both accounts hold an identity for the group's address; `b`'s own account gets it from Stalwart itself (`identity_get_or_create` in `crates/jmap/src/identity/get.rs` makes one for every address of the account, group addresses included; check 9 shows it on an account that made no identity). Both submissions answer `created`, and `a` receives two messages from `<group>@fluyo.test`. The script is created with `isActive: true`; `a`'s mail to the group lands in `b`'s own Inbox and the group's Inbox keeps no copy. With the two permissions disabled, `a`'s mail is refused at `RCPT TO` with `550 (5.5.0) This account is not authorized to receive email.`, `a` gets "Failed to deliver message" from `MAILER-DAEMON`, and nothing reaches the group or `b`. Sending as the group still works: `a` receives "Send-as after …" from the group's address, because submission checks the sender's own `emailSend`. The script stays in place and readable to members | **Every member can send as the group; the admin can stop mail to it** |
+| 9 | A group without an address, and the identity Fluyo sends from | The admin creates a group without `domainId`, with `"domainId":null` and with `"domainId":""`. User `zoe`, whose name sorts after the group's, joins the group before any mail call; then `Identity/get`, `ParticipantIdentity/get` and `Calendar.Me` as `zoe`, and `mail.Send` from Fluyo's own `internal/mail` to `a`; then `zoe` submits a message with the group's identity; `a` reads `from` and the `DKIM-Signature` headers of both | The three creates answer `validationFailed` (`Required`, `domainId`), `invalidPatch` "Invalid path for Id, expected a string value" and `invalidPatch` "Failed to parse Id from string": a group always has `<name>@<domain>`. `zoe`'s first `Identity/get` lists `<group>@fluyo.test` as id `b` and `zoe@fluyo.test` as id `c`. `ParticipantIdentity/get` lists `mailto:zoe@…` with `isDefault: true` and `mailto:<group>@…` with `isDefault: false`; `Calendar.Me` returns both addresses. Fluyo's `mail.Send` succeeds and `a` receives it with `from` `<group>@fluyo.test`. Both messages carry two `DKIM-Signature` headers, `a=ed25519-sha256` and `a=rsa-sha256`, both `d=fluyo.test`, signing `Date:Message-ID:Subject:From:To`. Source: `crates/jmap/src/identity/get.rs` (`identity_get_or_create` makes one identity per address in one pass, over a `BTreeSet`, so in alphabetical order; an address added later gets a later id) and `crates/common/src/cache/principals.rs` (the addresses include those of every group in `id_member_of`) | **No address-less group; Fluyo sends as the group for such a person** |
 
 ## Found on the way
 
@@ -82,13 +92,23 @@ Sieve answer is left out). The routes that work stay as `TestOrgCalendarContract
   live in a second group whose members are the editors.
 - **Every member can send as the group and redirect its mail** (check 8). Stalwart gives each
   member an identity for the group's address in their own account, and a message sent with it
-  carries the group's address and the domain's DKIM signature; the recipient cannot tell which
-  member sent it. A member can also set an active Sieve script on the group, for example one that
+  carries the group's address and the domain's two DKIM signatures (check 9); the recipient
+  cannot tell which member sent it. A member can also set an active Sieve script on the group, for example one that
   redirects every message to the group to an outside mailbox. Disabling `emailReceive` on the
   group refuses mail to it at `RCPT TO` (550), which leaves a script nothing to act on; disabling
   `emailSend` drops what a script would send. Neither stops sending as the group. Fluyo can hide
   the group accounts in its own lists; IMAP, CalDAV and JMAP clients such as Thunderbird and
   DAVx5 still show them to every member.
+- **Fluyo's own mail can go out from a group's address** (check 9). Fluyo sends, drafts and signs
+  with `ids[0]`, the first identity `Identity/get` returns (`internal/mail/send.go`,
+  `internal/mail/draft.go`, `internal/mail/signature.go`). Stalwart makes a person's identities
+  in one pass, one per address of the account and of each group the person belongs to, in
+  alphabetical order (`crates/jmap/src/identity/get.rs`, `crates/common/src/cache/principals.rs`).
+  A person added to a group whose name sorts before theirs, before their first mail call, gets the
+  group's identity first: `zoe`'s Fluyo send arrived from the group's address. People who used
+  mail before joining keep their own identity first. The same group addresses appear in
+  `ParticipantIdentity/get`, where the person's own address carries `isDefault: true`, and so
+  `Calendar.Me` lists them among the person's own addresses.
 - **Domain ids and account ids look alike.** `shareWith` keyed by the domain's id `b` was accepted
   and resolved to account `b`, which is `admin@fluyo.test`: the call shared the calendar with the
   admin. A share always needs an id from `Principal/query`.
@@ -107,6 +127,14 @@ install (`deploy/install.sh`, run by `fluyo upgrade`) creates the groups and kee
 memberships in step; rooms are created by the admin in Stalwart. The Admin page therefore creates
 no rooms and adds no one to a group. What follows from it is in
 [Recommendation for the build](#recommendation-for-the-build).
+
+### Open for the owner
+
+Stalwart gives every group an address (check 9), so the `everyone` and `calendars` groups keep
+one. With their mail turned off, one risk remains: any member can send mail as the group's
+address, signed with the domain's DKIM keys, and the recipient cannot tell which member sent it.
+The random address keeps it out of view and the deploy docs name it. Whether the owner accepts
+that risk is open.
 
 ## The admin-key route
 
@@ -144,12 +172,19 @@ recommended against the key, and the owner decided against it (see [Decision](#d
    `fluyo upgrade`, or at once when the admin ticks the group while creating the account in
    Stalwart. Rooms are resource accounts of kind `room` with automatic booking, created by the
    admin in Stalwart.
-2. **The groups take no mail.** The install sets `permissions`
+2. **The groups take no mail.** Stalwart gives every group an address (check 9). The install sets
+   `permissions`
    `{"@type":"Merge","disabledPermissions":{"emailReceive":true,"emailSend":true}}` on both groups,
    so mail to them is refused (check 8) and a Sieve script on them has nothing to act on. Every
-   member can still send mail as the group's address; that risk stays, and the deploy docs name it
-   with the random address that keeps the group out of view.
-3. **What colleagues see, with each person's own token.** The Admin page stores the choice and a
+   member can still send mail as the group's address; the deploy docs name that risk with the
+   random address that keeps the group out of view, and whether it is acceptable is open for the
+   owner (see [Open for the owner](#open-for-the-owner)).
+3. **Fluyo sends from the person's own address.** Sending, drafts and the signature use the
+   identity whose address is the account's own: the session account's name, which is the primary
+   address, and never a group's address or `ids[0]`. A contract step creates a user whose name
+   sorts after the group's, adds them to the group by patch before any mail call, sends with
+   Fluyo's `mail.Send` and checks the message's From is the user's own address.
+4. **What colleagues see, with each person's own token.** The Admin page stores the choice and a
    version in `settings.json`. When a person signs in on the web, and on their next list read like
    the follow check, Fluyo compares the version it last applied for them. When it differs, Fluyo
    looks up the group with `Principal/query` by its address, checks the answer is one principal of
@@ -161,16 +196,18 @@ recommended against the key, and the owner decided against it (see [Decision](#d
    records that person as not applied. A person who never opens Fluyo keeps their calendar as it
    is; the Admin page says how many people have the current setting and how many are at the share
    limit.
-4. **Calendars shared with everyone.** New shared calendar on the Admin page is
+5. **Calendars shared with everyone.** New shared calendar on the Admin page is
    `Calendar/set create` in the `calendars` group's account with the admin's own token and
    `shareWith` `{"<everyone>":{"mayReadFreeBusy":true,"mayReadItems":true}}`. Everyone reads it in
    their calendar list; only members of `calendars` can change it.
-5. **Bookable rooms.** The calendar lists rooms with `Principal/query` `type: "location"` and
+6. **Bookable rooms.** The calendar lists rooms with `Principal/query` `type: "location"` and
    books one by inviting its address in `CalendarEvent/set`; Stalwart accepts or declines, and
    availability shows the room's busy time.
-6. **The group accounts in each session.** Fluyo leaves the `everyone` and `calendars` accounts
-   out of its own calendar and mail lists. That hiding happens in Fluyo only: other clients still
-   show both accounts to their members.
+7. **The group accounts and addresses in each session.** Fluyo leaves the `everyone` and
+   `calendars` accounts out of its own calendar and mail lists, and leaves their addresses out of
+   what it reads from `Identity/get` (the From choices) and `ParticipantIdentity/get` (so
+   `Calendar.Me` holds the person's own addresses only). That hiding happens in Fluyo only: other
+   clients still show both accounts and offer the group's address as a From.
 
 ## Clean-up
 
