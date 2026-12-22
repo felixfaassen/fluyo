@@ -18,7 +18,7 @@ Commits since the last tag, writes them to `CHANGELOG.md`, and creates the GitHu
 tag `X.Y.Z` (no `v`) on `main`.
 
 The tag starts [`.github/workflows/release.yml`](../.github/workflows/release.yml), which runs on
-tags `X.Y.Z` and `vX.Y.Z`. It builds `fluyo` with `make build` for four platforms, with the tag
+tags `X.Y.Z` and `vX.Y.Z`. It builds `fluyo` with `make build` for six platforms, with the tag
 stamped in as the version exactly as written (`fluyo version` prints `fluyo 0.2.0`), and attaches
 them to the release with their checksums:
 
@@ -28,7 +28,11 @@ them to the release with their checksums:
 | `fluyo-linux-arm64` | Linux, ARM64 |
 | `fluyo-darwin-amd64` | macOS, Intel |
 | `fluyo-darwin-arm64` | macOS, Apple silicon |
-| `SHA256SUMS` | checksums of the four |
+| `fluyo-windows-amd64.exe` | Windows, x86-64 |
+| `fluyo-windows-arm64.exe` | Windows, ARM64 |
+| `SHA256SUMS` | checksums of the six |
+
+Every binary carries `fluyo drive mount`; on Windows it needs WinFsp (see [The fluyo CLI](cli.md#drive)).
 
 It also pushes the API image `ghcr.io/felixfaassen/fluyo:<tag>` for linux/amd64 and
 linux/arm64, built from the two Linux binaries by the [`Dockerfile`](../Dockerfile) (the binary
@@ -53,7 +57,7 @@ upgrade or install the instance with `./fluyo-darwin-arm64 upgrade` (see [Deploy
 
 | Workflow | When | What fails it |
 | --- | --- | --- |
-| `ci` | every pull request and push to `main` | `make check`, which includes the browser test and the linux/amd64 binary above `BINARY_BUDGET_BYTES` (25 MB) |
+| `ci` | every pull request and push to `main` | `make check`, which includes the browser test, the drive mount test on Linux (FUSE) and a binary above `BINARY_BUDGET_BYTES` (40 MB) on linux/amd64, darwin/arm64 or windows/amd64 |
 | `contract` | pull requests touching `deploy/`, `contract/`, `internal/oidc/`, `internal/jmap/`, `internal/mail/`, `internal/server/`, `internal/audit/`, the `Dockerfile` or the `Makefile`; by hand | `fluyo upgrade` on a clean kind cluster with a locally built API image; the Stalwart and API contract tests; Stalwart's memory working set above `STALWART_MEMORY_BUDGET_MIB` (400 MiB) |
 | `release` | a pushed `v*` tag | a build, upload or image push failure |
 

@@ -52,6 +52,7 @@ Commands:
   upgrade [--context C] [--yes] [--drive]  install or upgrade the instance to this release; --drive switches the drive on
   serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR]  run the Fluyo API, MCP server, drive and web app
   drive <verb> [flags]          the organisation's drive: list, search, versions, and mount it; see fluyo drive --help
+  app-password list|new|remove  app passwords for programs that cannot use this login (Office, DAVx5, the system's WebDAV mount); see fluyo app-password --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
@@ -152,6 +153,8 @@ func (a *app) run(ctx context.Context, args []string) int {
 		err = a.tui(ctx, args[1:])
 	case "drive":
 		err = a.drive(ctx, args[1:])
+	case "app-password":
+		err = a.appPassword(ctx, args[1:])
 	case "help", "-h", "--help":
 		banner(a.out, a.tty)
 		_, _ = fmt.Fprint(a.out, usage)
@@ -225,12 +228,12 @@ func (a *app) login(ctx context.Context, args []string) error {
 		}
 	}
 	// shortcut: a client deleted on the server fails here with invalid_client; re-register on that error when it happens in practice.
-	tok, err := a.deviceFlow(ctx, oc)
+	tok, err := a.deviceFlow(ctx, a.out, oc)
 	if staleScope(err) {
 		if err := register(); err != nil {
 			return err
 		}
-		tok, err = a.deviceFlow(ctx, oc)
+		tok, err = a.deviceFlow(ctx, a.out, oc)
 	}
 	if err != nil {
 		return err
@@ -256,8 +259,8 @@ func staleScope(err error) bool {
 	return errors.As(err, &oe) && oe.Code == "invalid_scope"
 }
 
-// deviceFlow shows the user the code to approve and waits for the token.
-func (a *app) deviceFlow(ctx context.Context, oc *oidc.Client) (oidc.Token, error) {
+// deviceFlow shows the user the code to approve on w and waits for the token.
+func (a *app) deviceFlow(ctx context.Context, w io.Writer, oc *oidc.Client) (oidc.Token, error) {
 	d, err := oc.StartDevice(ctx)
 	if err != nil {
 		return oidc.Token{}, err
@@ -266,7 +269,7 @@ func (a *app) deviceFlow(ctx context.Context, oc *oidc.Client) (oidc.Token, erro
 	if link == "" {
 		link = d.VerificationURI
 	}
-	_, _ = fmt.Fprintf(a.out, "Open %s\nand enter the code %s\n\nWaiting for approval…\n", link, d.UserCode)
+	_, _ = fmt.Fprintf(w, "Open %s\nand enter the code %s\n\nWaiting for approval…\n", link, d.UserCode)
 	a.openBrowser(link)
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(d.ExpiresIn)*time.Second)
 	defer cancel()

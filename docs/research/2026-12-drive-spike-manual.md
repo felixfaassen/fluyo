@@ -4,31 +4,43 @@ The checks from [the drive spike](2026-12-drive-spike.md) that need Word, PowerP
 Finder or a phone. About an hour. Write each result in the table at the end and add it to the
 report afterwards.
 
+It runs on a release: every `fluyo` binary carries `fluyo drive mount` (Linux, macOS and Windows).
+The release commands below are unverified until this run; the first one to use them notes any
+change here.
+
 ## Before you start
 
-1. **The instance runs the spike with the drive on.** On the Mac:
+1. **The release on the Mac, and the instance on it with the drive on.** Replace `<tag>` with the
+   release:
 
    ```sh
-   kubectl --context rancher-desktop -n fluyo get configmap fluyo-drive
+   gh release download <tag> --repo felixfaassen/fluyo --pattern 'fluyo-darwin-arm64' --pattern SHA256SUMS
+   shasum -a 256 --ignore-missing -c SHA256SUMS
+   chmod +x fluyo-darwin-arm64
+   ./fluyo-darwin-arm64 upgrade --context rancher-desktop --drive --yes
    curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:31880/dav/drive/
    ```
 
-   The first shows the ConfigMap, the second prints `401`. If the ConfigMap is missing, create it
-   and roll out the spike branch:
+   The last command prints `401`. The commands below call the binary `fluyo`; put
+   `fluyo-darwin-arm64` on your `PATH` under that name, or type its path.
+
+2. **Two accounts in one group**, for example your own and a second one, both in group `drv-team`
+   (create it in the admin console), and folder `Team` linked to that group, as an admin:
 
    ```sh
-   kubectl --context rancher-desktop -n fluyo create configmap fluyo-drive \
-     --from-literal=FLUYO_DRIVE_DIR=/var/lib/fluyo-drive --from-literal=FLUYO_DRIVE_FOLDERS=Team=drv-team
-   make image
-   go run ./cmd/fluyo upgrade --context rancher-desktop --yes
+   fluyo login --server https://localhost:31443
+   fluyo admin drive folder Team --write drv-team@fluyo.test --api http://127.0.0.1:31880
    ```
 
-2. **Two accounts in group `drv-team`**, for example your own and a second one. In the admin
-   console, add both to `drv-team` (or create the group), or link the folder to a group you already
-   have by changing `FLUYO_DRIVE_FOLDERS` and restarting: `kubectl -n fluyo rollout restart deploy/fluyo`.
-3. **An app password per device** for each account: Stalwart's account page, *App passwords*, one
-   per machine (for example "MacBook Finder", "Windows laptop", "Android"). Sign in with the account
-   name (`felix`, not `felix@fluyo.test`) and the app password.
+3. **An app password per device** for each account, one per machine (for example "MacBook
+   Finder", "Windows laptop", "Android"), signed in as that account:
+
+   ```sh
+   fluyo app-password new "MacBook Finder" --api http://127.0.0.1:31880
+   ```
+
+   It opens a sign-in of its own in the browser, then prints the user name and the password once.
+   Programs sign in with these two.
 4. **A deck to test with**: a real Rebrave deck of 10–50 MB, copied into `Team/` through any of the
    mounts below.
 
@@ -38,15 +50,12 @@ the port on all interfaces only if *Port forwarding* allows it).
 
 ## 1. Mac: `fluyo drive mount` with Word and PowerPoint
 
-The mount is a separate build: rclone is linked in only with the build tag `drivemount`. The
-commands below use `go run -tags drivemount`; for a binary, run
-`go build -tags drivemount -o fluyo-drive ./cmd/fluyo`. A plain `fluyo` answers
-`fluyo drive mount` with how to get it.
+Sign in once as the first account, then mount:
 
 ```sh
 mkdir -p ~/FluyoDrive
-fluyo login --server https://localhost:31443          # once, as the first account
-go run -tags drivemount ./cmd/fluyo drive mount --api http://127.0.0.1:31880 ~/FluyoDrive
+fluyo login --server https://localhost:31443
+fluyo drive mount --api http://127.0.0.1:31880 ~/FluyoDrive
 ```
 
 Leave it running; Ctrl-C unmounts. Then:
@@ -69,7 +78,7 @@ does with it.
    ```sh
    mkdir -p ~/FluyoDrive2
    FLUYO_DRIVE_PASSWORD='<app password of account 2>' \
-     go run -tags drivemount ./cmd/fluyo drive mount --api http://127.0.0.1:31880 --user <account2> ~/FluyoDrive2
+     fluyo drive mount --api http://127.0.0.1:31880 --user <user name of account 2> ~/FluyoDrive2
    ```
 
 2. Mount the drive a third way with **Finder's own WebDAV client**: Finder, *Go*, *Connect to
@@ -96,18 +105,14 @@ With the Finder volume from step 2:
 
 ## 4. Windows: `fluyo drive mount` and Explorer
 
-`fluyo drive mount` on Windows needs WinFsp (<https://winfsp.dev>, install it first) and a build
-with the WinFsp mount:
-
-```sh
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags drivemount,cmount -o fluyo.exe ./cmd/fluyo
-```
-
-Copy `fluyo.exe` to the laptop and run in PowerShell:
+`fluyo drive mount` on Windows needs WinFsp: install it from <https://winfsp.dev/rel/> or with
+`winget install WinFsp.WinFsp`. Without it the command answers with that hint. Download
+`fluyo-windows-amd64.exe` (or `fluyo-windows-arm64.exe`) from the release onto the laptop, and run
+in PowerShell:
 
 ```powershell
 $env:FLUYO_DRIVE_PASSWORD = '<app password>'
-.\fluyo.exe drive mount --api http://<mac-ip>:31880 --user <account> X:
+.\fluyo-windows-amd64.exe drive mount --api http://<mac-ip>:31880 --user <account> X:
 ```
 
 **Explorer (map network drive)** sends Basic credentials only over https and refuses files over

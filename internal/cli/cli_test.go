@@ -42,6 +42,8 @@ type fakeStalwart struct {
 	stale  map[string]bool
 	issued map[string]bool
 	deny   bool // the user turns the device code down (access_denied)
+	// names are the client_name of each registration, in order.
+	names []string
 	// failGrant names an agent whose grant the API refuses to change (put-agent answers 500).
 	failGrant string
 }
@@ -78,8 +80,10 @@ func (f *fakeStalwart) serve(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			GrantTypes []string `json:"grant_types"`
 			Scope      string   `json:"scope"`
+			Name       string   `json:"client_name"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.names = append(f.names, body.Name)
 		if !strings.Contains(strings.Join(body.GrantTypes, " "), "authorization_code") || body.Scope == "" {
 			oauthErr("invalid_client_metadata")
 			return

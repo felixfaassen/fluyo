@@ -1,11 +1,11 @@
-.PHONY: check vet lint test terms web web-check web-browser web-e2e build binary-budget api docs image seed
+.PHONY: check vet lint test terms web web-check web-browser web-e2e build binary-budget mount-test api docs image seed
 
 VERSION ?= dev
 OUT ?= fluyo
 ARCH ?= $(shell go env GOARCH)
 
 # The web app is built first: the Go packages embed web/dist. Every check CI runs is in here.
-check: web vet lint test terms web-check web-e2e binary-budget
+check: web vet lint test terms web-check web-e2e binary-budget mount-test
 
 # The contract tag brings contract/ into vet and lint; its tests run only against an instance.
 vet:
@@ -66,21 +66,33 @@ seed:
 	FLUYO_SEED=1 FLUYO_CONTEXT=$(SEED_CONTEXT) go test -tags contract ./contract -run '^TestSeed$$' -count=1 -v -timeout 15m
 
 # The release build: static and stripped, with the version stamped in. GOOS and GOARCH pick the target.
-GO_BUILD = CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/felixfaassen/fluyo/internal/cli.Version=$(VERSION)"
+# The tag cmount builds rclone's WinFsp mount into the Windows binary (cgofuse needs no cgo there);
+# on Linux and macOS it changes nothing, as their mounts are FUSE and NFS.
+GO_BUILD = CGO_ENABLED=0 go build -tags cmount -trimpath -ldflags "-s -w -X github.com/felixfaassen/fluyo/internal/cli.Version=$(VERSION)"
 build: web
 	$(GO_BUILD) -o $(OUT) ./cmd/fluyo
 
-# The binary budget: the linux/amd64 release binary is at most BINARY_BUDGET_BYTES (25 MB).
-BINARY_BUDGET_BYTES ?= 25000000
-BUDGET_OUT = dist/budget/fluyo-linux-amd64
+# The binary budget: the release binary of each operating system is at most BINARY_BUDGET_BYTES
+# (40 MB). It carries the drive mount (rclone, about 12 MB), so fluyo drive mount needs no second
+# build (docs/prd.md, P16).
+BINARY_BUDGET_BYTES ?= 40000000
+BUDGET_TARGETS = linux/amd64 darwin/arm64 windows/amd64
 binary-budget: web
-	GOOS=linux GOARCH=amd64 $(GO_BUILD) -o $(BUDGET_OUT) ./cmd/fluyo
-	@size=$$(wc -c < $(BUDGET_OUT) | tr -d ' '); \
-	echo "fluyo linux/amd64: $$size bytes (budget BINARY_BUDGET_BYTES=$(BINARY_BUDGET_BYTES))"; \
-	if [ "$$size" -gt "$(BINARY_BUDGET_BYTES)" ]; then \
-		echo "$${GITHUB_ACTIONS:+::error::}budget BINARY_BUDGET_BYTES exceeded: fluyo linux/amd64 is $$size bytes, budget $(BINARY_BUDGET_BYTES) bytes"; \
-		exit 1; \
-	fi
+	@for target in $(BUDGET_TARGETS); do \
+		os=$${target%/*}; arch=$${target#*/}; out=dist/budget/fluyo-$$os-$$arch; \
+		GOOS=$$os GOARCH=$$arch $(GO_BUILD) -o $$out ./cmd/fluyo || exit 1; \
+		size=$$(wc -c < $$out | tr -d ' '); \
+		echo "fluyo $$target: $$size bytes (budget BINARY_BUDGET_BYTES=$(BINARY_BUDGET_BYTES))"; \
+		if [ "$$size" -gt "$(BINARY_BUDGET_BYTES)" ]; then \
+			echo "$${GITHUB_ACTIONS:+::error::}budget BINARY_BUDGET_BYTES exceeded: fluyo $$target is $$size bytes, budget $(BINARY_BUDGET_BYTES) bytes"; \
+			exit 1; \
+		fi; \
+	done
+
+# The drive mount through FUSE on Linux (internal/drive, TestMountLinux): it needs /dev/fuse and
+# fusermount3 (package fuse3). Elsewhere the test does not exist and this passes.
+mount-test:
+	FLUYO_MOUNT_TEST=1 go test ./internal/drive -run '^TestMountLinux$$' -count=1 -v
 
 # The API image for this machine's architecture, tagged with VERSION; deploy/install.sh runs a dev
 # image from the local image store (docs/deploy.md).

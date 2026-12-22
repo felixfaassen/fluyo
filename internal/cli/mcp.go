@@ -316,7 +316,7 @@ func (a *app) mcpLogin(ctx context.Context, tool string) error {
 	if err != nil {
 		return err
 	}
-	tok, err := a.deviceFlow(ctx, a.oidc(p, id))
+	tok, err := a.deviceFlow(ctx, a.out, a.oidc(p, id))
 	var kept []audit.Grant
 	if staleScope(err) {
 		id, kept, err = a.renewMCPClient(ctx, cfg, p, tool, id)
@@ -382,7 +382,7 @@ func (a *app) renewMCPClient(ctx context.Context, cfg config.Config, p oidc.Prov
 	if err != nil {
 		return "", nil, err
 	}
-	tok, err := a.deviceFlow(ctx, a.oidc(p, id))
+	tok, err := a.deviceFlow(ctx, a.out, a.oidc(p, id))
 	if err != nil {
 		return "", nil, fmt.Errorf("signing %s in with its new client %s: %w (its grants stay on %s; run `fluyo mcp login --tool %s` again)",
 			tool, id, err, old, tool)

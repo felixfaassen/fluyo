@@ -20,8 +20,9 @@ import (
 // /auth/device that the client did not list at registration.
 const Scopes = "openid offline_access urn:ietf:params:oauth:scope:mail urn:ietf:params:oauth:scope:calendars urn:ietf:params:oauth:scope:contacts"
 
-// WebScopes adds Stalwart's security scope for the server-held web session only: with it the
-// session creates the person's scheduler key (Remind me). CLI and agent tokens keep Scopes.
+// WebScopes adds Stalwart's security scope, which manages credentials: the server-held web session
+// creates the person's scheduler key (Remind me) with it, and `fluyo app-password` asks for it in a
+// sign-in of its own that it uses for one command. The stored CLI token and agent tokens keep Scopes.
 const WebScopes = Scopes + " urn:stalwart:oauth:scope:security"
 
 // Provider holds the endpoints from the discovery document.
@@ -71,6 +72,8 @@ type Client struct {
 	ClientID string
 	// Scope is what the client registers and asks for; empty means Scopes.
 	Scope string
+	// Name is the client_name Register registers, which the consent page shows; empty means "fluyo CLI".
+	Name string
 	// Sleep waits between device-flow polls; tests replace it.
 	Sleep func(context.Context, time.Duration) error
 	Now   func() time.Time
@@ -95,7 +98,11 @@ func Discover(ctx context.Context, hc *http.Client, server string) (Provider, er
 // Register creates the CLI's public client. Stalwart requires authorization_code among
 // grant_types and a redirect URI even for a device-flow client.
 func (c *Client) Register(ctx context.Context) (string, error) {
-	return c.register(ctx, "fluyo CLI", "http://127.0.0.1/callback",
+	name := c.Name
+	if name == "" {
+		name = "fluyo CLI"
+	}
+	return c.register(ctx, name, "http://127.0.0.1/callback",
 		"authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code")
 }
 
