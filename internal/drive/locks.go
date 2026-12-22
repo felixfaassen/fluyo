@@ -66,13 +66,17 @@ func NewLocks(db *bolt.DB) (*Locks, error) {
 
 // For returns the lock system as user sees it in one request; client is true for a LOCK request,
 // whose lock is stored, and false for the request's own lock, which stays in memory.
-func (l *Locks) For(user string, client bool) webdav.LockSystem { return userLocks{l: l, user: user, client: client} }
+func (l *Locks) For(user string, client bool) webdav.LockSystem {
+	return userLocks{l: l, user: user, client: client}
+}
 
 // ForDelete is the lock system of a DELETE. x/net/webdav takes the request's own lock on the target
 // alone (depth 0); here it takes the whole tree, so a folder goes only while nothing in it is locked,
 // and a LOCK below waits until the delete is done. Checking and locking happen under one mutex, so
 // no LOCK slips in between.
-func (l *Locks) ForDelete(user string) webdav.LockSystem { return userLocks{l: l, user: user, tree: true} }
+func (l *Locks) ForDelete(user string) webdav.LockSystem {
+	return userLocks{l: l, user: user, tree: true}
+}
 
 type userLocks struct {
 	l      *Locks
