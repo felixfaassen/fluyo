@@ -45,9 +45,20 @@ func (c Config) signedIn(ctx context.Context, token, user string) {
 	if c.Calendar == nil {
 		return
 	}
+	// The first list read after the redirect would find the person due as well; the sign-in claims
+	// the minute, so one change makes one patch and one audit entry.
+	c.orgTimes.claim(user, c.now())
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	c.applyOrg(ctx, user, c.Calendar(token), true, audit.Entry{Actor: user, Client: "web"})
+}
+
+// now is the web sign-in's clock, which tests set; time.Now without the web app.
+func (c Config) now() time.Time {
+	if c.Web != nil && c.Web.Now != nil {
+		return c.Web.Now()
+	}
+	return time.Now()
 }
 
 // applyOrg shares or unshares user's default calendar with the everyone group as the organisation
@@ -62,7 +73,7 @@ func (c Config) applyOrg(ctx context.Context, user string, x Calendar, signIn bo
 	if mine != nil && mine.Version == org.Version && (!mine.Limit || !signIn) {
 		return
 	}
-	if !signIn && !c.orgTimes.due(user, time.Now()) {
+	if !signIn && !c.orgTimes.due(user, c.now()) {
 		return
 	}
 	err := x.ShareDefault(ctx, org.Details)

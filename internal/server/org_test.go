@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -123,13 +125,33 @@ func TestOrgCalendarAdmin(t *testing.T) {
 	}
 }
 
+// via is call on one server: the web sign-in calls back into the server that was made last, so a
+// test with a browser sends everything through the same one.
+func via(mux http.Handler, method, path, token, body string, hdr map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	return rec
+}
+
 // TestOrgCalendarApplies: a person's calendar follows the choice at web sign-in, once per version;
 // a list read applies a newer version; a calendar at the share limit is recorded and counted, and
 // tried again at the next sign-in. A bearer token's list read changes nothing.
 func TestOrgCalendarApplies(t *testing.T) {
 	c, h := orgConfig(t)
+	clock := time.Now()
+	c.Web.Now = func() time.Time { return clock }
 	mux, _ := New(c)
-	call(c, "PUT", "/api/v1/admin/calendar", "alice", `{"colleagues":"details"}`, nil)
+	via(mux, "PUT", "/api/v1/admin/calendar", "alice", `{"colleagues":"details"}`, nil)
 	b := &browser{h: mux, cookies: map[string]*http.Cookie{}}
 	signIn(t, b, "good")
 	wait := func(n int) []string {
@@ -152,12 +174,18 @@ func TestOrgCalendarApplies(t *testing.T) {
 	}
 	web := map[string]string{HeaderClient: "web"}
 	b.do("GET", "/api/v1/calendar/calendars", web)
-	call(c, "GET", "/api/v1/calendar/calendars", "bob", "", nil)
+	via(mux, "GET", "/api/v1/calendar/calendars", "bob", "", nil)
 	if got := h.got(); len(got) != 2 {
 		t.Fatalf("a list read with the version applied changed it again: %v", got)
 	}
 
-	call(c, "PUT", "/api/v1/admin/calendar", "alice", `{"colleagues":"busy"}`, nil)
+	via(mux, "PUT", "/api/v1/admin/calendar", "alice", `{"colleagues":"busy"}`, nil)
+	// The sign-in claimed the minute: a list read right after it leaves the change to the next one.
+	b.do("GET", "/api/v1/calendar/calendars", web)
+	if got := h.got(); len(got) != 3 {
+		t.Fatalf("a list read in the sign-in's minute applied the change: %v", got)
+	}
+	clock = clock.Add(2 * time.Minute)
 	h.mu.Lock()
 	h.limit = true
 	h.mu.Unlock()
@@ -168,7 +196,7 @@ func TestOrgCalendarApplies(t *testing.T) {
 	if s := c.Settings.Get("bob@x.test").OrgShare; s == nil || *s != (audit.OrgShare{Version: 2, Limit: true}) {
 		t.Fatalf("bob at the share limit: %+v", s)
 	}
-	got := decode[calendar.OrgSettings](t, call(c, "GET", "/api/v1/admin/calendar", "alice", "", nil).Body.Bytes())
+	got := decode[calendar.OrgSettings](t, via(mux, "GET", "/api/v1/admin/calendar", "alice", "", nil).Body.Bytes())
 	if got.Applied != 1 || got.AtLimit != 1 { // alice applied busy before the limit; bob is at it
 		t.Fatalf("counts %+v", got)
 	}
@@ -183,4 +211,41 @@ func TestOrgCalendarApplies(t *testing.T) {
 	}
 	signIn(t, b, "good")
 	wait(5)
+}
+
+// TestOrgCalendarListStream: reading a stream in the web app applies a new setting, as reading the
+// calendars does, so a person who only reads mail follows it too; a CLI read changes nothing.
+func TestOrgCalendarListStream(t *testing.T) {
+	c, h := orgConfig(t)
+	clock := time.Now()
+	c.Web.Now = func() time.Time { return clock }
+	mux, _ := New(c)
+	via(mux, "PUT", "/api/v1/admin/calendar", "alice", `{"colleagues":"details"}`, nil)
+	b := &browser{h: mux, cookies: map[string]*http.Cookie{}}
+	signIn(t, b, "good")
+	for range 100 {
+		if len(h.got()) >= 2 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	via(mux, "PUT", "/api/v1/admin/calendar", "alice", `{"colleagues":"busy"}`, nil)
+	clock = clock.Add(2 * time.Minute)
+	via(mux, "GET", "/api/v1/mail/streams/inbox", "bob", "", nil)
+	if got := h.got(); len(got) != 3 {
+		t.Fatalf("a CLI stream read applied the setting: %v", got)
+	}
+	web := map[string]string{HeaderClient: "web"}
+	if rec := b.do("GET", "/api/v1/mail/streams/inbox", web); rec.Code != http.StatusOK {
+		t.Fatalf("list-stream: %d %s", rec.Code, rec.Body)
+	}
+	if got := h.got(); len(got) != 4 || got[3] != "tok-authorization_code=busy" {
+		t.Fatalf("after a web stream read: %v", got)
+	}
+	if s := c.Settings.Get("bob@x.test").OrgShare; s == nil || *s != (audit.OrgShare{Version: 2}) {
+		t.Fatalf("bob's applied version: %+v", s)
+	}
+	if es := ops(t, c, "share-calendar-org"); len(es) != 4 || es[0].Actor != "bob@x.test" || es[0].Targets[0] != "busy" {
+		t.Fatalf("audit: %+v", es)
+	}
 }

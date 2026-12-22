@@ -295,6 +295,7 @@ func register(api huma.API, c Config) {
 			updatesKey(ctx, c, x)
 		}
 		follow(ctx, c, x)
+		c.orgShare(ctx, false)
 		items, err := x.List(ctx, mail.Stream(in.Stream), in.page())
 		return list(ctx, items, err)
 	})
