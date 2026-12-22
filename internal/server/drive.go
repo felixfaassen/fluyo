@@ -208,8 +208,8 @@ func registerDrive(api huma.API, c Config) {
 			"groups mail uses: create a group and its members in Stalwart; Fluyo does not change who is in a group. Each group is " +
 			"looked up by its address in the directory and must be one group, or the answer is 422. A person removed from a group " +
 			"loses the folder within a minute, on every path. People is reserved for each person's own folder. " +
-			"Stalwart counts an account with the Impersonate permission (the admin role holds it) as a member of every shared " +
-			"account it sees: when a member shares a calendar or mailbox of the group with such an account, it opens the folder too.",
+			"One exception: Stalwart counts a superuser (the Impersonate permission, held by the admin role) as a member of every " +
+			"shared account it sees, so when a member shares a calendar or mailbox of the group with one, it can open the folder too.",
 	}, func(ctx context.Context, in *struct {
 		FolderName
 		Body struct {

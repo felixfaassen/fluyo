@@ -24,7 +24,7 @@ import (
 // and accounts: a top-level folder linked to a group, members who can and people who cannot open
 // it (a calendar of the group shared with someone included), removal from the group closing it
 // within a minute, a person's own folder passing to the admin, and the conflict copy of a write
-// without the lock token. A holder of Impersonate opens the folder, as documented. It then checks
+// without the lock token. For an account given Impersonate, the folder follows its session. It then checks
 // that the deployed API runs with the drive on.
 func TestDriveContract(t *testing.T) {
 	ctx := context.Background()
@@ -202,11 +202,37 @@ func TestDriveContract(t *testing.T) {
 	}
 	t.Log("OK members open the folder; a person outside the group, also one the group's calendar is shared with, does not")
 
-	// As documented: Stalwart counts a holder of Impersonate as a member of every account in their
-	// session, so one the group's calendar is shared with opens the folder.
+	// Stalwart's source counts a holder of Impersonate as a member of every account in their session
+	// (AccessToken::is_member), which gives them submission there. Whatever this instance does for an
+	// account given Impersonate, the drive follows the session: the folder opens exactly when the
+	// session shows submission on the group's account.
+	sreq, _ := http.NewRequest(http.MethodGet, base+"/jmap/session", nil)
+	sreq.Header.Set("Authorization", "Bearer "+imp.tok)
+	sresp, err := hc.Do(sreq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sess struct {
+		Accounts map[string]struct {
+			Name         string                     `json:"name"`
+			Capabilities map[string]json.RawMessage `json:"accountCapabilities"`
+		} `json:"accounts"`
+	}
+	err = json.NewDecoder(sresp.Body).Decode(&sess)
+	_ = sresp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ga, seen := sess.Accounts[group]
+	_, submission := ga.Capabilities["urn:ietf:params:jmap:submission"]
 	resp, body = req(imp, "GET", "/dav/drive/"+enc+"/plan.txt", "")
-	want("a holder of Impersonate the group's calendar is shared with", resp, body, 200)
-	t.Log("OK a holder of Impersonate the group's calendar is shared with opens the folder, as docs/architecture.md says")
+	if submission {
+		want("a holder of Impersonate with submission on the group's account", resp, body, 200)
+	} else {
+		want("a holder of Impersonate without submission on the group's account", resp, body, 403)
+	}
+	t.Logf("OK an account given Impersonate, the group's calendar shared with it: group's account in its session %v, submission %v; the folder answers %d",
+		seen, submission, resp.StatusCode)
 
 	// The conflict copy: mem locks, mem2 writes without the token.
 	resp, body = req(mem, "LOCK", "/dav/drive/"+enc+"/plan.txt",

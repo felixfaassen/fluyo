@@ -58,8 +58,8 @@ on the local instance): files, versions and the index database in `DIR`, WebDAV 
   and download. Each group is named by its address and must be a group in Stalwart's directory;
   these are the same groups mail uses, and who is in them is changed in Stalwart. Access holds for
   everything inside the folder, where people make subfolders freely. Someone removed from a group
-  loses the folder within a minute. One exception: an account with Stalwart's Impersonate
-  permission opens the folder when a member shared a calendar or mailbox of the group with it
+  loses the folder within a minute. One exception: a Stalwart superuser (the Impersonate
+  permission) can open the folder when a member shared a calendar or mailbox of the group with it
   (see [Drive](architecture.md#drive)). `fluyo admin drive folders` lists them, `remove` removes an
   empty one.
 - **Everyone has a folder of their own**, `People/<user name>`, named by the full user name
