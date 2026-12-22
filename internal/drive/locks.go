@@ -150,6 +150,26 @@ func (l *Locks) Locked(name string) (bool, error) {
 	return false, nil
 }
 
+// below returns the path of a lock taken on something inside the folder name, by a client or by a
+// request in flight, and "" when there is none. A lock on the folder itself or above it is the
+// lock system's to judge.
+func (l *Locks) below(name string) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	locks, err := l.all(time.Now())
+	if err != nil {
+		return "", err
+	}
+	pre := strings.TrimSuffix(clean(name), "/") + "/"
+	out := ""
+	for _, x := range locks {
+		if r := x.Details.Root; strings.HasPrefix(r, pre) && (out == "" || r < out) {
+			out = r
+		}
+	}
+	return out, nil
+}
+
 // FileLock is a client's lock as the admin sees it.
 type FileLock struct {
 	Path    string    `json:"path" doc:"The locked file or folder"`

@@ -62,7 +62,7 @@ Each row maps to the issues that build it.
 
 | Row on the Drive canvas | Issues |
 | --- | --- |
-| 1. The drive in the browser (was row 26) | #127: All folders, a folder, upload, rename, move, delete, preview, Open in Word over WebDAV; a choice between an editor in the browser and the desktop program is #142 |
+| 1. The drive in the browser (was row 26) | #127: All folders, a folder, upload, rename, move, delete, preview, Open in Word over WebDAV; #146: upload and delete a folder, the preview as a lightbox with full screen; a choice between an editor in the browser and the desktop program is #142 |
 | 2. Versions (was row 27) | #128: every save a version, restore one |
 | 3. Tags, fields and search (was row 28) | #129: classification, tags and fields, and search over names, contents, tags and fields |
 | 4. Links outside Bakker Advies (was row 29) | #130: a link to a file or folder with an end date and an optional password, Shared links |
@@ -466,16 +466,22 @@ assistant and holds on the times are later.
 Drive in the sidebar opens All folders: the top-level folders open to you. Your folder opens
 `People/<you>`. A folder lists its folders first, then its files by name, each with when it changed
 and its size (or what a folder holds); the head says who opens it (Open to projects, Only you).
-Where you may write, New folder and Upload sit in the head, and the rows have checkboxes: the
-selection bar offers Download, Move, Rename and Delete, and each row's More menu the same. New
-folder and Rename work in place (↵ makes it, Esc stops). Upload takes files from the button or
-dropped on the list and sends each in parts, so a dropped connection carries on where it stopped;
-the tray shows each file's progress. Move picks a folder from the tree and says who gains and who
+Where you may write, New folder, Upload and Upload folder sit in the head, and the rows have
+checkboxes: the selection bar offers Download, Move, Rename and Delete, and each row's More menu the
+same. New folder and Rename work in place (↵ makes it, Esc stops). Upload takes files from the
+button or dropped on the list and sends each in parts, so a dropped connection carries on where it
+stopped; the tray shows each file's progress. A folder, dropped or picked with Upload folder, makes
+its tree in the current folder and sends its files the same way, with one row in the tray over all
+its files; a folder already there by that name takes the files in, and a file by the same name gets
+a new version, as with a single upload. Move picks a folder from the tree and says who gains and who
 loses access before the items go; Undo brings them back. Delete asks first and names who loses the
-items. A click on a file opens the preview beside the list: a picture, the start of a text file, a
-PDF, or for an Office file Open in Word (Excel, PowerPoint), which opens it from the drive in the
-desktop program and saves back there. A folder of 10,000 files draws only the rows near the screen.
-j and k walk the rows.
+items; for a folder it counts what goes with it, all the way down, and a folder with a file open in
+a program below it stays, with a message naming the file and who has it open. A click on a file
+opens the preview as a lightbox over the dimmed list: a picture, the start of a text file, a PDF,
+or for an Office file Open in Word (Excel, PowerPoint), which opens it from the drive in the desktop
+program and saves back there. ← and → step through the files of the folder, F or the button
+toggles full screen, and Esc or a click outside closes it; on a phone it fills the screen. A folder
+of 10,000 files draws only the rows near the screen. j and k walk the rows.
 
 Left out until their issues: Share link and Shared links (#130), the Versions tab and Details with
 tags and fields (#128, #129), and the search field in the head (#129). Download takes files; a folder
@@ -502,6 +508,22 @@ downloads from a mounted drive.
 ![Drive row 1. Move in dark](images/design/row-26-the-drive-move-in-dark.png)
 
 ![Drive row 1. Delete](images/design/row-26-the-drive-delete.png)
+
+![Drive row 1. The preview as a lightbox](images/design/row-26-the-drive-lightbox.png)
+
+![Drive row 1. The lightbox in dark](images/design/row-26-the-drive-lightbox-in-dark.png)
+
+![Drive row 1. The lightbox full screen in dark](images/design/row-26-the-drive-lightbox-full-screen-in-dark.png)
+
+![Drive row 1. The lightbox on a phone](images/design/row-26-the-drive-lightbox-on-a-phone.png)
+
+![Drive row 1. The lightbox on a phone in dark](images/design/row-26-the-drive-lightbox-on-a-phone-in-dark.png)
+
+![Drive row 1. Uploading a folder](images/design/row-26-the-drive-folder-upload.png)
+
+![Drive row 1. Delete a folder in dark](images/design/row-26-the-drive-delete-a-folder-in-dark.png)
+
+![Drive row 1. A folder with a file open stays](images/design/row-26-the-drive-folder-stays.png)
 
 ![Drive row 1. Your folder](images/design/row-26-the-drive-your-folder.png)
 

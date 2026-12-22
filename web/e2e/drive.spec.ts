@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { Drive } from "./drive-stub";
+import { ago, Drive } from "./drive-stub";
 
 async function open(page: Page, path = "/drive") {
   const d = new Drive();
@@ -35,12 +35,13 @@ test("Drive: a folder shows its groups, a lock and a conflict copy; a click open
 
   await names.filter({ hasText: /^notes\.txt$/ }).click();
   await expect(page.getByTestId("text-preview")).toContainText("The quay wall goes first.");
+  await page.keyboard.press("Escape");
   await names.filter({ hasText: /^offer-havenkwartier\.docx$/ }).click();
   const pv = page.getByTestId("drive-preview");
   await expect(pv.getByTestId("open-in-office")).toHaveText("Open in Word");
   await expect(pv.getByTestId("open-in-office")).toHaveAttribute("href", /^ms-word:ofe\|u\|http:\/\/[^/]+\/dav\/drive\/Projects\/Havenkwartier\/offer-havenkwartier\.docx$/);
   await expect(pv).toContainText("Daan has it open");
-  await pv.getByRole("button", { name: "Close the preview" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close the preview" }).click();
   await expect(pv).toHaveCount(0);
 
   await names.filter({ hasText: "Drawings" }).click();
@@ -211,4 +212,114 @@ test("Drive: the states — a folder closed to you, a missing folder, an error w
   await page.goto("/drive/Broken");
   await expect(page.getByRole("heading", { name: "Broken did not load" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+test("Drive: the preview opens as a lightbox, steps with the arrows, goes full screen with F and closes with Esc or outside", async ({ page }) => {
+  await open(page, "/drive/Projects/Havenkwartier");
+  const names = page.getByTestId("drive-list").locator("a.name");
+  await names.filter({ hasText: /^notes\.txt$/ }).click();
+  const lb = page.getByRole("dialog");
+  await expect(lb.getByRole("heading", { name: "notes.txt" })).toBeVisible();
+  await expect(lb).toContainText("2 of 5 in Projects › Havenkwartier");
+  await expect(page.getByTestId("text-preview")).toContainText("The quay wall goes first.");
+
+  await page.keyboard.press("ArrowRight");
+  await expect(lb.getByRole("heading")).toHaveText("offer-havenkwartier (conflict ben@x.test 2026-12-22 10.31 UTC).docx");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(lb.getByRole("heading")).toHaveText("facade.png");
+  await lb.getByRole("button", { name: "Next file" }).click();
+  await expect(lb.getByRole("heading")).toHaveText("notes.txt");
+
+  await page.keyboard.press("f");
+  await expect(lb).toHaveAttribute("data-full", "");
+  await expect(lb.getByTestId("lightbox-full")).toHaveAttribute("aria-pressed", "true");
+  const box = await lb.boundingBox();
+  expect(box?.width).toBe(page.viewportSize()?.width);
+  await lb.getByTestId("lightbox-full").click();
+  await expect(lb).not.toHaveAttribute("data-full", "");
+
+  await page.keyboard.press("Escape");
+  await expect(lb).toHaveCount(0);
+  await expect(names.filter({ hasText: /^notes\.txt$/ })).toBeFocused();
+
+  await names.filter({ hasText: /^facade\.png$/ }).click();
+  await page.getByTestId("drive-lightbox").click({ position: { x: 5, y: 5 } });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Drive: a dropped folder makes its tree in the folder and uploads its files, with one row in the tray", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  await expect(page.getByTestId("drive-list")).toBeVisible();
+  // A drop of the folder Permits with a subfolder, an empty folder and a file beside it, as the browser's directory entries give it.
+  await page.getByTestId("drive-list").evaluate((el) => {
+    type Node = { name: string; children?: Node[]; body?: string };
+    const entry = (n: Node, at: string): unknown => {
+      const fullPath = `${at}/${n.name}`;
+      if (!n.children) return { isFile: true, isDirectory: false, name: n.name, fullPath, file: (ok: (f: File) => void) => ok(new File([n.body ?? ""], n.name)) };
+      let read = false;
+      return {
+        isFile: false, isDirectory: true, name: n.name, fullPath,
+        createReader: () => ({ readEntries: (ok: (es: unknown[]) => void) => { ok(read ? [] : n.children!.map((c) => entry(c, fullPath))); read = true; } }),
+      };
+    };
+    const tree: Node = { name: "Permits", children: [{ name: "2027", children: [{ name: "plan.txt", body: "plan" }] }, { name: "empty", children: [] }, { name: "a.txt", body: "aa" }] };
+    const loose = new File(["z"], "loose.txt");
+    const items = [
+      { webkitGetAsEntry: () => entry(tree, "") },
+      { webkitGetAsEntry: () => ({ isFile: true, isDirectory: false, name: "loose.txt", fullPath: "/loose.txt" }) },
+    ];
+    const dataTransfer = { types: ["Files"], items, files: [new File([], "Permits"), loose], dropEffect: "none" };
+    for (const type of ["dragenter", "drop"]) {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "dataTransfer", { value: dataTransfer });
+      el.dispatchEvent(ev);
+    }
+  });
+  const tray = page.getByTestId("upload-tray");
+  await expect(tray.getByRole("status")).toHaveText("Uploaded 1 file and 1 folder to Havenkwartier");
+  await expect(tray).toContainText("Permits");
+  for (const p of ["/Permits", "/Permits/2027", "/Permits/empty"]) expect(d.nodes.get("/Projects/Havenkwartier" + p)?.dir).toBe(true);
+  expect(d.nodes.get("/Projects/Havenkwartier/Permits/2027/plan.txt")?.size).toBe(4);
+  expect(d.nodes.get("/Projects/Havenkwartier/Permits/a.txt")?.size).toBe(2);
+  expect(d.nodes.has("/Projects/Havenkwartier/loose.txt")).toBe(true);
+  await expect(page.getByTestId("drive-list").locator(".row", { hasText: "Permits" }).locator(".chip.new")).toBeVisible();
+});
+
+test("Drive: Upload folder takes a picked folder into the current folder, onto a folder by that name as onto a file", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  // The folder Drawings with Facades/north.txt (5 bytes) and index.txt (3 bytes).
+  await page.getByTestId("upload-folder-input").setInputFiles("e2e/fixtures/Drawings");
+  await expect(page.getByTestId("upload-tray").getByRole("status")).toHaveText("Uploaded 1 folder to Havenkwartier");
+  // Drawings was there: its tree is used as it is, and the files go in.
+  expect(d.requests).toContain("MKCOL /Projects/Havenkwartier/Drawings");
+  expect(d.nodes.get("/Projects/Havenkwartier/Drawings/Facades/north.txt")?.size).toBe(5);
+  expect(d.nodes.get("/Projects/Havenkwartier/Drawings/index.txt")?.size).toBe(3);
+});
+
+test("Drive: a folder goes after a confirmation that counts what is in it, and stays while a file in it is open", async ({ page }) => {
+  const d = new Drive();
+  d.dir("/Projects/Havenkwartier/Drawings/Old");
+  d.file("/Projects/Havenkwartier/Drawings/Old/v1.pdf", 10);
+  d.file("/Projects/Havenkwartier/Drawings/plan.pdf", 10);
+  d.dir("/Projects/Havenkwartier/Permits");
+  d.file("/Projects/Havenkwartier/Permits/permit.docx", 10, 5, { lockedBy: "daan@x.test", lockedSince: ago(5) });
+  await d.install(page);
+  await page.goto("/drive/Projects/Havenkwartier");
+
+  await page.getByLabel("More for Drawings").click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const dlg = page.getByRole("alertdialog");
+  await expect(dlg).toContainText("Drawings, with the 3 items in it, disappear for everyone in projects");
+  await dlg.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Deleted Drawings." })).toBeVisible();
+  expect([...d.nodes.keys()].some((k) => k.startsWith("/Projects/Havenkwartier/Drawings"))).toBe(false);
+
+  await page.getByLabel("More for Permits").click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Permits, with the 1 item in it,");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Permits stays" })).toContainText("Permits stays: Daan has permit.docx open in it. Delete the folder once that file is closed.");
+  expect(d.nodes.has("/Projects/Havenkwartier/Permits/permit.docx")).toBe(true);
+  await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "Permits" })).toBeVisible();
 });

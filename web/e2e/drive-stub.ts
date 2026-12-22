@@ -117,6 +117,8 @@ export class Drive {
         return r.fulfill({ status: 201 });
       }
       case "DELETE":
+        // As the drive does: a folder stays while a file in it is locked.
+        if ([...this.nodes].some(([k, x]) => k.startsWith(path + "/") && x.lockedBy)) return r.fulfill({ status: 423 });
         for (const k of [...this.nodes.keys()]) if (k === path || k.startsWith(path + "/")) this.nodes.delete(k);
         return r.fulfill({ status: 204 });
       case "PUT":

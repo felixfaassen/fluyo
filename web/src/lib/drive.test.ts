@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { conflictOf, dav, href, kindOf, moveNotice, openInDesktop, partSize, rootOf, size, sorted, upload, type Access } from "./drive";
+import { conflictOf, dav, href, kindOf, moveNotice, openInDesktop, partSize, rootOf, size, sorted, tally, trees, upload, type Access } from "./drive";
 
 const item = (name: string, dir = false) => ({ name, dir, size: 0, modified: "2026-12-22T10:00:00Z" });
 
@@ -137,5 +137,34 @@ describe("drive", () => {
     expect(stored).toBe(file.size);
     expect(seen).toContain(true);
     expect(calls).toEqual(["GET ", `PUT 0`, `PUT ${partSize}`, "GET ", `PUT ${partSize + partSize / 2}`, `PUT ${partSize * 2 + partSize / 2}`].slice(0, calls.length));
+  });
+  it("makes one tree per dropped folder, its folders parents first, empty ones included", () => {
+    const f = (n: string, len = 1) => new File([new Uint8Array(len)], n);
+    const got = trees([
+      { rel: "Plans/2027/q1/a.pdf", file: f("a.pdf", 3) },
+      { rel: "Plans/b.txt", file: f("b.txt", 2) },
+      { rel: "Plans/empty" },
+      { rel: "Photos/x.png", file: f("x.png") },
+      { rel: "Plans/../evil", file: f("evil") },
+    ]);
+    expect(got.map((t) => t.name)).toEqual(["Plans", "Photos"]);
+    expect(got[0].dirs).toEqual(["Plans", "Plans/2027", "Plans/empty", "Plans/2027/q1"]);
+    expect(got[0].files.map((x) => x.rel)).toEqual(["Plans/2027/q1/a.pdf", "Plans/b.txt"]);
+    expect(got[0].size).toBe(5);
+    expect(got[1].dirs).toEqual(["Photos"]);
+  });
+
+  it("counts everything inside a folder, all the way down, and finds a lock below", async () => {
+    const tree: Record<string, { name: string; dir: boolean; lockedBy?: string }[]> = {
+      "/P": [{ name: "a", dir: true }, { name: "b", dir: true }, { name: "x.txt", dir: false }],
+      "/P/a": [{ name: "deep", dir: true }],
+      "/P/a/deep": [{ name: "offer.docx", dir: false, lockedBy: "daan@x.test" }, { name: "y.txt", dir: false }],
+      "/P/b": [],
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const p = new URL(url, "http://x.test").searchParams.get("path")!;
+      return new Response(JSON.stringify({ items: tree[p].map((i) => ({ ...i, size: 0, modified: "" })), access: { write: true, own: false, groups: [] } }), { status: 200 });
+    }));
+    expect(await tally("/P")).toEqual({ items: 6, locked: { path: "/P/a/deep/offer.docx", by: "daan@x.test" } });
   });
 });

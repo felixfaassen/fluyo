@@ -179,6 +179,17 @@ func (d *Drive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		dst = clean(strings.TrimPrefix(u.Path, davPrefix))
 	}
+	if r.Method == http.MethodDelete {
+		// x/net/webdav checks only the locks on the folder itself; a folder goes only when nothing in it is locked.
+		if held, err := d.lockBelow(name); err != nil {
+			slog.Error("drive: reading the locks", "err", err, "request_id", rid)
+			http.Error(w, "drive error", http.StatusInternalServerError)
+			return
+		} else if held != "" {
+			http.Error(w, held+" is open in a program; delete the folder once it is closed", http.StatusLocked)
+			return
+		}
+	}
 	if r.Method == "LOCK" {
 		capTimeout(r)
 	}
@@ -229,6 +240,16 @@ func (d *Drive) audit(e audit.Entry) {
 	if err := d.log.Append(e); err != nil {
 		slog.Error("AUDIT ENTRY NOT WRITTEN; the drive refuses every write until it restarts", "err", err, "entry", e)
 	}
+}
+
+// lockBelow returns the path of a locked file or folder inside the folder name, or "" when name is
+// a file or nothing in it is locked.
+func (d *Drive) lockBelow(name string) (string, error) {
+	fi, err := os.Stat(filepath.Join(d.files, filepath.FromSlash(clean(name)))) //nolint:gosec // G703: the name is clean, so it stays under files/
+	if err != nil || !fi.IsDir() {
+		return "", nil
+	}
+	return d.locks.below(name)
 }
 
 // capTimeout rewrites a LOCK's Timeout header to at most MaxLock, so the answer tells the client

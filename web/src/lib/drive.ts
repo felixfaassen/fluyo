@@ -323,3 +323,96 @@ export async function upload(file: Blob, path: string, onprogress: (p: Progress)
     }
   }
 }
+
+// Folders: what a delete takes along, and the tree a dropped or picked folder makes.
+
+/** What is inside a folder, all the way down, and a lock found on the way. */
+export interface Tally {
+  items: number;
+  locked?: { path: string; by: string };
+}
+
+/** Counts the files and folders inside the folder at path, reading a few folders at a time. */
+export async function tally(path: string, signal?: AbortSignal): Promise<Tally> {
+  const out: Tally = { items: 0 };
+  const queue = [path];
+  while (queue.length) {
+    const batch = queue.splice(0, 4);
+    const lists = await Promise.all(batch.map((dir) => drive.list(dir, signal)));
+    lists.forEach(({ items }, i) => {
+      out.items += items.length;
+      for (const it of items) {
+        if (it.dir) queue.push(join(batch[i], it.name));
+        else if (it.lockedBy && !out.locked) out.locked = { path: join(batch[i], it.name), by: it.lockedBy };
+      }
+    });
+  }
+  return out;
+}
+
+/** A file or a folder of a dropped or picked folder, by its path from the folder's parent: Plans/2027/a.pdf. */
+export interface Entry {
+  rel: string;
+  file?: File;
+}
+
+/** One folder to upload: its folders, parents first, and its files, each by its path from the folder's parent. */
+export interface Tree {
+  name: string;
+  dirs: string[];
+  files: { rel: string; file: File }[];
+  size: number;
+}
+
+/** The folders to upload from the entries of a drop or of a folder picker, one per top folder, in the order given. */
+export function trees(entries: Entry[]): Tree[] {
+  const out = new Map<string, Tree>();
+  for (const e of entries) {
+    const s = segments(e.rel);
+    if (!s.length || s.some((x) => x === "." || x === "..")) continue;
+    let t = out.get(s[0]);
+    if (!t) out.set(s[0], (t = { name: s[0], dirs: [], files: [], size: 0 }));
+    const upto = e.file ? s.length - 1 : s.length;
+    for (let i = 1; i <= upto; i++) {
+      const d = s.slice(0, i).join("/");
+      if (!t.dirs.includes(d)) t.dirs.push(d);
+    }
+    if (e.file) {
+      t.files.push({ rel: s.join("/"), file: e.file });
+      t.size += e.file.size;
+    }
+  }
+  for (const t of out.values()) t.dirs.sort((a, b) => segments(a).length - segments(b).length);
+  return [...out.values()];
+}
+
+/** The entries of folders dropped on the page, read from the browser's directory entries. */
+export async function readEntries(roots: FileSystemEntry[]): Promise<Entry[]> {
+  const out: Entry[] = [];
+  const walk = async (e: FileSystemEntry): Promise<void> => {
+    const rel = e.fullPath.replace(/^\/+/, "");
+    if (e.isFile) {
+      out.push({ rel, file: await new Promise<File>((done, fail) => (e as FileSystemFileEntry).file(done, fail)) });
+      return;
+    }
+    out.push({ rel });
+    const reader = (e as FileSystemDirectoryEntry).createReader();
+    // A reader hands out a folder's entries in batches until it hands out none.
+    for (;;) {
+      const batch = await new Promise<FileSystemEntry[]>((done, fail) => reader.readEntries(done, fail));
+      if (!batch.length) break;
+      for (const c of batch) await walk(c);
+    }
+  };
+  for (const r of roots) await walk(r);
+  return out;
+}
+
+/** Makes the folder at path; one that is already there is used as it is, as an upload onto a file adds a version. */
+export async function ensureDir(path: string): Promise<void> {
+  try {
+    await mkdir(path);
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 405)) throw e;
+  }
+}
