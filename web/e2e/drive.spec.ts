@@ -1,6 +1,35 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ago, Drive } from "./drive-stub";
 
+type Tree = { name: string; children?: Tree[]; body?: string };
+
+/** Drops a folder on the list as the browser's directory entries give it, and a loose file beside it when named. */
+async function dropFolder(page: Page, tree: Tree, loose?: string) {
+  await page.getByTestId("drive-list").evaluate((el, [tree, loose]) => {
+    const entry = (n: Tree, at: string): unknown => {
+      const fullPath = `${at}/${n.name}`;
+      if (!n.children) return { isFile: true, isDirectory: false, name: n.name, fullPath, file: (ok: (f: File) => void) => ok(new File([n.body ?? ""], n.name)) };
+      let read = false;
+      return {
+        isFile: false, isDirectory: true, name: n.name, fullPath,
+        createReader: () => ({ readEntries: (ok: (es: unknown[]) => void) => { ok(read ? [] : n.children!.map((c) => entry(c, fullPath))); read = true; } }),
+      };
+    };
+    const items: unknown[] = [{ webkitGetAsEntry: () => entry(tree, "") }];
+    const files = [new File([], tree.name)];
+    if (loose) {
+      items.push({ webkitGetAsEntry: () => ({ isFile: true, isDirectory: false, name: loose, fullPath: `/${loose}` }) });
+      files.push(new File(["z"], loose));
+    }
+    const dataTransfer = { types: ["Files"], items, files, dropEffect: "none" };
+    for (const type of ["dragenter", "drop"]) {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "dataTransfer", { value: dataTransfer });
+      el.dispatchEvent(ev);
+    }
+  }, [tree, loose] as const);
+}
+
 async function open(page: Page, path = "/drive") {
   const d = new Drive();
   await d.install(page);
@@ -252,30 +281,7 @@ test("Drive: a dropped folder makes its tree in the folder and uploads its files
   const d = await open(page, "/drive/Projects/Havenkwartier");
   await expect(page.getByTestId("drive-list")).toBeVisible();
   // A drop of the folder Permits with a subfolder, an empty folder and a file beside it, as the browser's directory entries give it.
-  await page.getByTestId("drive-list").evaluate((el) => {
-    type Node = { name: string; children?: Node[]; body?: string };
-    const entry = (n: Node, at: string): unknown => {
-      const fullPath = `${at}/${n.name}`;
-      if (!n.children) return { isFile: true, isDirectory: false, name: n.name, fullPath, file: (ok: (f: File) => void) => ok(new File([n.body ?? ""], n.name)) };
-      let read = false;
-      return {
-        isFile: false, isDirectory: true, name: n.name, fullPath,
-        createReader: () => ({ readEntries: (ok: (es: unknown[]) => void) => { ok(read ? [] : n.children!.map((c) => entry(c, fullPath))); read = true; } }),
-      };
-    };
-    const tree: Node = { name: "Permits", children: [{ name: "2027", children: [{ name: "plan.txt", body: "plan" }] }, { name: "empty", children: [] }, { name: "a.txt", body: "aa" }] };
-    const loose = new File(["z"], "loose.txt");
-    const items = [
-      { webkitGetAsEntry: () => entry(tree, "") },
-      { webkitGetAsEntry: () => ({ isFile: true, isDirectory: false, name: "loose.txt", fullPath: "/loose.txt" }) },
-    ];
-    const dataTransfer = { types: ["Files"], items, files: [new File([], "Permits"), loose], dropEffect: "none" };
-    for (const type of ["dragenter", "drop"]) {
-      const ev = new Event(type, { bubbles: true, cancelable: true });
-      Object.defineProperty(ev, "dataTransfer", { value: dataTransfer });
-      el.dispatchEvent(ev);
-    }
-  });
+  await dropFolder(page, { name: "Permits", children: [{ name: "2027", children: [{ name: "plan.txt", body: "plan" }] }, { name: "empty", children: [] }, { name: "a.txt", body: "aa" }] }, "loose.txt");
   const tray = page.getByTestId("upload-tray");
   await expect(tray.getByRole("status")).toHaveText("Uploaded 1 file and 1 folder to Havenkwartier");
   await expect(tray).toContainText("Permits");
@@ -322,4 +328,19 @@ test("Drive: a folder goes after a confirmation that counts what is in it, and s
   await expect(page.getByRole("status").filter({ hasText: "Permits stays" })).toContainText("Permits stays: Daan has permit.docx open in it. Delete the folder once that file is closed.");
   expect(d.nodes.has("/Projects/Havenkwartier/Permits/permit.docx")).toBe(true);
   await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "Permits" })).toBeVisible();
+});
+
+test("Drive: a folder upload carries on past a file the drive refuses, and stops when a file is in the way of a folder", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  await expect(page.getByTestId("drive-list")).toBeVisible();
+  await dropFolder(page, { name: "Survey", children: [{ name: "What now?.pdf", body: "q" }, { name: "Notes 10:00.txt", body: "n" }, { name: "north.txt", body: "north" }] });
+  const tray = page.getByTestId("upload-tray");
+  await expect(tray).toContainText("1 of 3 files in");
+  await expect(tray).toContainText("2 of 3 files did not go in: What now?.pdf, Notes 10:00.txt");
+  expect(d.nodes.get("/Projects/Havenkwartier/Survey/north.txt")?.size).toBe(5);
+
+  d.file("/Projects/Havenkwartier/Permits", 10);
+  await dropFolder(page, { name: "Permits", children: [{ name: "a.txt", body: "a" }] });
+  await expect(tray).toContainText("A file named Permits is already in Havenkwartier, so the folder can't be made there.");
+  expect(d.requests.some((r) => r.startsWith("part /Projects/Havenkwartier/Permits/"))).toBe(false);
 });

@@ -408,11 +408,17 @@ export async function readEntries(roots: FileSystemEntry[]): Promise<Entry[]> {
   return out;
 }
 
-/** Makes the folder at path; one that is already there is used as it is, as an upload onto a file adds a version. */
+/**
+ * Makes the folder at path; one that is already there is used as it is, as an upload onto a file adds
+ * a version. A file by that name is in the way: that fails.
+ */
 export async function ensureDir(path: string): Promise<void> {
   try {
     await mkdir(path);
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 405)) throw e;
+    const name = baseName(path);
+    const there = (await drive.list(parent(path))).items.find((i) => i.name === name);
+    if (!there?.dir) throw new ApiError(405, `A file named ${name} is already in ${baseName(parent(path)) || "this folder"}, so the folder can't be made there.`, e.requestId);
   }
 }

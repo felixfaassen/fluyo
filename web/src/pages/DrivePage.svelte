@@ -327,8 +327,8 @@
   // its tree in the folder it went to (MKCOL per folder) and has one row in the tray over all its files.
   interface Up {
     id: number; name: string; dir: string; size: number; sent: number; state: "waiting" | "uploading" | "paused" | "done" | "failed"; error?: string;
-    /** For a folder: how many files it holds and how many are in. */
-    files?: number; done?: number;
+    /** For a folder: how many files it holds, how many it has tried and how many of those did not go in. */
+    files?: number; done?: number; missed?: number;
   }
   type Job = { id: number; dir: string; file: File } | { id: number; dir: string; tree: Tree };
   let ups = $state<Up[]>([]);
@@ -380,20 +380,28 @@
             if (!fresh.includes(tree.name)) fresh = [...fresh, tree.name];
             await load(true);
           }
+          // A file that fails is noted and the rest carry on; only a folder that can't be made stops the upload.
           let before = 0;
           const copies: string[] = [];
+          const missed: string[] = [];
           for (const [n, f] of tree.files.entries()) {
-            const put = await upload(f.file, join(dir, f.rel), (p) => set({ sent: before + p.sent, state: p.waiting ? "paused" : "uploading" }));
+            try {
+              const put = await upload(f.file, join(dir, f.rel), (p) => set({ sent: before + p.sent, state: p.waiting ? "paused" : "uploading" }));
+              if (put.conflictOf) copies.push(baseName(put.path));
+            } catch {
+              missed.push(baseName(f.rel));
+            }
             before += f.file.size;
-            set({ sent: before, done: n + 1 });
-            if (put.conflictOf) copies.push(baseName(put.path));
+            set({ sent: before, done: n + 1, missed: missed.length });
           }
-          set({ state: "done" });
+          const shown = missed.slice(0, 3).join(", ") + (missed.length > 3 ? ", …" : "");
+          set(missed.length ? { state: "failed", error: `${missed.length} of ${tree.files.length} files did not go in: ${shown}` } : { state: "done" });
           if (dir === path) await load(true);
           if (copies.length) announce(`Someone had ${copies.length === 1 ? "a file" : `${copies.length} files`} in ${tree.name} open. Your upload is kept beside ${copies.length === 1 ? "it" : "them"} as a conflict copy.`);
         }
       } catch (e) {
         set({ state: "failed", error: (e as ApiError).message });
+        if (job.dir === path) await load(true);
       }
     }
     running = false;
@@ -408,7 +416,7 @@
     return left ? `Uploading ${n} to ${to}` : ups.some((u) => u.state === "failed") ? `Uploaded ${ups.filter((u) => u.state === "done").length} of ${n}` : `Uploaded ${n} to ${to}`;
   });
   const upState = (u: Up) =>
-    u.state === "done" ? "Done" : u.state === "failed" ? "Failed" : u.state === "waiting" ? "Waiting" : u.state === "paused" ? "Connection lost, carrying on…"
+    u.state === "done" ? "Done" : u.state === "failed" ? (u.files !== undefined && u.missed ? `${u.files - u.missed} of ${u.files} files in` : "Failed") : u.state === "waiting" ? "Waiting" : u.state === "paused" ? "Connection lost, carrying on…"
     : u.files !== undefined ? `${u.done} of ${u.files} files · ${size(u.sent)} of ${size(u.size)}` : `${size(u.sent)} of ${size(u.size)}`;
 
   // Files and folders dragged over the list.
