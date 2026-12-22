@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modal } from "../lib/modal";
   import { untrack } from "svelte";
   import type { ApiError } from "../lib/api";
   import { drive, groupName, href, People, type FileLock, type GroupLink, type Handed, type TopFolder } from "../lib/drive";
@@ -181,7 +182,7 @@
 {#if editing}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="scrim" onclick={(e) => e.target === e.currentTarget && (editing = null)} onkeydown={(e) => e.key === "Escape" && (editing = null)}>
-    <div role="dialog" aria-modal="true" aria-labelledby="tf-h" class="dialog card pop-in" data-testid="top-folder-dialog">
+    <div role="dialog" aria-modal="true" use:modal aria-labelledby="tf-h" class="dialog card pop-in" data-testid="top-folder-dialog">
     <form class="form" onsubmit={(e) => { e.preventDefault(); void save(); }}>
       <div class="intro">
         <h2 id="tf-h" class="t-display-m">{editing.fresh ? "New top-level folder" : `Edit ${editing.name}`}</h2>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modal } from "../lib/modal";
   import Icon, { type IconName } from "./Icon.svelte";
 
   // Asks before something undo cannot reverse. Escape and the scrim cancel; focus starts on cancel.
@@ -13,7 +14,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && oncancel()}>
-  <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-h" aria-describedby="confirm-t" class="dialog card pop-in">
+  <div role="alertdialog" aria-modal="true" use:modal aria-labelledby="confirm-h" aria-describedby="confirm-t" class="dialog card pop-in">
     <h2 id="confirm-h" class="t-display-m">{title}</h2>
     <p id="confirm-t" class="ink-2">{text}</p>
     <div class="actions">
