@@ -76,7 +76,7 @@ on the local instance): files, versions and the index database in `DIR`, WebDAV 
 - **Reading.** `fluyo drive list [path]` lists a folder (the root: your top-level folders and
   People) and `search <text>` finds names.
 - **Versions.** Every save keeps a version, also a save by rename (a temporary file moved over the
-  document, as Office does). `fluyo drive versions <path>` lists a file's versions, `version <path>
+  document, as Office does). `fluyo drive versions <path>` lists a file's versions (id, when, size and who saved it), `version <path>
   <id> [-o file]` downloads one and `restore <path> <id>` puts one back. A restore is a new version,
   the newest, and every version stays, so a restore can be undone the same way; it needs write
   access, and a file a program holds locked is refused. A renamed or moved file or folder takes its

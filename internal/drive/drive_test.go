@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -684,6 +685,45 @@ func TestRestore(t *testing.T) {
 	}
 	if res, _ := e.as("anna").Search("offer", 10); len(res) != 1 {
 		t.Errorf("search after the restore: %v", res)
+	}
+}
+
+// Each version names the account that saved it: a PUT, Word's save by rename and a restore. The
+// note goes with its version when the file moves and when the rule prunes the version.
+func TestVersionsSayWhoSaved(t *testing.T) {
+	e := newEnv(t)
+	if err := e.d.SetRetention(Retention{Days: 30, Max: 3}); err != nil {
+		t.Fatal(err)
+	}
+	e.do("anna", "PUT", "/dav/drive/Team/offer.docx", "first")
+	e.now = e.now.Add(time.Second)
+	e.do("ben", "PUT", "/dav/drive/Team/~WRD0000.tmp", "second")
+	e.do("ben", "MOVE", "/dav/drive/Team/~WRD0000.tmp", "", "Destination", "/dav/drive/Team/offer.docx", "Overwrite", "T")
+	e.now = e.now.Add(time.Second)
+	vs, _ := e.d.Versions("/Team/offer.docx")
+	if _, err := e.as("anna").Restore("/Team/offer.docx", vs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	e.do("anna", "MKCOL", "/dav/drive/Team/Archive", "")
+	e.do("anna", "MOVE", "/dav/drive/Team/offer.docx", "", "Destination", "/dav/drive/Team/Archive/offer.docx")
+	vs, _ = e.as("dora").Versions("/Team/Archive/offer.docx")
+	var by []string
+	for _, v := range vs {
+		by = append(by, v.By)
+	}
+	want := []string{e.as("anna").Name(), e.as("ben").Name(), e.as("anna").Name()}
+	if !slices.Equal(by, want) {
+		t.Fatalf("saved by %q, want %q", by, want)
+	}
+	e.now = e.now.Add(time.Second)
+	e.do("ben", "PUT", "/dav/drive/Team/Archive/offer.docx", "fourth")
+	dir := filepath.Join(e.d.versions, "Team", "Archive", "offer.docx")
+	es, _ := os.ReadDir(dir)
+	if len(es) != 6 {
+		t.Errorf("after pruning to 3 versions %s holds %d entries, want 3 versions and 3 notes", dir, len(es))
+	}
+	if vs, _ := e.d.Versions("/Team/Archive/offer.docx"); len(vs) != 3 || vs[2].By != e.as("ben").Name() {
+		t.Errorf("versions after a fourth save: %+v", vs)
 	}
 }
 

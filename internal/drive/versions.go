@@ -18,7 +18,7 @@ import (
 
 // Every save keeps a version: the content it wrote, hard-linked into versions/<path>/<unix
 // nanoseconds>. Nothing ever opens a file for writing in place, so a link keeps the bytes of its
-// save. A file's history belongs to its path and follows a rename or a move; it stays when the file
+// save. Beside each version, <unix nanoseconds>.by names the account that saved it. A file's history belongs to its path and follows a rename or a move; it stays when the file
 // is deleted, so a restore brings the file back. The admin's retention rule prunes it.
 
 var (
@@ -54,6 +54,18 @@ type FileVersion struct {
 	ID   string    `json:"id" doc:"The version's id, for read-drive-version and restore-drive-version"`
 	Size int64     `json:"size" doc:"Size in bytes"`
 	Time time.Time `json:"time" doc:"When this content was saved"`
+	By   string    `json:"by,omitempty" doc:"The account that saved it; absent when the drive does not know"`
+}
+
+// savedBy is the suffix of the note beside a version that names who saved it.
+const savedBy = ".by"
+
+// noteSaver writes the note that by saved the version at file; an empty by writes none.
+func noteSaver(file, by string) error {
+	if by == "" {
+		return nil
+	}
+	return os.WriteFile(file+savedBy, []byte(by), 0o600)
 }
 
 // Retention returns the rule in force.
@@ -156,8 +168,10 @@ func (d *Drive) prune(name string, r Retention) error {
 		if k < r.Max && (!v.Time.Before(cutoff) || k == 0 && exists) {
 			continue
 		}
-		if err := os.Remove(filepath.Join(dir, v.ID)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+		for _, f := range []string{v.ID, v.ID + savedBy} {
+			if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
 		}
 	}
 	if es, err := os.ReadDir(dir); err == nil && len(es) == 0 {
@@ -166,19 +180,19 @@ func (d *Drive) prune(name string, r Retention) error {
 	return nil
 }
 
-// saved keeps a version of the file now at name and prunes its history.
-func (d *Drive) saved(name string) error {
+// saved keeps a version of the file now at name, saved by the account by, and prunes its history.
+func (d *Drive) saved(name, by string) error {
 	d.verMu.Lock()
 	defer d.verMu.Unlock()
-	_, err := d.keepVersion(name)
+	_, err := d.keepVersion(name, by)
 	return errors.Join(err, d.pruneByRule(name))
 }
 
 // renamed carries the history of what moved from oldName to newName along. A folder takes its files'
 // histories. A file's history joins the one kept at its new path, so a save that moves a new file
 // over the original (a temporary file renamed onto the document) adds one version to the
-// document's history.
-func (d *Drive) renamed(oldName, newName string, dir bool) error {
+// document's history, saved by the account by.
+func (d *Drive) renamed(oldName, newName string, dir bool, by string) error {
 	d.verMu.Lock()
 	defer d.verMu.Unlock()
 	if err := d.moveVersions(oldName, newName); err != nil {
@@ -196,7 +210,7 @@ func (d *Drive) renamed(oldName, newName string, dir bool) error {
 	// A file renamed on (A → B → C) leaves B behind: a new file B deleted later owes A nothing.
 	delete(d.movedFrom, oldName)
 	d.movedFrom[newName] = moved{oldName, now}
-	if _, err := d.keepVersion(newName); err != nil {
+	if _, err := d.keepVersion(newName, by); err != nil {
 		return err
 	}
 	return d.pruneByRule(newName)
@@ -206,8 +220,8 @@ func (d *Drive) renamed(oldName, newName string, dir bool) error {
 // One exception: an editor that saves by renaming the original away (doc → backup), its new file
 // into place (temporary → doc) and then deleting the backup has moved the document's history to
 // the backup. When a file renamed away within savedAgain is deleted and a file now exists at the
-// name it came from, its history goes back there.
-func (d *Drive) removed(name string) error {
+// name it came from, its history goes back there; by is the account that deleted it.
+func (d *Drive) removed(name, by string) error {
 	d.verMu.Lock()
 	defer d.verMu.Unlock()
 	m, ok := d.movedFrom[name]
@@ -226,7 +240,7 @@ func (d *Drive) removed(name string) error {
 	}
 	// The rename away may have kept the old content as a version newer than the new file's; the
 	// content now at m.from becomes the newest again, so the rule never prunes it.
-	if _, err := d.keepVersion(m.from); err != nil {
+	if _, err := d.keepVersion(m.from, by); err != nil {
 		return err
 	}
 	return d.pruneByRule(m.from)
@@ -241,10 +255,10 @@ func (d *Drive) pruneByRule(name string) error {
 	return d.prune(name, r)
 }
 
-// keepVersion links the file now at name into versions/<name>/<unix nanoseconds> and returns the
-// id; folders are skipped, and so is a content the newest version already holds (the same file
-// moved in with its history). Hold verMu.
-func (d *Drive) keepVersion(name string) (string, error) {
+// keepVersion links the file now at name into versions/<name>/<unix nanoseconds>, notes that by
+// saved it, and returns the id; folders are skipped, and so is a content the newest version already
+// holds (the same file moved in with its history). Hold verMu.
+func (d *Drive) keepVersion(name, by string) (string, error) {
 	src := filepath.Join(d.files, filepath.FromSlash(name))
 	fi, err := os.Stat(src)
 	if err != nil || fi.IsDir() {
@@ -272,9 +286,13 @@ func (d *Drive) keepVersion(name string) (string, error) {
 	for ; ; ns++ {
 		id := strconv.FormatInt(ns, 10)
 		err := os.Link(src, filepath.Join(dir, id))
-		if !errors.Is(err, fs.ErrExist) {
-			return id, err
+		if errors.Is(err, fs.ErrExist) {
+			continue
 		}
+		if err != nil {
+			return "", err
+		}
+		return id, noteSaver(filepath.Join(dir, id), by)
 	}
 }
 
@@ -330,6 +348,7 @@ func (d *Drive) versionsOf(name string) ([]FileVersion, error) {
 	if err != nil {
 		return nil, err
 	}
+	dir := filepath.Join(d.versions, filepath.FromSlash(clean(name)))
 	out := []FileVersion{}
 	for _, e := range es {
 		ns, perr := strconv.ParseInt(e.Name(), 10, 64)
@@ -337,7 +356,8 @@ func (d *Drive) versionsOf(name string) ([]FileVersion, error) {
 		if perr != nil || ierr != nil || fi.IsDir() {
 			continue
 		}
-		out = append(out, FileVersion{ID: e.Name(), Size: fi.Size(), Time: time.Unix(0, ns).UTC()})
+		by, _ := os.ReadFile(filepath.Join(dir, e.Name()+savedBy)) //nolint:gosec // G304: clean keeps name under versions/, the id is a number
+		out = append(out, FileVersion{ID: e.Name(), Size: fi.Size(), Time: time.Unix(0, ns).UTC(), By: string(by)})
 	}
 	slices.SortFunc(out, func(a, b FileVersion) int { return a.Time.Compare(b.Time) })
 	return out, nil
@@ -352,8 +372,9 @@ func (d *Drive) openVersion(name, id string) (*os.File, error) {
 }
 
 // restore puts the content of version id back at name, as a new version; the versions in between
-// stay. A file deleted since comes back, in its folder if that still exists.
-func (d *Drive) restore(name, id string) (FileVersion, error) {
+// stay. A file deleted since comes back, in its folder if that still exists. The new version is
+// noted as saved by the account by.
+func (d *Drive) restore(name, id, by string) (FileVersion, error) {
 	name = clean(name)
 	src, err := d.openVersion(name, id)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -390,7 +411,7 @@ func (d *Drive) restore(name, id string) (FileVersion, error) {
 	if err := d.index.add(name); err != nil {
 		return FileVersion{}, err
 	}
-	nid, err := d.keepVersion(name)
+	nid, err := d.keepVersion(name, by)
 	if err != nil {
 		return FileVersion{}, err
 	}
@@ -402,5 +423,5 @@ func (d *Drive) restore(name, id string) (FileVersion, error) {
 		return FileVersion{}, err
 	}
 	ns, _ := strconv.ParseInt(nid, 10, 64)
-	return FileVersion{ID: nid, Size: fi.Size(), Time: time.Unix(0, ns).UTC()}, nil
+	return FileVersion{ID: nid, Size: fi.Size(), Time: time.Unix(0, ns).UTC(), By: by}, nil
 }

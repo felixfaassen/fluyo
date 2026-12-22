@@ -201,7 +201,7 @@ func (p *Person) Restore(name, id string) (FileVersion, error) {
 	if locked {
 		return FileVersion{}, ErrLocked
 	}
-	return p.d.restore(name, id)
+	return p.d.restore(name, id, p.Name())
 }
 
 // Locks is the lock table, for the admin's operations.

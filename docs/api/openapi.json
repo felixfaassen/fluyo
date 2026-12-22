@@ -886,6 +886,30 @@
         ],
         "type": "object"
       },
+      "DriveVersionsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Oldest first",
+            "items": {
+              "$ref": "#/components/schemas/FileVersion"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "keep": {
+            "$ref": "#/components/schemas/Retention",
+            "description": "The admin's retention rule, which decides how long these versions stay"
+          }
+        },
+        "required": [
+          "items",
+          "keep"
+        ],
+        "type": "object"
+      },
       "EmptyOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1317,6 +1341,10 @@
       "FileVersion": {
         "additionalProperties": false,
         "properties": {
+          "by": {
+            "description": "The account that saved it; absent when the drive does not know",
+            "type": "string"
+          },
           "id": {
             "description": "The version's id, for read-drive-version and restore-drive-version",
             "type": "string"
@@ -1970,25 +1998,6 @@
             "description": "By path",
             "items": {
               "$ref": "#/components/schemas/FileLock"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "type": "object"
-      },
-      "List-drive-versionsResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "description": "Oldest first",
-            "items": {
-              "$ref": "#/components/schemas/FileVersion"
             },
             "type": [
               "array",
@@ -6435,7 +6444,7 @@
     },
     "/api/v1/drive/versions": {
       "get": {
-        "description": "Every save keeps the content it wrote, oldest first; read one with read-drive-version and put it back with restore-drive-version. A file or folder that is renamed or moved takes its history along, and a deleted file's history stays, so a restore brings it back. The admin's retention rule (get-drive-retention) decides how long versions stay.",
+        "description": "Every save keeps the content it wrote, oldest first; read one with read-drive-version and put it back with restore-drive-version. A file or folder that is renamed or moved takes its history along, and a deleted file's history stays, so a restore brings it back. The admin's retention rule decides how long versions stay; keep gives it, so a person who is no admin can read it too.",
         "operationId": "list-drive-versions",
         "parameters": [
           {
@@ -6456,7 +6465,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List-drive-versionsResponse"
+                  "$ref": "#/components/schemas/DriveVersionsBody"
                 }
               }
             },
