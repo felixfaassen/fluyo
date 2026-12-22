@@ -349,7 +349,7 @@ func installGroups(t *testing.T, ctx context.Context, hc *http.Client, admin, ta
 			} `json:"permissions"`
 		} `json:"list"`
 	}
-	adminCall(t, hc, admin, `["x:Account/get",{"properties":["name","memberGroupIds","permissions"]},"0"]`, &all)
+	adminCall(t, hc, admin, `["x:Account/get",{},"0"]`, &all)
 	ids := map[string]string{}
 	for _, x := range all.List {
 		ids[x.Name] = x.ID

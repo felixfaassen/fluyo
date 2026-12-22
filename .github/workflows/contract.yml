@@ -47,6 +47,12 @@ jobs:
       - run: make image
       - name: Install on the clean cluster
         run: ./fluyo upgrade --yes --context kind-fluyo
+      # A second run makes no second group and changes no membership (docs/deploy.md, "Groups for everyone").
+      - name: Install again changes no group
+        run: |
+          ./fluyo upgrade --yes --context kind-fluyo | tee "$RUNNER_TEMP/again.log"
+          grep -q '^unchanged: group members' "$RUNNER_TEMP/again.log"
+          ! grep -E '^(created|changed): (group |secret/fluyo-groups)' "$RUNNER_TEMP/again.log"
       - name: Contract tests
         env:
           FLUYO_CONTEXT: kind-fluyo

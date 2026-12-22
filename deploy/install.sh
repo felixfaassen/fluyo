@@ -191,7 +191,7 @@ logged_in "$TMP/stalwart-admin.netrc" admin || die "admin cannot log in after re
 ADM=$TMP/stalwart-admin.netrc
 ADMINS=$(sed -n 's/^ *- --admins=//p' "$(dirname "$0")/fluyo/fluyo.yaml")
 NO_MAIL='{"@type":"Merge","enabledPermissions":{},"disabledPermissions":{"emailReceive":true,"emailSend":true}}'
-r=$(jmap "$ADM" '[["x:Account/get",{"properties":["name","memberGroupIds","permissions"]},"0"]]')
+r=$(jmap "$ADM" '[["x:Account/get",{},"0"]]')
 accounts=$(printf '%s' "$r" | jq -c '.methodResponses[0][1].list')
 # ensure_group NAME: makes the group NAME once and turns its mail off; sets GID to its id.
 ensure_group() {
