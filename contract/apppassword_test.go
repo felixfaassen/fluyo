@@ -32,11 +32,6 @@ func TestAppPasswordContract(t *testing.T) {
 	// The mail layer against Stalwart itself, so a refusal shows Stalwart's own error type.
 	ctx := context.Background()
 	jc := &jmap.Client{HTTP: hc, Server: base, Token: secTok}
-	if raw, err := jc.Call(ctx, jmap.Invocation{"x:AppPassword/get", map[string]any{}, "0"}); err != nil {
-		t.Fatalf("x:AppPassword/get: %v", err)
-	} else {
-		t.Logf("x:AppPassword/get answers %s", raw[0])
-	}
 	m := mail.New(jc)
 	if _, err := m.AppPasswords(ctx); err != nil {
 		t.Fatalf("list through the mail layer: %v", err)

@@ -79,7 +79,8 @@ func CheckDevice(device string) (string, error) {
 // contacts over IMAP, POP3, ManageSieve, SMTP submission, CalDAV, CardDAV and JMAP; the drive
 // checks its groups through the JMAP session. Stalwart lets a token grant only what its own scopes
 // cover (mail, calendars, contacts), so the password's default, every permission of the account,
-// is refused; Stalwart's own file storage, AI and settings stay out.
+// is refused; Stalwart's own file storage, AI and settings stay out. A contract run granted each of
+// these on its own with a token of oidc.WebScopes (Stalwart v1.2).
 var appPasswordPermissions = []string{
 	"authenticate", "emailSend", "emailReceive", "calendarSchedulingSend", "calendarSchedulingReceive",
 	"imapAuthenticate", "imapAclGet", "imapAclSet", "imapAppend", "imapCapability", "imapCopy", "imapCreate", "imapDelete",
