@@ -108,7 +108,8 @@ on the local instance): files, versions and the index database in `DIR`, WebDAV 
   - *macOS Finder* (Go, Connect to Server) mounts read-write because the drive supports `LOCK`; it
     asks for the credentials in its own dialog and keeps them in the keychain.
   - *Linux davfs2* asks for the credentials or reads them from `/etc/davfs2/secrets`.
-- **Audit.** Every write over WebDAV is an entry in the writer's audit log, client `webdav`,
+- **Audit.** Every write over WebDAV is an entry in the writer's audit log, client `webdav` (`web`
+  for a write from the web app),
   operation `dav-` and the method (`dav-put`, `dav-move`, …) or `dav-conflict-copy`, with the paths
   as targets; the drive's API operations are audited like every other.
 

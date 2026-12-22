@@ -8,7 +8,7 @@
   import { renderSignature } from "../lib/signature";
   import { announce, nav } from "../lib/state.svelte";
 
-  // Admin, Calendar canvas row 6: the settings for everyone. The calendar settings, booking links (the policy
+  // Admin, Calendar canvas row 6 and Drive canvas row 5: the settings for everyone. The calendar settings, booking links (the policy
   // every booking page and offer keeps to) and the signature for everyone. The server refuses anyone but an admin (403); every
   // change saves at once and lands in the audit log.
   let policy = $state<Policy | null>(null);
@@ -94,6 +94,7 @@
       <a href="#adm-book" class="jump-link press focus">Booking links</a>
       <a href="#adm-style" class="jump-link press focus">Booking page look</a>
       <a href="#adm-sig" class="jump-link press focus">Signature for everyone</a>
+      <a href="#adm-drive" class="jump-link press focus">Drive</a>
     </nav>
 
     <!-- The calendar settings for everyone load as a chunk of their own. -->
@@ -155,6 +156,9 @@
         </div>
       </div>
     </section>
+
+    <!-- The drive's folders, leavers and locks load as a chunk of their own. -->
+    {#await import("../components/DriveAdmin.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
 
     <p class="muted t-small">Changes apply to everyone at once. Every change is in your audit log.</p>
   {/if}

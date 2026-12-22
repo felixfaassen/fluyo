@@ -928,6 +928,10 @@
       "DriveEntriesBody": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/FolderAccess",
+            "description": "What you may do in this folder, and the groups that open it"
+          },
           "items": {
             "description": "By name",
             "items": {
@@ -940,7 +944,8 @@
           }
         },
         "required": [
-          "items"
+          "items",
+          "access"
         ],
         "type": "object"
       },
@@ -1353,6 +1358,11 @@
             "description": "The locked file or folder",
             "type": "string"
           },
+          "since": {
+            "description": "When the client took the lock; a refresh keeps it",
+            "format": "date-time",
+            "type": "string"
+          },
           "user": {
             "description": "Account that holds the lock",
             "type": "string"
@@ -1434,6 +1444,35 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "FolderAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "description": "The groups whose members open the top-level folder this folder is in",
+            "items": {
+              "$ref": "#/components/schemas/GroupLink"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "own": {
+            "description": "true in a folder of the person's own under People: nobody else opens it",
+            "type": "boolean"
+          },
+          "write": {
+            "description": "true when the person may add, change, move and remove what is in the folder",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "write",
+          "own",
+          "groups"
         ],
         "type": "object"
       },
@@ -1715,6 +1754,30 @@
         ],
         "type": "object"
       },
+      "Handed": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "The folder's name under People, as \u003cuser\u003e (left \u003cdate\u003e)",
+            "type": "string"
+          },
+          "items": {
+            "description": "The files and folders directly in it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "owner": {
+            "description": "The account that owns it now",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "owner",
+          "items"
+        ],
+        "type": "object"
+      },
       "HiddenOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1791,6 +1854,20 @@
           "dir": {
             "description": "true for a folder",
             "type": "boolean"
+          },
+          "items": {
+            "description": "For a folder: the files and folders directly in it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lockedBy": {
+            "description": "The account whose program holds a lock on it, such as Word with the document open; a save by anyone else lands beside it as a conflict copy",
+            "type": "string"
+          },
+          "lockedSince": {
+            "description": "When that lock was taken",
+            "format": "date-time",
+            "type": "string"
           },
           "modified": {
             "description": "Last change",
@@ -1918,6 +1995,25 @@
             "description": "Newest first",
             "items": {
               "$ref": "#/components/schemas/DraftSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "List-drive-handed-overResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "By folder name",
+            "items": {
+              "$ref": "#/components/schemas/Handed"
             },
             "type": [
               "array",
@@ -3085,6 +3181,23 @@
         ],
         "type": "object"
       },
+      "Put": {
+        "additionalProperties": false,
+        "properties": {
+          "conflictOf": {
+            "description": "Set when the file was locked: the original, which stays as it was",
+            "type": "string"
+          },
+          "path": {
+            "description": "Where the file is now: the path asked for, or a conflict copy beside it when someone had the file open",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
       "Put-agentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3125,6 +3238,10 @@
               "array",
               "null"
             ]
+          },
+          "links": {
+            "description": "Whether links outside the organisation are allowed from the folder; left out keeps the folder's setting (not allowed for a new folder)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -3992,6 +4109,10 @@
               "null"
             ]
           },
+          "links": {
+            "description": "Whether people may share what is in the folder through a link to someone outside the organisation; a stored setting that the links to files and folders follow",
+            "type": "boolean"
+          },
           "name": {
             "description": "The folder's name, one path segment",
             "type": "string"
@@ -3999,7 +4120,8 @@
         },
         "required": [
           "name",
-          "groups"
+          "groups",
+          "links"
         ],
         "type": "object"
       },
@@ -4056,6 +4178,24 @@
         },
         "required": [
           "undo"
+        ],
+        "type": "object"
+      },
+      "UploadStateBody": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "$ref": "#/components/schemas/Put",
+            "description": "Set once the last part is in and the file is in place"
+          },
+          "received": {
+            "description": "Bytes that have arrived; the next part starts here",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "received"
         ],
         "type": "object"
       },
@@ -4695,6 +4835,38 @@
           }
         },
         "summary": "The drive's locks (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/drive/people": {
+      "get": {
+        "description": "The folders under People that passed to an admin with hand-over-drive-folder, by name, with who owns each now.",
+        "operationId": "list-drive-handed-over",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List-drive-handed-overResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The folders of people who left (admins only)",
         "tags": [
           "Admin"
         ]
@@ -6295,6 +6467,179 @@
           }
         },
         "summary": "Find files and folders in the drive by name",
+        "tags": [
+          "Drive"
+        ]
+      }
+    },
+    "/api/v1/drive/upload": {
+      "get": {
+        "description": "The bytes of an upload in parts (put-drive-upload) that have arrived, so a client whose connection dropped carries on from there. An upload nobody adds to for a day is dropped. For ten minutes after an upload finished, done says where the file landed, for a client whose answer to the last part got lost.",
+        "operationId": "get-drive-upload",
+        "parameters": [
+          {
+            "description": "Where the file goes: /Clients/Acme/offer.docx",
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "schema": {
+              "description": "Where the file goes: /Clients/Acme/offer.docx",
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The whole file's size in bytes",
+            "explode": false,
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "description": "The whole file's size in bytes",
+              "format": "int64",
+              "maximum": 1099511627776,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The client's id for this file, such as its last-modified time: another file by the same name and size then starts afresh instead of carrying on from this one's bytes",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "The client's id for this file, such as its last-modified time: another file by the same name and size then starts afresh instead of carrying on from this one's bytes",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9._-]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadStateBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How far an upload to the drive is",
+        "tags": [
+          "Drive"
+        ]
+      },
+      "put": {
+        "description": "Sends the bytes from offset on, at most 8 MiB per part; a file of any size goes in parts, one after the other (an empty file has none: put it with a WebDAV PUT). A part that does not start where the upload stands answers 409; ask get-drive-upload where it stands. Once every byte is in and the file did not go in place (a server error), send the last part again: it may start earlier. When the last byte is in, the file goes in place as a WebDAV PUT does: a file by that name gets a new version, and when someone has it open (a lock) the file lands beside it as a conflict copy, which the answer names.",
+        "operationId": "put-drive-upload",
+        "parameters": [
+          {
+            "description": "Where the file goes: /Clients/Acme/offer.docx",
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "schema": {
+              "description": "Where the file goes: /Clients/Acme/offer.docx",
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The whole file's size in bytes",
+            "explode": false,
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "description": "The whole file's size in bytes",
+              "format": "int64",
+              "maximum": 1099511627776,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The client's id for this file, such as its last-modified time: another file by the same name and size then starts afresh instead of carrying on from this one's bytes",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "The client's id for this file, such as its last-modified time: another file by the same name and size then starts afresh instead of carrying on from this one's bytes",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9._-]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where this part starts in the file",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "description": "Where this part starts in the file",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "cli, mcp, web or api, as on every operation; the write that puts the file in place is audited under it too",
+            "in": "header",
+            "name": "Fluyo-Client",
+            "schema": {
+              "description": "cli, mcp, web or api, as on every operation; the write that puts the file in place is audited under it too",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadStateBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload a file to the drive in parts",
         "tags": [
           "Drive"
         ]

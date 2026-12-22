@@ -150,3 +150,50 @@ test("on an instance without the groups the calendar section says how to add the
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "People may make a booking link" })).toBeVisible();
 });
+
+const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+
+test("Admin, Drive: top-level folders with their groups and links, a leaver's folder, and Break the lock", async ({ page }) => {
+  const folders = [
+    { name: "Projects", groups: [{ group: "projects@x.test", access: "write" }], links: true },
+    { name: "Sales", groups: [{ group: "sales@x.test", access: "write" }], links: false },
+  ];
+  let locks = [{ path: "/Projects/Havenkwartier/offer-havenkwartier.docx", depth: "0", user: "daan@x.test", owner: "", expires: ago(-20), since: ago(40) }];
+  const puts: unknown[] = [];
+  await stub(page, true);
+  await page.route("**/api/v1/admin/drive/folders", (r) => json(r, { items: folders }));
+  await page.route("**/api/v1/admin/drive/folders/*", (r) => {
+    const body = r.request().postDataJSON();
+    puts.push(body);
+    const name = decodeURIComponent(new URL(r.request().url()).pathname.split("/").at(-1)!);
+    folders.push({ name, ...body });
+    return json(r, { name, ...body });
+  });
+  await page.route("**/api/v1/admin/drive/locks?*", (r) => {
+    locks = [];
+    return json(r, { broken: 1 });
+  });
+  await page.route("**/api/v1/admin/drive/locks", (r) => json(r, { items: locks }));
+  await page.route("**/api/v1/admin/drive/people", (r) => json(r, { items: [{ folder: "sanne@x.test", owner: "noor@x.test", items: 12 }] }));
+  await page.goto("/admin#adm-drive");
+
+  const sec = page.getByTestId("admin-drive");
+  await expect(sec.getByTestId("top-folder")).toHaveCount(2);
+  await expect(sec.getByTestId("top-folder").first()).toContainText("projects@x.test, may change");
+  await expect(sec.getByTestId("top-folder").first()).toContainText("Allowed");
+  await expect(sec.getByTestId("leaver")).toContainText("sanne@x.test, 12 items");
+
+  await sec.getByTestId("new-top-folder").click();
+  const dlg = page.getByTestId("top-folder-dialog");
+  await dlg.getByTestId("top-folder-name").fill("Finance");
+  await dlg.getByTestId("top-folder-group").fill("finance@x.test");
+  await dlg.getByRole("button", { name: "Make the folder" }).click();
+  await expect(sec.getByTestId("top-folder")).toHaveCount(3);
+  expect(puts).toEqual([{ groups: [{ group: "finance@x.test", access: "write" }], links: false }]);
+
+  const lk = page.getByTestId("admin-locks");
+  await expect(lk.getByTestId("lock-row")).toContainText("offer-havenkwartier.docx");
+  await lk.getByRole("button", { name: "Break the lock" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Break the lock" }).click();
+  await expect(lk.getByText("No file is locked now.")).toBeVisible();
+});

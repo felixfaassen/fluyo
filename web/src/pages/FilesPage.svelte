@@ -11,7 +11,7 @@
   import { cursor, go, handle, replace, route } from "../lib/state.svelte";
 
   // Row 8 of the Mail canvas: every file people sent, newest first, by type and by a search. The address
-  // holds both (/files?q=&kind=), so a conversation opened and Back come back to them.
+  // holds both (/attachments?q=&kind=), so a conversation opened and Back come back to them.
   const page = 50;
   const s = $derived.by(() => {
     const p = new URLSearchParams(route.search);
@@ -22,7 +22,7 @@
     const p = new URLSearchParams();
     if (q.trim()) p.set("q", q.trim());
     if (kind) p.set("kind", kind);
-    return `/files${p.size ? `?${p}` : ""}`;
+    return `/attachments${p.size ? `?${p}` : ""}`;
   };
   const words = $derived(wordsOf(s.q));
 
@@ -116,14 +116,14 @@
 
 <div class="column">
   <header class="title">
-    <h1 class="t-display-xl page-title">Files</h1>
+    <h1 class="t-display-xl page-title">Attachments</h1>
     <p class="muted">Every attachment from your mail, in one place.</p>
   </header>
 
   <div class="tools">
     <form role="search" class="field focus-within" onsubmit={(e) => e.preventDefault()}>
       <Icon name="search" />
-      <input bind:this={input} bind:value={text} oninput={typing} onkeydown={keydown} type="search" id="search-q" aria-label="Search files"
+      <input bind:this={input} bind:value={text} oninput={typing} onkeydown={keydown} type="search" id="search-q" aria-label="Search attachments"
         placeholder="Search by file name, sender or what's inside" autocomplete="off" enterkeyhint="search" aria-keyshortcuts="/" />
       {#if text}<button type="button" class="clear press focus" aria-label="Clear the search" onclick={() => { text = ""; replace(hrefOf("", s.kind)); input.focus(); }}><Icon name="close" /></button>
       {:else}<kbd class="key t-caption desktop-only" aria-hidden="true">/</kbd>{/if}
@@ -137,7 +137,7 @@
   </div>
 
   {#if error && !items.length}
-    <States title="Files did not load" text="Fluyo could not reach the mail server. Your mail is safe. Try again in a moment." {error} onretry={() => tries++} />
+    <States title="Attachments did not load" text="Fluyo could not reach the mail server. Your mail is safe. Try again in a moment." {error} onretry={() => tries++} />
   {:else if !items.length && loading}
     <section aria-busy="true" class="group">
       <h2 class="section-title" aria-live="polite">{further ? "Looking further…" : "Loading files"}</h2>

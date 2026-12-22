@@ -27,6 +27,25 @@
   import StreamPage from "./pages/StreamPage.svelte";
   import ThreadPage from "./pages/ThreadPage.svelte";
 
+  /** The drive path an address under /drive names: /drive/Projects/Havenkwartier is /Projects/Havenkwartier. */
+  function drivePath(rest: string): string {
+    const segs = rest.split("/").filter(Boolean).map((x) => {
+      try {
+        return decodeURIComponent(x);
+      } catch {
+        return x;
+      }
+    });
+    return "/" + segs.join("/");
+  }
+
+  /** Whether a drive path is in the person's own folder, People/<their account name>. */
+  function ownFolder(path: string): boolean {
+    const own = `/people/${session.user.toLowerCase()}`;
+    const p = path.toLowerCase();
+    return p === own || p.startsWith(own + "/");
+  }
+
   const view = $derived.by(() => {
     if (route.path === "/login") return { page: "login" as const };
     // A booking page is for visitors without an account; it never asks who is signed in.
@@ -40,7 +59,10 @@
     if (route.path === "/settings/booking") return { page: "booking" as const };
     if (route.path === "/search") return { page: "search" as const };
     if (route.path === "/drafts") return { page: "drafts" as const };
-    if (route.path === "/files") return { page: "files" as const };
+    // Files is Attachments now; its old address lands there (an effect below rewrites it).
+    if (route.path === "/attachments" || route.path === "/files") return { page: "files" as const };
+    const drive = route.path.match(/^\/drive(\/.*)?$/);
+    if (drive) return { page: "drive" as const, path: drivePath(drive[1] ?? "") };
     if (route.path === "/calendar") return { page: "calendar" as const };
     if (route.path === "/calendar/plan") return { page: "plan" as const };
     if (route.path === "/contacts") return { page: "contacts" as const };
@@ -67,7 +89,9 @@
     : view.page === "folder" ? view.id
     : view.page === "thread" ? (view.trash ? "trash" : view.focus ? "toreply" : "inbox")
     : view.page === "story" ? "updates"
-    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "files" || view.page === "calendar" || view.page === "contacts" ? view.page
+    : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "calendar" || view.page === "contacts" ? view.page
+    : view.page === "files" ? "attachments"
+    : view.page === "drive" ? (ownFolder(view.path) ? "drive-mine" : "drive")
     : view.page === "plan" ? "calendar" : view.page.startsWith("admin") ? "admin"
     : view.page.startsWith("signature") || view.page === "booking" ? "settings" : "",
   );
@@ -86,7 +110,7 @@
     view.page === "stream" ? nameOf(view.stream)
     : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
     : view.page === "story" ? "Updates"
-    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : view.page === "files" ? "Files"
+    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : view.page === "files" ? "Attachments" : view.page === "drive" ? "Drive"
     : view.page === "calendar" || view.page === "plan" ? "Calendar" : view.page === "contacts" ? "Contacts" : "Conversation",
   );
 
@@ -273,6 +297,7 @@
   // Settings › Signature › Everyone moved to the Admin page: an old link or bookmark lands on its section.
   $effect(() => {
     if (route.path === "/settings/signature/everyone") replace("/admin#adm-sig");
+    if (route.path === "/files") replace("/attachments" + route.search);
   });
 
   // Who is signed in decides between the login screen and the shell.
@@ -349,6 +374,9 @@
         <DraftsPage />
       {:else if view.page === "files"}
         <FilesPage />
+      <!-- The drive loads as a chunk of its own, on the first visit: the Inbox load stays in budget. -->
+      {:else if view.page === "drive"}
+        {#await import("./pages/DrivePage.svelte") then m}<m.default path={view.path} />{:catch}{@render unloaded()}{/await}
       <!-- Calendar, Plan a meeting and Contacts load as chunks of their own, on the first visit: the Inbox load stays in budget. -->
       {:else if view.page === "calendar"}
         {#await import("./pages/CalendarPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}

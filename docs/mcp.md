@@ -674,6 +674,7 @@ makes changes. Create a top-level folder of the drive, or replace the groups tha
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `groups` | array of object {access, group} | yes | maxItems 50 | The groups that open the folder; empty leaves it to no one but keeps it |
+| `links` | boolean | no |  | Whether links outside the organisation are allowed from the folder; left out keeps the folder's setting (not allowed for a new folder) |
 | `name` | string | yes | maxLength 255 | The top-level folder's name |
 
 ## delete_drive_folder
@@ -705,6 +706,12 @@ makes changes. Pass the own folder of a person who left, People/<name>, to the u
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `name` | string | yes | maxLength 255 | The person's full user name (local part and domain), which names their folder |
+
+## drive_leavers
+
+read-only. List the own folders of people who left that were handed over, People/<name> (left <date>), with who owns each now and how much each holds. Only an admin may.
+
+No arguments.
 
 ## search_contacts
 
