@@ -11,13 +11,16 @@ done
 make_tmp
 
 # 0. A dev build runs the API image `make image` built on this machine: kind needs it loaded;
-# Rancher Desktop runs images from its own docker (or nerdctl k8s.io) store directly.
+# Rancher Desktop runs images from its own docker (or nerdctl k8s.io) store directly. An image
+# imported into the cluster's own runtime (k3s: k3s ctr images import) shows in a node's images.
 IMAGE=$(sed -n 's/^ *image: *\(ghcr\.io\/felixfaassen\/fluyo:.*\)$/\1/p' "$(dirname "$0")/fluyo/fluyo.yaml")
 case $IMAGE in
   *:dev)
     case $CONTEXT in
       kind-*) kind load docker-image "$IMAGE" --name "${CONTEXT#kind-}" ;;
       *) docker image inspect "$IMAGE" >/dev/null 2>&1 || nerdctl -n k8s.io image inspect "$IMAGE" >/dev/null 2>&1 ||
+        kubectl --context "$CONTEXT" get nodes -o 'jsonpath={.items[*].status.images[*].names[*]}' 2>/dev/null |
+        tr ' ' '\n' | grep -qxF "$IMAGE" ||
         die "dev build: image $IMAGE not found; run: make image" ;;
     esac
     ;;

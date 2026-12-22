@@ -53,7 +53,9 @@ make image
 ```
 
 `install.sh` then uses that local image: on Rancher Desktop it runs from the docker (or nerdctl
-`k8s.io`) image store directly; on a kind context the script runs `kind load docker-image`. Each
+`k8s.io`) image store directly; on a kind context the script runs `kind load docker-image`. On
+k3s, import it into the cluster's runtime as root (`docker save ghcr.io/felixfaassen/fluyo:dev |
+sudo k3s ctr images import -`); the script then finds it in the node's image list. Each
 install restarts the API with a dev image, so a rebuilt image takes effect.
 
 The script applies the manifests with `kubectl apply -k deploy/`, waits for the rollout and
