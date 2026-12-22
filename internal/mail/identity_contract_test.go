@@ -33,13 +33,14 @@ func TestOwnIdentityContract(t *testing.T) {
 	if groupAddr >= zoe.addr {
 		t.Fatalf("the group's address %s must sort before the user's %s", groupAddr, zoe.addr)
 	}
-	joinGroup(t, hc, admin, sessionAccount(t, hc, zoe), group)
+	zoeID := sessionAccount(t, hc, zoe)
+	joinGroup(t, hc, admin, zoeID, group)
 
 	// What Stalwart gives the member: an identity for the group's address, listed first.
 	var ids struct {
 		List []struct{ Email string } `json:"list"`
 	}
-	res, err := zoe.jc.Call(ctx, jmap.Invocation{"Identity/get", map[string]any{"accountId": zoe.jc.AccountID()}, "0"})
+	res, err := zoe.jc.Call(ctx, jmap.Invocation{"Identity/get", map[string]any{"accountId": zoeID}, "0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +71,7 @@ func TestOwnIdentityContract(t *testing.T) {
 		t.Fatalf("Me = %+v, %v; want %s", me, err, zoe.addr)
 	}
 
-	res, err = zoe.jc.Call(ctx, jmap.Invocation{"ParticipantIdentity/get", map[string]any{"accountId": zoe.jc.AccountID()}, "0"})
+	res, err = zoe.jc.Call(ctx, jmap.Invocation{"ParticipantIdentity/get", map[string]any{"accountId": zoeID}, "0"})
 	if err != nil {
 		t.Fatal(err)
 	}
