@@ -27,6 +27,8 @@ Settings for everyone; only the accounts fluyo serve names in --admins may read 
 
 Areas:
   booking show|set                    the booking policy every booking link keeps to; see fluyo admin booking --help
+  drive folders|folder|remove|locks|unlock|hand-over
+                                      the drive's top-level folders, their groups, locks and the folders of people who left; see fluyo admin drive --help
   signature show|set                  the signature for everyone, below
 
 The signature for everyone: plain text with {name}, {role}, {phone} and {email}, filled from each
@@ -125,6 +127,9 @@ func (a *app) admin(ctx context.Context, args []string) error {
 	}
 	if len(args) > 0 && args[0] == "booking" {
 		return a.verbs(ctx, "admin booking", adminBookingVerbs, args[1:])
+	}
+	if len(args) > 0 && args[0] == "drive" {
+		return a.verbs(ctx, "admin drive", adminDriveVerbs, args[1:])
 	}
 	if len(args) < 2 || args[0] != "signature" || (args[1] != "show" && args[1] != "set") {
 		_, _ = fmt.Fprint(a.errOut, adminUsage)

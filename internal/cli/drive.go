@@ -6,7 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/rclone/rclone/fs"
@@ -15,36 +17,224 @@ import (
 	"github.com/felixfaassen/fluyo/internal/drive"
 )
 
-const driveUsage = `Usage: fluyo drive <verb> [flags]
-
-The drive prototype (spike, off unless the instance runs serve --drive-dir).
-
-Verbs:
-  mount [flags] <mountpoint>  mount the drive with rclone: NFS on macOS, FUSE on Linux, WinFsp on Windows
-  token                       print an access token for the drive (rclone runs it to sign in)
-`
+// driveVerbs are the verbs of `fluyo drive`; mount and token have flags of their own and run
+// before these are parsed (drive).
+var driveVerbs = []mailVerb{
+	{name: "list", args: "[path]", summary: "the files and folders in a folder of the drive; without a path the top-level folders you may open and People, your own folder's home",
+		nargs: anyArgs, example: "fluyo drive list /Clients/Acme", ops: []string{"list-drive"}, run: (*app).driveList},
+	{name: "search", args: "<text> [--limit N]", summary: "paths in the folders you may open whose name holds the text, case ignored", nargs: 1,
+		example: "fluyo drive search offer", ops: []string{"search-drive"},
+		flags: func(c *mailCmd) { c.limit = c.Int("limit", 50, "number of paths, 1 to 500") }, run: (*app).driveSearch},
+	{name: "versions", args: "<path>", summary: "the saved versions of a file, oldest first", nargs: 1,
+		example: "fluyo drive versions /Clients/Acme/offer.docx", ops: []string{"list-drive-versions"}, run: (*app).driveVersions},
+	{name: "version", args: "<path> <id> [-o path]", summary: "download one version of a file by the id `fluyo drive versions` shows; to stdout without -o", nargs: 2,
+		example: "fluyo drive version /Clients/Acme/offer.docx 1765314240000000000 -o offer-old.docx", ops: []string{"read-drive-version"},
+		flags: func(c *mailCmd) { c.output = c.String("o", "", "write the version to `path`") }, run: (*app).driveVersion},
+	{name: "mount", args: "[flags] <mountpoint>", summary: "mount the drive with rclone: NFS on macOS, FUSE on Linux, WinFsp on Windows; see fluyo drive mount --help"},
+	{name: "token", summary: "print an access token for the drive (rclone runs it to sign in)"},
+}
 
 func (a *app) drive(ctx context.Context, args []string) error {
-	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		_, _ = fmt.Fprint(a.out, driveUsage)
-		if len(args) == 0 {
-			return errUsage
+	if len(args) > 0 {
+		switch args[0] {
+		case "token":
+			_, tok, err := a.accessToken(ctx)
+			if err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintln(a.out, tok)
+			return nil
+		case "mount":
+			return a.driveMount(ctx, args[1:])
 		}
-		return errHelp
 	}
-	switch args[0] {
-	case "token":
-		_, tok, err := a.accessToken(ctx)
-		if err != nil {
+	return a.verbs(ctx, "drive", driveVerbs, args)
+}
+
+func (a *app) driveList(ctx context.Context, c *mailCmd) error {
+	if len(c.args) > 1 {
+		return a.usageErr(c, "give one path")
+	}
+	path := "/"
+	if len(c.args) == 1 {
+		path = c.args[0]
+	}
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	items, raw, err := cl.DriveList(ctx, path)
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
+	for _, it := range items {
+		name, size := it.Name, strconv.FormatInt(it.Size, 10)
+		if it.Dir {
+			name, size = name+"/", "-"
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", it.Modified.Local().Format("2006-01-02 15:04"), size, name)
+	}
+	return tw.Flush()
+}
+
+func (a *app) driveSearch(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	items, raw, err := cl.DriveSearch(ctx, c.args[0], *c.limit)
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	for _, p := range items {
+		_, _ = fmt.Fprintln(a.out, p)
+	}
+	return nil
+}
+
+func (a *app) driveVersions(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	items, raw, err := cl.DriveVersions(ctx, c.args[0])
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
+	for _, v := range items {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\n", v.ID, v.Time.Local().Format("2006-01-02 15:04:05"), v.Size)
+	}
+	return tw.Flush()
+}
+
+func (a *app) driveVersion(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	if *c.output == "" || *c.output == "-" {
+		return cl.DriveVersion(ctx, c.args[0], c.args[1], a.out)
+	}
+	f, err := os.Create(*c.output)
+	if err != nil {
+		return err
+	}
+	if err := cl.DriveVersion(ctx, c.args[0], c.args[1], f); err != nil {
+		_ = f.Close()
+		_ = os.Remove(*c.output) // no half file left behind
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(a.errOut, "Saved %s\n", *c.output)
+	return nil
+}
+
+// adminDriveVerbs are the verbs of `fluyo admin drive`.
+var adminDriveVerbs = []mailVerb{
+	{name: "folders", summary: "the drive's top-level folders and the groups that open each", example: "fluyo admin drive folders",
+		ops: []string{"list-drive-folders"}, run: (*app).adminDriveFolders},
+	{name: "folder", args: "<name> [--write <group>]... [--read <group>]...", nargs: 1,
+		summary: "create a top-level folder, or replace the groups that open it: each group by its mail address in Stalwart; none leaves it to no one",
+		example: "fluyo admin drive folder Clients --write sales@example.com --read board@example.com", ops: []string{"put-drive-folder"},
+		flags: func(c *mailCmd) {
+			add := func(acc drive.Access) func(string) error {
+				return func(v string) error {
+					c.groups = append(c.groups, drive.GroupLink{Group: v, Access: acc})
+					return nil
+				}
+			}
+			c.Func("write", "a group whose members open the folder and change what is in it, by its `address`; repeat for more", add(drive.Write))
+			c.Func("read", "a group whose members open the folder and download from it, by its `address`; repeat for more", add(drive.Read))
+		}, run: (*app).adminDriveFolder},
+	{name: "remove", args: "<name>", nargs: 1, summary: "remove an empty top-level folder", example: "fluyo admin drive remove Old",
+		ops: []string{"delete-drive-folder"}, run: func(a *app, ctx context.Context, c *mailCmd) error {
+			cl, err := a.client(ctx, c)
+			if err != nil {
+				return err
+			}
+			return a.printDone(c, "Removed "+c.args[0], cl.DeleteDriveFolder(ctx, c.args[0]))
+		}},
+	{name: "locks", summary: "the locks programs hold on files and folders, with who holds each and until when", example: "fluyo admin drive locks",
+		ops: []string{"list-drive-locks"}, run: (*app).adminDriveLocks},
+	{name: "unlock", args: "<path>", nargs: 1, summary: "break every lock on exactly this path, whoever holds it",
+		example: "fluyo admin drive unlock /Clients/Acme/offer.docx", ops: []string{"break-drive-lock"},
+		run: func(a *app, ctx context.Context, c *mailCmd) error {
+			cl, err := a.client(ctx, c)
+			if err != nil {
+				return err
+			}
+			n, raw, err := cl.BreakDriveLock(ctx, c.args[0])
+			if err != nil || *c.json {
+				return a.printJSON(raw, err)
+			}
+			_, err = fmt.Fprintf(a.out, "Broke %d lock(s) on %s\n", n, c.args[0])
 			return err
-		}
-		_, _ = fmt.Fprintln(a.out, tok)
-		return nil
-	case "mount":
-		return a.driveMount(ctx, args[1:])
+		}},
+	{name: "hand-over", args: "<account>", nargs: 1, summary: "take over the own folder of a person who left: People/<account> passes to you",
+		example: "fluyo admin drive hand-over anna", ops: []string{"hand-over-drive-folder"},
+		run: func(a *app, ctx context.Context, c *mailCmd) error {
+			cl, err := a.client(ctx, c)
+			if err != nil {
+				return err
+			}
+			return a.printDone(c, "People/"+c.args[0]+" is yours now", cl.HandOverDriveFolder(ctx, c.args[0]))
+		}},
+}
+
+func (a *app) printFolders(c *mailCmd, fs []drive.TopFolder, raw []byte, err error) error {
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
 	}
-	_, _ = fmt.Fprintf(a.errOut, "fluyo drive: unknown verb %q\n\n%s", args[0], driveUsage)
-	return errUsage
+	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
+	for _, f := range fs {
+		var gs []string
+		for _, g := range f.Groups {
+			gs = append(gs, g.Group+" ("+string(g.Access)+")")
+		}
+		if len(gs) == 0 {
+			gs = []string{"no groups"}
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\n", f.Name, strings.Join(gs, ", "))
+	}
+	return tw.Flush()
+}
+
+func (a *app) adminDriveFolders(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	fs, raw, err := cl.DriveFolders(ctx)
+	return a.printFolders(c, fs, raw, err)
+}
+
+func (a *app) adminDriveFolder(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	f, raw, err := cl.PutDriveFolder(ctx, c.args[0], c.groups)
+	return a.printFolders(c, []drive.TopFolder{f}, raw, err)
+}
+
+func (a *app) adminDriveLocks(ctx context.Context, c *mailCmd) error {
+	cl, err := a.client(ctx, c)
+	if err != nil {
+		return err
+	}
+	ls, raw, err := cl.DriveLocks(ctx)
+	if err != nil || *c.json {
+		return a.printJSON(raw, err)
+	}
+	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
+	for _, l := range ls {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\tuntil %s\tdepth %s\n", l.Path, l.User, l.Expires.Local().Format("2006-01-02 15:04"), l.Depth)
+	}
+	return tw.Flush()
 }
 
 func (a *app) driveMount(ctx context.Context, args []string) error {

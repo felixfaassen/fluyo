@@ -21,6 +21,7 @@ import (
 
 	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/calendar"
+	"github.com/felixfaassen/fluyo/internal/drive"
 	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
@@ -103,8 +104,9 @@ type Config struct {
 	Scheduler *Scheduler
 	// Bookings holds the booking pages' keys and bookings; nil serves no booking pages.
 	Bookings *Bookings
-	// Drive serves /dav/drive/ and /api/v1/drive/ (the drive spike, `fluyo serve --drive-dir`); nil serves neither.
-	Drive http.Handler
+	// Drive is the drive (`fluyo serve --drive-dir`), served over WebDAV at /dav/drive/; nil answers its
+	// operations with 501 and serves no WebDAV.
+	Drive *drive.Drive
 
 	follows *followTimes // New sets it: when list-stream last applied Follow, per person
 }
@@ -172,12 +174,12 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerOffers(api, c)
 	registerAdmin(api, c)
 	registerStyle(api, c)
+	registerDrive(api, c)
 	if c.Web != nil {
 		c.Web.Register(mux, c.isAdmin)
 	}
 	if c.Drive != nil {
 		mux.Handle("/dav/drive/", c.Drive)
-		mux.Handle("/api/v1/drive/", c.Drive)
 	}
 	mux.HandleFunc("GET "+logoPath, c.serveLogo)
 	mux.HandleFunc("GET "+picturePath+"{id}", c.serveLogo)

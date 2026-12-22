@@ -17,6 +17,7 @@ import (
 
 	"github.com/felixfaassen/fluyo/internal/client"
 	"github.com/felixfaassen/fluyo/internal/config"
+	"github.com/felixfaassen/fluyo/internal/drive"
 	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
 )
@@ -201,9 +202,10 @@ type mailCmd struct {
 	attach         []string // files for send
 	kind, query    *string  // files filters
 	cursor, output *string
-	cal            calCmd    // fluyo calendar and fluyo contacts
-	policy         policyCmd // fluyo admin booking
-	style          styleCmd  // fluyo booking set-style and fluyo admin booking set-style
+	cal            calCmd            // fluyo calendar and fluyo contacts
+	policy         policyCmd         // fluyo admin booking
+	style          styleCmd          // fluyo booking set-style and fluyo admin booking set-style
+	groups         []drive.GroupLink // fluyo admin drive folder
 }
 
 func (c *mailCmd) pageFlags() {

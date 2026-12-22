@@ -8,7 +8,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -633,25 +632,4 @@ func TestOpenAPIDescribed(t *testing.T) {
 		}
 	}
 	walk("openapi", spec)
-}
-
-// The drive is off unless serve is given --drive-dir: without it no drive route answers.
-func TestDriveRoutesOnlyWithDrive(t *testing.T) {
-	paths := []string{"/dav/drive/", "/dav/drive/Team/a.txt", "/api/v1/drive/list"}
-	mux, _ := New(Config{})
-	for _, p := range paths {
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("PROPFIND", p, nil))
-		if w.Code != http.StatusNotFound {
-			t.Errorf("drive off, %s: %d, want 404", p, w.Code)
-		}
-	}
-	mux, _ = New(Config{Drive: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })})
-	for _, p := range paths {
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("PROPFIND", p, nil))
-		if w.Code != http.StatusTeapot {
-			t.Errorf("drive on, %s: %d, want the drive", p, w.Code)
-		}
-	}
 }
