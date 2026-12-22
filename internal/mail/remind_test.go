@@ -34,6 +34,20 @@ type fakeStore struct {
 	// identities is what Identity/get returns, nil for the one identity of the account's own address.
 	identities []any
 	submitted  []string // the identity ids of the submissions
+	// noDirectory refuses Principal/query (forbidden), as for a key without the permission.
+	noDirectory bool
+}
+
+// owner is the principal Principal/query finds for an address: the user's own account a for
+// noor's addresses, the group g for the team's (aliases included), nobody else.
+func owner(addr string) []string {
+	switch addr = strings.ToLower(addr); {
+	case strings.HasPrefix(addr, "noor"):
+		return []string{"a"}
+	case strings.HasPrefix(addr, "team"):
+		return []string{"g"}
+	}
+	return []string{}
 }
 
 // maxObjectsInGet is the fake's cap on the ids of one get call and the updates of one set call,
@@ -88,7 +102,13 @@ func (f *fakeStore) serve(t *testing.T) *Mail {
 				out = append(out, []any{"error", map[string]any{"type": "requestTooLarge"}, id})
 				continue
 			}
+			if name == "Principal/query" && f.noDirectory {
+				out = append(out, []any{"error", map[string]any{"type": "forbidden"}, id})
+				continue
+			}
 			switch name {
+			case "Principal/query":
+				res = map[string]any{"ids": owner(args["filter"].(map[string]any)["email"].(string))}
 			case "Mailbox/get":
 				res = map[string]any{"list": slices.Concat(fakeBoxes, f.extraBoxes)}
 			case "Mailbox/set":

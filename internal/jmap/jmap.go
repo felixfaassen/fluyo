@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -112,22 +113,68 @@ func (c *Client) OwnAddress(ctx context.Context) (string, error) {
 	return name, nil
 }
 
-// OtherAddresses are the names of the session's other accounts, lowercased. Stalwart puts a
-// group the user is a member of in the session as an account named by the group's address, and
-// gives the user an identity and a calendar address for it: an address in this set is a group's
-// (or a colleague's who shares with the user), never the user's own.
-func (c *Client) OtherAddresses(ctx context.Context) (map[string]bool, error) {
-	all, err := c.Accounts(ctx)
+// OwnAddresses says which of addrs are the account's own; the result holds the own address
+// (OwnAddress) too, all lowercased. Stalwart lets a person send from, and lists as theirs, the
+// addresses of every group they are in, the group's aliases and its names on the domain's other
+// names included, none of which the session shows. Principal/query by address answers whose
+// address it is, aliases and other domain names resolved, so an address is the account's own
+// when the answer is the account alone. A token that may not query the directory, such as a
+// booking key, falls back to the session: then an address is the account's own unless another
+// account of the session is named by it, which leaves a group's aliases counted as own.
+func (c *Client) OwnAddresses(ctx context.Context, addrs []string) (map[string]bool, error) {
+	own, err := c.OwnAddress(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]bool{}
-	for id, a := range all {
-		if id != c.accountID {
-			out[strings.ToLower(a.Name)] = true
+	out := map[string]bool{own: true}
+	var ask []string
+	for _, a := range addrs {
+		if a = strings.ToLower(a); strings.Contains(a, "@") && !slices.Contains(ask, a) && a != own {
+			ask = append(ask, a)
+		}
+	}
+	if len(ask) == 0 {
+		return out, nil
+	}
+	calls := make([]Invocation, len(ask))
+	for i, a := range ask {
+		calls[i] = Invocation{"Principal/query", map[string]any{"accountId": c.accountID, "filter": map[string]any{"email": a}}, strconv.Itoa(i)}
+	}
+	res, err := c.Call(ctx, calls...)
+	if err != nil && strings.HasSuffix(err.Error(), ": forbidden") {
+		for _, a := range ask {
+			if !c.otherAccount(a) {
+				out[a] = true
+			}
+		}
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for i, r := range res {
+		var q struct {
+			IDs []string `json:"ids"`
+		}
+		if json.Unmarshal(r, &q) != nil {
+			return nil, fmt.Errorf("%w: invalid JSON", ErrServer)
+		}
+		if len(q.IDs) == 1 && q.IDs[0] == c.accountID {
+			out[ask[i]] = true
 		}
 	}
 	return out, nil
+}
+
+// otherAccount says whether another account of the session is named by addr: a group the user is
+// in, or a colleague who shares with them.
+func (c *Client) otherAccount(addr string) bool {
+	for id, a := range c.accounts {
+		if id != c.accountID && strings.EqualFold(a.Name, addr) {
+			return true
+		}
+	}
+	return false
 }
 
 // Address is a JMAP EmailAddress.

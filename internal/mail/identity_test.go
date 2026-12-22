@@ -67,3 +67,43 @@ func TestNoOwnIdentity(t *testing.T) {
 		t.Errorf("sent %d, submitted %v; want nothing", len(f.sent), f.submitted)
 	}
 }
+
+// withAliases is Identity/get for a member of team@ whose group has an alias the session does not
+// show, beside the member's own alias.
+var withAliases = []any{
+	map[string]any{"id": "ga", "name": "Team", "email": "team.sales@example.nl"},
+	map[string]any{"id": "g", "name": "Team", "email": "team@example.nl"},
+	map[string]any{"id": "me", "name": "Noor", "email": "noor@example.nl"},
+	map[string]any{"id": "ma", "name": "Noor", "email": "noor.b@example.nl"},
+}
+
+// TestOwnAddressesPositive: the directory says whose an address is, so a group's alias is no own
+// address and a reply to everyone keeps it, while the user's own alias is left out. Without the
+// directory the session decides, which keeps the group's address and counts its alias as own.
+func TestOwnAddressesPositive(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name        string
+		noDirectory bool
+		want        []jmap.Address
+	}{
+		{"directory", false, []jmap.Address{{Email: "femke@example.nl"}, {Email: "team.sales@example.nl"}, {Email: "team@example.nl"}}},
+		{"no directory", true, []jmap.Address{{Email: "femke@example.nl"}, {Email: "team@example.nl"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := workshop()
+			f.identities, f.noDirectory = withAliases, tc.noDirectory
+			f.emails["m1"].From = addr("femke@example.nl")
+			f.emails["m1"].To = []jmap.Address{{Email: "team.sales@example.nl"}, {Email: "team@example.nl"}, {Email: "noor.b@example.nl"}, {Email: "noor@example.nl"}}
+			f.emails["m1"].ReplyTo = nil
+			m := f.serve(t)
+			to, _, err := m.Everyone(ctx, "m1")
+			if err != nil || !slices.Equal(to, tc.want) {
+				t.Errorf("Everyone = %+v, %v; want %+v", to, err, tc.want)
+			}
+			if _, err := m.Send(ctx, Draft{To: addr("femke@example.nl"), Text: "Hi"}); err != nil || !slices.Equal(f.submitted, []string{"me"}) {
+				t.Errorf("Send: %v, identity %v; want me", err, f.submitted)
+			}
+		})
+	}
+}

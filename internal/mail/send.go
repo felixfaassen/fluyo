@@ -110,8 +110,8 @@ type identity struct {
 }
 
 // identities returns the identities of the user's own addresses. Stalwart also gives a member of
-// a group an identity for the group's address; those are left out (jmap.Client.OtherAddresses),
-// so a reply to everyone keeps the group as a recipient.
+// a group an identity for each of the group's addresses, its aliases included; those are left out
+// (jmap.Client.OwnAddresses), so a reply to everyone keeps the group as a recipient.
 func (m *Mail) identities(ctx context.Context) ([]identity, error) {
 	res, err := m.c.Call(ctx, jmap.Invocation{"Identity/get", map[string]any{"accountId": m.acct}, "0"})
 	if err != nil {
@@ -123,13 +123,17 @@ func (m *Mail) identities(ctx context.Context) ([]identity, error) {
 	if err := decode(res[0], &ids); err != nil {
 		return nil, err
 	}
-	others, err := m.c.OtherAddresses(ctx)
+	addrs := make([]string, len(ids.List))
+	for i, id := range ids.List {
+		addrs[i] = id.Email
+	}
+	own, err := m.c.OwnAddresses(ctx, addrs)
 	if err != nil {
 		return nil, err
 	}
 	var out []identity
 	for _, i := range ids.List {
-		if !others[strings.ToLower(i.Email)] {
+		if own[strings.ToLower(i.Email)] {
 			out = append(out, i)
 		}
 	}

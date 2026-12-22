@@ -292,15 +292,31 @@ address is the account's own: the name of the account in the JMAP session, which
 the account's primary address. Stalwart makes one identity per address the account may send from,
 in alphabetical order, the address of every group the person is in included, so the first identity
 can be a group's. Without an identity for the own address, sending fails with an error and nothing
-goes out. Every surface (API, CLI, MCP, web) goes through the same `mail` function. Wherever Fluyo
-lists a person's own addresses (a reply to everyone and the people to suggest leave them out; the
-calendar's own addresses decide who organises and who is invited), the group addresses are left out:
-a group shows in its members' session as an account named by its primary address. An invitation
-that went to such a group is the group's to answer, and answering it names the group. The known
-limit is [#121](https://github.com/felixfaassen/fluyo/issues/121): a group's aliases and its
-addresses on a domain's other names are not in the session, so those lists still count them as the
-person's own (sending is exact either way), and Stalwart stores the calendar's identities once, so
-after a rename or a newly joined group the calendar lags behind the mail.
+goes out. Every surface (API, CLI, MCP, web) goes through the same `mail` function.
+
+**A person's own addresses.** Stalwart lets a member of a group send from, and organise from, every
+address of the group: its primary address, its aliases and its names on the domain's other names.
+The session shows only the group's primary address, as an account of its own, and `Principal/get`
+gives only a principal's primary address. Fluyo therefore asks `Principal/query` by address for
+each identity and calendar address, all in one request: Stalwart resolves aliases and other domain
+names, and an address is the person's own when the answer is their own account alone
+(`jmap.Client.OwnAddresses`). A reply to everyone and the people to suggest leave only those out,
+so a group and its aliases stay recipients; the calendar's own addresses decide who organises and
+who is invited. An invitation that went to a group is the group's to answer, and answering it
+names the group. A key that may not query the directory, such as the booking key, falls back to
+the session: an address is the person's own unless another account in the session is named by it.
+A booking key only organises one event from the host's own address, which the fallback leaves
+exact.
+
+**Calendar addresses after a rename.** Stalwart stores a person's calendar addresses
+(`ParticipantIdentity`) once, when they are first read, and never refreshes them. After an admin
+renames an account, mail sends from the new address, while the stored default calendar address is
+still the old one, the new one is missing, and Stalwart sends no invitation for an event organised
+from the old address (`TestOwnAddressesContract`). Fluyo organises from the account's own address,
+as it sends from it, and whenever the stored default is another address, it makes the own address
+the default with the person's token (`ParticipantIdentity/set`, creating it when missing), on the
+first calendar call after the rename. The booking key may not change them: a booking made with it
+before the host's next calendar call is still organised from the new address and reaches the guest.
 
 Files go up first with `upload-attachment` (the raw file as the request body) and are sent by the
 blob id it returns. The limit is the mail server's own, `maxSizeUpload` in Stalwart's JMAP session

@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -13,10 +14,11 @@ import (
 	"github.com/felixfaassen/fluyo/internal/jmap"
 )
 
-// TestMeLeavesGroupsOut: Stalwart lists a calendar address for each group the user is in, here
-// before the user's own; Me keeps the user's own addresses, the default first, and leaves the
-// group's out.
-func TestMeLeavesGroupsOut(t *testing.T) {
+// meServer answers the session (zoe@x.test, with the group team@x.test as an account of its own),
+// ParticipantIdentity/get with idents, Principal/query by owner, and records each
+// ParticipantIdentity/set it gets. A nil owner is a booking key: both are forbidden.
+func meServer(t *testing.T, idents string, owner map[string]string, sets *[]map[string]any) *jmap.Client {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/jmap" {
 			_, _ = io.WriteString(w, `{"apiUrl":"`+"http://"+r.Host+`/api","primaryAccounts":{"urn:ietf:params:jmap:calendars":"a"},`+
@@ -24,16 +26,98 @@ func TestMeLeavesGroupsOut(t *testing.T) {
 				`"g":{"name":"team@x.test","accountCapabilities":{"urn:ietf:params:jmap:calendars":{}}}}}`)
 			return
 		}
-		_, _ = io.WriteString(w, `{"methodResponses":[["ParticipantIdentity/get",{"list":[`+
-			`{"calendarAddress":"mailto:Team@x.test","isDefault":false},`+
-			`{"calendarAddress":"mailto:zoe.alias@x.test","isDefault":false},`+
-			`{"calendarAddress":"mailto:zoe@x.test","isDefault":true}]},"0"]]}`)
+		var req struct{ MethodCalls [][3]json.RawMessage }
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		var out []any
+		for _, c := range req.MethodCalls {
+			var name, id string
+			var args map[string]any
+			_ = json.Unmarshal(c[0], &name)
+			_ = json.Unmarshal(c[1], &args)
+			_ = json.Unmarshal(c[2], &id)
+			switch name {
+			case "ParticipantIdentity/get":
+				out = append(out, []any{name, json.RawMessage(`{"list":[` + idents + `]}`), id})
+			case "Principal/query":
+				if owner == nil {
+					out = append(out, []any{"error", map[string]any{"type": "forbidden"}, id})
+					continue
+				}
+				ids := []string{}
+				if o, ok := owner[args["filter"].(map[string]any)["email"].(string)]; ok {
+					ids = append(ids, o)
+				}
+				out = append(out, []any{name, map[string]any{"ids": ids}, id})
+			case "ParticipantIdentity/set":
+				*sets = append(*sets, args)
+				if owner == nil {
+					out = append(out, []any{"error", map[string]any{"type": "forbidden"}, id})
+					continue
+				}
+				out = append(out, []any{name, map[string]any{}, id})
+			default:
+				t.Errorf("unexpected method %s", name)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"methodResponses": out})
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return &jmap.Client{HTTP: srv.Client(), Server: srv.URL, Token: "t"}
+}
 
-	me, err := New(&jmap.Client{HTTP: srv.Client(), Server: srv.URL, Token: "t"}).Me(context.Background())
-	if err != nil || !slices.Equal(me, []string{"zoe@x.test", "zoe.alias@x.test"}) {
-		t.Fatalf("Me = %v, %v; want [zoe@x.test zoe.alias@x.test]", me, err)
+// TestMeLeavesGroupsOut: Stalwart lists a calendar address for each address of a group the user
+// is in, its alias included, here before the user's own; Me keeps the user's own addresses, the
+// default first, and leaves the group's out. Without the directory, the session decides, which
+// leaves the group's alias in.
+func TestMeLeavesGroupsOut(t *testing.T) {
+	idents := `{"id":"0","calendarAddress":"mailto:Team@x.test","isDefault":false},` +
+		`{"id":"1","calendarAddress":"mailto:team.sales@x.test","isDefault":false},` +
+		`{"id":"2","calendarAddress":"mailto:zoe.alias@x.test","isDefault":false},` +
+		`{"id":"3","calendarAddress":"mailto:zoe@x.test","isDefault":true}`
+	owner := map[string]string{"team@x.test": "g", "team.sales@x.test": "g", "zoe.alias@x.test": "a", "zoe@x.test": "a"}
+	var sets []map[string]any
+	me, err := New(meServer(t, idents, owner, &sets)).Me(context.Background())
+	if err != nil || !slices.Equal(me, []string{"zoe@x.test", "zoe.alias@x.test"}) || len(sets) != 0 {
+		t.Fatalf("Me = %v, %v, sets %v; want [zoe@x.test zoe.alias@x.test] and no change", me, err, sets)
+	}
+	me, err = New(meServer(t, idents, nil, &sets)).Me(context.Background())
+	if err != nil || !slices.Equal(me, []string{"zoe@x.test", "team.sales@x.test", "zoe.alias@x.test"}) || len(sets) != 0 {
+		t.Fatalf("Me without the directory = %v, %v, sets %v; want [zoe@x.test team.sales@x.test zoe.alias@x.test]", me, err, sets)
+	}
+}
+
+// TestMeAfterRename: after an administrator renamed zoe (once ann), Stalwart still lists the old
+// address as the default and no address for the new name. Me makes a calendar address for the new
+// name the default and returns it first; the old address is nobody's and is left out.
+func TestMeAfterRename(t *testing.T) {
+	idents := `{"id":"0","calendarAddress":"mailto:ann@x.test","isDefault":true},` +
+		`{"id":"1","calendarAddress":"mailto:team@x.test","isDefault":false}`
+	var sets []map[string]any
+	me, err := New(meServer(t, idents, map[string]string{"team@x.test": "g"}, &sets)).Me(context.Background())
+	if err != nil || !slices.Equal(me, []string{"zoe@x.test"}) {
+		t.Fatalf("Me = %v, %v; want [zoe@x.test]", me, err)
+	}
+	if len(sets) != 1 || sets[0]["onSuccessSetIsDefault"] != "#own" ||
+		sets[0]["create"].(map[string]any)["own"].(map[string]any)["calendarAddress"] != "mailto:zoe@x.test" {
+		t.Fatalf("ParticipantIdentity/set %v; want mailto:zoe@x.test created as the default", sets)
+	}
+
+	// The new address is there already but not the default: it becomes the default.
+	idents = `{"id":"0","calendarAddress":"mailto:ann@x.test","isDefault":true},` +
+		`{"id":"5","calendarAddress":"mailto:zoe@x.test","isDefault":false}`
+	sets = nil
+	me, err = New(meServer(t, idents, map[string]string{}, &sets)).Me(context.Background())
+	if err != nil || !slices.Equal(me, []string{"zoe@x.test"}) || len(sets) != 1 || sets[0]["onSuccessSetIsDefault"] != "5" || sets[0]["create"] != nil {
+		t.Fatalf("Me = %v, %v, sets %v; want [zoe@x.test] and identity 5 made the default", me, err, sets)
+	}
+
+	// A booking key may neither query the directory nor change the addresses: it still organises
+	// from the new address, and the old one, which no other account of the session names, counts.
+	idents = `{"id":"0","calendarAddress":"mailto:ann@x.test","isDefault":true}`
+	sets = nil
+	me, err = New(meServer(t, idents, nil, &sets)).Me(context.Background())
+	if err != nil || !slices.Equal(me, []string{"zoe@x.test", "ann@x.test"}) || len(sets) != 1 {
+		t.Fatalf("Me with a booking key = %v, %v, sets %v; want [zoe@x.test ann@x.test] after a refused change", me, err, sets)
 	}
 }
 
