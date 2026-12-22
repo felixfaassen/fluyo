@@ -125,8 +125,8 @@ func TestOrgCalendarAdmin(t *testing.T) {
 	}
 }
 
-// via is call on one server: the web sign-in calls back into the server that was made last, so a
-// test with a browser sends everything through the same one.
+// via sends one request to mux. A test that counts on the minute a sign-in claims sends everything
+// through one server, because that claim (orgTimes) lives in the server.
 func via(mux http.Handler, method, path, token, body string, hdr map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if token != "" {
@@ -223,9 +223,9 @@ func TestOrgCalendarListStream(t *testing.T) {
 	via(mux, "PUT", "/api/v1/admin/calendar", "alice", `{"colleagues":"details"}`, nil)
 	b := &browser{h: mux, cookies: map[string]*http.Cookie{}}
 	signIn(t, b, "good")
-	for range 100 {
-		if len(h.got()) >= 2 {
-			break
+	for i := 0; len(h.got()) < 2; i++ {
+		if i == 100 {
+			t.Fatalf("the sign-in did not apply the setting: %v", h.got())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
