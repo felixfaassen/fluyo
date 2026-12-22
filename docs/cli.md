@@ -20,7 +20,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo doctor [--json]` | What the CLI found on this machine and what is missing; see [Doctor](#doctor) |
 | `fluyo version [--json]` | The Fluyo release (`dev` for a local build) and the image with digest of each engine this binary installs. `--json` prints `{version, engines: [{name, image}]}` |
 | `fluyo upgrade [--context C] [--yes]` | Installs or upgrades the instance on cluster context `C` (default `rancher-desktop`, or `FLUYO_CONTEXT`) to this release: shows current and target engine images, asks to continue unless `--yes`, runs the embedded `install.sh` and `smoke-test.sh`. See [Deploy](deploy.md#upgrade) |
-| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off] [--admins A,B]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants, settings, scheduler keys and booking keys in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. `--admins` lists the Stalwart account names (the login name, such as `felix`) that may change the settings for everyone: the signature and the booking policy. See [The HTTP API](#the-http-api) and [MCP](#mcp) |
+| `fluyo serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on\|off] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR]` | Runs the HTTP API on `ADDR` (default `127.0.0.1:8080`) against the Stalwart at `--server` (default: the server of the last `fluyo login`), with the audit log, agent grants, settings, scheduler keys and booking keys in `DIR` (default: the config directory), and the MCP server at `/mcp` unless `--mcp=off`. `--admins` lists the Stalwart account names (the login name, such as `felix`) that may change the settings for everyone: the signature, the booking policy and the calendar settings. `--everyone-group` and `--calendars-group` (or `FLUYO_EVERYONE_GROUP`, `FLUYO_CALENDARS_GROUP`) name the addresses of the groups the install makes, which the calendar settings for everyone need ([Deploy](deploy.md#groups-for-everyone)). See [The HTTP API](#the-http-api) and [MCP](#mcp) |
 | `fluyo audit [--since T] [--until T] [--agent A] [--operation OP] [--limit N] [--json] [--api URL]` | Your audit log, newest first: time, actor, agent, the person it acted for, client, operation, status, targets, instruction. `T` is RFC 3339. `--json` prints the API's entries. See [Audit and agents](#audit-and-agents) |
 | `fluyo agent grant <name> --allow <op,...> --client <id> [--api URL]` | Lets agent `<name>` call the listed operation ids for you, with tokens issued to OIDC client `<id>`. Replaces an earlier grant of that name |
 | `fluyo agent list [--json] [--api URL]` | Your agents and what each may do |
@@ -35,6 +35,7 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo admin signature show \| set [--html] [--file F] [--api URL]` | Prints or sets the signature for everyone, read from `F` or stdin; with `--html` the HTML signature as JSON, and `set` prints what Fluyo left out of the code; admins only |
 | `fluyo admin booking show \| set [--allowed=true\|false] [--ahead DAYS] [--notice MINUTES] [--agents=true\|false]` | Prints or changes the booking policy for everyone; admins only; see [Booking page](#booking-page) |
 | `fluyo admin booking style \| set-style [--file F \| --clear] [--people=true\|false] [--domains a.com,b.com]` | Prints or changes the look of the public booking pages for everyone; admins only; see [Booking page style](booking-style.md) |
+| `fluyo admin calendar show \| set details\|busy \| new <name> \| share <id> on\|off` | Prints or changes the calendar settings for everyone: what colleagues see of each other's calendars, and the calendars everyone reads; admins only; see [Calendar and contacts](#calendar-and-contacts) |
 | `fluyo tui [--api URL]` | Triages mail from the keyboard in a terminal UI; see [Terminal UI](#terminal-ui) |
 | `fluyo drive mount \| token` | The drive spike's prototype; see [Drive (spike prototype)](#drive-spike-prototype) |
 
@@ -133,10 +134,26 @@ server's default (Europe/Amsterdam) applies.
 | `calendar respond <id> accepted\|declined\|tentative` | `respond-event` |
 | `calendar invitations` | `count-invitations`: how many invitations you have not answered yet, among your next 500 events; `calendar list` shows them, `calendar respond` answers one |
 | `calendar free <addr>... [--from T] [--to T] [--minutes N] [--day-start HH:MM] [--day-end HH:MM] [--weekends]` | `find-free-time`: the periods within the working day when you and these colleagues are all free |
+| `calendar rooms` | `list-rooms`: the rooms you can book; invite a room's address with `--attendee` and it accepts a free time or declines a clash by itself |
 | `contacts list`, `contacts search <text>` | `list-contacts` |
 | `contacts show <id>` | `read-contact` |
 | `contacts add --name N [--email <addr>...] [--phone P...] [--org O]` | `create-contact` |
 | `contacts edit <id> [--name N] [--email <addr>...] [--phone P...] [--org O]` | `update-contact`; `--email` and `--phone` replace the old ones |
+
+**Calendar settings for everyone.** An admin sets what colleagues see of each other's default
+calendar, and makes calendars everyone reads (office closures, team holidays), with
+`fluyo admin calendar` or on the Admin page. Each person's calendar follows the setting when they
+next open the web app; `show` counts who has it and whose calendar is already shared with as many
+people as the mail server allows. The calendars live in the account of the group `calendars`;
+`calendar list --calendars` shows the person's own, colleagues' and these. See
+[Calendars for everyone](architecture.md#calendars-for-everyone).
+
+```sh
+fluyo admin calendar set details
+fluyo admin calendar new "Office closures"
+```
+
+Add its events with `calendar create --calendar <id>`, the id `new` prints.
 
 ## Booking page
 

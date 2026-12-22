@@ -43,6 +43,23 @@ type Setting struct {
 	// entry holds it. PageCSS is a person's own style sheet on top, served only while PageStyle allows it.
 	PageStyle *calendar.PageStyle `json:"pageStyle,omitempty"`
 	PageCSS   string              `json:"pageCSS,omitempty"`
+	// OrgCalendar is what colleagues see of each other's default calendar (#122); only the Org entry
+	// holds it, and nil means no choice was made, so no one's calendar is changed.
+	OrgCalendar *OrgCalendar `json:"orgCalendar,omitempty"`
+	// OrgShare is the OrgCalendar version Fluyo last applied to this person's default calendar.
+	OrgShare *OrgShare `json:"orgShare,omitempty"`
+}
+
+// OrgCalendar is the organisation's choice of what colleagues see by default.
+type OrgCalendar struct {
+	Details bool `json:"details"` // titles, times and places; false: only free and busy
+	Version int  `json:"version"` // raised on every change, so each person's calendar follows it once
+}
+
+// OrgShare records the OrgCalendar version applied to one person's default calendar.
+type OrgShare struct {
+	Version int  `json:"version"`
+	Limit   bool `json:"limit,omitempty"` // not applied: the calendar has the most shares Stalwart allows
 }
 
 // Picture is a stored picture of the HTML signature: PNG, JPEG or GIF.
@@ -146,4 +163,22 @@ func (s *Settings) People() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// OrgShares counts the people whose default calendar has the OrgCalendar version applied, and those
+// Fluyo could not apply it for because their calendar is at the share limit.
+func (s *Settings) OrgShares(version int) (applied, limit int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for p, v := range s.all {
+		if p == Org || v.OrgShare == nil || v.OrgShare.Version != version {
+			continue
+		}
+		if v.OrgShare.Limit {
+			limit++
+		} else {
+			applied++
+		}
+	}
+	return applied, limit
 }

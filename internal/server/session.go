@@ -37,6 +37,9 @@ type Web struct {
 	Who        Who
 	Now        func() time.Time
 
+	// signedIn runs after each sign-in with the new token, off the request (server.New sets it).
+	signedIn func(ctx context.Context, token, user string)
+
 	mu       sync.Mutex
 	oc       *oidc.Client
 	pending  map[string]pendingLogin // by state
@@ -197,6 +200,9 @@ func (w *Web) callback(rw http.ResponseWriter, r *http.Request) {
 	w.sessions[sid] = &session{user: id.User, tok: tok, used: now}
 	w.mu.Unlock()
 	w.setCookie(rw, sessionCookie, sid, "/", 0, http.SameSiteStrictMode)
+	if w.signedIn != nil {
+		go w.signedIn(context.WithoutCancel(r.Context()), tok.AccessToken, id.User)
+	}
 	http.Redirect(rw, r, "/", http.StatusFound)
 }
 

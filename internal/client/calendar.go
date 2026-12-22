@@ -217,3 +217,38 @@ func (c *Client) Offer(ctx context.Context, link string) (calendar.OfferMade, []
 	raw, err := c.do(ctx, "read-offer", link, http.MethodGet, "/calendar/offers/"+url.PathEscape(link), nil, &out)
 	return out, raw, err
 }
+
+// Rooms lists the rooms on the instance; book one by inviting its address.
+func (c *Client) Rooms(ctx context.Context) ([]calendar.Room, []byte, error) {
+	var out struct{ Items []calendar.Room }
+	raw, err := c.do(ctx, "list-rooms", "", http.MethodGet, "/calendar/rooms", nil, &out)
+	return out.Items, raw, err
+}
+
+// OrgCalendar reads the calendar settings for everyone; only an admin may.
+func (c *Client) OrgCalendar(ctx context.Context) (calendar.OrgSettings, []byte, error) {
+	var out calendar.OrgSettings
+	raw, err := c.do(ctx, "get-admin-calendar", "", http.MethodGet, "/admin/calendar", nil, &out)
+	return out, raw, err
+}
+
+// SetOrgCalendar sets what colleagues see of each other's calendars: details or busy; only an admin may.
+func (c *Client) SetOrgCalendar(ctx context.Context, colleagues string) (calendar.OrgSettings, []byte, error) {
+	var out calendar.OrgSettings
+	raw, err := c.do(ctx, "set-admin-calendar", "", http.MethodPut, "/admin/calendar", map[string]string{"colleagues": colleagues}, &out)
+	return out, raw, err
+}
+
+// CreateSharedCalendar makes a calendar everyone reads and the admins change; only an admin may.
+func (c *Client) CreateSharedCalendar(ctx context.Context, name string) (calendar.SharedCal, []byte, error) {
+	var out calendar.SharedCal
+	raw, err := c.do(ctx, "create-shared-calendar", "", http.MethodPost, "/admin/calendar/shared", map[string]string{"name": name}, &out)
+	return out, raw, err
+}
+
+// SetSharedCalendar shares an organisation calendar with everyone, or keeps it for the admins; only an admin may.
+func (c *Client) SetSharedCalendar(ctx context.Context, id string, on bool) (calendar.SharedCal, []byte, error) {
+	var out calendar.SharedCal
+	raw, err := c.do(ctx, "set-shared-calendar", id, http.MethodPatch, "/admin/calendar/shared/"+url.PathEscape(id), map[string]bool{"shared": on}, &out)
+	return out, raw, err
+}

@@ -62,7 +62,9 @@ func TestAdminBookingVerbs(t *testing.T) {
 	for _, bad := range [][]string{
 		{"admin", "booking", "set", "--agents=maybe"},
 		{"admin", "booking", "nonsense"},
-		{"admin", "calendar", "show"},
+		{"admin", "calendar", "nonsense"},
+		{"admin", "calendar", "set", "everything"},
+		{"admin", "calendar", "share", "k.b", "maybe"},
 	} {
 		if code := h.run(bad...); code != 2 {
 			t.Errorf("%v: exit %d, want 2", bad, code)
@@ -120,5 +122,37 @@ func TestStyleVerbs(t *testing.T) {
 		if code := h.run(bad...); code != 2 {
 			t.Errorf("%v: exit %d, want 2", bad, code)
 		}
+	}
+}
+
+// TestAdminCalendarVerbs: a non-admin gets the API's 403; an admin sets what colleagues see (which
+// applies to their own calendar at once), makes a shared calendar and switches one off; rooms list
+// for everyone.
+func TestAdminCalendarVerbs(t *testing.T) {
+	f, h := loggedIn(t)
+	if code := h.run("admin", "calendar", "show"); code != 1 || !strings.Contains(h.err.String(), "only a Fluyo admin") {
+		t.Errorf("show as a non-admin: exit %d %q", code, h.err.String())
+	}
+	h.out.Reset()
+	if code := h.run("calendar", "rooms"); code != 0 || h.out.String() != "Room Maas  maas@example.com  First floor\n" {
+		t.Errorf("calendar rooms: exit %d %q %s", code, h.out.String(), h.err.String())
+	}
+	f.admin.Store(true)
+	h.out.Reset()
+	// Applied 1: the admin's own calendar took the setting at once.
+	if code := h.run("admin", "calendar", "set", "details"); code != 0 ||
+		!strings.HasPrefix(h.out.String(), "Colleagues see:  titles, times and places\nApplied:         1 people\n") ||
+		!strings.Contains(h.out.String(), "k.oc  Office closures  everyone reads it") || !strings.Contains(h.out.String(), "Room Maas") {
+		t.Errorf("set details: exit %d, op %q\n%s%s", code, f.op, h.out.String(), h.err.String())
+	}
+	h.out.Reset()
+	if code := h.run("admin", "calendar", "new", "Team holidays"); code != 0 || f.op != `CreateShared "Team holidays"` ||
+		!strings.HasPrefix(h.out.String(), "Made Team holidays (k.n); everyone reads it.") {
+		t.Errorf("new: exit %d, op %q, %q", code, f.op, h.out.String())
+	}
+	h.out.Reset()
+	if code := h.run("admin", "calendar", "share", "k.bm", "off"); code != 0 || f.op != `SetShared ["k.bm",false]` ||
+		h.out.String() != "Board meetings: only the admins see it.\n" {
+		t.Errorf("share off: exit %d, op %q, %q", code, f.op, h.out.String())
 	}
 }

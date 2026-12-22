@@ -17,6 +17,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/calendar"
 	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
@@ -64,6 +65,7 @@ func newAPI(f *fakeStalwart) http.Handler {
 			return apiserver.Identity{User: "bob@example.com", ClientID: "tester-client"}, nil
 		},
 		Admins: []string{"admin@example.com"},
+		Org:    calendar.Org{Everyone: "everyone-5f3a@example.com", Calendars: "calendars@example.com"},
 		Log:    log, Grants: grants, Settings: settings,
 	}
 	mux, api := apiserver.New(c)

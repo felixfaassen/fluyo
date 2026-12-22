@@ -29,6 +29,11 @@ type Calendar interface {
 	Busy(ctx context.Context, after, before time.Time) ([]calendar.Period, error)
 	Book(ctx context.Context, b calendar.Booking, r calendar.BookRequest, booked []time.Time, now time.Time) (calendar.Event, error)
 	BookingKey(ctx context.Context) (string, error)
+	ShareDefault(ctx context.Context, details bool) error
+	Rooms(ctx context.Context) ([]calendar.Room, error)
+	SharedCalendars(ctx context.Context) ([]calendar.SharedCal, error)
+	CreateShared(ctx context.Context, name string) (calendar.SharedCal, error)
+	SetShared(ctx context.Context, id string, on bool) (calendar.SharedCal, error)
 }
 
 // CalendarOpener returns the calendars and contacts of the user who owns the access token.
@@ -76,6 +81,8 @@ func registerCalendar(api huma.API, c Config) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-calendars", Method: http.MethodGet, Path: calPrefix + "/calendars",
 		Summary: "List calendars: your own and those shared with you", Tags: []string{"Calendar"},
+		Description: "Your own calendars, a colleague's they shared with you, and the organisation's calendars everyone reads (org). " +
+			"The accounts of the organisation's groups are left out: their own calendars are no one's.",
 	}, func(ctx context.Context, _ *struct{}) (*struct {
 		Body struct {
 			Items []calendar.Cal `json:"items" doc:"Your own first"`
@@ -85,6 +92,7 @@ func registerCalendar(api huma.API, c Config) {
 		if err != nil {
 			return nil, err
 		}
+		c.orgShare(ctx, false)
 		items, err := x.Calendars(ctx)
 		if err != nil {
 			return nil, apiErr(ctx, err)
