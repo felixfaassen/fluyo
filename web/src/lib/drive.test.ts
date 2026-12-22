@@ -92,6 +92,23 @@ describe("drive", () => {
     expect(urls.filter((u) => u.startsWith("PUT")).map((u) => new URL(u.slice(4), "http://x.test").searchParams.get("offset"))).toEqual(["0", String(partSize), "5"]);
   });
 
+  it("starts afresh past an earlier done upload of the same file, also when its first part drops before it lands", async () => {
+    const file = new File([new Uint8Array(10)], "a.txt", { lastModified: 1 });
+    const urls: string[] = [];
+    let landed = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
+      urls.push(init.method ?? "GET");
+      // Until a part lands, the server still holds the note of the earlier upload.
+      if (!init.method) return new Response(JSON.stringify({ received: landed ? 0 : 10, done: landed ? undefined : { path: "/old" } }), { status: 200 });
+      if (urls.filter((u) => u === "PUT").length === 1) throw new TypeError("network");
+      landed = true;
+      return new Response(JSON.stringify({ received: 10, done: { path: "/a.txt" } }), { status: 200 });
+    }));
+    const put = await upload(file, "/a.txt", () => {}, undefined, 0);
+    expect(put).toEqual({ path: "/a.txt" });
+    expect(urls).toEqual(["GET", "PUT", "GET", "PUT"]);
+  });
+
   it("uploads in parts and carries on from where the server stands after the connection drops", async () => {
     const file = new Blob([new Uint8Array(partSize * 2 + 10)]);
     let stored = 0;

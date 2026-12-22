@@ -289,8 +289,10 @@ export async function upload(file: Blob, path: string, onprogress: (p: Progress)
   type State = { received: number; done?: Put };
   const at = (s: State) => (s.received >= file.size ? Math.max(0, file.size - partSize) : s.received);
   const first = await call<State>(`${base}/upload?${where}`, { signal });
-  // A done upload of this very file is an earlier one: this one starts afresh.
-  let sent = first.done ? 0 : at(first);
+  // A done upload of this very file is an earlier one: this one starts afresh. Until a part of it lands,
+  // which removes that note on the server, a done answer still names the earlier upload.
+  let startedAfresh = !!first.done;
+  let sent = startedAfresh ? 0 : at(first);
   let tries = 0;
   for (;;) {
     onprogress({ sent, waiting: false });
@@ -300,6 +302,7 @@ export async function upload(file: Blob, path: string, onprogress: (p: Progress)
         method: "PUT", body: part, headers: { "Content-Type": "application/octet-stream" }, signal,
       });
       tries = 0;
+      startedAfresh = false;
       sent = r.received;
       if (r.done) {
         onprogress({ sent: file.size, waiting: false });
@@ -312,11 +315,11 @@ export async function upload(file: Blob, path: string, onprogress: (p: Progress)
       onprogress({ sent, waiting: true });
       await wait(pause * Math.min(tries, 4), signal);
       const now = await call<State>(`${base}/upload?${where}`, { signal }).catch((): State => ({ received: sent }));
-      if (now.done) {
+      if (now.done && !startedAfresh) {
         onprogress({ sent: file.size, waiting: false });
         return now.done;
       }
-      sent = at(now);
+      sent = startedAfresh ? 0 : at(now);
     }
   }
 }
