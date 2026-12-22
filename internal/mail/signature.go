@@ -83,14 +83,15 @@ func sign(text, sig string) string {
 	return body + "\n\n" + block
 }
 
-// Me returns the identity the user sends from: the name and address of their first identity.
+// Me returns the identity the user sends from: the name and address of the identity of their own
+// address, never a group's.
 func (m *Mail) Me(ctx context.Context) (jmap.Address, error) {
 	if err := m.ensure(ctx); err != nil {
 		return jmap.Address{}, err
 	}
-	ids, err := m.identities(ctx)
+	me, err := m.sender(ctx)
 	if err != nil {
 		return jmap.Address{}, err
 	}
-	return jmap.Address{Name: ids[0].Name, Email: ids[0].Email}, nil
+	return jmap.Address{Name: me.Name, Email: me.Email}, nil
 }

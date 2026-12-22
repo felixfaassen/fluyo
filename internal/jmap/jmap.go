@@ -97,6 +97,39 @@ func (c *Client) Accounts(ctx context.Context) (map[string]Account, error) {
 	return c.accounts, nil
 }
 
+// OwnAddress is the address of the session's primary account, lowercased. Stalwart names an
+// account by its primary address (the account's name at the first name of its domain), so this
+// is the address the user's own identity carries, whatever other addresses Identity/get lists.
+func (c *Client) OwnAddress(ctx context.Context) (string, error) {
+	all, err := c.Accounts(ctx)
+	if err != nil {
+		return "", err
+	}
+	name := strings.ToLower(all[c.accountID].Name)
+	if !strings.Contains(name, "@") {
+		return "", fmt.Errorf("%w: the session names no address for the account", ErrServer)
+	}
+	return name, nil
+}
+
+// OtherAddresses are the names of the session's other accounts, lowercased. Stalwart puts a
+// group the user is a member of in the session as an account named by the group's address, and
+// gives the user an identity and a calendar address for it: an address in this set is a group's
+// (or a colleague's who shares with the user), never the user's own.
+func (c *Client) OtherAddresses(ctx context.Context) (map[string]bool, error) {
+	all, err := c.Accounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for id, a := range all {
+		if id != c.accountID {
+			out[strings.ToLower(a.Name)] = true
+		}
+	}
+	return out, nil
+}
+
 // Address is a JMAP EmailAddress.
 type Address struct {
 	Name  string `json:"name" required:"false" doc:"Display name; may be empty"` // the required tag is for the API schema
