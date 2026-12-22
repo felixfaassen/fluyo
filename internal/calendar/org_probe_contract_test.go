@@ -150,8 +150,12 @@ func TestOrgMailProbe(t *testing.T) {
 	t.Logf("PROBE b submits as %s from the group account: %s", gAddr, submit(t, hc, b, g, gAddr, a.addr, subj))
 	t.Logf("PROBE a receives the send-as mail: %s", arrived(hc, a, aID, subj))
 
+	subjOwn := "Send-as own " + tag
+	t.Logf("PROBE b submits as %s from b's own account: %s", gAddr, submit(t, hc, b, bID, gAddr, a.addr, subjOwn))
+	t.Logf("PROBE a receives send-as from b's own account: %s", arrived(hc, a, aID, subjOwn))
+
 	// A Sieve script on the group that redirects its mail to b.
-	script := fmt.Sprintf("require [\"redirect\"];\nredirect %q;\n", b.addr)
+	script := fmt.Sprintf("redirect %q;\n", b.addr)
 	blob := uploadTo(hc, b, g, script)
 	t.Logf("PROBE b uploads a script into the group account: blob %q", blob)
 	t.Logf("PROBE b sets the group's Sieve script: %s", rawCalls(hc, b, jmap.Invocation{"SieveScript/set", map[string]any{"accountId": g,
@@ -168,7 +172,11 @@ func TestOrgMailProbe(t *testing.T) {
 	t.Logf("PROBE a sends to the group after: %s", submit(t, hc, a, aID, a.addr, gAddr, subj3))
 	t.Logf("PROBE group inbox after: %s", arrived(hc, b, g, subj3))
 	t.Logf("PROBE b receives a redirect after: %s", arrived(hc, b, bID, subj3))
-	t.Logf("PROBE a gets a bounce: %s", arrived(hc, a, aID, "Undeliverable"))
+	time.Sleep(20 * time.Second)
+	t.Logf("PROBE a's inbox after sending to the disabled group: %s", rawCalls(hc, a,
+		jmap.Invocation{"Email/query", map[string]any{"accountId": aID, "sort": []map[string]any{{"property": "receivedAt", "isAscending": false}}, "limit": 5}, "q"},
+		jmap.Invocation{"Email/get", map[string]any{"accountId": aID, "#ids": map[string]any{"resultOf": "q", "name": "Email/query", "path": "/ids"},
+			"properties": []string{"from", "subject", "preview"}}, "g"}))
 	subj4 := "Send-as after " + tag
 	t.Logf("PROBE b submits as the group after: %s", submit(t, hc, b, g, gAddr, a.addr, subj4))
 	t.Logf("PROBE a receives send-as after: %s", arrived(hc, a, aID, subj4))
