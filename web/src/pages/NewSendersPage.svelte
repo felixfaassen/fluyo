@@ -10,7 +10,7 @@
   import AllKeys from "../components/AllKeys.svelte";
   import { decidedToday, decisionLabel, waiting, whoText, type Decided, type Waiting } from "../lib/triage";
 
-  // New senders, row 2 of the canvas: each sender once, with their first message and the four decisions.
+  // New senders, row 2 of the Mail canvas: each sender once, with their first message and the four decisions.
   const list = $derived(lists.newsenders);
   const senders = $derived(waiting(list.items));
   const now = new Date();

@@ -2,7 +2,7 @@
   import { sheet } from "../lib/sheet";
   import Icon from "./Icon.svelte";
 
-  // The key sheet of row 14, behind ? and All keys. Escape and the close button close it; focus stays
+  // The key sheet of Mail canvas row 14, behind ? and All keys. Escape and the close button close it; focus stays
   // inside while it is open and goes back where it was after.
   let { onclose }: { onclose: () => void } = $props();
   let close = $state<HTMLButtonElement>();

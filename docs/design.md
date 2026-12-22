@@ -1,4 +1,4 @@
-# Web mail design
+# Web app design
 
 The web app is designed in Claude Design. Version 1 and the second round (Mail rows 11 to 15) are
 approved; build each screen from its frame.

@@ -8,7 +8,7 @@
   import { isOperator, latest, places, tokens, words as wordsOf, withoutOperators } from "../lib/search";
   import { folders, go, handle, replace, route, searchBack } from "../lib/state.svelte";
 
-  // Row 13 of the canvas: search all mail. The address holds the search (/search?q=&from=&has=attachment&in=),
+  // Row 13 of the Mail canvas: search all mail. The address holds the search (/search?q=&from=&has=attachment&in=),
   // so a result opened and Back come back to it.
   const hrefOf = (s: Search) => {
     const p = new URLSearchParams();

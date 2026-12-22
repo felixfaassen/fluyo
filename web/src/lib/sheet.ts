@@ -1,6 +1,6 @@
 // Lives apart from keys.ts: only the key sheet, a chunk of its own, needs it.
 
-/** The key sheet of row 14: each group with its keys and what they do; fresh marks the keys new to the web app. */
+/** The key sheet of Mail canvas row 14: each group with its keys and what they do; fresh marks the keys new to the web app. */
 export const sheet: { title: string; keys: { k: string[]; text: string; fresh?: boolean }[] }[] = [
   {
     title: "Move",

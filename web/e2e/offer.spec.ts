@@ -9,7 +9,7 @@ const link = "abcdefghijklmnopqrstuvwxyz";
 // The preview server's origin (baseURL in playwright.config.ts: its port comes from E2E_PORT).
 let origin = "";
 
-// Offer times (row 25): Noor draws three times in a new mail to Tomás, and Tomás, without an account,
+// Offer times (Calendar canvas row 7): Noor draws three times in a new mail to Tomás, and Tomás, without an account,
 // books the second from the link in it. The API is stubbed the way the server answers.
 
 test.beforeEach(async ({ page, baseURL }) => {

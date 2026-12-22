@@ -8,7 +8,7 @@
   import { dayName, finished, leadOf, magazine, sections, storyHref } from "../lib/stories";
   import { announce, go, handle, markSeen, stories as changed, undo } from "../lib/state.svelte";
 
-  // Updates as a magazine, row 16 of the canvas: every newsletter split into its stories, the newest
+  // Updates as a magazine, row 16 of the Mail canvas: every newsletter split into its stories, the newest
   // with a picture as the lead, then Today, Yesterday and Earlier this week. A newsletter is read once
   // every story of it was scrolled past; the marks go to the server every two seconds as one batch.
   const page = 30;

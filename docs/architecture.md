@@ -201,7 +201,7 @@ embedded in the `fluyo` binary. `fluyo serve` serves it at `/`: a path without a
 (`/stream/keep`, `/message/<id>`) gets `index.html`, while `/api/`, `/auth/`, `/mcp` and
 `/healthz` never fall back to it. The app calls the same API as the CLI and MCP, so every action
 lands in the audit log, with client `web`. Its look comes from the design system's `tokens.json`,
-copied unchanged into `web/src/design/`; see [Web mail design](design.md) and
+copied unchanged into `web/src/design/`; see [Web app design](design.md) and
 [`web/README.md`](../web/README.md).
 
 Opening a conversation reads its newest message in the stream (`read-message`), loads the whole
@@ -452,7 +452,7 @@ calendar method; the API then answers 401, and the next `fluyo login`, `fluyo mc
 sign-in asks for the new scopes, registering a new client where Stalwart refuses them for the old one.
 
 **In the web app.** Calendar (`/calendar`), Plan a meeting (`/calendar/plan`) and Contacts
-(`/contacts`) call the same API (#96; [Web mail design](design.md), Calendar canvas rows 1 to 4). The web app
+(`/contacts`) call the same API (#96; [Web app design](design.md), Calendar canvas rows 1 to 4). The web app
 keeps no calendar state of its own: a colleague's calendar beside yours is a calendar shared with
 you, and the colleagues switched off are kept on the device. The organisation's calendars sit beside
 yours one by one, and each room as a chip that starts off; a room switched on shows its busy time

@@ -14,7 +14,7 @@
   import { andList } from "../lib/format";
   import { go, handle, live, pageKeys, replace, route, session } from "../lib/state.svelte";
 
-  // The calendar, row 19 of the canvas: your week or one day in a time grid, with colleagues' calendars
+  // The calendar, row 1 of the Calendar canvas: your week or one day in a time grid, with colleagues' calendars
   // that are shared with you switchable beside it. A colleague's private event is a Busy block. The
   // address holds the view, the day and the open event (/calendar?view=day&date=2026-12-09&event=<id>).
   const breakpoint = tokens.layout.tokens.find((t) => t.name === "breakpoint-phone")?.value;

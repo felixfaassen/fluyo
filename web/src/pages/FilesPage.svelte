@@ -10,7 +10,7 @@
   import { latest, marks, words as wordsOf } from "../lib/search";
   import { cursor, go, handle, replace, route } from "../lib/state.svelte";
 
-  // Row 8 of the canvas: every file people sent, newest first, by type and by a search. The address
+  // Row 8 of the Mail canvas: every file people sent, newest first, by type and by a search. The address
   // holds both (/files?q=&kind=), so a conversation opened and Back come back to them.
   const page = 50;
   const s = $derived.by(() => {

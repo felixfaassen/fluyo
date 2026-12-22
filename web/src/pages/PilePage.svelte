@@ -1,5 +1,5 @@
 <script lang="ts">
-  // To reply, Keep and Remind me, row 6 of the canvas: the pile, what each item allows, and how the pile works.
+  // To reply, Keep and Remind me, row 6 of the Mail canvas: the pile, what each item allows, and how the pile works.
   import Avatar from "../components/Avatar.svelte";
   import DatePicker from "../components/DatePicker.svelte";
   import Icon from "../components/Icon.svelte";

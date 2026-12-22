@@ -9,7 +9,7 @@
   import { aheadLabel, choices, clock, dayOf, lengthLabel, noticeLabel, weekdays } from "../lib/booking";
   import { announce, nav } from "../lib/state.svelte";
 
-  // Settings › Booking link, canvas row 23: the hours, lengths and room around a booking that the
+  // Settings › Booking link, Calendar canvas row 5: the hours, lengths and room around a booking that the
   // booking page offers, its link, and what was booked through it. Every change saves at once.
   let page = $state<BookingPage | null>(null);
   let b = $state<Booking | null>(null);
