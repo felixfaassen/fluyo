@@ -55,14 +55,17 @@ func (s *stalwart) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}})
 		return
 	}
-	all := map[string]any{"urn:ietf:params:jmap:mail": map[string]any{}, "urn:ietf:params:jmap:calendars": map[string]any{}}
+	// As Stalwart answers: a member owns the account and gets submission; someone a member shared a
+	// calendar with sees the account with mail and calendars, without it.
+	shared := map[string]any{"urn:ietf:params:jmap:mail": map[string]any{}, "urn:ietf:params:jmap:calendars": map[string]any{}}
+	all := map[string]any{"urn:ietf:params:jmap:mail": map[string]any{}, "urn:ietf:params:jmap:calendars": map[string]any{},
+		"urn:ietf:params:jmap:submission": map[string]any{}}
 	acc := map[string]any{"p": map[string]any{"name": user + "@fluyo.test", "isPersonal": true, "accountCapabilities": all}}
 	for _, g := range gs {
 		acc[g] = map[string]any{"name": g + "@fluyo.test", "isPersonal": false, "accountCapabilities": all}
 	}
 	for _, g := range s.shared[user] {
-		acc["s"+g] = map[string]any{"name": g + "@fluyo.test", "isPersonal": false,
-			"accountCapabilities": map[string]any{"urn:ietf:params:jmap:calendars": map[string]any{}}}
+		acc["s"+g] = map[string]any{"name": g + "@fluyo.test", "isPersonal": false, "accountCapabilities": shared}
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"username": user + "@fluyo.test", "accounts": acc,
 		"apiUrl": s.srv.URL + "/jmap/", "primaryAccounts": map[string]string{"urn:ietf:params:jmap:mail": "p"}})

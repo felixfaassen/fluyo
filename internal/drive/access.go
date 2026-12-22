@@ -30,12 +30,15 @@ type Session struct {
 	at     int64 // unix nanoseconds of the answer
 }
 
-// mailCapability marks the accounts a member of a group holds: Stalwart gives each member every
-// right on the group's account, mail included.
-const mailCapability = "urn:ietf:params:jmap:mail"
+// memberCapability marks the accounts the user is a member of. Stalwart shows a shared account to
+// a member and to someone a member shared a calendar or mailbox of it with, both with mail and
+// calendars, and gives submission (with vacation response, Sieve and quota) only to a member, who
+// owns the account (jmap_account_capabilities in crates/jmap/src/api/session.rs). It falls under
+// the same OAuth scope as mail.
+const memberCapability = "urn:ietf:params:jmap:submission"
 
 // Session resolves an Authorization header with Stalwart: the user and their groups, which are the
-// shared accounts with mail in the user's JMAP session, named by the group's address. Answers are
+// shared accounts the user is a member of in their JMAP session, named by the group's address. Answers are
 // cached for sessionTTL, which bounds how long a person removed from a group keeps access.
 func (d *Drive) Session(ctx context.Context, authorization string) (Session, error) {
 	if authorization == "" {
@@ -76,7 +79,7 @@ func (d *Drive) Session(ctx context.Context, authorization string) (Session, err
 	local, _, _ := strings.Cut(js.Username, "@")
 	s = Session{User: js.Username, Name: local, Groups: map[string]bool{}, at: now}
 	for _, a := range js.Accounts {
-		if _, mail := a.Capabilities[mailCapability]; !a.IsPersonal && mail && strings.Contains(a.Name, "@") {
+		if _, member := a.Capabilities[memberCapability]; !a.IsPersonal && member && strings.Contains(a.Name, "@") {
 			s.Groups[strings.ToLower(a.Name)] = true
 		}
 	}

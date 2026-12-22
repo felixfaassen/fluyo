@@ -36,7 +36,7 @@ func stalwartDrive(t *testing.T) string {
 		if tok == "alice" {
 			user = "alice"
 		}
-		mail := map[string]any{"urn:ietf:params:jmap:mail": map[string]any{}}
+		mail := map[string]any{"urn:ietf:params:jmap:mail": map[string]any{}, "urn:ietf:params:jmap:submission": map[string]any{}}
 		acc := map[string]any{"p": map[string]any{"name": user + "@x.test", "isPersonal": true, "accountCapabilities": mail}}
 		if user == "bob" {
 			acc["g"] = map[string]any{"name": "team@x.test", "isPersonal": false, "accountCapabilities": mail}
