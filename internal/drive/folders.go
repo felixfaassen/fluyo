@@ -166,7 +166,10 @@ func (d *Drive) DeleteFolder(name string) error {
 	}
 	// The versions of files deleted from the folder go with it: a folder made later under the same
 	// name, for other groups, starts without them.
-	if err := os.RemoveAll(filepath.Join(d.versions, name)); err != nil {
+	d.verMu.Lock()
+	err = os.RemoveAll(filepath.Join(d.versions, name))
+	d.verMu.Unlock()
+	if err != nil {
 		return err
 	}
 	return d.db.Update(func(tx *bolt.Tx) error { return tx.Bucket(foldersBucket).Delete([]byte(name)) })
@@ -234,7 +237,10 @@ func (d *Drive) HandOver(person, to string) (string, error) {
 	if err := d.index.rename(from, dst); err != nil {
 		return "", err
 	}
-	if err := d.moveVersions(from, dst); err != nil {
+	d.verMu.Lock()
+	err = d.moveVersions(from, dst)
+	d.verMu.Unlock()
+	if err != nil {
 		return "", err
 	}
 	if err := d.locks.dropTree(from); err != nil {

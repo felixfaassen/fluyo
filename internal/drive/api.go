@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -115,6 +116,29 @@ func (p *Person) OpenVersion(name, id string) (*os.File, error) {
 		return nil, ErrNotFound
 	}
 	return f, err
+}
+
+// Restore puts the content of version id back at name as a new version, which it returns; the
+// person needs write access there. A file a program holds a lock on is refused with ErrLocked.
+func (p *Person) Restore(name, id string) (FileVersion, error) {
+	if err := checkPath(name); err != nil {
+		return FileVersion{}, err
+	}
+	name = clean(name)
+	if !p.v.readable(name) || root(name) == "" || name == root(name) {
+		return FileVersion{}, ErrForbidden
+	}
+	if !p.v.may(http.MethodPut, name) {
+		return FileVersion{}, ErrForbidden
+	}
+	locked, err := p.d.locks.Locked(name)
+	if err != nil {
+		return FileVersion{}, err
+	}
+	if locked {
+		return FileVersion{}, ErrLocked
+	}
+	return p.d.restore(name, id)
 }
 
 // Locks is the lock table, for the admin's operations.

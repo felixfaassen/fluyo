@@ -25,6 +25,8 @@ func driveErr(ctx context.Context, err error) error {
 		return huma.Error403Forbidden("no access to this folder")
 	case errors.Is(err, drive.ErrNotFound):
 		return huma.Error404NotFound("not found")
+	case errors.Is(err, drive.ErrLocked):
+		return huma.NewError(http.StatusLocked, "a program has this file open and locked; close it there, or ask the admin to break the lock")
 	case errors.Is(err, drive.ErrNotEmpty):
 		return huma.Error409Conflict("the folder is not empty; move or remove what is in it first")
 	case errors.Is(err, drive.ErrInvalid), errors.Is(err, drive.ErrNotGroup):
@@ -111,8 +113,9 @@ func registerDrive(api huma.API, c Config) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-drive-versions", Method: http.MethodGet, Path: drivePrefix + "/versions",
 		Summary: "List the versions of a file in the drive", Tags: []string{"Drive"},
-		Description: "Every save keeps the content it wrote, oldest first; read one with read-drive-version. " +
-			"A folder that is renamed or moved takes its files' versions along.",
+		Description: "Every save keeps the content it wrote, oldest first; read one with read-drive-version and put it back with " +
+			"restore-drive-version. A file or folder that is renamed or moved takes its history along, and a deleted file's history " +
+			"stays, so a restore brings it back. The admin's retention rule (get-drive-retention) decides how long versions stay.",
 	}, func(ctx context.Context, in *DrivePath) (*struct {
 		Body struct {
 			Items []drive.FileVersion `json:"items" doc:"Oldest first"`
@@ -164,6 +167,29 @@ func registerDrive(api huma.API, c Config) {
 				slog.Warn("download cut short", "err", err, "request_id", requestID(ctx))
 			}
 		}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "restore-drive-version", Method: http.MethodPost, Path: drivePrefix + "/versions/{id}/restore",
+		Summary: "Restore one version of a file in the drive", Tags: []string{"Drive"},
+		Description: "Puts the content of the version back as the file's content. The restore is a new version, the newest: the " +
+			"versions in between stay, so nothing is lost and a restore can itself be undone. A deleted file comes back, in its " +
+			"folder if that still exists. Needs write access to the folder. A file a program holds a lock on (Word with the " +
+			"document open) answers 423.",
+	}, func(ctx context.Context, in *struct {
+		ID string `path:"id" pattern:"^[0-9]{1,20}$" doc:"The version's id from list-drive-versions"`
+		DrivePath
+	}) (*struct{ Body drive.FileVersion }, error) {
+		target(ctx, in.Path)
+		p, err := c.person(ctx)
+		if err != nil {
+			return nil, err
+		}
+		v, err := p.Restore(in.Path, in.ID)
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		return &struct{ Body drive.FileVersion }{v}, nil
 	})
 
 	// The admin's operations: the folder table, locks and the folders of people who left.
@@ -248,6 +274,38 @@ func registerDrive(api huma.API, c Config) {
 			return nil, err
 		}
 		return nil, driveErr(ctx, c.Drive.DeleteFolder(in.Name))
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-drive-retention", Method: http.MethodGet, Path: adminPrefix + "/drive/retention",
+		Summary: "How long the drive keeps versions (admins only)", Tags: []string{"Admin"},
+		Description: "Every save of a file keeps a version. The rule removes versions older than days, and keeps at most max " +
+			"per file. The newest version of a file that exists always stays: it is the file's content. Until an admin sets it, " +
+			"the rule is 365 days and 100 versions.",
+	}, func(ctx context.Context, _ *struct{}) (*struct{ Body drive.Retention }, error) {
+		if err := admin(ctx); err != nil {
+			return nil, err
+		}
+		r, err := c.Drive.Retention()
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		return &struct{ Body drive.Retention }{r}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "set-drive-retention", Method: http.MethodPut, Path: adminPrefix + "/drive/retention",
+		Summary: "Set how long the drive keeps versions (admins only)", Tags: []string{"Admin"},
+		Description: "Replaces the rule and prunes every file's versions by it before it answers: what the new rule no longer " +
+			"keeps is removed for good. Versions also age out once a day without a save.",
+	}, func(ctx context.Context, in *struct{ Body drive.Retention }) (*struct{ Body drive.Retention }, error) {
+		if err := admin(ctx); err != nil {
+			return nil, err
+		}
+		if err := c.Drive.SetRetention(in.Body); err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		return &struct{ Body drive.Retention }{in.Body}, nil
 	})
 
 	huma.Register(api, huma.Operation{

@@ -39,8 +39,8 @@ Every command and verb answers `--help` (or `-h`) with its usage and flags, exit
 | `fluyo admin booking style \| set-style [--file F \| --clear] [--people=true\|false] [--domains a.com,b.com]` | Prints or changes the look of the public booking pages for everyone; admins only; see [Booking page style](booking-style.md) |
 | `fluyo admin calendar show \| set details\|busy \| new <name> \| share <id> on\|off` | Prints or changes the calendar settings for everyone: what colleagues see of each other's calendars, and the calendars everyone reads; admins only; see [Calendar and contacts](#calendar-and-contacts) |
 | `fluyo tui [--api URL]` | Triages mail from the keyboard in a terminal UI; see [Terminal UI](#terminal-ui) |
-| `fluyo drive list \| search \| versions \| version \| mount \| token` | The organisation's drive: list a folder, find by name, a file's versions, and mount it; see [Drive](#drive) |
-| `fluyo admin drive folders \| folder \| remove \| locks \| unlock \| hand-over` | The drive's top-level folders and their groups, its locks, and the folders of people who left; admins only; see [Drive](#drive) |
+| `fluyo drive list \| search \| versions \| version \| restore \| mount \| token` | The organisation's drive: list a folder, find by name, a file's versions and restoring one, and mount it; see [Drive](#drive) |
+| `fluyo admin drive folders \| folder \| remove \| locks \| unlock \| retention \| set-retention \| hand-over` | The drive's top-level folders and their groups, its locks, how long it keeps versions, and the folders of people who left; admins only; see [Drive](#drive) |
 
 Exit codes: 0 success, 1 failure (including "not logged in"), 2 usage error.
 
@@ -74,9 +74,20 @@ on the local instance): files, versions and the index database in `DIR`, WebDAV 
   file, such as one from `fluyo drive mount`, which ignores locks, is kept beside the file as
   `name (conflict <user name> <date time> UTC).ext`; nothing is overwritten.
 - **Reading.** `fluyo drive list [path]` lists a folder (the root: your top-level folders and
-  People), `search <text>` finds names, `versions <path>` lists a file's versions and
-  `version <path> <id> [-o file]` downloads one. Every save keeps a version; a folder that is
-  renamed takes its files' versions along.
+  People) and `search <text>` finds names.
+- **Versions.** Every save keeps a version, also a save by rename (a temporary file moved over the
+  document, as Office does). `fluyo drive versions <path>` lists a file's versions, `version <path>
+  <id> [-o file]` downloads one and `restore <path> <id>` puts one back. A restore is a new version,
+  the newest, and every version stays, so a restore can be undone the same way; it needs write
+  access, and a file a program holds locked is refused. A renamed or moved file or folder takes its
+  history along; a deleted file's history stays at its path, so a restore brings the file back.
+  One exception keeps Word's save by backup whole: a file renamed and then deleted within a minute,
+  while a new file exists at its old name, gives its history to that name (rename A to B, create a
+  new A, delete B: `fluyo drive versions A` lists the history); after a minute it stays at B.
+  `fluyo admin drive retention` shows how long versions stay and `set-retention [--days N] [--max N]`
+  changes it: versions older than the days go, and at most the max per file stay (default 365 days
+  and 100). The newest version of a file that exists always stays. A new rule applies at once, and
+  versions age out once a day.
 - **Mounting.** `fluyo drive mount [--api URL] [--user U] <mountpoint>` mounts the drive with
   rclone (NFS on macOS, FUSE on Linux, WinFsp on Windows) and signs in with the token of
   `fluyo login`, or as `U` with the app password in `FLUYO_DRIVE_PASSWORD`. The mount exists only in

@@ -631,11 +631,35 @@ read-only. Find files and folders in the drive whose name holds q, case ignored,
 
 ## drive_versions
 
-read-only. List the saved versions of one file in the drive, oldest first, with size and time. Take the path from list_drive or search_drive.
+read-only. List the saved versions of one file in the drive, oldest first, with size and time. Take the path from list_drive or search_drive. A deleted file's versions stay listed under its path.
 
 | Argument | Type | Required | Values | Description |
 | --- | --- | --- | --- | --- |
 | `path` | string | no | default /; maxLength 4096 | A path in the drive, from its root: /Clients/Acme/offer.docx. / is the root, which lists the top-level folders you may open and People |
+
+## restore_drive_version
+
+makes changes. Put one version of a file in the drive back as its content, by the id drive_versions gave. The restore is a new version and every version stays, so it can be undone the same way; a deleted file comes back. A file someone has open and locked is refused: say so, and do not retry. Only when the user asked for that file and that version.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes |  | The version's id from list-drive-versions |
+| `path` | string | no | default /; maxLength 4096 | A path in the drive, from its root: /Clients/Acme/offer.docx. / is the root, which lists the top-level folders you may open and People |
+
+## drive_retention
+
+read-only. Read how long the drive keeps versions: the days and the most per file. Only an admin may; for anyone else it fails.
+
+No arguments.
+
+## set_drive_retention
+
+makes changes. Set how long the drive keeps versions, for everyone in the user's organisation: days (1 to 3650) and max per file (1 to 10000). Versions the new rule no longer keeps are removed for good at once, so read drive_retention first and tell the user what goes. Only an admin may, and only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `days` | integer | yes | minimum 1; maximum 3650 | Versions older than this many days are removed |
+| `max` | integer | yes | minimum 1; maximum 10000 | At most this many versions per file are kept; the oldest go first |
 
 ## drive_folders
 
