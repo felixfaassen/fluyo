@@ -21,6 +21,7 @@ import (
 var (
 	foldersBucket = []byte("folders") // top-level folder name → its group links (JSON)
 	ownersBucket  = []byte("owners")  // a person's folder under People/ → the account that now owns it
+	linksBucket   = []byte("links")   // top-level folder name → "1" when links outside the organisation are allowed
 )
 
 // Errors of the folder table and the JSON operations.
@@ -50,6 +51,8 @@ type GroupLink struct {
 type TopFolder struct {
 	Name   string      `json:"name" doc:"The folder's name, one path segment"`
 	Groups []GroupLink `json:"groups" doc:"The groups whose members may open it; access inherits to everything inside"`
+	// Links is the folder's setting for links to people outside the organisation.
+	Links bool `json:"links" doc:"Whether people may share what is in the folder through a link to someone outside the organisation; a stored setting that the links to files and folders follow"`
 }
 
 // validName checks that name is one path segment a person can type and every system can store.
@@ -73,8 +76,9 @@ func validName(name string) error {
 func (d *Drive) Folders() ([]TopFolder, error) {
 	out := []TopFolder{}
 	err := d.db.View(func(tx *bolt.Tx) error {
+		links := tx.Bucket(linksBucket)
 		return tx.Bucket(foldersBucket).ForEach(func(k, v []byte) error {
-			f := TopFolder{Name: string(k)}
+			f := TopFolder{Name: string(k), Links: links.Get(k) != nil}
 			if err := json.Unmarshal(v, &f.Groups); err != nil {
 				return err
 			}
@@ -139,6 +143,47 @@ func (d *Drive) PutFolder(f TopFolder) (bool, error) {
 	return created, d.index.add("/" + f.Name)
 }
 
+// SetLinks stores whether links outside the organisation are allowed from the top-level folder name.
+func (d *Drive) SetLinks(name string, allowed bool) error {
+	return d.db.Update(func(tx *bolt.Tx) error {
+		if tx.Bucket(foldersBucket).Get([]byte(name)) == nil {
+			return ErrNotFound
+		}
+		if allowed {
+			return tx.Bucket(linksBucket).Put([]byte(name), []byte("1"))
+		}
+		return tx.Bucket(linksBucket).Delete([]byte(name))
+	})
+}
+
+// Handed is a folder under People/ that passed to another account when its person left.
+type Handed struct {
+	Folder string `json:"folder" doc:"The folder's name under People, as <user> (left <date>)"`
+	Owner  string `json:"owner" doc:"The account that owns it now"`
+	Items  int    `json:"items" doc:"The files and folders directly in it"`
+}
+
+// HandedOver lists the folders under People/ that passed to another account, by name.
+func (d *Drive) HandedOver() ([]Handed, error) {
+	owners, err := d.owners()
+	if err != nil {
+		return nil, err
+	}
+	out := []Handed{}
+	for folder, owner := range owners {
+		es, err := os.ReadDir(filepath.Join(d.files, People, folder))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Handed{Folder: folder, Owner: owner, Items: len(es)})
+	}
+	slices.SortFunc(out, func(a, b Handed) int { return strings.Compare(a.Folder, b.Folder) })
+	return out, nil
+}
+
 // DeleteFolder removes an empty top-level folder and its groups.
 func (d *Drive) DeleteFolder(name string) error {
 	found := false
@@ -169,7 +214,12 @@ func (d *Drive) DeleteFolder(name string) error {
 	if err := os.RemoveAll(filepath.Join(d.versions, name)); err != nil {
 		return err
 	}
-	return d.db.Update(func(tx *bolt.Tx) error { return tx.Bucket(foldersBucket).Delete([]byte(name)) })
+	return d.db.Update(func(tx *bolt.Tx) error {
+		if err := tx.Bucket(linksBucket).Delete([]byte(name)); err != nil {
+			return err
+		}
+		return tx.Bucket(foldersBucket).Delete([]byte(name))
+	})
 }
 
 // owners are the folders under People/ that passed to someone else, by folder.

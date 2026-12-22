@@ -232,6 +232,8 @@ var tools = []tool{
 	{name: "hand_over_drive_folder", ops: []string{"hand-over-drive-folder"}, desc: "Pass the own folder of a person who left, People/<name>, " +
 		"to the user: from then on only the user opens it, and the person no longer does. Only an admin may, and only when the user asked for it " +
 		"for that person."},
+	{name: "drive_leavers", ops: []string{"list-drive-handed-over"}, readOnly: true, desc: "List the own folders of people who left that " +
+		"were handed over, People/<name> (left <date>), with who owns each now and how much each holds. Only an admin may."},
 	{name: "search_contacts", ops: []string{"list-contacts"}, readOnly: true, desc: "Find the user's contacts by words in their name, address, " +
 		"phone or organization, by name; without q, list them all. Use it to turn a name into an address."},
 	{name: "read_contact", ops: []string{"read-contact"}, readOnly: true, desc: "Read one contact by the id search_contacts gave."},

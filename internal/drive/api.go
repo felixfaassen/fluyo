@@ -23,6 +23,19 @@ type Item struct {
 	Dir      bool      `json:"dir" doc:"true for a folder"`
 	Size     int64     `json:"size" doc:"Size in bytes; for a folder what the file system reports"`
 	Modified time.Time `json:"modified" doc:"Last change"`
+	// Items counts what a folder holds directly; absent for a file.
+	Items *int `json:"items,omitempty" doc:"For a folder: the files and folders directly in it"`
+	// LockedBy is the account whose program has the file open, such as Word; absent when no lock covers it.
+	LockedBy    string    `json:"lockedBy,omitempty" doc:"The account whose program holds a lock on it, such as Word with the document open; a save by anyone else lands beside it as a conflict copy"`
+	LockedSince time.Time `json:"lockedSince,omitzero" doc:"When that lock was taken"`
+}
+
+// FolderAccess is what the person may do in a folder, and who else opens it.
+type FolderAccess struct {
+	Write bool `json:"write" doc:"true when the person may add, change, move and remove what is in the folder"`
+	Own   bool `json:"own" doc:"true in a folder of the person's own under People: nobody else opens it"`
+	// Groups are the top-level folder's groups; empty at the root, under People and for a folder of one's own.
+	Groups []GroupLink `json:"groups" doc:"The groups whose members open the top-level folder this folder is in"`
 }
 
 // Person is the drive as one signed-in person may open it; the JSON operations go through it.
@@ -72,18 +85,68 @@ func (p *Person) List(name string) ([]Item, error) {
 	if err != nil {
 		return nil, err
 	}
+	locks, err := p.d.locks.List()
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Item, 0, len(es))
 	for _, e := range es {
-		if !p.v.lists(path.Join(name, e.Name())) {
+		full := path.Join(name, e.Name())
+		if !p.v.lists(full) {
 			continue
 		}
 		fi, err := e.Info()
 		if err != nil {
 			continue // removed while listing
 		}
-		out = append(out, Item{Name: e.Name(), Dir: e.IsDir(), Size: fi.Size(), Modified: fi.ModTime().UTC()})
+		it := Item{Name: e.Name(), Dir: e.IsDir(), Size: fi.Size(), Modified: fi.ModTime().UTC()}
+		if it.Dir {
+			if sub, err := os.ReadDir(filepath.Join(p.d.files, filepath.FromSlash(full))); err == nil {
+				n := len(sub)
+				it.Items = &n
+			}
+		} else {
+			for _, l := range locks {
+				if l.Covers(full) {
+					it.LockedBy, it.LockedSince = l.User, l.Since
+					break
+				}
+			}
+		}
+		out = append(out, it)
 	}
 	return out, nil
+}
+
+// Access is what the person may do in the folder at name, and the groups that open its top-level folder.
+func (p *Person) Access(name string) (FolderAccess, error) {
+	if err := checkPath(name); err != nil {
+		return FolderAccess{}, err
+	}
+	name = clean(name)
+	if !p.v.readable(name) {
+		return FolderAccess{}, ErrForbidden
+	}
+	r := root(name)
+	a := FolderAccess{Groups: []GroupLink{}}
+	if r == "" {
+		return a, nil
+	}
+	a.Write = p.v.canWrite(r)
+	if strings.HasPrefix(r, "/"+People+"/") {
+		a.Own = true
+		return a, nil
+	}
+	tops, err := p.d.Folders()
+	if err != nil {
+		return a, err
+	}
+	for _, f := range tops {
+		if "/"+f.Name == r {
+			a.Groups = f.Groups
+		}
+	}
+	return a, nil
 }
 
 // Search returns up to limit paths the person may open whose name contains q, case ignored.

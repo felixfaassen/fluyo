@@ -20,6 +20,7 @@ type lock struct {
 	Details webdav.LockDetails `json:"details"`
 	User    string             `json:"user"`
 	Expiry  time.Time          `json:"expiry"` // zero: the lock of one request in flight, held in memory
+	Since   time.Time          `json:"since,omitzero"` // when the client took it; a refresh keeps it
 }
 
 // Locks is the lock table, on the wall clock as x/net/webdav hands it. A client's LOCK lives in the index database, so it outlives a restart
@@ -156,6 +157,7 @@ type FileLock struct {
 	User    string    `json:"user" doc:"Account that holds the lock"`
 	Owner   string    `json:"owner" doc:"What the client sent as the lock's owner, often the program and the person's name"`
 	Expires time.Time `json:"expires" doc:"When the lock ends unless the client refreshes it"`
+	Since   time.Time `json:"since,omitzero" doc:"When the client took the lock; a refresh keeps it"`
 }
 
 // List returns the clients' locks, by path.
@@ -175,10 +177,15 @@ func (l *Locks) List() ([]FileLock, error) {
 		if x.Details.ZeroDepth {
 			depth = "0"
 		}
-		out = append(out, FileLock{Path: x.Details.Root, Depth: depth, User: x.User, Owner: strings.TrimSpace(x.Details.OwnerXML), Expires: x.Expiry.UTC()})
+		out = append(out, FileLock{Path: x.Details.Root, Depth: depth, User: x.User, Owner: strings.TrimSpace(x.Details.OwnerXML), Expires: x.Expiry.UTC(), Since: x.Since.UTC()})
 	}
 	slices.SortFunc(out, func(a, b FileLock) int { return strings.Compare(a.Path, b.Path) })
 	return out, nil
+}
+
+// Covers reports whether the lock l covers name.
+func (l FileLock) Covers(name string) bool {
+	return covers(lock{Details: webdav.LockDetails{Root: l.Path, ZeroDepth: l.Depth == "0"}}, clean(name))
 }
 
 // Break removes the clients' locks on exactly the path name, whoever holds them, and returns how
@@ -265,7 +272,7 @@ func (u userLocks) Create(now time.Time, d webdav.LockDetails) (string, error) {
 		if d.Duration < 0 || d.Duration > MaxLock {
 			x.Details.Duration = MaxLock
 		}
-		x.Expiry = now.Add(x.Details.Duration)
+		x.Expiry, x.Since = now.Add(x.Details.Duration), now
 	}
 	return token, u.l.put(token, x)
 }
