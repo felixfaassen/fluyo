@@ -125,16 +125,15 @@ version (commit `bed62fc`), whose answers check 8 quotes. Check 9 ran in run
 The owner decided on 22 December 2026, on PR #117: `fluyo serve` holds no Stalwart admin key. The
 install (`deploy/install.sh`, run by `fluyo upgrade`) creates the groups and keeps their
 memberships in step; rooms are created by the admin in Stalwart. The Admin page therefore creates
-no rooms and adds no one to a group. What follows from it is in
-[Recommendation for the build](#recommendation-for-the-build).
+no rooms and adds no one to a group.
 
-### Open for the owner
+The owner also accepted, on 22 December 2026, the send-as risk that remains. Stalwart gives every
+group an address (check 9), so the `everyone` and `calendars` groups keep one, and any member can
+send mail as it, signed with the domain's DKIM keys, without the recipient seeing which member
+sent it. The reasons: the address has a random suffix, so outsiders do not know it; mail to it
+bounces, so a reply or a Sieve script reaches no one; and the deploy docs name the risk.
 
-Stalwart gives every group an address (check 9), so the `everyone` and `calendars` groups keep
-one. With their mail turned off, one risk remains: any member can send mail as the group's
-address, signed with the domain's DKIM keys, and the recipient cannot tell which member sent it.
-The random address keeps it out of view and the deploy docs name it. Whether the owner accepts
-that risk is open.
+What follows from both is in [Recommendation for the build](#recommendation-for-the-build).
 
 ## The admin-key route
 
@@ -177,13 +176,14 @@ recommended against the key, and the owner decided against it (see [Decision](#d
    `{"@type":"Merge","disabledPermissions":{"emailReceive":true,"emailSend":true}}` on both groups,
    so mail to them is refused (check 8) and a Sieve script on them has nothing to act on. Every
    member can still send mail as the group's address; the deploy docs name that risk with the
-   random address that keeps the group out of view, and whether it is acceptable is open for the
-   owner (see [Open for the owner](#open-for-the-owner)).
+   random address that keeps the group out of view, and the owner accepted it (see
+   [Decision](#decision)).
 3. **Fluyo sends from the person's own address.** Sending, drafts and the signature use the
    identity whose address is the account's own: the session account's name, which is the primary
    address, and never a group's address or `ids[0]`. A contract step creates a user whose name
    sorts after the group's, adds them to the group by patch before any mail call, sends with
-   Fluyo's `mail.Send` and checks the message's From is the user's own address.
+   Fluyo's `mail.Send` and checks the message's From is the user's own address. This part is
+   fixed on its own in #119 (PR #120); the build refers to that fix and its contract step.
 4. **What colleagues see, with each person's own token.** The Admin page stores the choice and a
    version in `settings.json`. When a person signs in on the web, and on their next list read like
    the follow check, Fluyo compares the version it last applied for them. When it differs, Fluyo
