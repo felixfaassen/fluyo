@@ -257,10 +257,27 @@ func (d *Drive) dropStaleParts() {
 		if !strings.HasPrefix(e.Name(), "upload-") {
 			continue
 		}
-		if fi, err := e.Info(); err == nil && d.now().Sub(fi.ModTime()) > partTTL {
-			_ = os.Remove(filepath.Join(d.tmp, e.Name()))
-			partLocks.Delete(filepath.Join(d.tmp, e.Name()))
+		fi, err := e.Info()
+		if err != nil || d.now().Sub(fi.ModTime()) <= partTTL {
+			continue
 		}
+		file := filepath.Join(d.tmp, e.Name())
+		// An upload busy right now (a resume after a day's pause) keeps its file and its mutex: removing
+		// them under it would send its next part into an unlinked file. The next sweep gets it.
+		m, ok := partLocks.Load(strings.TrimSuffix(file, ".done"))
+		if !ok {
+			_ = os.Remove(file)
+			continue
+		}
+		mu := m.(*sync.Mutex)
+		if !mu.TryLock() {
+			continue
+		}
+		_ = os.Remove(file)
+		if !strings.HasSuffix(file, ".done") {
+			partLocks.Delete(file)
+		}
+		mu.Unlock()
 	}
 }
 

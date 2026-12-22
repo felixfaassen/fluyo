@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 )
@@ -67,5 +68,32 @@ func TestUploadInParts(t *testing.T) {
 	}
 	if n, err := anna.Part(Upload{Path: "/Team/b.txt", Size: 4}, 2, strings.NewReader("cd")); !errors.Is(err, ErrOffset) || n != 0 {
 		t.Errorf("a part out of place before every byte is in: %d %v", n, err)
+	}
+}
+
+func TestDropStalePartsSkipsABusyUpload(t *testing.T) {
+	e := newEnv(t)
+	anna := e.as("anna")
+	u := Upload{Path: "/Team/a.txt", Size: 4, ID: "1"}
+	if _, err := anna.Part(u, 0, strings.NewReader("ab")); err != nil {
+		t.Fatal(err)
+	}
+	file := anna.partFile(u)
+	old := e.now.Add(-partTTL - 1)
+	if err := os.Chtimes(file, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	// A resume after a day's pause holds the upload's mutex: the sweep leaves the file to it.
+	mu := lockPart(file)
+	e.d.dropStaleParts()
+	mu.Unlock()
+	if _, err := os.Stat(file); err != nil {
+		t.Errorf("the sweep removed the part file of a busy upload: %v", err)
+	}
+
+	e.d.dropStaleParts()
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the sweep kept a stale part file nobody holds: %v", err)
 	}
 }
