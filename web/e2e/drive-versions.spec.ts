@@ -104,3 +104,15 @@ test("Versions: a file deleted while its versions are open comes back with the v
   await expect(name(page, "notes.txt")).toBeVisible();
   await expect(vr.getByTestId("version")).toHaveCount(3);
 });
+
+test("Versions on a phone: the panel opens below the list and comes into view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const d = new Drive();
+  for (let i = 1; i <= 20; i++) d.file(`/Projects/Havenkwartier/a-note-${String(i).padStart(2, "0")}.txt`, 2_000, i);
+  await d.install(page);
+  await page.goto("/drive/Projects/Havenkwartier");
+  const row = page.getByTestId("drive-row").filter({ has: page.locator("a.name", { hasText: /^a-note-01\.txt$/ }) });
+  await row.locator("summary").click();
+  await row.getByRole("menuitem", { name: "Versions" }).click();
+  await expect(page.getByTestId("drive-versions").getByRole("heading", { name: "a-note-01.txt" })).toBeInViewport();
+});

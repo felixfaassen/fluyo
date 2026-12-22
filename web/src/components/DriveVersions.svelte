@@ -45,6 +45,12 @@
     });
     return () => ctl?.abort();
   });
+  // On a phone the panel opens below the list, out of sight: bring it into view for each file.
+  let panelEl = $state<HTMLElement>();
+  $effect(() => {
+    void path;
+    panelEl?.scrollIntoView({ block: "nearest" });
+  });
 
   const first = 6;
   const shown = $derived(versions ? (all ? versions : versions.slice(0, first)) : []);
@@ -87,7 +93,7 @@
   });
 </script>
 
-<aside aria-labelledby="vr-h" class="panel card" data-testid="drive-versions">
+<aside bind:this={panelEl} aria-labelledby="vr-h" class="panel card" data-testid="drive-versions">
   <div class="head">
     <span class="title"><span class="label t-small">Versions</span><h2 id="vr-h" class="name">{item.name}</h2></span>
     <button type="button" class="icon-btn press focus" aria-label="Close the versions" onclick={onclose}><Icon name="close" /></button>
