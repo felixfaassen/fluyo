@@ -9,7 +9,8 @@ flight where it was learned.
 - **A check that only CI runs belongs in the gate.** A check that only CI runs goes into `make check`, never
   into a second command to remember: the page-load budget ran only in CI, and two PRs found out
   there. It is now part of `make web-check`, and `make check` also runs the browser test
-  (`make web-e2e`) and the binary budget (`make binary-budget`).
+  (`make web-e2e`) and the binary budget (`make binary-budget`). The Go tests run with `-race` there
+  too: a data race in test wiring went unnoticed in #123 because no gate ran the race detector.
 - **Executors never use cmux-cua or any other computer-use tool.** A visual check renders the page
   headless with Playwright and reads the screenshot; driving the desktop takes the user's screen
   and proves nothing a headless render does not.
