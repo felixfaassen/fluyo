@@ -75,19 +75,17 @@ func newPrincipal(t *testing.T, hc *http.Client, admin string, obj map[string]an
 	return id
 }
 
-func setGroups(t *testing.T, hc *http.Client, admin, userID string, groups ...string) {
+// joinGroup adds the user to one group by patch, which leaves their other groups in place; a
+// whole memberGroupIds map would replace them.
+func joinGroup(t *testing.T, hc *http.Client, admin, userID, group string) {
 	t.Helper()
-	m := map[string]bool{}
-	for _, g := range groups {
-		m[g] = true
-	}
-	call, _ := json.Marshal([]any{"x:Account/set", map[string]any{"update": map[string]any{userID: map[string]any{"memberGroupIds": m}}}, "0"})
+	call, _ := json.Marshal([]any{"x:Account/set", map[string]any{"update": map[string]any{userID: map[string]any{"memberGroupIds/" + group: true}}}, "0"})
 	var out struct {
 		Updated map[string]any `json:"updated"`
 	}
 	adminCall(t, hc, admin, string(call), &out)
 	if _, ok := out.Updated[userID]; !ok {
-		t.Fatalf("groups of %s not set", userID)
+		t.Fatalf("%s not added to %s", userID, group)
 	}
 }
 
@@ -121,9 +119,20 @@ func TestOrgCalendarContract(t *testing.T) {
 	b := newUser(t, hc, admin, "orgct-"+tag+"-b", true)
 	adm := newUser(t, hc, admin, "orgct-"+tag+"-adm", true)
 	aID, bID, admID := accountID(t, hc, a), accountID(t, hc, b), accountID(t, hc, adm)
-	setGroups(t, hc, admin, aID, everyone)
-	setGroups(t, hc, admin, bID, everyone)
-	setGroups(t, hc, admin, admID, everyone, shared)
+	joinGroup(t, hc, admin, aID, everyone)
+	joinGroup(t, hc, admin, bID, everyone)
+	joinGroup(t, hc, admin, admID, everyone)
+	joinGroup(t, hc, admin, admID, shared)
+	var mg struct {
+		List []struct {
+			MemberGroupIDs map[string]bool `json:"memberGroupIds"`
+		} `json:"list"`
+	}
+	adminCall(t, hc, admin, fmt.Sprintf(`["x:Account/get",{"ids":[%q],"properties":["memberGroupIds"]},"0"]`, admID), &mg)
+	if len(mg.List) != 1 || !mg.List[0].MemberGroupIDs[everyone] || !mg.List[0].MemberGroupIDs[shared] {
+		t.Fatalf("groups after two patches: %+v, want %s and %s", mg.List, everyone, shared)
+	}
+	t.Log("OK a membership patch leaves the person's other groups in place")
 
 	ams, _ := time.LoadLocation("Europe/Amsterdam")
 	day := time.Now().In(ams).AddDate(0, 0, 8)
@@ -186,6 +195,15 @@ func TestOrgCalendarContract(t *testing.T) {
 			t.Fatalf("Calendar/set shareWith as the owner: %v", s.NotUpdated)
 		}
 	}
+	// A share of the owner's own stays through every change of the group's entry.
+	var own struct {
+		Updated map[string]any `json:"updated"`
+	}
+	_ = json.Unmarshal(call(t, hc, a, jmap.Invocation{"Calendar/set", map[string]any{"accountId": aID,
+		"update": map[string]any{def: map[string]any{"shareWith/" + admID: map[string]any{"mayReadFreeBusy": true}}}}, "0"}), &own)
+	if _, ok := own.Updated[def]; !ok {
+		t.Fatal("the owner cannot share with one colleague")
+	}
 	share(map[string]any{"mayReadFreeBusy": true, "mayReadItems": true})
 	if !has(titles(b), title+"@Room Amstel") {
 		t.Fatalf("a member does not read %q with its location through the group share", title)
@@ -198,6 +216,16 @@ func TestOrgCalendarContract(t *testing.T) {
 		t.Fatalf("a member still reads %q with free/busy only: %v", title, l)
 	}
 	share(nil)
+	var sw struct {
+		List []struct {
+			ShareWith map[string]json.RawMessage `json:"shareWith"`
+		} `json:"list"`
+	}
+	_ = json.Unmarshal(call(t, hc, a, jmap.Invocation{"Calendar/get", map[string]any{"accountId": aID, "ids": []string{def}, "properties": []string{"shareWith"}}, "0"}), &sw)
+	if len(sw.List) != 1 || sw.List[0].ShareWith[admID] == nil || sw.List[0].ShareWith[everyone] != nil {
+		t.Fatalf("shareWith after removing the group's entry: %+v, want %s only", sw.List, admID)
+	}
+	t.Log("OK removing the group's entry leaves the owner's other shares in place")
 	var av struct {
 		List []struct {
 			Event json.RawMessage `json:"event"`
@@ -216,7 +244,7 @@ func TestOrgCalendarContract(t *testing.T) {
 	if has(titles(c), title+"@Room Amstel") {
 		t.Fatal("a non-member reads the group share")
 	}
-	setGroups(t, hc, admin, accountID(t, hc, c), everyone)
+	joinGroup(t, hc, admin, accountID(t, hc, c), everyone)
 	retry(t, "a new member reads the share", func() error {
 		if !has(titles(c), title+"@Room Amstel") {
 			return fmt.Errorf("not yet")
