@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { Drive } from "./drive-stub";
+import { Drive, me } from "./drive-stub";
 
 // Drive canvas row 2: the versions of a file beside the list, restore as the newest version, and the
 // states: a locked file, a folder you may only read, a deleted file brought back.
@@ -69,6 +69,16 @@ test("Versions: a locked file and a folder you may only read keep Download and e
   await expect(vr.getByTestId("version")).toHaveCount(2);
   await expect(vr.getByRole("button", { name: /^Restore/ })).toHaveCount(0);
   await expect(vr.getByRole("link", { name: /^Download the version of/ })).toHaveCount(1);
+
+  // Your own lock (the file open in Word on your computer) speaks to you.
+  const d = new Drive();
+  d.nodes.get("/Projects/Havenkwartier/offer-havenkwartier.docx")!.lockedBy = me;
+  await d.install(page);
+  await page.goto("/drive/Projects/Havenkwartier");
+  await row.locator("summary").click();
+  await row.getByRole("menuitem", { name: "Versions" }).click();
+  await expect(vr.getByTestId("versions-locked")).toHaveText("You have it open in a program You can download a version now. Close the file, then restore one.");
+  await expect(vr.getByRole("button", { name: /^Restore/ })).toHaveCount(0);
 
   await page.goto("/drive/Archive");
   await name(page, "handbook-2026.pdf").click();

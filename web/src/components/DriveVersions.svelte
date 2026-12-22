@@ -98,7 +98,11 @@
   {#if item.lockedBy}
     <div role="status" class="note lock" data-testid="versions-locked">
       <Icon name="lock" />
-      <span class="t-small"><strong>{personName(item.lockedBy)} has it open</strong> You can download a version now. Restore one once {personName(item.lockedBy)} has closed the file, so neither of you loses work.</span>
+      {#if self(item.lockedBy)}
+        <span class="t-small"><strong>You have it open in a program</strong> You can download a version now. Close the file, then restore one.</span>
+      {:else}
+        <span class="t-small"><strong>{personName(item.lockedBy)} has it open</strong> You can download a version now. Restore one once {personName(item.lockedBy)} has closed the file, so neither of you loses work.</span>
+      {/if}
     </div>
   {:else if !canWrite}
     <p class="note hint t-small" data-testid="versions-read-only"><Icon name="lock" />You may read {folder} but not change it, so you can download a version but not restore one.</p>
