@@ -7,8 +7,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"strconv"
-	"time"
 
 	"golang.org/x/net/webdav"
 )
@@ -82,12 +80,13 @@ func (u userFS) RemoveAll(ctx context.Context, name string) error {
 	if err := os.RemoveAll(u.real(name)); err != nil {
 		return err
 	}
-	return u.d.index.remove(clean(name))
+	if err := u.d.index.remove(clean(name)); err != nil {
+		return err
+	}
+	return u.d.removed(clean(name))
 }
 
-// Rename moves a file or folder. A folder takes its files' versions along; a file keeps the
-// versions of the path it lands on and adds one, so a save by rename (Office's temporary file moved
-// over the original) keeps the document's history.
+// Rename moves a file or folder, and its history along (Drive.renamed).
 func (u userFS) Rename(ctx context.Context, oldName, newName string) error {
 	if err := validName(path.Base(clean(newName))); err != nil {
 		return os.ErrInvalid
@@ -102,10 +101,7 @@ func (u userFS) Rename(ctx context.Context, oldName, newName string) error {
 	if err := u.d.index.rename(clean(oldName), clean(newName)); err != nil {
 		return err
 	}
-	if fi.IsDir() {
-		return u.d.moveVersions(clean(oldName), clean(newName))
-	}
-	return u.d.keepVersion(clean(newName))
+	return u.d.renamed(clean(oldName), clean(newName), fi.IsDir())
 }
 
 func (u userFS) Stat(ctx context.Context, name string) (os.FileInfo, error) {
@@ -153,93 +149,5 @@ func (f *newFile) Close() error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	return errors.Join(f.u.d.index.add(f.name), f.u.d.keepVersion(f.name))
-}
-
-// keepVersion links the file now at name into versions/<name>/<unix nanoseconds>; folders are skipped.
-func (d *Drive) keepVersion(name string) error {
-	src := filepath.Join(d.files, filepath.FromSlash(name))
-	if fi, err := os.Stat(src); err != nil || fi.IsDir() {
-		return err
-	}
-	dir := filepath.Join(d.versions, filepath.FromSlash(name))
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return err
-	}
-	// Two saves in the same nanosecond (or a clock that stands still) take the next free id.
-	for ns := d.now().UnixNano(); ; ns++ {
-		err := os.Link(src, filepath.Join(dir, strconv.FormatInt(ns, 10)))
-		if !errors.Is(err, fs.ErrExist) {
-			return err
-		}
-	}
-}
-
-// moveVersions moves the versions of every file under the folder from to the folder to, merging
-// with versions already kept there.
-func (d *Drive) moveVersions(from, to string) error {
-	src, dst := filepath.Join(d.versions, filepath.FromSlash(from)), filepath.Join(d.versions, filepath.FromSlash(to))
-	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if _, err := os.Stat(dst); errors.Is(err, fs.ErrNotExist) {
-		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
-			return err
-		}
-		return os.Rename(src, dst)
-	}
-	err := filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
-		if err != nil || e.IsDir() {
-			return err
-		}
-		rel, err := filepath.Rel(src, p)
-		if err != nil {
-			return err
-		}
-		t := filepath.Join(dst, rel)
-		if err := os.MkdirAll(filepath.Dir(t), 0o750); err != nil {
-			return err
-		}
-		if _, err := os.Stat(t); err == nil {
-			return nil // the same version id on both sides: keep the one there
-		}
-		return os.Rename(p, t) //nolint:gosec // G122: only the drive writes versions/, and it makes no symlinks there
-	})
-	if err != nil {
-		return err
-	}
-	return os.RemoveAll(src)
-}
-
-// FileVersion is one kept content of a file.
-type FileVersion struct {
-	ID   string    `json:"id" doc:"The version's id, for read-drive-version"`
-	Size int64     `json:"size" doc:"Size in bytes"`
-	Time time.Time `json:"time" doc:"When this content was saved"`
-}
-
-// Versions lists the kept contents of the file at name, oldest first.
-func (d *Drive) Versions(name string) ([]FileVersion, error) {
-	es, err := os.ReadDir(filepath.Join(d.versions, filepath.FromSlash(clean(name))))
-	if errors.Is(err, fs.ErrNotExist) {
-		return []FileVersion{}, nil
-	}
-	out := []FileVersion{}
-	for _, e := range es {
-		ns, perr := strconv.ParseInt(e.Name(), 10, 64)
-		fi, ierr := e.Info()
-		if perr != nil || ierr != nil || fi.IsDir() {
-			continue
-		}
-		out = append(out, FileVersion{ID: e.Name(), Size: fi.Size(), Time: time.Unix(0, ns).UTC()})
-	}
-	return out, err
-}
-
-// openVersion opens one kept content of the file at name.
-func (d *Drive) openVersion(name, id string) (*os.File, error) {
-	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
-		return nil, os.ErrNotExist
-	}
-	return os.Open(filepath.Join(d.versions, filepath.FromSlash(clean(name)), id)) //nolint:gosec // G304: clean keeps name under versions/, id is a number
+	return errors.Join(f.u.d.index.add(f.name), f.u.d.saved(f.name))
 }

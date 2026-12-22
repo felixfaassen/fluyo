@@ -206,6 +206,7 @@ type mailCmd struct {
 	policy         policyCmd         // fluyo admin booking
 	style          styleCmd          // fluyo booking set-style and fluyo admin booking set-style
 	groups         []drive.GroupLink // fluyo admin drive folder
+	days, keep     *int              // fluyo admin drive set-retention
 }
 
 func (c *mailCmd) pageFlags() {

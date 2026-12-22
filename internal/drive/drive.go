@@ -2,7 +2,8 @@
 // volume and served over WebDAV at /dav/drive/. The admin creates the top-level folders and links
 // Stalwart groups to them; access inherits downward. Each person has a folder of their own under
 // People/. Locks survive a restart, a write without the lock token onto a locked file is kept as a
-// conflict copy beside it, every save keeps a version, and every write is in the audit log.
+// conflict copy beside it, every save keeps a version (pruned by the admin's retention rule), and
+// every write is in the audit log.
 // `fluyo serve --drive-dir` switches it on; internal/server serves its JSON operations.
 package drive
 
@@ -64,6 +65,12 @@ type Drive struct {
 	mu       sync.Mutex
 	sessions map[[32]byte]Session
 	handMu   sync.Mutex // one hand-over at a time, so two never pick the same name
+
+	verMu     sync.Mutex // one change to versions/ at a time
+	movedFrom map[string]moved
+	stop      chan struct{}
+	wg        sync.WaitGroup
+	closeOnce sync.Once
 }
 
 // Open opens the drive in c.Dir, creates People/ and rebuilds the name index.
@@ -71,7 +78,8 @@ func Open(c Config) (*Drive, error) {
 	d := &Drive{
 		files: filepath.Join(c.Dir, "files"), versions: filepath.Join(c.Dir, "versions"), tmp: filepath.Join(c.Dir, "tmp"),
 		server: strings.TrimRight(c.Server, "/"), http: c.HTTP, now: c.Now, log: c.Log,
-		sessions: map[[32]byte]Session{},
+		sessions: map[[32]byte]Session{}, movedFrom: map[string]moved{},
+		stop: make(chan struct{}),
 	}
 	if d.http == nil {
 		d.http = http.DefaultClient
@@ -96,7 +104,7 @@ func Open(c Config) (*Drive, error) {
 	}
 	d.db, d.index = db, index{db}
 	err = db.Update(func(tx *bolt.Tx) error {
-		for _, b := range [][]byte{foldersBucket, ownersBucket, linksBucket} {
+		for _, b := range [][]byte{foldersBucket, ownersBucket, linksBucket, settingsBucket} {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
 				return err
 			}
@@ -112,11 +120,24 @@ func Open(c Config) (*Drive, error) {
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
+	if err := d.Prune(); err != nil {
+		slog.Error("drive: pruning versions", "err", err) // the drive works without; the next sweep tries again
+	}
+	d.wg.Add(1)
+	go d.sweeper()
 	return d, nil
 }
 
-// Close closes the index database.
-func (d *Drive) Close() error { return d.db.Close() }
+// Close stops pruning and closes the index database.
+func (d *Drive) Close() error {
+	err := errors.New("drive: closed already")
+	d.closeOnce.Do(func() {
+		close(d.stop)
+		d.wg.Wait()
+		err = d.db.Close()
+	})
+	return err
+}
 
 // ServeHTTP serves WebDAV at /dav/drive/.
 func (d *Drive) ServeHTTP(w http.ResponseWriter, r *http.Request) {

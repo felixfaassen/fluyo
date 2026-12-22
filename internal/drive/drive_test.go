@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -465,6 +467,272 @@ func TestVersionsFollowFolderRename(t *testing.T) {
 	}
 	if vs, _ := e.d.Versions("/Team/Old/Sub/a.txt"); len(vs) != 0 {
 		t.Errorf("versions left at the old path: %d", len(vs))
+	}
+}
+
+// read returns the content of version id of the file at name.
+func (e *env) read(name, id string) string {
+	e.t.Helper()
+	f, err := e.d.openVersion(name, id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	b, _ := io.ReadAll(f)
+	return string(b)
+}
+
+// Twenty saves the ways Office saves: a temporary file moved over the document, and the document
+// moved away to a backup, the temporary file moved in and the backup deleted. Each save is one
+// version, the history stays with the document, and nothing is left under the temporary names.
+func TestTwentyOfficeSaves(t *testing.T) {
+	e := newEnv(t)
+	for i := range 20 {
+		body := "save " + strconv.Itoa(i+1)
+		if i%2 == 0 {
+			e.do("anna", "PUT", "/dav/drive/Team/~WRD0000.tmp", body)
+			if w := e.do("anna", "MOVE", "/dav/drive/Team/~WRD0000.tmp", "", "Destination", "/dav/drive/Team/report.docx", "Overwrite", "T"); w.Code >= 300 {
+				t.Fatalf("save %d: MOVE %d", i+1, w.Code)
+			}
+		} else {
+			e.do("anna", "PUT", "/dav/drive/Team/~WRD0001.tmp", body)
+			e.do("anna", "MOVE", "/dav/drive/Team/report.docx", "", "Destination", "/dav/drive/Team/~WRL0001.tmp")
+			e.do("anna", "MOVE", "/dav/drive/Team/~WRD0001.tmp", "", "Destination", "/dav/drive/Team/report.docx")
+			if w := e.do("anna", "DELETE", "/dav/drive/Team/~WRL0001.tmp", ""); w.Code != http.StatusNoContent {
+				t.Fatalf("save %d: DELETE %d", i+1, w.Code)
+			}
+		}
+		e.now = e.now.Add(time.Second)
+	}
+	vs, err := e.as("ben").Versions("/Team/report.docx")
+	if err != nil || len(vs) != 20 {
+		t.Fatalf("versions: %d %v", len(vs), err)
+	}
+	for i, v := range vs {
+		if got := e.read("/Team/report.docx", v.ID); got != "save "+strconv.Itoa(i+1) {
+			t.Errorf("version %d reads %q", i+1, got)
+		}
+	}
+	for _, tmp := range []string{"~WRD0000.tmp", "~WRD0001.tmp", "~WRL0001.tmp"} {
+		if vs, _ := e.d.Versions("/Team/" + tmp); len(vs) != 0 {
+			t.Errorf("%s keeps %d versions", tmp, len(vs))
+		}
+	}
+}
+
+// A renamed or moved file takes its history along; a new file at the old name starts its own.
+func TestRenameKeepsHistory(t *testing.T) {
+	e := newEnv(t)
+	for _, body := range []string{"v1", "v2"} {
+		e.do("anna", "PUT", "/dav/drive/Team/plan.txt", body)
+		e.now = e.now.Add(time.Second)
+	}
+	if w := e.do("anna", "MOVE", "/dav/drive/Team/plan.txt", "", "Destination", "/dav/drive/Team/plan%202027.txt"); w.Code != http.StatusCreated {
+		t.Fatalf("rename: %d", w.Code)
+	}
+	e.do("anna", "MKCOL", "/dav/drive/Team/Archive", "")
+	if w := e.do("anna", "MOVE", "/dav/drive/Team/plan%202027.txt", "", "Destination", "/dav/drive/Team/Archive/plan%202027.txt"); w.Code != http.StatusCreated {
+		t.Fatalf("move: %d", w.Code)
+	}
+	vs, _ := e.d.Versions("/Team/Archive/plan 2027.txt")
+	if len(vs) != 2 || e.read("/Team/Archive/plan 2027.txt", vs[0].ID) != "v1" {
+		t.Fatalf("history after a rename and a move: %+v", vs)
+	}
+	for _, old := range []string{"/Team/plan.txt", "/Team/plan 2027.txt"} {
+		if vs, _ := e.d.Versions(old); len(vs) != 0 {
+			t.Errorf("%s keeps %d versions", old, len(vs))
+		}
+	}
+	e.do("anna", "PUT", "/dav/drive/Team/plan.txt", "new")
+	if w := e.do("anna", "DELETE", "/dav/drive/Team/Archive/plan%202027.txt", ""); w.Code != http.StatusNoContent {
+		t.Fatalf("DELETE: %d", w.Code)
+	}
+	if vs, _ := e.d.Versions("/Team/plan.txt"); len(vs) != 1 {
+		t.Errorf("a new file at the old name: %d versions, want 1", len(vs))
+	}
+	if vs, _ := e.d.Versions("/Team/Archive/plan 2027.txt"); len(vs) != 2 {
+		t.Errorf("a deleted file's history: %d versions, want 2", len(vs))
+	}
+}
+
+// A file renamed away (A → B) and deleted: within a minute, while a new file A exists, its history
+// joins A's, as Word's save by backup needs; after a minute it stays at B.
+func TestRemovedRenamedFile(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		wait time.Duration
+		a, b int // versions at A and B after the delete
+	}{
+		{name: "within", wait: 30 * time.Second, a: 3, b: 0},
+		{name: "after", wait: savedAgain + time.Second, a: 1, b: 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			for _, body := range []string{"v1", "v2"} {
+				e.do("anna", "PUT", "/dav/drive/Team/a.txt", body)
+				e.now = e.now.Add(time.Second)
+			}
+			e.do("anna", "MOVE", "/dav/drive/Team/a.txt", "", "Destination", "/dav/drive/Team/b.txt")
+			e.do("anna", "PUT", "/dav/drive/Team/a.txt", "new")
+			e.now = e.now.Add(c.wait)
+			if w := e.do("anna", "DELETE", "/dav/drive/Team/b.txt", ""); w.Code != http.StatusNoContent {
+				t.Fatalf("DELETE: %d", w.Code)
+			}
+			va, _ := e.d.Versions("/Team/a.txt")
+			vb, _ := e.d.Versions("/Team/b.txt")
+			if len(va) != c.a || len(vb) != c.b {
+				t.Fatalf("versions at a.txt %d, want %d; at b.txt %d, want %d", len(va), c.a, len(vb), c.b)
+			}
+			if got := e.read("/Team/a.txt", va[len(va)-1].ID); got != "new" {
+				t.Errorf("a.txt's newest version reads %q", got)
+			}
+		})
+	}
+}
+
+// A file renamed on (A → B → C) leaves no claim at B: a new B deleted within the minute keeps its
+// history, while a new A exists.
+func TestRenamedOnLeavesNoClaim(t *testing.T) {
+	e := newEnv(t)
+	e.do("anna", "PUT", "/dav/drive/Team/a.txt", "a")
+	e.do("anna", "MOVE", "/dav/drive/Team/a.txt", "", "Destination", "/dav/drive/Team/b.txt")
+	e.do("anna", "MOVE", "/dav/drive/Team/b.txt", "", "Destination", "/dav/drive/Team/c.txt")
+	e.now = e.now.Add(time.Second)
+	e.do("anna", "PUT", "/dav/drive/Team/a.txt", "new a")
+	e.do("anna", "PUT", "/dav/drive/Team/b.txt", "new b")
+	e.do("anna", "DELETE", "/dav/drive/Team/b.txt", "")
+	if va, _ := e.d.Versions("/Team/a.txt"); len(va) != 1 {
+		t.Errorf("a.txt has %d versions, want 1", len(va))
+	}
+	if vb, _ := e.d.Versions("/Team/b.txt"); len(vb) != 1 {
+		t.Errorf("b.txt has %d versions, want 1", len(vb))
+	}
+	if vc, _ := e.d.Versions("/Team/c.txt"); len(vc) != 1 {
+		t.Errorf("c.txt has %d versions, want 1", len(vc))
+	}
+}
+
+// Word's save by backup on a file without history (put on the volume by hand): the rename away
+// keeps the old content as a version newer than the new file's, and the new content still ends up
+// the newest, so a rule of one version keeps it.
+func TestSaveByBackupWithoutHistory(t *testing.T) {
+	e := newEnv(t)
+	if err := e.d.SetRetention(Retention{Days: 365, Max: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.d.files, "Team", "doc.docx"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.do("anna", "PUT", "/dav/drive/Team/~WRD0001.tmp", "new")
+	e.now = e.now.Add(time.Second)
+	e.do("anna", "MOVE", "/dav/drive/Team/doc.docx", "", "Destination", "/dav/drive/Team/~WRL0001.tmp")
+	e.do("anna", "MOVE", "/dav/drive/Team/~WRD0001.tmp", "", "Destination", "/dav/drive/Team/doc.docx")
+	e.do("anna", "DELETE", "/dav/drive/Team/~WRL0001.tmp", "")
+	vs, _ := e.d.Versions("/Team/doc.docx")
+	if len(vs) != 1 || e.read("/Team/doc.docx", vs[0].ID) != "new" {
+		t.Fatalf("versions: %+v", vs)
+	}
+}
+
+// A restore makes a new version with the old content; nothing in between is lost. It needs write
+// access, waits for a lock to go and brings back a deleted file.
+func TestRestore(t *testing.T) {
+	e := newEnv(t)
+	for _, body := range []string{"first", "second", "third"} {
+		e.do("anna", "PUT", "/dav/drive/Team/offer.docx", body)
+		e.now = e.now.Add(time.Second)
+	}
+	vs, _ := e.d.Versions("/Team/offer.docx")
+	if _, err := e.as("dora").Restore("/Team/offer.docx", vs[0].ID); !errors.Is(err, ErrForbidden) {
+		t.Errorf("a reader restores: %v", err)
+	}
+	if _, err := e.as("carl").Restore("/Team/offer.docx", vs[0].ID); !errors.Is(err, ErrForbidden) {
+		t.Errorf("someone outside the group restores: %v", err)
+	}
+	if _, err := e.as("anna").Restore("/Team/offer.docx", "123"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("an unknown version: %v", err)
+	}
+	v, err := e.as("ben").Restore("/Team/offer.docx", vs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := e.do("ben", "GET", "/dav/drive/Team/offer.docx", ""); w.Body.String() != "first" {
+		t.Errorf("after the restore the file reads %q", w.Body)
+	}
+	after, _ := e.d.Versions("/Team/offer.docx")
+	if len(after) != 4 || after[3].ID != v.ID || v.Size != 5 || e.read("/Team/offer.docx", after[2].ID) != "third" {
+		t.Errorf("versions after the restore: %+v, new %+v", after, v)
+	}
+	// The restored content is a copy: a save after it leaves the first version as it was.
+	e.do("anna", "PUT", "/dav/drive/Team/offer.docx", "fourth")
+	if got := e.read("/Team/offer.docx", vs[0].ID); got != "first" {
+		t.Errorf("the first version reads %q", got)
+	}
+
+	w := e.do("anna", "LOCK", "/dav/drive/Team/offer.docx", lockBody, "Timeout", "Second-600")
+	if _, err := e.as("ben").Restore("/Team/offer.docx", vs[1].ID); !errors.Is(err, ErrLocked) {
+		t.Errorf("a restore onto a locked file: %v", err)
+	}
+	e.do("anna", "UNLOCK", "/dav/drive/Team/offer.docx", "", "Lock-Token", w.Header().Get("Lock-Token"))
+
+	e.do("anna", "DELETE", "/dav/drive/Team/offer.docx", "")
+	if _, err := e.as("anna").Restore("/Team/offer.docx", vs[1].ID); err != nil {
+		t.Fatalf("restore a deleted file: %v", err)
+	}
+	if w := e.do("anna", "GET", "/dav/drive/Team/offer.docx", ""); w.Body.String() != "second" {
+		t.Errorf("the deleted file came back as %q", w.Body)
+	}
+	if res, _ := e.as("anna").Search("offer", 10); len(res) != 1 {
+		t.Errorf("search after the restore: %v", res)
+	}
+}
+
+// The retention rule prunes by count on every save and by age every day; the content of a file
+// that exists stays.
+func TestRetentionPrunes(t *testing.T) {
+	e := newEnv(t)
+	if r, err := e.d.Retention(); err != nil || r != DefaultRetention || r.Days != 365 || r.Max != 100 {
+		t.Fatalf("default rule: %+v %v", r, err)
+	}
+	for _, bad := range []Retention{{Days: 0, Max: 10}, {Days: 10, Max: 0}, {Days: 4000, Max: 10}} {
+		if err := e.d.SetRetention(bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("rule %+v: %v", bad, err)
+		}
+	}
+	if err := e.d.SetRetention(Retention{Days: 30, Max: 3}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		e.do("anna", "PUT", "/dav/drive/Team/a.txt", strconv.Itoa(i))
+		e.do("anna", "PUT", "/dav/drive/Team/b.txt", strconv.Itoa(i))
+		e.now = e.now.Add(time.Hour)
+	}
+	vs, _ := e.d.Versions("/Team/a.txt")
+	if len(vs) != 3 || e.read("/Team/a.txt", vs[0].ID) != "2" {
+		t.Fatalf("at most 3 per file: %+v", vs)
+	}
+	e.do("anna", "DELETE", "/dav/drive/Team/b.txt", "")
+	e.now = e.now.Add(31 * 24 * time.Hour)
+	if err := e.d.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	if vs, _ := e.d.Versions("/Team/a.txt"); len(vs) != 1 || e.read("/Team/a.txt", vs[0].ID) != "4" {
+		t.Errorf("an existing file after 31 days: %+v", vs)
+	}
+	if _, err := os.Stat(filepath.Join(e.d.versions, "Team", "b.txt")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a deleted file's history after 31 days: %v", err)
+	}
+	// The rule survives a restart.
+	if err := e.d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d2, err := Open(Config{Dir: filepath.Dir(e.d.files), Server: e.st.srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d2.Close() }()
+	if r, _ := d2.Retention(); r != (Retention{Days: 30, Max: 3}) {
+		t.Errorf("rule after reopening: %+v", r)
 	}
 }
 

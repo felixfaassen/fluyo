@@ -216,7 +216,16 @@ var tools = []tool{
 	{name: "search_drive", ops: []string{"search-drive"}, readOnly: true, desc: "Find files and folders in the drive whose name holds q, " +
 		"case ignored, in the folders the user may open. Returns paths; list_drive lists a folder, drive_versions a file's history."},
 	{name: "drive_versions", ops: []string{"list-drive-versions"}, readOnly: true, desc: "List the saved versions of one file in the drive, " +
-		"oldest first, with size and time. Take the path from list_drive or search_drive."},
+		"oldest first, with size and time. Take the path from list_drive or search_drive. A deleted file's versions stay listed under its path."},
+	{name: "restore_drive_version", ops: []string{"restore-drive-version"}, desc: "Put one version of a file in the drive back as its " +
+		"content, by the id drive_versions gave. The restore is a new version and every version stays, so it can be undone the same way; " +
+		"a deleted file comes back. A file someone has open and locked is refused: say so, and do not retry. Only when the user asked " +
+		"for that file and that version."},
+	{name: "drive_retention", ops: []string{"get-drive-retention"}, readOnly: true, desc: "Read how long the drive keeps versions: " +
+		"the days and the most per file. Only an admin may; for anyone else it fails."},
+	{name: "set_drive_retention", ops: []string{"set-drive-retention"}, desc: "Set how long the drive keeps versions, for everyone in " +
+		"the user's organisation: days (1 to 3650) and max per file (1 to 10000). Versions the new rule no longer keeps are removed for " +
+		"good at once, so read drive_retention first and tell the user what goes. Only an admin may, and only when the user asked for it."},
 	{name: "drive_folders", ops: []string{"list-drive-folders"}, readOnly: true, desc: "List the drive's top-level folders and the groups " +
 		"that open each, with read or write access. Only an admin may; for anyone else it fails."},
 	{name: "set_drive_folder", ops: []string{"put-drive-folder"}, desc: "Create a top-level folder of the drive, or replace the groups that " +

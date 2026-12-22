@@ -34,9 +34,6 @@ const partTTL = 24 * time.Hour
 // ErrOffset means a part starts somewhere other than where the upload stands.
 var ErrOffset = errors.New("drive: the part does not start where the upload stands")
 
-// ErrLocked means a lock refused the write and no conflict copy could take it.
-var ErrLocked = errors.New("drive: locked")
-
 // Put is what finishing an upload did.
 type Put struct {
 	// Path is where the file landed: the path asked for, or its conflict copy.
