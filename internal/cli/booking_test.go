@@ -110,3 +110,27 @@ func TestBookingCoversAPI(t *testing.T) {
 		t.Errorf("spec has %d booking operations for the host, want 10", n)
 	}
 }
+
+func (s *stubCal) Rooms(context.Context) ([]calendar.Room, error) {
+	s.rec("Rooms", nil)
+	return []calendar.Room{{ID: "r1", Name: "Room Maas", Email: "maas@example.com", Description: "First floor"}}, nil
+}
+
+func (s *stubCal) ShareDefault(_ context.Context, details bool) error {
+	s.rec("ShareDefault", details)
+	return nil
+}
+
+func (s *stubCal) SharedCalendars(context.Context) ([]calendar.SharedCal, error) {
+	return []calendar.SharedCal{{ID: "k.oc", Name: "Office closures", Shared: true}}, nil
+}
+
+func (s *stubCal) CreateShared(_ context.Context, name string) (calendar.SharedCal, error) {
+	s.rec("CreateShared", name)
+	return calendar.SharedCal{ID: "k.n", Name: name, Shared: true}, nil
+}
+
+func (s *stubCal) SetShared(_ context.Context, id string, on bool) (calendar.SharedCal, error) {
+	s.rec("SetShared", []any{id, on})
+	return calendar.SharedCal{ID: id, Name: "Board meetings", Shared: on}, nil
+}

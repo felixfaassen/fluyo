@@ -35,6 +35,10 @@ func helpCommands() [][]string {
 			for _, v := range adminBookingVerbs {
 				cmds = append(cmds, []string{c, "booking", v.name})
 			}
+			cmds = append(cmds, []string{c, "calendar"})
+			for _, v := range adminCalendarVerbs {
+				cmds = append(cmds, []string{c, "calendar", v.name})
+			}
 			cmds = append(cmds, []string{c, "drive"})
 			for _, v := range adminDriveVerbs {
 				cmds = append(cmds, []string{c, "drive", v.name})

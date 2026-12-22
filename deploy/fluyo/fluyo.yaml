@@ -55,7 +55,9 @@ spec:
             # MCP for AI tools at /mcp; set off to switch it off for every user of this instance.
             - --mcp=on
             # Stalwart account names (the login name, felix, not felix@fluyo.test) that may change the
-            # settings for everyone (the signature, the booking policy), comma-separated; a placeholder, set your own.
+            # settings for everyone (the signature, the booking policy, the calendar settings), comma-separated;
+            # a placeholder, set your own. deploy/install.sh makes the members of group calendars match it.
+            # The groups' addresses come from ConfigMap fluyo-instance (FLUYO_EVERYONE_GROUP, FLUYO_CALENDARS_GROUP).
             - --admins=felix
           ports:
             - {name: http, containerPort: 8080}

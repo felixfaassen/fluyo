@@ -20,6 +20,7 @@ import (
 
 	"github.com/zalando/go-keyring"
 
+	"github.com/felixfaassen/fluyo/internal/calendar"
 	"github.com/felixfaassen/fluyo/internal/config"
 	"github.com/felixfaassen/fluyo/internal/drive"
 	"github.com/felixfaassen/fluyo/internal/mcp"
@@ -49,13 +50,13 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] [--drive]  install or upgrade the instance to this release; --drive switches the drive on
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--drive-dir DIR]  run the Fluyo API, MCP server, drive and web app
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR]  run the Fluyo API, MCP server, drive and web app
   drive <verb> [flags]          the organisation's drive: list, search, versions, and mount it; see fluyo drive --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
   signature show|fields set     your signature, and your own fields in it; see fluyo signature --help
-  admin booking|drive|signature ...  the booking policy, the drive's folders and locks, and the signature for everyone (admins only); see fluyo admin --help
+  admin booking|calendar|drive|signature ...  the booking policy, the calendar settings, the drive's folders and locks, and the signature for everyone (admins only); see fluyo admin --help
   tui [--api URL]               triage mail from the keyboard in a terminal UI
 `
 
@@ -313,9 +314,11 @@ func (a *app) serve(args []string) error {
 	server := fs.String("server", "", "Stalwart `url` (default: the server of the last fluyo login)")
 	data := fs.String("data", "", "directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)")
 	mcpMode := fs.String("mcp", "on", "serve MCP at /mcp: on or off")
-	admins := fs.String("admins", "", "comma-separated Stalwart account names (the login name) that may change the settings for everyone: the signature and the booking policy")
+	admins := fs.String("admins", "", "comma-separated Stalwart account names (the login name) that may change the settings for everyone: the signature, the booking policy and the calendar settings; deploy/install.sh makes the members of group calendars match it")
 	public := fs.String("public-url", "", "origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)")
 	driveDir := fs.String("drive-dir", os.Getenv("FLUYO_DRIVE_DIR"), "directory of the drive: its files, versions and index, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)")
+	everyone := fs.String("everyone-group", os.Getenv("FLUYO_EVERYONE_GROUP"), "address of the Stalwart group of every person, which deploy/install.sh makes; with --calendars-group it turns on the calendar settings for everyone (env FLUYO_EVERYONE_GROUP)")
+	calendars := fs.String("calendars-group", os.Getenv("FLUYO_CALENDARS_GROUP"), "address of the Stalwart group of the admins, whose account holds the calendars shared with everyone (env FLUYO_CALENDARS_GROUP)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -335,7 +338,12 @@ func (a *app) serve(args []string) error {
 		_, _ = fmt.Fprintln(a.errOut, "fluyo serve: --server <url> is required when no `fluyo login` was done")
 		return errUsage
 	}
-	c, err := a.serveConfig(s, *data)
+	org := calendar.Org{Everyone: strings.ToLower(strings.TrimSpace(*everyone)), Calendars: strings.ToLower(strings.TrimSpace(*calendars))}
+	if (org.Everyone == "") != (org.Calendars == "") {
+		_, _ = fmt.Fprintln(a.errOut, "fluyo serve: --everyone-group and --calendars-group go together")
+		return errUsage
+	}
+	c, err := a.serveConfig(s, *data, org)
 	if err != nil {
 		return err
 	}

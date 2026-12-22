@@ -27,6 +27,7 @@ Settings for everyone; only the accounts fluyo serve names in --admins may read 
 
 Areas:
   booking show|set                    the booking policy every booking link keeps to; see fluyo admin booking --help
+  calendar show|set|new|share         what colleagues see of each other's calendars, and the calendars everyone shares; see fluyo admin calendar --help
   drive folders|folder|remove|locks|unlock|hand-over
                                       the drive's top-level folders, their groups, locks and the folders of people who left; see fluyo admin drive --help
   signature show|set                  the signature for everyone, below
@@ -119,7 +120,7 @@ func (a *app) signature(ctx context.Context, args []string) error {
 	return errUsage
 }
 
-// admin is `fluyo admin`: the booking policy and the signature for everyone.
+// admin is `fluyo admin`: the booking policy, the calendar settings and the signature for everyone.
 func (a *app) admin(ctx context.Context, args []string) error {
 	if len(args) > 0 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
 		_, _ = fmt.Fprint(a.out, adminUsage)
@@ -127,6 +128,9 @@ func (a *app) admin(ctx context.Context, args []string) error {
 	}
 	if len(args) > 0 && args[0] == "booking" {
 		return a.verbs(ctx, "admin booking", adminBookingVerbs, args[1:])
+	}
+	if len(args) > 0 && args[0] == "calendar" {
+		return a.verbs(ctx, "admin calendar", adminCalendarVerbs, args[1:])
 	}
 	if len(args) > 0 && args[0] == "drive" {
 		return a.verbs(ctx, "admin drive", adminDriveVerbs, args[1:])

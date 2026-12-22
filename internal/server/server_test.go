@@ -344,19 +344,7 @@ func serve(t *testing.T, f *fake, method, path, token, body string) *httptest.Re
 // call sends one request with the headers in hdr.
 func call(c Config, method, path, token, body string, hdr map[string]string) *httptest.ResponseRecorder {
 	mux, _ := New(c)
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	if body != "" {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	for k, v := range hdr {
-		req.Header.Set(k, v)
-	}
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	return rec
+	return via(mux, method, path, token, body, hdr)
 }
 
 func TestRoutes(t *testing.T) {

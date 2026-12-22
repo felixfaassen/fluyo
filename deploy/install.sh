@@ -61,13 +61,27 @@ else
   printf 'created: secret/stalwart-recovery\n'
 fi
 
+# The address of the group of everyone ends in a random suffix, made once and kept in Secret
+# fluyo-groups, so nobody outside can guess it (docs/deploy.md, "Groups for everyone").
+if k get secret fluyo-groups >/dev/null 2>&1; then
+  printf 'unchanged: secret/fluyo-groups\n'
+else
+  k create secret generic fluyo-groups --from-literal=everyone="everyone-$(openssl rand -hex 8)" >/dev/null
+  printf 'created: secret/fluyo-groups\n'
+fi
+EVERYONE=$(k get secret fluyo-groups -o 'jsonpath={.data.everyone}' | base64 -d)
+case $EVERYONE in everyone-?*) ;; *) die "secret fluyo-groups has no group name in key everyone" ;; esac
+CALENDARS=calendars
+
 # 3. Instance settings read by the Deployment; a change restarts the pod.
 cm=$(k create configmap stalwart-instance --from-literal=STALWART_PUBLIC_URL="$PUBLIC_URL" \
   --dry-run=client -o yaml | k apply -f -)
 printf '%s\n' "$cm"
 case $cm in *configured) k rollout restart deploy/stalwart ;; esac
 # The API reaches Stalwart's public host:port on the Service (see deploy/fluyo/fluyo.yaml).
+# The API finds the two groups by these addresses (fluyo serve --everyone-group, --calendars-group).
 cm=$(k create configmap fluyo-instance --from-literal=FLUYO_CONNECT="$PUBLIC_HOST:$HTTPS_PORT:stalwart:443" \
+  --from-literal=FLUYO_EVERYONE_GROUP="$EVERYONE@$DOMAIN" --from-literal=FLUYO_CALENDARS_GROUP="$CALENDARS@$DOMAIN" \
   --dry-run=client -o yaml | k apply -f -)
 printf '%s\n' "$cm"
 case $cm in *configured) k rollout restart deploy/fluyo ;; esac
@@ -191,6 +205,57 @@ if recovery_set; then
   wait_ready
 fi
 logged_in "$TMP/stalwart-admin.netrc" admin || die "admin cannot log in after removing the recovery admin"
+
+# 9b. The organisation's groups (docs/deploy.md, "Groups for everyone"): everyone-<suffix> holds
+# every person, and each person's default calendar is shared with it as the Admin page sets;
+# calendars holds the Fluyo admins (--admins in deploy/fluyo/fluyo.yaml), who edit the calendars
+# shared with everyone. Neither takes mail: mail to them is refused at RCPT TO. Membership changes
+# only by patch, one group at a time, so every other group a person is in stays.
+ADM=$TMP/stalwart-admin.netrc
+ADMINS=$(sed -n 's/^ *- --admins=//p' "$(dirname "$0")/fluyo/fluyo.yaml")
+NO_MAIL='{"@type":"Merge","enabledPermissions":{},"disabledPermissions":{"emailReceive":true,"emailSend":true}}'
+r=$(jmap "$ADM" '[["x:Account/get",{},"0"]]')
+accounts=$(printf '%s' "$r" | jq -c '.methodResponses[0][1].list')
+# ensure_group NAME: makes the group NAME once and turns its mail off; sets GID to its id.
+ensure_group() {
+  g=$(printf '%s' "$accounts" | jq -c --arg n "$1" '[.[] | select(.["@type"] == "Group" and .name == $n)][0] // empty')
+  if [ -z "$g" ]; then
+    r=$(jmap "$ADM" "$(jq -nc --arg n "$1" --arg d "$DOMAIN_ID" \
+      '[["x:Account/set",{"create":{"g":{"@type":"Group","name":$n,"domainId":$d}}},"0"]]')")
+    GID=$(printf '%s' "$r" | jq -r '.methodResponses[0][1].created.g.id')
+    printf 'created: group %s\n' "$1"
+  else
+    GID=$(printf '%s' "$g" | jq -r '.id')
+    printf 'unchanged: group %s\n' "$1"
+  fi
+  if [ "$(printf '%s' "$g" | jq -r '.permissions.disabledPermissions // {} | .emailReceive == true and .emailSend == true')" = true ]; then
+    printf 'unchanged: group %s takes no mail\n' "$1"
+  else
+    jmap "$ADM" "$(jq -nc --arg id "$GID" --argjson p "$NO_MAIL" '[["x:Account/set",{"update":{($id):{"permissions":$p}}},"0"]]')" >/dev/null
+    printf 'changed: group %s takes no mail\n' "$1"
+  fi
+}
+ensure_group "$EVERYONE"
+EVERYONE_ID=$GID
+ensure_group "$CALENDARS"
+CALENDARS_ID=$GID
+# Every User account but the administrator and the smoke test's joins everyone; the members of
+# calendars are the admins, no one else. The patch names only what changes.
+patch=$(printf '%s' "$accounts" | jq -c --arg e "$EVERYONE_ID" --arg c "$CALENDARS_ID" --arg admins "$ADMINS" '
+  ($admins | ascii_downcase | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))) as $a |
+  reduce (.[] | select(.["@type"] == "User" and .name != "admin" and .name != "smoke")) as $u ({};
+    ($u.memberGroupIds // {}) as $g |
+    ((if $g[$e] then {} else {("memberGroupIds/" + $e): true} end) +
+     (if ($a | index($u.name | ascii_downcase)) != null
+      then (if $g[$c] then {} else {("memberGroupIds/" + $c): true} end)
+      else (if $g[$c] then {("memberGroupIds/" + $c): null} else {} end) end)) as $p |
+    if ($p | length) > 0 then . + {($u.id): $p} else . end)')
+if [ "$patch" = "{}" ]; then
+  printf 'unchanged: group members\n'
+else
+  jmap "$ADM" "$(jq -nc --argjson u "$patch" '[["x:Account/set",{"update":$u},"0"]]')" >/dev/null
+  printf 'changed: group members of %s accounts\n' "$(printf '%s' "$patch" | jq 'length')"
+fi
 
 # 10. TLS certificate for HTTPS, IMAP and SMTP submission from a local CA (see make_cert), so the
 # CLI, the API and a browser can trust it. Kept until it nears its end or misses a name; then CA
