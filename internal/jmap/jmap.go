@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -112,22 +113,79 @@ func (c *Client) OwnAddress(ctx context.Context) (string, error) {
 	return name, nil
 }
 
-// OtherAddresses are the names of the session's other accounts, lowercased. Stalwart puts a
-// group the user is a member of in the session as an account named by the group's address, and
-// gives the user an identity and a calendar address for it: an address in this set is a group's
-// (or a colleague's who shares with the user), never the user's own.
-func (c *Client) OtherAddresses(ctx context.Context) (map[string]bool, error) {
-	all, err := c.Accounts(ctx)
+// CallsPerRequest is Stalwart's default maxCallsInRequest: a request with more method calls fails
+// as a whole.
+const CallsPerRequest = 16
+
+// OwnAddresses says whose each of addrs is, all lowercased: own holds the account's own addresses,
+// the own address (OwnAddress) included; others holds those of another principal, such as a group
+// the user is in. An address in neither is nobody's, such as an old address after a rename.
+// Stalwart lets a person send from, and organise from, every address of each group they are in,
+// the group's aliases and its names on the domain's other names included, none of which the
+// session shows. Principal/query by address answers whose address it is, aliases and other domain
+// names resolved, so an address is the account's own when the answer is the account alone, sent
+// CallsPerRequest queries per request. A token that may not query the directory, such as a
+// booking key, falls back to the session: then an address is another's when another account of
+// the session is named by it, and the account's own otherwise, which counts a group's aliases as
+// own.
+func (c *Client) OwnAddresses(ctx context.Context, addrs []string) (own, others map[string]bool, err error) {
+	me, err := c.OwnAddress(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := map[string]bool{}
-	for id, a := range all {
-		if id != c.accountID {
-			out[strings.ToLower(a.Name)] = true
+	own, others = map[string]bool{me: true}, map[string]bool{}
+	var ask []string
+	for _, a := range addrs {
+		if a = strings.ToLower(a); strings.Contains(a, "@") && !slices.Contains(ask, a) && a != me {
+			ask = append(ask, a)
 		}
 	}
-	return out, nil
+	for i, chunk := range slices.Collect(slices.Chunk(ask, CallsPerRequest)) {
+		calls := make([]Invocation, len(chunk))
+		for j, a := range chunk {
+			calls[j] = Invocation{"Principal/query", map[string]any{"accountId": c.accountID, "filter": map[string]any{"email": a}}, strconv.Itoa(j)}
+		}
+		res, err := c.Call(ctx, calls...)
+		if err != nil && i == 0 && strings.HasSuffix(err.Error(), ": forbidden") {
+			for _, a := range ask {
+				if c.otherAccount(a) {
+					others[a] = true
+				} else {
+					own[a] = true
+				}
+			}
+			return own, others, nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		for j, r := range res {
+			var q struct {
+				IDs []string `json:"ids"`
+			}
+			if json.Unmarshal(r, &q) != nil {
+				return nil, nil, fmt.Errorf("%w: invalid JSON", ErrServer)
+			}
+			switch {
+			case len(q.IDs) == 1 && q.IDs[0] == c.accountID:
+				own[chunk[j]] = true
+			case len(q.IDs) > 0:
+				others[chunk[j]] = true
+			}
+		}
+	}
+	return own, others, nil
+}
+
+// otherAccount says whether another account of the session is named by addr: a group the user is
+// in, or a colleague who shares with them.
+func (c *Client) otherAccount(addr string) bool {
+	for id, a := range c.accounts {
+		if id != c.accountID && strings.EqualFold(a.Name, addr) {
+			return true
+		}
+	}
+	return false
 }
 
 // Address is a JMAP EmailAddress.

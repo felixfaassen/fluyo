@@ -109,10 +109,9 @@ type identity struct {
 	ID, Name, Email string
 }
 
-// identities returns the identities of the user's own addresses. Stalwart also gives a member of
-// a group an identity for the group's address; those are left out (jmap.Client.OtherAddresses),
-// so a reply to everyone keeps the group as a recipient.
-func (m *Mail) identities(ctx context.Context) ([]identity, error) {
+// allIdentities returns every identity Identity/get lists: one per address the account may send
+// from, in alphabetical order, the addresses of each group the user is in included.
+func (m *Mail) allIdentities(ctx context.Context) ([]identity, error) {
 	res, err := m.c.Call(ctx, jmap.Invocation{"Identity/get", map[string]any{"accountId": m.acct}, "0"})
 	if err != nil {
 		return nil, err
@@ -123,13 +122,28 @@ func (m *Mail) identities(ctx context.Context) ([]identity, error) {
 	if err := decode(res[0], &ids); err != nil {
 		return nil, err
 	}
-	others, err := m.c.OtherAddresses(ctx)
+	return ids.List, nil
+}
+
+// identities returns the identities of the user's own addresses. Stalwart also gives a member of
+// a group an identity for each of the group's addresses, its aliases included; those are left out
+// (jmap.Client.OwnAddresses), so a reply to everyone keeps the group as a recipient.
+func (m *Mail) identities(ctx context.Context) ([]identity, error) {
+	all, err := m.allIdentities(ctx)
+	if err != nil {
+		return nil, err
+	}
+	addrs := make([]string, len(all))
+	for i, id := range all {
+		addrs[i] = id.Email
+	}
+	own, _, err := m.c.OwnAddresses(ctx, addrs)
 	if err != nil {
 		return nil, err
 	}
 	var out []identity
-	for _, i := range ids.List {
-		if !others[strings.ToLower(i.Email)] {
+	for _, i := range all {
+		if own[strings.ToLower(i.Email)] {
 			out = append(out, i)
 		}
 	}
@@ -139,9 +153,10 @@ func (m *Mail) identities(ctx context.Context) ([]identity, error) {
 // sender returns the identity the user sends, drafts and signs from: the one whose address is
 // the account's own (jmap.Client.OwnAddress). Identity/get lists every address the account may
 // send from in alphabetical order, the address of each group the user is in included, so the
-// first one may be a group's; without an identity for the own address sender fails.
+// first one may be a group's; without an identity for the own address sender fails. It matches
+// the own address directly, with no directory query, because every send and draft save asks.
 func (m *Mail) sender(ctx context.Context) (identity, error) {
-	ids, err := m.identities(ctx)
+	ids, err := m.allIdentities(ctx)
 	if err != nil {
 		return identity{}, err
 	}

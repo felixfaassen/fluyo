@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -40,9 +41,10 @@ const DefaultTimeZone = "Europe/Amsterdam"
 
 // Calendar is one user's calendars and contacts.
 type Calendar struct {
-	c   *jmap.Client
-	me  []string // the user's calendar addresses, lower case; the first is the default
-	org Org      // the organisation's groups, whose accounts the lists leave out (Hiding)
+	c      *jmap.Client
+	me     []string        // the user's own calendar addresses, lower case; the first is the default
+	others map[string]bool // calendar addresses of the user's that the directory gives another principal: a group's
+	org    Org             // the organisation's groups, whose accounts the lists leave out (Hiding)
 }
 
 // New wraps a JMAP client bound to one user's access token.
@@ -201,9 +203,17 @@ func (c *Calendar) set(ctx context.Context, method, what string, args map[string
 	return "", nil
 }
 
-// Me returns the user's own calendar addresses, the default first. The addresses of the groups
-// the user is in are left out (jmap.Client.OtherAddresses): an invitation to a group is no
-// invitation to the user, and an event the user organises carries their own address.
+// Me returns the user's own calendar addresses, the account's own address (jmap.Client.OwnAddress)
+// first: the user organises from it, as they send mail from it. Stalwart lists a calendar address
+// for each address the user may organise from, those of the groups they are in included; Me keeps
+// the addresses that are the user's own (jmap.Client.OwnAddresses), so an invitation to a group is
+// no invitation to the user.
+//
+// Stalwart stores the calendar addresses once, when they are first read, and never refreshes
+// them: after an administrator renames the account, the stored default is the old address and the
+// new one is missing, and Stalwart then sends no invitation for an event the user organises. When
+// the stored default is not the account's own address, Me makes it so with the user's token
+// (refreshIdentity); a token that may not, such as a booking key, leaves Stalwart's list as it is.
 func (c *Calendar) Me(ctx context.Context) ([]string, error) {
 	if c.me != nil {
 		return c.me, nil
@@ -217,32 +227,59 @@ func (c *Calendar) Me(ctx context.Context) ([]string, error) {
 	}
 	var g struct {
 		List []struct {
+			ID              string `json:"id"`
 			CalendarAddress string `json:"calendarAddress"`
 			IsDefault       bool   `json:"isDefault"`
 		} `json:"list"`
 	}
 	_ = json.Unmarshal(res[0], &g)
-	others, err := c.c.OtherAddresses(ctx)
+	var addrs []string
+	var def, primaryID string
+	primary, err := c.c.OwnAddress(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var me []string
 	for _, p := range g.List {
 		a := strings.ToLower(strings.TrimPrefix(p.CalendarAddress, "mailto:"))
-		if others[a] {
-			continue // a group's address: Stalwart lists one for each group the user is in
-		}
+		addrs = append(addrs, a)
 		if p.IsDefault {
-			me = append([]string{a}, me...)
-		} else {
+			def = a
+		}
+		if a == primary {
+			primaryID = p.ID
+		}
+	}
+	own, others, err := c.c.OwnAddresses(ctx, addrs)
+	if err != nil {
+		return nil, err
+	}
+	if def != primary {
+		c.refreshIdentity(ctx, primary, primaryID)
+	}
+	me := []string{primary}
+	for _, a := range addrs {
+		if own[a] && !slices.Contains(me, a) {
 			me = append(me, a)
 		}
 	}
-	if len(me) == 0 {
-		return nil, fmt.Errorf("%w: no calendar address", jmap.ErrServer)
-	}
-	c.me = me
+	c.others, c.me = others, me
 	return me, nil
+}
+
+// refreshIdentity makes the account's own address the default calendar address: the one with id,
+// or a new one when id is empty. A token that may not change calendar addresses, such as a booking
+// key, leaves them as they are; any other failure is logged, and the next Me tries again. Two first
+// calls at the same time after a rename can both create the address, which leaves Stalwart a
+// duplicate calendar address; it organises and receives the same.
+func (c *Calendar) refreshIdentity(ctx context.Context, addr, id string) {
+	set := map[string]any{"accountId": c.c.AccountID(), "onSuccessSetIsDefault": id}
+	if id == "" {
+		set["create"] = map[string]any{"own": map[string]any{"calendarAddress": "mailto:" + addr}}
+		set["onSuccessSetIsDefault"] = "#own"
+	}
+	if _, err := c.set(ctx, "ParticipantIdentity/set", "calendar address", set); err != nil && !errors.Is(err, ErrForbidden) {
+		slog.Warn("calendar: making the own address the default calendar address", "err", err)
+	}
 }
 
 // calAccounts lists the session's accounts with calendars: the user's own first. The everyone
@@ -756,23 +793,31 @@ func unanswered(e jsEvent, me []string) bool {
 
 // notInvited says why the user cannot answer e, which acct holds: when the invitation went to a
 // group the user is in, it names the group, because a group's invitation is the group's to answer.
-// The organizer and the account that holds the event are left out: a colleague who shares a
-// calendar is another account in the session too, and no group.
+// A group's address is a calendar address of the user's that the directory gives another principal
+// (Me), or the name of another account in the session; an address that is nobody's, such as the
+// user's old address after a rename, gets the plain error. The organizer and the account that
+// holds the event are left out: a colleague who shares a calendar is another account in the
+// session too, and no group.
 func (c *Calendar) notInvited(ctx context.Context, acct string, e jsEvent) error {
 	accounts, err := c.c.Accounts(ctx)
 	if err != nil {
 		return err
 	}
-	others, err := c.c.OtherAddresses(ctx)
-	if err != nil {
+	if _, err := c.Me(ctx); err != nil {
 		return err
+	}
+	groups := maps.Clone(c.others)
+	for id, a := range accounts {
+		if id != c.c.AccountID() {
+			groups[strings.ToLower(a.Name)] = true
+		}
 	}
 	holder := strings.ToLower(accounts[acct].Name)
 	for _, p := range e.Participants {
 		if p.Roles["owner"] || p.email() == holder {
 			continue
 		}
-		if others[p.email()] {
+		if groups[p.email()] {
 			return fmt.Errorf("%w: this invitation went to %s, a group you are in, so it is the group's to answer; ask the organizer to invite you by your own address", ErrInvalid, p.email())
 		}
 	}
