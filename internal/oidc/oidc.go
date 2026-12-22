@@ -72,6 +72,8 @@ type Client struct {
 	ClientID string
 	// Scope is what the client registers and asks for; empty means Scopes.
 	Scope string
+	// Name is the client_name Register registers, which the consent page shows; empty means "fluyo CLI".
+	Name string
 	// Sleep waits between device-flow polls; tests replace it.
 	Sleep func(context.Context, time.Duration) error
 	Now   func() time.Time
@@ -96,7 +98,11 @@ func Discover(ctx context.Context, hc *http.Client, server string) (Provider, er
 // Register creates the CLI's public client. Stalwart requires authorization_code among
 // grant_types and a redirect URI even for a device-flow client.
 func (c *Client) Register(ctx context.Context) (string, error) {
-	return c.register(ctx, "fluyo CLI", "http://127.0.0.1/callback",
+	name := c.Name
+	if name == "" {
+		name = "fluyo CLI"
+	}
+	return c.register(ctx, name, "http://127.0.0.1/callback",
 		"authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code")
 }
 

@@ -121,7 +121,8 @@ var appPasswordPermissions = []string{
 
 // CreateAppPassword makes an app password for one device and returns it with its secret, which
 // Stalwart never shows again. One per device: a device name the account already has an app password
-// for (case ignored) returns ErrDeviceTaken; revoke that one first.
+// for (case ignored) returns ErrDeviceTaken; revoke that one first. The check is a list before the
+// create, so it is best effort: two creates for one device at the same moment can both succeed.
 func (m *Mail) CreateAppPassword(ctx context.Context, device string) (AppPassword, string, error) {
 	d, err := CheckDevice(device)
 	if err != nil {

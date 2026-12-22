@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -119,5 +120,29 @@ func TestAppPasswords(t *testing.T) {
 	}
 	if err := m.DeleteAppPassword(ctx, "a"); !errors.Is(err, ErrForbidden) {
 		t.Errorf("revoke without the scope: %v", err)
+	}
+}
+
+// TestAppPasswordPermissionsInScope: every right an app password gets is sign-in, mail, calendars or
+// contacts. A permission of Stalwart's file storage, settings, credentials or AI fails here.
+func TestAppPasswordPermissionsInScope(t *testing.T) {
+	exact := []string{"authenticate", "emailSend", "emailReceive", "jmapCoreEcho"}
+	prefixes := []string{"imap", "pop3", "sieve", "davCal", "davCard", "davPrincipal", "davSyncCollection", "davExpandProperty",
+		"calendarScheduling", "jmapEmail", "jmapMailbox", "jmapThread", "jmapSearchSnippet", "jmapIdentity", "jmapVacationResponse",
+		"jmapSieveScript", "jmapCalendar", "jmapParticipantIdentity", "jmapContactCard", "jmapAddressBook", "jmapPrincipal",
+		"jmapBlob", "jmapQuota", "jmapPushSubscription"}
+	seen := map[string]bool{}
+	for _, p := range appPasswordPermissions {
+		if seen[p] {
+			t.Errorf("%s twice", p)
+		}
+		seen[p] = true
+		if slices.Contains(exact, p) || slices.ContainsFunc(prefixes, func(x string) bool { return strings.HasPrefix(p, x) }) {
+			continue
+		}
+		t.Errorf("app passwords get %s, outside sign-in, mail, calendars and contacts", p)
+	}
+	if !seen["authenticate"] {
+		t.Error("an app password that cannot sign in")
 	}
 }

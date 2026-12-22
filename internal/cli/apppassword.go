@@ -3,7 +3,10 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 
 	"github.com/felixfaassen/fluyo/internal/client"
@@ -21,14 +24,19 @@ var appPasswordVerbs = []mailVerb{
 		nargs: 1, example: "fluyo app-password remove ap1", ops: []string{"delete-app-password"}, run: (*app).appPasswordRemove},
 }
 
+// appPassword runs one verb. Ctrl-C (or SIGTERM) cancels its context, so the request in flight
+// ends and the deferred revocation of the one-off sign-in still runs.
 func (a *app) appPassword(ctx context.Context, args []string) error {
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	return a.verbs(ctx, "app-password", appPasswordVerbs, args)
 }
 
 // securityClient signs in once more with the device flow, as a client of its own that asks for
-// Stalwart's security scope, which app passwords need. The token of `fluyo login`, which agents
-// and the MCP server use too, never holds that scope; this one is used for one command and then
-// revoked, never stored. done revokes it.
+// Stalwart's security scope, which app passwords need, under the client name "fluyo app passwords"
+// so the consent page says what is approved. The token of `fluyo login`, which agents and the MCP
+// server use too, never holds that scope; this one is used for one command and then revoked, never
+// stored. done revokes it. The code prompt goes to stderr, so --json output stays one document.
 func (a *app) securityClient(ctx context.Context, c *mailCmd) (cl *client.Client, done func(), err error) {
 	cfg, err := config.Load()
 	if err != nil {
@@ -50,7 +58,7 @@ func (a *app) securityClient(ctx context.Context, c *mailCmd) (cl *client.Client
 		return nil, nil, err
 	}
 	oc := a.oidc(p, cfg.SecurityClients[s])
-	oc.Scope = oidc.WebScopes
+	oc.Scope, oc.Name = oidc.WebScopes, "fluyo app passwords"
 	register := func() error {
 		if oc.ClientID, err = oc.Register(ctx); err != nil {
 			return err
@@ -67,12 +75,12 @@ func (a *app) securityClient(ctx context.Context, c *mailCmd) (cl *client.Client
 		}
 	}
 	_, _ = fmt.Fprintln(a.errOut, "App passwords need a sign-in that may manage your credentials; Fluyo uses it for this command only.")
-	tok, err := a.deviceFlow(ctx, oc)
+	tok, err := a.deviceFlow(ctx, a.errOut, oc)
 	if staleScope(err) {
 		if err := register(); err != nil {
 			return nil, nil, err
 		}
-		tok, err = a.deviceFlow(ctx, oc)
+		tok, err = a.deviceFlow(ctx, a.errOut, oc)
 	}
 	if err != nil {
 		return nil, nil, err

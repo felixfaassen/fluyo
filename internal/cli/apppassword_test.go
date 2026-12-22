@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -29,8 +30,14 @@ func TestAppPassword(t *testing.T) {
 		!strings.Contains(out, "fluyo app-password remove ap2") || f.op != "CreateAppPassword Office on the laptop" {
 		t.Errorf("new printed %q, ran %q", out, f.op)
 	}
-	if !strings.Contains(h.err.String(), "for this command only") || !strings.Contains(h.out.String()+h.err.String(), "LC9L-B6UA") {
-		t.Errorf("no sign-in shown: %q", h.err.String())
+	// The code prompt goes to stderr, so stdout holds only the result.
+	if !strings.Contains(h.err.String(), "for this command only") || !strings.Contains(h.err.String(), "LC9L-B6UA") ||
+		strings.Contains(h.out.String(), "LC9L-B6UA") {
+		t.Errorf("sign-in prompt: stdout %q, stderr %q", h.out.String(), h.err.String())
+	}
+	// The consent page names what is approved.
+	if n := f.names[len(f.names)-1]; n != "fluyo app passwords" {
+		t.Errorf("the security client registered as %q", n)
 	}
 	for _, c := range []string{"POST /auth/register", "POST /auth/device", "POST /auth/revoke"} {
 		if !slices.Contains(f.calls, c) {
@@ -52,6 +59,21 @@ func TestAppPassword(t *testing.T) {
 	}
 	if !strings.Contains(h.out.String(), "ap1") || !strings.Contains(h.out.String(), "Phone (DAVx5)") || slices.Contains(f.calls, "POST /auth/register") {
 		t.Errorf("list %q, calls %v", h.out.String(), f.calls)
+	}
+
+	// --json prints one JSON document on stdout, also with the sign-in in between.
+	for _, args := range [][]string{{"new", "Tablet", "--json"}, {"list", "--json"}} {
+		if code := h.run(append([]string{"app-password"}, append(args, "--api", f.srv.URL)...)...); code != 0 {
+			t.Fatalf("%v exit %d: %s", args, code, h.err.String())
+		}
+		var v any
+		if err := json.Unmarshal(h.out.Bytes(), &v); err != nil {
+			t.Errorf("%v: stdout is no JSON document: %v\n%s", args, err, h.out.String())
+		}
+	}
+	var made struct{ Secret string }
+	if code := h.run("app-password", "new", "Phone", "--json", "--api", f.srv.URL); code != 0 || json.Unmarshal(h.out.Bytes(), &made) != nil || made.Secret != "app_s3cret" {
+		t.Errorf("new --json: exit %d, %q", code, h.out.String())
 	}
 
 	if code := h.run("app-password", "remove", "ap1", "--api", f.srv.URL); code != 0 || !strings.Contains(h.out.String(), "Revoked app password ap1") {

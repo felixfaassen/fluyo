@@ -328,14 +328,18 @@ fluyo app-password remove <id>
 ```
 
 - `new` prints the user name and the password once; the program on that device signs in with them.
-  A device name you already have one for (case ignored) is refused: revoke that one first.
+  A device name you already have one for (case ignored) is refused: revoke that one first. The
+  check runs before the create, so two `new` commands for one device at the same moment can both
+  succeed.
 - `list` shows each one's id, device and dates, never the password. `remove` revokes one; the drive
   may let the device in for up to 30 seconds more.
 - **Each command signs in for itself.** Managing credentials needs Stalwart's security scope. The
   token of `fluyo login`, which agents and the MCP server also use, never holds it, so an agent can
   neither make nor see an app password. `fluyo app-password` runs a device flow of its own, as a
-  client registered for that scope (its id in config key `security_clients`), uses the token for
-  that one command and revokes it; the keychain keeps only the token of `fluyo login`. The API also
+  client registered for that scope as "fluyo app passwords" (the name the consent page shows; its
+  id in config key `security_clients`). It uses the token for that one command and revokes it,
+  also when Ctrl-C stops the command. The code prompt goes to stderr, so `--json` prints one JSON
+  document on stdout; the keychain keeps only the token of `fluyo login`. The API also
   takes the web app's session, which holds the scope.
 - The MCP server has no app password tools, for the same reason: a password made through a tool
   would pass through the model.

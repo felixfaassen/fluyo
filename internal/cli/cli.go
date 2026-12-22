@@ -228,12 +228,12 @@ func (a *app) login(ctx context.Context, args []string) error {
 		}
 	}
 	// shortcut: a client deleted on the server fails here with invalid_client; re-register on that error when it happens in practice.
-	tok, err := a.deviceFlow(ctx, oc)
+	tok, err := a.deviceFlow(ctx, a.out, oc)
 	if staleScope(err) {
 		if err := register(); err != nil {
 			return err
 		}
-		tok, err = a.deviceFlow(ctx, oc)
+		tok, err = a.deviceFlow(ctx, a.out, oc)
 	}
 	if err != nil {
 		return err
@@ -259,8 +259,8 @@ func staleScope(err error) bool {
 	return errors.As(err, &oe) && oe.Code == "invalid_scope"
 }
 
-// deviceFlow shows the user the code to approve and waits for the token.
-func (a *app) deviceFlow(ctx context.Context, oc *oidc.Client) (oidc.Token, error) {
+// deviceFlow shows the user the code to approve on w and waits for the token.
+func (a *app) deviceFlow(ctx context.Context, w io.Writer, oc *oidc.Client) (oidc.Token, error) {
 	d, err := oc.StartDevice(ctx)
 	if err != nil {
 		return oidc.Token{}, err
@@ -269,7 +269,7 @@ func (a *app) deviceFlow(ctx context.Context, oc *oidc.Client) (oidc.Token, erro
 	if link == "" {
 		link = d.VerificationURI
 	}
-	_, _ = fmt.Fprintf(a.out, "Open %s\nand enter the code %s\n\nWaiting for approval…\n", link, d.UserCode)
+	_, _ = fmt.Fprintf(w, "Open %s\nand enter the code %s\n\nWaiting for approval…\n", link, d.UserCode)
 	a.openBrowser(link)
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(d.ExpiresIn)*time.Second)
 	defer cancel()
