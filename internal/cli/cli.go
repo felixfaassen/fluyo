@@ -48,14 +48,14 @@ Commands:
   booking <verb> [flags]        your booking page: its hours, free times and bookings; see fluyo booking --help
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
-  upgrade [--context C] [--yes] install or upgrade the instance to this release
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--drive-dir DIR --drive-folders F=G]  run the Fluyo API, MCP server and web app
-  drive mount|token             the drive prototype: mount it with rclone; see fluyo drive --help
+  upgrade [--context C] [--yes] [--drive]  install or upgrade the instance to this release; --drive switches the drive on
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--drive-dir DIR]  run the Fluyo API, MCP server, drive and web app
+  drive <verb> [flags]          the organisation's drive: list, search, versions, and mount it; see fluyo drive --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
   agent grant|list|revoke       limit what an agent may do for you
   mcp <verb>                    let AI tools use your mail; see fluyo mcp --help
   signature show|fields set     your signature, and your own fields in it; see fluyo signature --help
-  admin booking|signature show|set  the booking policy and the signature for everyone (admins only); see fluyo admin --help
+  admin booking|drive|signature ...  the booking policy, the drive's folders and locks, and the signature for everyone (admins only); see fluyo admin --help
   tui [--api URL]               triage mail from the keyboard in a terminal UI
 `
 
@@ -315,8 +315,7 @@ func (a *app) serve(args []string) error {
 	mcpMode := fs.String("mcp", "on", "serve MCP at /mcp: on or off")
 	admins := fs.String("admins", "", "comma-separated Stalwart account names (the login name) that may change the settings for everyone: the signature and the booking policy")
 	public := fs.String("public-url", "", "origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)")
-	driveDir := fs.String("drive-dir", os.Getenv("FLUYO_DRIVE_DIR"), "directory of the drive prototype, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)")
-	driveFolders := fs.String("drive-folders", os.Getenv("FLUYO_DRIVE_FOLDERS"), "the drive's top-level folders and the Stalwart group that opens each, e.g. Team=team,Board=board (env FLUYO_DRIVE_FOLDERS)")
+	driveDir := fs.String("drive-dir", os.Getenv("FLUYO_DRIVE_DIR"), "directory of the drive: its files, versions and index, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -350,19 +349,7 @@ func (a *app) serve(args []string) error {
 		}
 	}
 	if *driveDir != "" {
-		folders := map[string]string{}
-		for _, f := range strings.Split(*driveFolders, ",") {
-			if f = strings.TrimSpace(f); f == "" {
-				continue
-			}
-			name, group, ok := strings.Cut(f, "=")
-			if !ok || name == "" || group == "" {
-				_, _ = fmt.Fprintln(a.errOut, "fluyo serve: --drive-folders is folder=group, comma-separated")
-				return errUsage
-			}
-			folders[name] = group
-		}
-		d, err := drive.Open(drive.Config{Dir: *driveDir, Folders: folders, Server: s, HTTP: a.http, Now: a.now})
+		d, err := drive.Open(drive.Config{Dir: *driveDir, Server: s, HTTP: a.http, Now: a.now, Log: c.Log})
 		if err != nil {
 			return err
 		}

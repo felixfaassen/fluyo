@@ -91,15 +91,14 @@ func (x index) rebuild(root string) error {
 	})
 }
 
-// search returns up to limit paths whose base name contains q (case ignored), in the allowed
-// top-level folders.
-func (x index) search(q string, allowed map[string]bool, limit int) ([]string, error) {
+// search returns up to limit paths whose base name contains q (case ignored) and that ok accepts.
+func (x index) search(q string, ok func(string) bool, limit int) ([]string, error) {
 	q = strings.ToLower(q)
 	out := []string{}
 	err := x.db.View(func(tx *bolt.Tx) error {
 		c := tx.Bucket(namesBucket).Cursor()
 		for k, v := c.First(); k != nil && len(out) < limit; k, v = c.Next() {
-			if bytes.Contains(v, []byte(q)) && allowed[top(string(k))] {
+			if bytes.Contains(v, []byte(q)) && ok(string(k)) {
 				out = append(out, string(k))
 			}
 		}

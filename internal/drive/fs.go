@@ -8,7 +8,6 @@ import (
 	"path"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"golang.org/x/net/webdav"
@@ -17,24 +16,18 @@ import (
 // clean returns name as an absolute slash path without dot segments.
 func clean(name string) string { return path.Clean("/" + name) }
 
-// top is the first segment of a clean path: the top-level folder; "" for the root.
-func top(name string) string {
-	t, _, _ := strings.Cut(strings.TrimPrefix(clean(name), "/"), "/")
-	return t
-}
-
 // bodyKey carries the request body's read error to the file that a PUT writes.
 type bodyKey struct{}
 
 type bodyState struct{ err error }
 
-// userFS is the drive as one user sees it: the root lists only the folders they may open. Every
-// write goes to a temporary file that replaces the target by rename when it is complete, and the
-// new content is linked into the versions directory; nothing ever opens an existing file for
-// writing, so a link in versions/ keeps the old bytes and a broken upload leaves the old file.
+// userFS is the drive as one person sees it: a listing shows only what they may open. Every write
+// goes to a temporary file that replaces the target by rename when it is complete, and the new
+// content is linked into the versions directory; nothing ever opens an existing file for writing,
+// so a link in versions/ keeps the old bytes and a broken upload leaves the old file.
 type userFS struct {
-	d       *Drive
-	allowed map[string]bool
+	d *Drive
+	v view
 }
 
 func (u userFS) real(name string) string {
@@ -42,6 +35,9 @@ func (u userFS) real(name string) string {
 }
 
 func (u userFS) Mkdir(ctx context.Context, name string, perm os.FileMode) error {
+	if err := validName(path.Base(clean(name))); err != nil {
+		return os.ErrInvalid
+	}
 	if err := os.Mkdir(u.real(name), perm); err != nil {
 		return err
 	}
@@ -54,12 +50,15 @@ func (u userFS) OpenFile(ctx context.Context, name string, flag int, perm os.Fil
 		if err != nil {
 			return nil, err
 		}
-		if clean(name) == "/" {
-			return rootDir{f, u.allowed}, nil
+		if n := clean(name); n == "/" || n == "/"+People {
+			return listDir{f, n, u.v}, nil
 		}
 		return f, nil
 	}
 	// x/net/webdav opens for writing only to replace a file (PUT, COPY), always with O_TRUNC.
+	if err := validName(path.Base(clean(name))); err != nil {
+		return nil, os.ErrInvalid
+	}
 	if fi, err := os.Stat(filepath.Dir(u.real(name))); err != nil {
 		return nil, err
 	} else if !fi.IsDir() {
@@ -77,7 +76,7 @@ func (u userFS) OpenFile(ctx context.Context, name string, flag int, perm os.Fil
 }
 
 func (u userFS) RemoveAll(ctx context.Context, name string) error {
-	if clean(name) == "/" {
+	if root(name) == "" || clean(name) == root(name) {
 		return os.ErrPermission
 	}
 	if err := os.RemoveAll(u.real(name)); err != nil {
@@ -86,12 +85,25 @@ func (u userFS) RemoveAll(ctx context.Context, name string) error {
 	return u.d.index.remove(clean(name))
 }
 
+// Rename moves a file or folder. A folder takes its files' versions along; a file keeps the
+// versions of the path it lands on and adds one, so a save by rename (Office's temporary file moved
+// over the original) keeps the document's history.
 func (u userFS) Rename(ctx context.Context, oldName, newName string) error {
+	if err := validName(path.Base(clean(newName))); err != nil {
+		return os.ErrInvalid
+	}
+	fi, err := os.Stat(u.real(oldName))
+	if err != nil {
+		return err
+	}
 	if err := os.Rename(u.real(oldName), u.real(newName)); err != nil {
 		return err
 	}
 	if err := u.d.index.rename(clean(oldName), clean(newName)); err != nil {
 		return err
+	}
+	if fi.IsDir() {
+		return u.d.moveVersions(clean(oldName), clean(newName))
 	}
 	return u.d.keepVersion(clean(newName))
 }
@@ -100,17 +112,18 @@ func (u userFS) Stat(ctx context.Context, name string) (os.FileInfo, error) {
 	return os.Stat(u.real(name))
 }
 
-// rootDir lists only the top-level folders the user may open.
-type rootDir struct {
+// listDir is the root or People/: it lists only the folders the person may open.
+type listDir struct {
 	*os.File
-	allowed map[string]bool
+	name string
+	v    view
 }
 
-func (r rootDir) Readdir(n int) ([]fs.FileInfo, error) {
-	all, err := r.File.Readdir(n)
+func (l listDir) Readdir(n int) ([]fs.FileInfo, error) {
+	all, err := l.File.Readdir(n)
 	out := all[:0]
 	for _, fi := range all {
-		if r.allowed[fi.Name()] {
+		if l.v.lists(path.Join(l.name, fi.Name())) {
 			out = append(out, fi)
 		}
 	}
@@ -162,27 +175,63 @@ func (d *Drive) keepVersion(name string) error {
 	}
 }
 
-// Version is one kept content of a file.
-type Version struct {
-	ID   string    `json:"id"`
-	Size int64     `json:"size"`
-	Time time.Time `json:"time"`
+// moveVersions moves the versions of every file under the folder from to the folder to, merging
+// with versions already kept there.
+func (d *Drive) moveVersions(from, to string) error {
+	src, dst := filepath.Join(d.versions, filepath.FromSlash(from)), filepath.Join(d.versions, filepath.FromSlash(to))
+	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if _, err := os.Stat(dst); errors.Is(err, fs.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+			return err
+		}
+		return os.Rename(src, dst)
+	}
+	err := filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		t := filepath.Join(dst, rel)
+		if err := os.MkdirAll(filepath.Dir(t), 0o750); err != nil {
+			return err
+		}
+		if _, err := os.Stat(t); err == nil {
+			return nil // the same version id on both sides: keep the one there
+		}
+		return os.Rename(p, t) //nolint:gosec // G122: only the drive writes versions/, and it makes no symlinks there
+	})
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(src)
+}
+
+// FileVersion is one kept content of a file.
+type FileVersion struct {
+	ID   string    `json:"id" doc:"The version's id, for read-drive-version"`
+	Size int64     `json:"size" doc:"Size in bytes"`
+	Time time.Time `json:"time" doc:"When this content was saved"`
 }
 
 // Versions lists the kept contents of the file at name, oldest first.
-func (d *Drive) Versions(name string) ([]Version, error) {
+func (d *Drive) Versions(name string) ([]FileVersion, error) {
 	es, err := os.ReadDir(filepath.Join(d.versions, filepath.FromSlash(clean(name))))
 	if errors.Is(err, fs.ErrNotExist) {
-		return []Version{}, nil
+		return []FileVersion{}, nil
 	}
-	out := []Version{}
+	out := []FileVersion{}
 	for _, e := range es {
 		ns, perr := strconv.ParseInt(e.Name(), 10, 64)
 		fi, ierr := e.Info()
 		if perr != nil || ierr != nil || fi.IsDir() {
 			continue
 		}
-		out = append(out, Version{ID: e.Name(), Size: fi.Size(), Time: time.Unix(0, ns).UTC()})
+		out = append(out, FileVersion{ID: e.Name(), Size: fi.Size(), Time: time.Unix(0, ns).UTC()})
 	}
 	return out, err
 }
