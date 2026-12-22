@@ -123,7 +123,8 @@ where it started.
 
 Writing a new message: New message filled in, an address suggestion, an address that is not one,
 a file over the upload limit, sending failed with the message kept, Discard asking first, Drafts
-under Find, and New message on a phone. Errors take the `status.error` tokens.
+under Find, and New message on a phone. Errors take the `status.error` tokens. The approved sidebar
+now puts Drafts under Piles (see [The sidebar](#the-sidebar)).
 
 ![Mail row 5. Writing a new message](images/design/row-05-writing-a-new-message.png)
 
