@@ -16,6 +16,7 @@ lint:
 
 # The race detector needs cgo; only the test run uses it, the release build stays CGO_ENABLED=0.
 test:
+	@command -v "$$(go env CC)" >/dev/null || { echo "make test runs go test -race, which needs cgo and a C compiler (gcc or clang)"; exit 1; }
 	CGO_ENABLED=1 go test -race ./...
 
 # Fluyo names its streams itself; the script holds the list of names it does not use.

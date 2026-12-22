@@ -3,6 +3,8 @@
 `fluyo` is one Go binary. Build it with `go build ./cmd/fluyo` (or `make build`, the release
 build; see [Releases](release.md)); run the checks with `make check`
 (go vet, golangci-lint with `.golangci.yml`, go test with the race detector).
+`make check` needs a C compiler (gcc or clang; the Xcode Command Line Tools on macOS), because the
+race detector needs cgo; `make build` does not.
 
 ## Commands
 
