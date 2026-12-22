@@ -6,7 +6,10 @@
 
   // Drive canvas row 1, Preview and A Word file; row 7, a locked file: the file beside the list, with
   // what it is, where it is and Download. An Office file opens in its desktop program over WebDAV.
-  let { item, path, where, who, onclose }: { item: Item; path: string; where: string; who: (account: string) => string; onclose: () => void } = $props();
+  // Versions turns the panel to the file's versions (row 2).
+  let { item, path, where, who, onclose, onversions }: {
+    item: Item; path: string; where: string; who: (account: string) => string; onclose: () => void; onversions: () => void;
+  } = $props();
 
   const kind = $derived(previewOf(item.name));
   const app = $derived(office(item.name));
@@ -73,6 +76,7 @@
   </dl>
   <div class="acts">
     <a href={dav(path)} download={baseName(path)} class="btn btn-s press focus"><Icon name="download" />Download</a>
+    <button type="button" class="btn btn-s press focus" onclick={onversions} data-testid="open-versions"><Icon name="clock" />Versions</button>
   </div>
 </aside>
 

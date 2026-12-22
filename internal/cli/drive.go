@@ -107,7 +107,7 @@ func (a *app) driveVersions(ctx context.Context, c *mailCmd) error {
 	}
 	tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
 	for _, v := range items {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\n", v.ID, v.Time.Local().Format("2006-01-02 15:04:05"), v.Size)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%s\n", v.ID, v.Time.Local().Format("2006-01-02 15:04:05"), v.Size, v.By)
 	}
 	return tw.Flush()
 }

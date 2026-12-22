@@ -197,3 +197,53 @@ test("Admin, Drive: top-level folders with their groups and links, a leaver's fo
   await page.getByRole("alertdialog").getByRole("button", { name: "Break the lock" }).click();
   await expect(lk.getByText("No file is locked now.")).toBeVisible();
 });
+
+test("Admin, Drive: how long versions stay; a shorter rule asks first, since it removes versions at once", async ({ page }) => {
+  let rule = { days: 365, max: 100 };
+  const puts: unknown[] = [];
+  let refuse = false;
+  await stub(page, true);
+  await page.route("**/api/v1/admin/drive/folders", (r) => json(r, { items: [] }));
+  await page.route("**/api/v1/admin/drive/locks", (r) => json(r, { items: [] }));
+  await page.route("**/api/v1/admin/drive/people", (r) => json(r, { items: [] }));
+  await page.route("**/api/v1/admin/drive/retention", (r) => {
+    if (r.request().method() === "PUT") {
+      if (refuse) return json(r, { detail: "the drive is not reachable" }, 503);
+      rule = r.request().postDataJSON();
+      puts.push(rule);
+    }
+    return json(r, rule);
+  });
+  await page.goto("/admin#adm-drive");
+  const sec = page.getByTestId("admin-versions");
+  await expect(sec.getByRole("heading", { name: "Versions" })).toBeVisible();
+  const days = sec.getByTestId("keep-days"), max = sec.getByTestId("keep-max");
+  await expect(days).toHaveValue("365");
+  await expect(days.locator("option")).toHaveText(["90 days", "1 year", "3 years", "10 years"]);
+  await expect(max).toHaveValue("100");
+
+  // Longer keeps everything: saved at once.
+  await days.selectOption("1095");
+  await expect(page.getByRole("status").filter({ hasText: "Versions now stay" })).toHaveText(/^Versions now stay for 3 years, at most 100 for each file\.\s*$/);
+  expect(puts).toEqual([{ days: 1095, max: 100 }]);
+
+  // Fewer per file removes versions: it asks, and Keep the rule leaves it as it was.
+  await max.selectOption("50");
+  const dlg = page.getByRole("alertdialog");
+  await expect(dlg.getByRole("heading")).toHaveText("Keep at most 50 for each file?");
+  await expect(dlg).toContainText("Versions beyond the newest 50 of a file go now, for good, in every file of the drive. The newest version of each file stays.");
+  await dlg.getByRole("button", { name: "Keep the rule" }).click();
+  await expect(max).toHaveValue("100");
+  expect(puts).toHaveLength(1);
+  await max.selectOption("50");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Change the rule" }).click();
+  await expect(max).toHaveValue("50");
+  expect(puts).toEqual([{ days: 1095, max: 100 }, { days: 1095, max: 50 }]);
+
+  // A refused save says so, and the field goes back to the rule in force.
+  refuse = true;
+  await days.selectOption("3650");
+  await expect(sec.getByRole("alert")).toContainText("Not saved.");
+  await expect(days).toHaveValue("1095");
+  expect(puts).toHaveLength(2);
+});

@@ -3,6 +3,7 @@
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import DriveMove from "../components/DriveMove.svelte";
   import DrivePreview from "../components/DrivePreview.svelte";
+  import DriveVersions from "../components/DriveVersions.svelte";
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
@@ -14,9 +15,9 @@
   import { andList, firstName, listTime } from "../lib/format";
   import { announce, cursor, go, nav, session } from "../lib/state.svelte";
 
-  // Drive canvas rows 1 and 7: All folders, a folder with its files, upload by button or by dropping,
+  // Drive canvas rows 1, 2 and 7: All folders, a folder with its files, upload by button or by dropping,
   // a new folder and a rename in place, move with who gains and loses access, delete after asking,
-  // the preview beside the list, and the states: a locked file, a conflict copy, a folder closed to
+  // the preview or the versions of a file beside the list, and the states: a locked file, a conflict copy, a folder closed to
   // you, empty and not loaded. Writes go over WebDAV with the session cookie.
   let { path }: { path: string } = $props();
 
@@ -25,6 +26,7 @@
   let error = $state<ApiError | null>(null);
   let picked = $state<string[]>([]);
   let preview = $state("");
+  let panel = $state<"preview" | "versions">("preview");
   let editing = $state<{ kind: "new" | "rename"; name: string; value: string } | null>(null);
   let editError = $state("");
   let dialog = $state<"move" | "delete" | null>(null);
@@ -50,7 +52,7 @@
   $effect(() => {
     void path;
     untrack(() => {
-      [picked, preview, editing, dialog, fresh] = [[], "", null, null, []];
+      [picked, preview, panel, editing, dialog, fresh] = [[], "", "preview", null, null, []];
       void load();
     });
     return () => ctl?.abort();
@@ -121,7 +123,11 @@
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
     if (it.dir) go(href(join(path, it.name)));
-    else preview = preview === it.name ? "" : it.name;
+    else if (preview === it.name && panel === "versions") panel = "preview";
+    else [preview, panel] = [preview === it.name ? "" : it.name, "preview"];
+  }
+  function showVersions(name: string) {
+    [preview, panel] = [name, "versions"];
   }
 
   // The list draws only the rows near the screen once it is long: a folder of 10,000 files scrolls as one list.
@@ -494,8 +500,9 @@
                   <summary class="icon-btn press focus" aria-label={`More for ${it.name}`}><Icon name="more" /></summary>
                   <div role="menu" class="menu card">
                     {#if it.dir}<a role="menuitem" href={href(full)} onclick={(e) => nav(e, href(full))} class="item focus"><Icon name="folder" />Open</a>
-                    {:else}<button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); preview = it.name; }}><Icon name="image" />Preview</button>
-                      <a role="menuitem" href={dav(full)} download={it.name} class="item focus"><Icon name="download" />Download</a>{/if}
+                    {:else}<button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); [preview, panel] = [it.name, "preview"]; }}><Icon name="image" />Preview</button>
+                      <a role="menuitem" href={dav(full)} download={it.name} class="item focus"><Icon name="download" />Download</a>
+                      <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); showVersions(it.name); }}><Icon name="clock" />Versions</button>{/if}
                     {#if canWrite}
                       <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); void startRename(it.name); }}><Icon name="write" />Rename</button>
                       <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); ask("move", [it.name]); }}><Icon name="move" />Move</button>
@@ -516,8 +523,10 @@
             </div>
           {/if}
         </section>
-        {#if panelItem}
-          <DrivePreview item={panelItem} path={join(path, panelItem.name)} where={where(path)} who={firstName} onclose={() => (preview = "")} />
+        {#if panelItem && panel === "versions"}
+          <DriveVersions item={panelItem} path={join(path, panelItem.name)} folder={title} {canWrite} onclose={() => (preview = "")} onrestored={() => load(true)} />
+        {:else if panelItem}
+          <DrivePreview item={panelItem} path={join(path, panelItem.name)} where={where(path)} who={firstName} onclose={() => (preview = "")} onversions={() => (panel = "versions")} />
         {/if}
       </div>
     {/if}

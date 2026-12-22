@@ -1,14 +1,14 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { ApiError } from "../lib/api";
-  import { drive, groupName, href, People, type FileLock, type GroupLink, type Handed, type TopFolder } from "../lib/drive";
+  import { drive, groupName, href, keepFor, People, type FileLock, type GroupLink, type Handed, type Retention, type TopFolder } from "../lib/drive";
   import { announce, nav, session } from "../lib/state.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Icon from "./Icon.svelte";
 
   // Drive canvas row 5, the drive on the Admin page: the top-level folders and the group that opens
-  // each, whether links outside are allowed from it, the folders of people who left, and the locks,
-  // with Break the lock for one that is stuck.
+  // each, whether links outside are allowed from it, the folders of people who left, how long versions
+  // stay, and the locks, with Break the lock for one that is stuck.
   let folders = $state<TopFolder[] | null>(null);
   let locks = $state<FileLock[]>([]);
   let leavers = $state<Handed[]>([]);
@@ -20,6 +20,7 @@
     drive.folders().then((f) => (folders = f), (e: ApiError) => (e.status === 501 ? (off = true) : (error = e)));
     drive.locks().then((l) => (locks = l), () => {});
     drive.leavers().then((l) => (leavers = l), () => {});
+    drive.retention().then((r) => (rule = r), () => {});
   }
   $effect(() => untrack(load));
 
@@ -95,6 +96,40 @@
     }
   }
   const me = $derived(session.user.toLowerCase());
+
+  // How long versions stay: a shorter rule removes what it no longer keeps at once, so it asks first.
+  let rule = $state<Retention | null>(null);
+  let stricter = $state<Retention | null>(null);
+  let ruleError = $state("");
+  // Drawn anew when a change is called off, so the fields show the rule in force again.
+  let drawn = $state(0);
+  const withCurrent = (opts: number[], now?: number) => (now && !opts.includes(now) ? [...opts, now].sort((a, b) => a - b) : opts);
+  const dayOpts = $derived(withCurrent([90, 365, 1095, 3650], rule?.days));
+  const maxOpts = $derived(withCurrent([50, 100, 500], rule?.max));
+  function pick(next: Retention) {
+    if (!rule) return;
+    if (next.days < rule.days || next.max < rule.max) stricter = next;
+    else void saveRule(next);
+  }
+  async function saveRule(next: Retention) {
+    stricter = null;
+    ruleError = "";
+    try {
+      rule = await drive.setRetention(next);
+      announce(`Versions now stay for ${keepFor(rule.days)}, at most ${rule.max} for each file.`);
+    } catch (err) {
+      ruleError = (err as ApiError).message;
+      // The refused value stays out of the fields: they show the rule in force.
+      drawn++;
+    }
+  }
+  const stricterText = $derived.by(() => {
+    if (!stricter || !rule) return "";
+    const parts = [];
+    if (stricter.days < rule.days) parts.push(`older than ${keepFor(stricter.days)}`);
+    if (stricter.max < rule.max) parts.push(`beyond the newest ${stricter.max} of a file`);
+    return `Versions ${parts.join(" and ")} go now, for good, in every file of the drive. The newest version of each file stays.`;
+  });
 </script>
 
 <section id="adm-drive" aria-labelledby="adm-drive-h" class="card section" data-testid="admin-drive">
@@ -150,6 +185,27 @@
     {#if handError}<p class="error t-small" role="alert">{handError}</p>{/if}
   </div>
 </section>
+
+{#if rule}
+  <section aria-labelledby="adm-versions-h" class="card section" data-testid="admin-versions">
+    <div class="section-head">
+      <span class="mark" aria-hidden="true"><Icon name="clock" /></span>
+      <span class="section-text"><h2 id="adm-versions-h" class="t-display-s strong">Versions</h2>
+        <span class="muted t-small">Every save keeps a version. Older ones go after the time below; restoring one never removes another.</span></span>
+    </div>
+    {#key drawn}<div class="rule">
+      <label class="field"><span class="label t-small">Keep versions for</span>
+        <select class="input focus" value={rule.days} onchange={(e) => rule && pick({ ...rule, days: Number(e.currentTarget.value) })} data-testid="keep-days">
+          {#each dayOpts as d (d)}<option value={d}>{keepFor(d).replace(/^a /, "1 ")}</option>{/each}
+        </select></label>
+      <label class="field"><span class="label t-small">At most per file</span>
+        <select class="input focus" value={rule.max} onchange={(e) => rule && pick({ ...rule, max: Number(e.currentTarget.value) })} data-testid="keep-max">
+          {#each maxOpts as m (m)}<option value={m}>{m.toLocaleString("en-GB")}</option>{/each}
+        </select></label>
+    </div>{/key}
+    {#if ruleError}<p class="error t-small" role="alert">Not saved. {ruleError}</p>{/if}
+  </section>
+{/if}
 
 <section aria-labelledby="adm-locks-h" class="card section" data-testid="admin-locks">
   <div class="section-head">
@@ -223,6 +279,13 @@
     onconfirm={breakNow} oncancel={() => (breaking = null)} />
 {/if}
 
+{#if stricter}
+  {@const next = stricter}
+  <ConfirmDialog title={next.days < (rule?.days ?? 0) ? `Keep versions for ${keepFor(next.days)}?` : `Keep at most ${next.max} for each file?`} icon="clock"
+    confirm="Change the rule" cancel="Keep the rule" text={stricterText}
+    onconfirm={() => saveRule(next)} oncancel={() => { stricter = null; drawn++; }} />
+{/if}
+
 {#if handing}
   <ConfirmDialog title={`Take over ${leaver.trim()}’s folder?`} icon="folder" confirm="Take it over" cancel="Cancel"
     text="From now on only you open it, under People in your drive, and the person no longer does. Its files and versions stay as they are, and its locks end."
@@ -251,6 +314,7 @@
   .leaver a { text-decoration: none; }
   .row-text { flex: 1 1 var(--step-basis); min-width: 0; display: flex; flex-direction: column; }
   .name { overflow-wrap: anywhere; }
+  .rule { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--step-basis), 100%), 1fr)); gap: var(--space-4) var(--space-8); }
   .take { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
   .take .field { flex: 1 1 var(--header-text-basis); }
   .field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
