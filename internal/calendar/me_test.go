@@ -179,3 +179,57 @@ func TestRespondInSharedCalendar(t *testing.T) {
 		t.Fatalf("Respond = %v; want ErrInvalid, you are not invited to this event", err)
 	}
 }
+
+// TestRespondByDirectory: an invitation to a group's alias, which the session does not show,
+// names the group, because the directory gives the alias to the group; an invitation to the user's
+// old address after a rename, which the directory gives nobody, gets the plain error.
+func TestRespondByDirectory(t *testing.T) {
+	for _, tc := range []struct{ to, want string }{
+		{"team.sales@x.test", "team.sales@x.test, a group you are in"},
+		{"ann@x.test", ": you are not invited to this event"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/.well-known/jmap" {
+				_, _ = io.WriteString(w, `{"apiUrl":"`+"http://"+r.Host+`/api","primaryAccounts":{"urn:ietf:params:jmap:calendars":"a"},`+
+					`"accounts":{"a":{"name":"zoe@x.test","isPersonal":true,"accountCapabilities":{"urn:ietf:params:jmap:calendars":{}}},`+
+					`"g":{"name":"team@x.test","accountCapabilities":{"urn:ietf:params:jmap:calendars":{}}}}}`)
+				return
+			}
+			var req struct{ MethodCalls [][3]json.RawMessage }
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			var out []any
+			for _, c := range req.MethodCalls {
+				var name, id string
+				var args struct{ Filter struct{ Email string } }
+				_ = json.Unmarshal(c[0], &name)
+				_ = json.Unmarshal(c[1], &args)
+				_ = json.Unmarshal(c[2], &id)
+				switch name {
+				case "CalendarEvent/get":
+					out = append(out, []any{name, json.RawMessage(`{"list":[{"id":"e1","title":"Standup","participants":{` +
+						`"o":{"calendarAddress":"mailto:boss@y.test","roles":{"owner":true}},` +
+						`"t":{"calendarAddress":"mailto:` + tc.to + `","roles":{"attendee":true}}}}]}`), id})
+				case "ParticipantIdentity/get":
+					out = append(out, []any{name, json.RawMessage(`{"list":[{"id":"0","calendarAddress":"mailto:ann@x.test","isDefault":true},` +
+						`{"id":"1","calendarAddress":"mailto:team.sales@x.test","isDefault":false}]}`), id})
+				case "Principal/query":
+					ids := []string{}
+					if strings.HasPrefix(args.Filter.Email, "team") {
+						ids = []string{"g"}
+					}
+					out = append(out, []any{name, map[string]any{"ids": ids}, id})
+				case "ParticipantIdentity/set":
+					out = append(out, []any{name, map[string]any{"created": map[string]any{"own": map[string]string{"id": "2"}}}, id})
+				default:
+					t.Errorf("unexpected method %s", name)
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"methodResponses": out})
+		}))
+		_, err := New(&jmap.Client{HTTP: srv.Client(), Server: srv.URL, Token: "t"}).Respond(context.Background(), "e1", "accepted")
+		srv.Close()
+		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("Respond to an invitation for %s = %v; want ErrInvalid with %q", tc.to, err, tc.want)
+		}
+	}
+}

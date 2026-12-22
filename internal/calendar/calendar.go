@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -40,10 +41,10 @@ const DefaultTimeZone = "Europe/Amsterdam"
 
 // Calendar is one user's calendars and contacts.
 type Calendar struct {
-	c   *jmap.Client
-	me  []string // the user's own calendar addresses, lower case; the first is the default
-	ids []string // every calendar address Stalwart lists for the user, groups' included
-	org Org      // the organisation's groups, whose accounts the lists leave out (Hiding)
+	c      *jmap.Client
+	me     []string        // the user's own calendar addresses, lower case; the first is the default
+	others map[string]bool // calendar addresses of the user's that the directory gives another principal: a group's
+	org    Org             // the organisation's groups, whose accounts the lists leave out (Hiding)
 }
 
 // New wraps a JMAP client bound to one user's access token.
@@ -248,14 +249,12 @@ func (c *Calendar) Me(ctx context.Context) ([]string, error) {
 			primaryID = p.ID
 		}
 	}
-	own, err := c.c.OwnAddresses(ctx, addrs)
+	own, others, err := c.c.OwnAddresses(ctx, addrs)
 	if err != nil {
 		return nil, err
 	}
 	if def != primary {
-		if err := c.refreshIdentity(ctx, primary, primaryID); err != nil {
-			return nil, err
-		}
+		c.refreshIdentity(ctx, primary, primaryID)
 	}
 	me := []string{primary}
 	for _, a := range addrs {
@@ -263,24 +262,24 @@ func (c *Calendar) Me(ctx context.Context) ([]string, error) {
 			me = append(me, a)
 		}
 	}
-	c.ids, c.me = addrs, me
+	c.others, c.me = others, me
 	return me, nil
 }
 
 // refreshIdentity makes the account's own address the default calendar address: the one with id,
-// or a new one when id is empty. A token that may not change calendar addresses, such as a
-// booking key, leaves them as they are; Stalwart reports a refused change per item, which leaves
-// them as they are too.
-func (c *Calendar) refreshIdentity(ctx context.Context, addr, id string) error {
+// or a new one when id is empty. A token that may not change calendar addresses, such as a booking
+// key, leaves them as they are; any other failure is logged, and the next Me tries again. Two first
+// calls at the same time after a rename can both create the address, which leaves Stalwart a
+// duplicate calendar address; it organises and receives the same.
+func (c *Calendar) refreshIdentity(ctx context.Context, addr, id string) {
 	set := map[string]any{"accountId": c.c.AccountID(), "onSuccessSetIsDefault": id}
 	if id == "" {
 		set["create"] = map[string]any{"own": map[string]any{"calendarAddress": "mailto:" + addr}}
 		set["onSuccessSetIsDefault"] = "#own"
 	}
-	if _, err := c.call(ctx, jmap.Invocation{"ParticipantIdentity/set", set, "0"}); err != nil && !errors.Is(err, ErrForbidden) {
-		return err
+	if _, err := c.set(ctx, "ParticipantIdentity/set", "calendar address", set); err != nil && !errors.Is(err, ErrForbidden) {
+		slog.Warn("calendar: making the own address the default calendar address", "err", err)
 	}
-	return nil
 }
 
 // calAccounts lists the session's accounts with calendars: the user's own first. The everyone
@@ -794,28 +793,23 @@ func unanswered(e jsEvent, me []string) bool {
 
 // notInvited says why the user cannot answer e, which acct holds: when the invitation went to a
 // group the user is in, it names the group, because a group's invitation is the group's to answer.
-// A group's address is a calendar address Stalwart lists for the user that is not their own (Me),
-// or the name of another account in the session. The organizer and the account that holds the
-// event are left out: a colleague who shares a calendar is another account in the session too,
-// and no group.
+// A group's address is a calendar address of the user's that the directory gives another principal
+// (Me), or the name of another account in the session; an address that is nobody's, such as the
+// user's old address after a rename, gets the plain error. The organizer and the account that
+// holds the event are left out: a colleague who shares a calendar is another account in the
+// session too, and no group.
 func (c *Calendar) notInvited(ctx context.Context, acct string, e jsEvent) error {
 	accounts, err := c.c.Accounts(ctx)
 	if err != nil {
 		return err
 	}
-	me, err := c.Me(ctx)
-	if err != nil {
+	if _, err := c.Me(ctx); err != nil {
 		return err
 	}
-	groups := map[string]bool{}
+	groups := maps.Clone(c.others)
 	for id, a := range accounts {
 		if id != c.c.AccountID() {
 			groups[strings.ToLower(a.Name)] = true
-		}
-	}
-	for _, a := range c.ids {
-		if !slices.Contains(me, a) {
-			groups[a] = true
 		}
 	}
 	holder := strings.ToLower(accounts[acct].Name)

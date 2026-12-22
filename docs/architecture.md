@@ -298,12 +298,15 @@ goes out. Every surface (API, CLI, MCP, web) goes through the same `mail` functi
 address of the group: its primary address, its aliases and its names on the domain's other names.
 The session shows only the group's primary address, as an account of its own, and `Principal/get`
 gives only a principal's primary address. Fluyo therefore asks `Principal/query` by address for
-each identity and calendar address, all in one request: Stalwart resolves aliases and other domain
-names, and an address is the person's own when the answer is their own account alone
-(`jmap.Client.OwnAddresses`). A reply to everyone and the people to suggest leave only those out,
-so a group and its aliases stay recipients; the calendar's own addresses decide who organises and
-who is invited. An invitation that went to a group is the group's to answer, and answering it
-names the group. A key that may not query the directory, such as the booking key, falls back to
+each identity and calendar address, 16 queries per request (Stalwart's `maxCallsInRequest`):
+Stalwart resolves aliases and other domain names, and an address is the person's own when the
+answer is their own account alone (`jmap.Client.OwnAddresses`). A reply to everyone and the people
+to suggest leave only those out, so a group and its aliases stay recipients; the calendar's own
+addresses decide who organises and who is invited. Sending, drafts and the signature match the
+account's own address directly and ask the directory nothing. An invitation that went to an
+address the directory gives another principal, a group, is the group's to answer, and answering
+it names the group; an address that is nobody's, such as the person's old address after a rename,
+gets the plain "not invited". A key that may not query the directory, such as the booking key, falls back to
 the session: an address is the person's own unless another account in the session is named by it.
 A booking key only organises one event from the host's own address, which the fallback leaves
 exact.
@@ -315,7 +318,9 @@ still the old one, the new one is missing, and Stalwart sends no invitation for 
 from the old address (`TestOwnAddressesContract`). Fluyo organises from the account's own address,
 as it sends from it, and whenever the stored default is another address, it makes the own address
 the default with the person's token (`ParticipantIdentity/set`, creating it when missing), on the
-first calendar call after the rename. The booking key may not change them: a booking made with it
+first calendar call after the rename. A refused change other than the booking key's is logged and
+tried again on the next call; two first calls at the same moment can leave a duplicate address,
+which organises and receives the same. The booking key may not change them: a booking made with it
 before the host's next calendar call is still organised from the new address and reaches the guest.
 
 Files go up first with `upload-attachment` (the raw file as the request body) and are sent by the

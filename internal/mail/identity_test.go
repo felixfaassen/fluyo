@@ -38,6 +38,9 @@ func TestOwnIdentity(t *testing.T) {
 	if got := fmt.Sprint(f.sent[1]["from"]); got != "[map[email:Noor@example.nl name:Noor]]" {
 		t.Errorf("draft from %v, want Noor@example.nl", got)
 	}
+	if slices.Contains(f.calls, "Principal/query") {
+		t.Errorf("sending and saving a draft asked the directory: %v; the own address needs no query", f.calls)
+	}
 	if me, err := m.Me(ctx); err != nil || me != (jmap.Address{Name: "Noor", Email: "Noor@example.nl"}) {
 		t.Errorf("Me = %+v, %v; want Noor@example.nl", me, err)
 	}
