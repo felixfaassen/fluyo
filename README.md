@@ -74,7 +74,8 @@ What works today:
 ## Try it
 
 Requires Rancher Desktop with Kubernetes, `kubectl`, `jq` and `openssl`; building from source
-also needs Go, Node and `docker`.
+also needs Go, Node and `docker`, and running the checks (`make check`) a C compiler for the race
+detector (see [The fluyo CLI](docs/cli.md)).
 
 1. **Get `fluyo`:** download a release binary (see [Releases](docs/release.md)), or build this
    checkout with `make build`, then `make image` for its API image.
