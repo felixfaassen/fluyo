@@ -185,7 +185,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 		c.Web.Register(mux, c.isAdmin, c.signedIn)
 	}
 	if c.Drive != nil {
-		mux.Handle("/dav/drive/", c.Drive)
+		mux.Handle("/dav/drive/", c.dav())
 	}
 	mux.HandleFunc("GET "+logoPath, c.serveLogo)
 	mux.HandleFunc("GET "+picturePath+"{id}", c.serveLogo)

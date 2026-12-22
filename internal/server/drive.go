@@ -1,11 +1,16 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"path"
+	"slices"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -35,6 +40,18 @@ func driveErr(ctx context.Context, err error) error {
 	return apiErr(ctx, err)
 }
 
+// uploadClient is the client the write that finishes an upload is audited as, as the auditor names
+// the operation's own entry.
+func uploadClient(ctx context.Context, header string) string {
+	switch {
+	case ctx.Value(cookieKey{}) != nil:
+		return "web"
+	case slices.Contains(clients, header):
+		return header
+	}
+	return "api"
+}
+
 var errDriveOff = huma.Error501NotImplemented("the drive is off on this instance: fluyo serve runs without --drive-dir")
 
 // person is the drive as the caller sees it.
@@ -51,9 +68,19 @@ type DrivePath struct {
 	Path string `query:"path" maxLength:"4096" default:"/" doc:"A path in the drive, from its root: /Clients/Acme/offer.docx. / is the root, which lists the top-level folders you may open and People"`
 }
 
+// DriveUpload names an upload in parts; exported because huma reads only exported embeds.
+type DriveUpload struct {
+	Path string `query:"path" minLength:"1" maxLength:"4096" doc:"Where the file goes: /Clients/Acme/offer.docx"`
+	Size int64  `query:"size" minimum:"0" maximum:"1099511627776" doc:"The whole file's size in bytes"`
+	ID   string `query:"id" maxLength:"64" pattern:"^[A-Za-z0-9._-]*$" doc:"The client's id for this file, such as its last-modified time: another file by the same name and size then starts afresh instead of carrying on from this one's bytes"`
+}
+
+func (u DriveUpload) upload() drive.Upload { return drive.Upload{Path: u.Path, Size: u.Size, ID: u.ID} }
+
 type driveEntries struct {
 	Body struct {
-		Items []drive.Item `json:"items" doc:"By name"`
+		Items  []drive.Item       `json:"items" doc:"By name"`
+		Access drive.FolderAccess `json:"access" doc:"What you may do in this folder, and the groups that open it"`
 	}
 }
 
@@ -76,8 +103,81 @@ func registerDrive(api huma.API, c Config) {
 		if err != nil {
 			return nil, driveErr(ctx, err)
 		}
+		access, err := p.Access(in.Path)
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
 		out := &driveEntries{}
-		out.Body.Items = items
+		out.Body.Items, out.Body.Access = items, access
+		return out, nil
+	})
+
+	type uploadState struct {
+		Body struct {
+			Received int64      `json:"received" doc:"Bytes that have arrived; the next part starts here"`
+			Done     *drive.Put `json:"done,omitempty" doc:"Set once the last part is in and the file is in place"`
+		}
+	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-drive-upload", Method: http.MethodGet, Path: drivePrefix + "/upload",
+		Summary: "How far an upload to the drive is", Tags: []string{"Drive"},
+		Description: "The bytes of an upload in parts (put-drive-upload) that have arrived, so a client whose connection dropped " +
+			"carries on from there. An upload nobody adds to for a day is dropped. For ten minutes after an upload finished, done " +
+			"says where the file landed, for a client whose answer to the last part got lost.",
+	}, func(ctx context.Context, in *DriveUpload) (*uploadState, error) {
+		target(ctx, in.Path)
+		p, err := c.person(ctx)
+		if err != nil {
+			return nil, err
+		}
+		n, done, err := p.Received(in.upload())
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		out := &uploadState{}
+		out.Body.Received, out.Body.Done = n, done
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "put-drive-upload", Method: http.MethodPut, Path: drivePrefix + "/upload",
+		Summary: "Upload a file to the drive in parts", Tags: []string{"Drive"},
+		MaxBodyBytes: drive.MaxPart + 1,
+		Description: "Sends the bytes from offset on, at most 8 MiB per part; a file of any size goes in parts, one after the other " +
+			"(an empty file has none: put it with a WebDAV PUT). " +
+			"A part that does not start where the upload stands answers 409; ask get-drive-upload where it stands. Once every byte " +
+			"is in and the file did not go in place (a server error), send the last part again: it may start earlier. When the last " +
+			"byte is in, the file goes in place as a WebDAV PUT does: a file by that name gets a new version, and when someone has " +
+			"it open (a lock) the file lands beside it as a conflict copy, which the answer names.",
+	}, func(ctx context.Context, in *struct {
+		DriveUpload
+		Offset  int64  `query:"offset" minimum:"0" doc:"Where this part starts in the file"`
+		Client  string `header:"Fluyo-Client" doc:"cli, mcp, web or api, as on every operation; the write that puts the file in place is audited under it too"`
+		RawBody []byte `contentType:"application/octet-stream"`
+	}) (*uploadState, error) {
+		target(ctx, in.Path)
+		p, err := c.person(ctx)
+		if err != nil {
+			return nil, err
+		}
+		n, err := p.Part(in.upload(), in.Offset, bytes.NewReader(in.RawBody))
+		if errors.Is(err, drive.ErrOffset) {
+			return nil, huma.Error409Conflict(fmt.Sprintf("the upload stands at %d bytes, not %d", n, in.Offset))
+		}
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		out := &uploadState{}
+		out.Body.Received = n
+		if n < in.Size {
+			return out, nil
+		}
+		put, err := p.Finish(drive.WithClient(ctx, uploadClient(ctx, in.Client)), "Bearer "+ctx.Value(tokenKey{}).(string), in.upload())
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		out.Body.Done = &put
 		return out, nil
 	})
 
@@ -240,6 +340,7 @@ func registerDrive(api huma.API, c Config) {
 		FolderName
 		Body struct {
 			Groups []drive.GroupLink `json:"groups" maxItems:"50" doc:"The groups that open the folder; empty leaves it to no one but keeps it"`
+			Links  *bool             `json:"links,omitempty" doc:"Whether links outside the organisation are allowed from the folder; left out keeps the folder's setting (not allowed for a new folder)"`
 		}
 	}) (*struct{ Body drive.TopFolder }, error) {
 		if err := admin(ctx); err != nil {
@@ -258,8 +359,19 @@ func registerDrive(api huma.API, c Config) {
 		if _, err := c.Drive.PutFolder(f); err != nil {
 			return nil, driveErr(ctx, err)
 		}
-		if f.Groups == nil {
-			f.Groups = []drive.GroupLink{}
+		if in.Body.Links != nil {
+			if err := c.Drive.SetLinks(f.Name, *in.Body.Links); err != nil {
+				return nil, driveErr(ctx, err)
+			}
+		}
+		all, err := c.Drive.Folders()
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		for _, x := range all {
+			if x.Name == f.Name {
+				f = x
+			}
 		}
 		return &struct{ Body drive.TopFolder }{f}, nil
 	})
@@ -368,6 +480,31 @@ func registerDrive(api huma.API, c Config) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "list-drive-handed-over", Method: http.MethodGet, Path: adminPrefix + "/drive/people",
+		Summary: "The folders of people who left (admins only)", Tags: []string{"Admin"},
+		Description: "The folders under People that passed to an admin with hand-over-drive-folder, by name, with who owns each now.",
+	}, func(ctx context.Context, _ *struct{}) (*struct {
+		Body struct {
+			Items []drive.Handed `json:"items" doc:"By folder name"`
+		}
+	}, error) {
+		if err := admin(ctx); err != nil {
+			return nil, err
+		}
+		hs, err := c.Drive.HandedOver()
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		out := &struct {
+			Body struct {
+				Items []drive.Handed `json:"items" doc:"By folder name"`
+			}
+		}{}
+		out.Body.Items = hs
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "hand-over-drive-folder", Method: http.MethodPost, Path: adminPrefix + "/drive/people/{name}/hand-over",
 		Summary: "Take over the own folder of a person who left (admins only)", Tags: []string{"Admin"},
 		Description: "The folder People/<name> passes to you, renamed to `<name> (left <date>)`: from then on only you open it, " +
@@ -395,5 +532,35 @@ func registerDrive(api huma.API, c Config) {
 		}{}
 		out.Body.Folder = folder
 		return out, nil
+	})
+}
+
+// dav serves the drive over WebDAV. A request with an Authorization header goes as it is; the web
+// app's requests carry the session cookie instead, which stands for the person's token. A write with
+// the cookie must send Fluyo-Client: web, the CSRF guard of the API. What the drive serves to the
+// browser never runs as the web app: a file opens sandboxed (an HTML file runs no script and reaches
+// no cookie) and is never sniffed into another type. A PDF is the one type left unsandboxed, since
+// browsers show no PDF in a sandbox; nosniff keeps any other file from passing as one.
+func (c Config) dav() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if !strings.EqualFold(path.Ext(r.URL.Path), ".pdf") {
+			w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
+		}
+		if r.Header.Get("Authorization") == "" && c.Web != nil {
+			if tok, _, ok := c.Web.token(r); ok {
+				switch r.Method {
+				case http.MethodGet, http.MethodHead, http.MethodOptions, "PROPFIND":
+				default:
+					if r.Header.Get(HeaderClient) != "web" {
+						http.Error(w, HeaderClient+": web is required with the session cookie", http.StatusForbidden)
+						return
+					}
+				}
+				r = r.Clone(drive.WithClient(r.Context(), "web"))
+				r.Header.Set("Authorization", "Bearer "+tok)
+			}
+		}
+		c.Drive.ServeHTTP(w, r)
 	})
 }

@@ -104,7 +104,7 @@ func Open(c Config) (*Drive, error) {
 	}
 	d.db, d.index = db, index{db}
 	err = db.Update(func(tx *bolt.Tx) error {
-		for _, b := range [][]byte{foldersBucket, ownersBucket, settingsBucket} {
+		for _, b := range [][]byte{foldersBucket, ownersBucket, linksBucket, settingsBucket} {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
 				return err
 			}
@@ -209,7 +209,7 @@ func (d *Drive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 	h.ServeHTTP(sw, r.WithContext(ctx))
 	if write {
-		d.audit(audit.Entry{Actor: s.User, Client: "webdav", Operation: op, Targets: targets, Status: sw.status, RequestID: rid})
+		d.audit(audit.Entry{Actor: s.User, Client: clientOf(r.Context()), Operation: op, Targets: targets, Status: sw.status, RequestID: rid})
 	}
 }
 

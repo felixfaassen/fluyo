@@ -37,23 +37,23 @@ async function stub(page: Page) {
   await page.route("**/api/v1/mail/messages/**", (r) => (r.request().method() === "GET" ? json(r, full) : r.fulfill({ status: 204 })));
 }
 
-test("Files: filter to PDFs, search a name with /, ↵ opens the conversation, a file downloads", async ({ page }) => {
+test("Attachments: filter to PDFs, search a name with /, ↵ opens the conversation, a file downloads", async ({ page }) => {
   await stub(page);
   await page.goto("/");
-  await page.getByRole("navigation", { name: "Mail" }).getByRole("link", { name: "Files" }).click();
-  await expect(page).toHaveURL(/\/files$/);
+  await page.getByRole("navigation", { name: "Mail" }).getByRole("link", { name: "Attachments" }).click();
+  await expect(page).toHaveURL(/\/attachments$/);
   await expect(page.getByTestId("file-row")).toHaveCount(3);
 
   await page.getByRole("button", { name: "PDFs" }).click();
-  await expect(page).toHaveURL(/\/files\?kind=pdf$/);
+  await expect(page).toHaveURL(/\/attachments\?kind=pdf$/);
   await expect(page.getByRole("heading", { name: "PDFs, newest first" })).toBeVisible();
   await expect(page.getByTestId("file-row")).toHaveCount(2);
 
   await page.locator("main").click({ position: { x: 1, y: 1 } });
   await page.keyboard.press("/");
-  await expect(page.getByRole("searchbox", { name: "Search files" })).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "Search attachments" })).toBeFocused();
   await page.keyboard.type("freight");
-  await expect(page).toHaveURL(/\/files\?q=freight&kind=pdf$/);
+  await expect(page).toHaveURL(/\/attachments\?q=freight&kind=pdf$/);
   const rows = page.getByTestId("file-row");
   await expect(rows).toHaveCount(1);
   await expect(rows.first().locator("mark")).toHaveText("freight");
@@ -62,7 +62,7 @@ test("Files: filter to PDFs, search a name with /, ↵ opens the conversation, a
   await rows.first().getByRole("link", { name: "Download freight-report-v3.pdf" }).click();
   expect((await download).suggestedFilename()).toBe("freight-report-v3.pdf");
 
-  await page.getByRole("searchbox", { name: "Search files" }).focus();
+  await page.getByRole("searchbox", { name: "Search attachments" }).focus();
   await page.keyboard.press("ArrowDown");
   await expect(rows.first().getByRole("link", { name: "freight-report-v3.pdf", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -77,29 +77,36 @@ test("Files: filter to PDFs, search a name with /, ↵ opens the conversation, a
   expect((await again).suggestedFilename()).toBe("freight-report-v3.pdf");
 });
 
-test("Files: a rare type looks further through older mail until it finds one; j walks the files", async ({ page }) => {
+test("Attachments: a rare type looks further through older mail until it finds one; j walks the files", async ({ page }) => {
   await stub(page);
-  await page.goto("/files?kind=sheet");
+  await page.goto("/attachments?kind=sheet");
   await expect(page.getByTestId("file-row")).toHaveCount(1);
   await expect(page.getByTestId("file-row")).toContainText("travel-costs.xlsx");
 
-  await page.goto("/files");
+  await page.goto("/attachments");
   await expect(page.getByTestId("file-row")).toHaveCount(3);
   await page.locator("main").click({ position: { x: 1, y: 1 } });
   await page.keyboard.press("j"); // the first file is selected on arrival
   await expect(page.getByTestId("selection-said")).toHaveText("freight-report-v3.pdf, from Lotte Smeets, 2 of 3");
 });
 
-test("Files: a search without a match says so and clears", async ({ page }) => {
+test("Attachments: the old /files address lands on Attachments", async ({ page }) => {
   await stub(page);
-  await page.goto("/files?q=kwartaalcijfers");
+  await page.goto("/files?kind=pdf");
+  await expect(page).toHaveURL(/\/attachments\?kind=pdf$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Attachments" })).toBeVisible();
+});
+
+test("Attachments: a search without a match says so and clears", async ({ page }) => {
+  await stub(page);
+  await page.goto("/attachments?q=kwartaalcijfers");
   await expect(page.getByRole("heading", { name: "No files match “kwartaalcijfers”" })).toBeVisible();
   await page.getByRole("link", { name: "Clear the search" }).click();
-  await expect(page).toHaveURL(/\/files$/);
+  await expect(page).toHaveURL(/\/attachments$/);
   await expect(page.getByTestId("file-row")).toHaveCount(3);
 });
 
-test("Files: an older page that fails says so, and Try again loads it", async ({ page }) => {
+test("Attachments: an older page that fails says so, and Try again loads it", async ({ page }) => {
   await stub(page);
   let refused = 0; // latest() retries a 429 once by itself, so page 2 fails twice
   await page.route("**/api/v1/mail/files?*", (r) => {
@@ -107,7 +114,7 @@ test("Files: an older page that fails says so, and Try again loads it", async ({
     if (refused++ < 2) return r.fulfill({ status: 429, headers: { "Retry-After": "1" }, contentType: "application/problem+json", body: JSON.stringify({ detail: "slow down" }) });
     return json(r, { files: [file(4, "zone-map-2027.jpg", "image", "Marloes Visser", "Zones")] });
   });
-  await page.goto("/files");
+  await page.goto("/attachments");
   await expect(page.getByTestId("file-row")).toHaveCount(3);
   await expect(page.getByText("Older files did not load.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();

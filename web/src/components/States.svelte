@@ -9,8 +9,9 @@
   import { go } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
 
-  let { title, text, art = "calm", error, onretry, action, href }: {
-    title: string; text: string; art?: Art; error?: ApiError | null; onretry?: () => void; action?: string; href?: string;
+  // action is a link with href, or a button with onaction.
+  let { title, text, art = "calm", error, onretry, action, href, onaction }: {
+    title: string; text: string; art?: Art; error?: ApiError | null; onretry?: () => void; action?: string; href?: string; onaction?: () => void;
   } = $props();
 
   let copied = $state(false);
@@ -51,7 +52,8 @@
   <p class="muted text">{text}</p>
   <div class="actions">
     {#if error && onretry}<button type="button" class="btn btn-primary btn-l press focus" onclick={onretry}>Try again</button>{/if}
-    {#if action && href}<a {href} onclick={follow} class="btn btn-l press focus {error ? 'btn-ghost' : ''}">{action}</a>{/if}
+    {#if action && href}<a {href} onclick={follow} class="btn btn-l press focus {error ? 'btn-ghost' : ''}">{action}</a>
+    {:else if action && onaction}<button type="button" onclick={onaction} class="btn btn-primary btn-l press focus">{action}</button>{/if}
   </div>
   {#if error?.requestId}
     <p class="t-small muted rid">

@@ -94,7 +94,8 @@ on the local instance): files, versions and the index database in `DIR`, WebDAV 
   a build with `-tags drivemount`; the default binary answers with how to get it. `fluyo drive
   token` prints the access token rclone signs in with. Other WebDAV clients sign in with a
   Stalwart app password.
-- **Audit.** Every write over WebDAV is an entry in the writer's audit log, client `webdav`,
+- **Audit.** Every write over WebDAV is an entry in the writer's audit log, client `webdav` (`web`
+  for a write from the web app),
   operation `dav-` and the method (`dav-put`, `dav-move`, …) or `dav-conflict-copy`, with the paths
   as targets; the drive's API operations are audited like every other.
 
