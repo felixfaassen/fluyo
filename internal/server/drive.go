@@ -313,7 +313,7 @@ func registerDrive(api huma.API, c Config) {
 		OperationID: "hand-over-drive-folder", Method: http.MethodPost, Path: adminPrefix + "/drive/people/{name}/hand-over",
 		Summary: "Take over the own folder of a person who left (admins only)", Tags: []string{"Admin"},
 		Description: "The folder People/<name> passes to you, renamed to `<name> (left <date>)`: from then on only you open it, " +
-			"under People in your own drive, and the person no longer does. Its files and versions stay as they are; move " +
+			"under People in your own drive, and the person no longer does. Its files and versions stay as they are and its locks end; move " +
 			"what the organisation keeps into a top-level folder. An account by that name later gets a new folder of its own. " +
 			"A name without a folder, or a folder already handed over, answers 404.",
 	}, func(ctx context.Context, in *struct {

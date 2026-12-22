@@ -272,6 +272,38 @@ func TestOwnFolderAndHandOver(t *testing.T) {
 	}
 }
 
+// The locks in a handed-over folder end with the hand-over: they would hold the old paths, and
+// the new folder of an account by that name takes a file of the same name.
+func TestHandOverDropsLocks(t *testing.T) {
+	e := newEnv(t)
+	const carl = "/dav/drive/People/carl@fluyo.test"
+	e.do("carl", "PUT", carl+"/plan.docx", "v1")
+	if w := e.do("carl", "LOCK", carl+"/plan.docx", lockBody, "Timeout", "Second-600"); w.Code != http.StatusOK {
+		t.Fatalf("LOCK: %d", w.Code)
+	}
+	e.do("carl", "MKCOL", carl+"/old", "")
+	if w := e.do("carl", "LOCK", carl+"/old", lockBody, "Timeout", "Second-600", "Depth", "infinity"); w.Code != http.StatusOK {
+		t.Fatalf("LOCK of a folder in it: %d", w.Code)
+	}
+	e.do("anna", "PUT", "/dav/drive/Team/keep.docx", "x")
+	if w := e.do("anna", "LOCK", "/dav/drive/Team/keep.docx", lockBody, "Timeout", "Second-600"); w.Code != http.StatusOK {
+		t.Fatalf("LOCK elsewhere: %d", w.Code)
+	}
+	if _, err := e.d.HandOver("carl@fluyo.test", "anna@fluyo.test"); err != nil {
+		t.Fatal(err)
+	}
+	if ls, _ := e.d.Locks().List(); len(ls) != 1 || ls[0].Path != "/Team/keep.docx" {
+		t.Errorf("locks after the hand-over: %+v", ls)
+	}
+	w := e.do("carl", "PUT", carl+"/plan.docx", "new")
+	if w.Code != http.StatusCreated || w.Header().Get("Fluyo-Conflict-Copy") != "" {
+		t.Fatalf("PUT in carl's new folder: %d %q", w.Code, w.Header().Get("Fluyo-Conflict-Copy"))
+	}
+	if w := e.do("carl", "GET", carl+"/plan.docx", ""); w.Body.String() != "new" {
+		t.Errorf("carl's new file reads %q", w.Body)
+	}
+}
+
 // Stalwart tells accounts apart by local part and domain: jan@a.example and jan@b.example are two
 // people, with two folders and their own locks.
 func TestTwoDomainsSameLocalPart(t *testing.T) {

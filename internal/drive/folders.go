@@ -186,7 +186,7 @@ func (d *Drive) owners() (map[string]string, error) {
 
 // HandOver passes the folder People/<person> to the account named to, and returns its new path.
 // The admin does this when a person leaves. The folder is renamed to `<person> (left <date>)`,
-// with its versions, and from then on only to opens it; an account by the name person later gets
+// with its versions, and the locks in it end, and from then on only to opens it; an account by the name person later gets
 // a new folder of its own. Both are user names, as the session gives them, compared lower-cased.
 func (d *Drive) HandOver(person, to string) (string, error) {
 	person, to = strings.ToLower(person), strings.ToLower(to)
@@ -235,6 +235,9 @@ func (d *Drive) HandOver(person, to string) (string, error) {
 		return "", err
 	}
 	if err := d.moveVersions(from, dst); err != nil {
+		return "", err
+	}
+	if err := d.locks.dropTree(from); err != nil {
 		return "", err
 	}
 	return dst, d.db.Update(func(tx *bolt.Tx) error { return tx.Bucket(ownersBucket).Put([]byte(left), []byte(to)) })

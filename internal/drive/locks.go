@@ -309,3 +309,25 @@ func (u userLocks) Unlock(now time.Time, token string) error {
 	}
 	return u.l.remove(token)
 }
+
+// dropTree removes the clients' locks on the folder name and on everything under it, whoever holds
+// them: the folder moved, and its locks would otherwise hold its old paths. A request in flight
+// keeps its own lock until it ends.
+func (l *Locks) dropTree(name string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	locks, err := l.all(time.Now())
+	if err != nil {
+		return err
+	}
+	name = clean(name)
+	for t, x := range locks {
+		if r := x.Details.Root; x.Expiry.IsZero() || r != name && !strings.HasPrefix(r, name+"/") {
+			continue
+		}
+		if err := l.remove(t); err != nil {
+			return err
+		}
+	}
+	return nil
+}

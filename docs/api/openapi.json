@@ -4576,7 +4576,7 @@
     },
     "/api/v1/admin/drive/people/{name}/hand-over": {
       "post": {
-        "description": "The folder People/\u003cname\u003e passes to you, renamed to `\u003cname\u003e (left \u003cdate\u003e)`: from then on only you open it, under People in your own drive, and the person no longer does. Its files and versions stay as they are; move what the organisation keeps into a top-level folder. An account by that name later gets a new folder of its own. A name without a folder, or a folder already handed over, answers 404.",
+        "description": "The folder People/\u003cname\u003e passes to you, renamed to `\u003cname\u003e (left \u003cdate\u003e)`: from then on only you open it, under People in your own drive, and the person no longer does. Its files and versions stay as they are and its locks end; move what the organisation keeps into a top-level folder. An account by that name later gets a new folder of its own. A name without a folder, or a folder already handed over, answers 404.",
         "operationId": "hand-over-drive-folder",
         "parameters": [
           {
