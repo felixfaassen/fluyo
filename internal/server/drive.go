@@ -84,6 +84,13 @@ type driveEntries struct {
 	}
 }
 
+type driveVersions struct {
+	Body struct {
+		Items []drive.FileVersion `json:"items" doc:"Oldest first"`
+		Keep  drive.Retention     `json:"keep" doc:"The admin's retention rule, which decides how long these versions stay"`
+	}
+}
+
 func registerDrive(api huma.API, c Config) {
 	me := func(ctx context.Context) string { return ctx.Value(identityKey{}).(Identity).User }
 
@@ -215,12 +222,9 @@ func registerDrive(api huma.API, c Config) {
 		Summary: "List the versions of a file in the drive", Tags: []string{"Drive"},
 		Description: "Every save keeps the content it wrote, oldest first; read one with read-drive-version and put it back with " +
 			"restore-drive-version. A file or folder that is renamed or moved takes its history along, and a deleted file's history " +
-			"stays, so a restore brings it back. The admin's retention rule (get-drive-retention) decides how long versions stay.",
-	}, func(ctx context.Context, in *DrivePath) (*struct {
-		Body struct {
-			Items []drive.FileVersion `json:"items" doc:"Oldest first"`
-		}
-	}, error) {
+			"stays, so a restore brings it back. The admin's retention rule decides how long versions stay; keep gives it, so a person " +
+			"who is no admin can read it too.",
+	}, func(ctx context.Context, in *DrivePath) (*driveVersions, error) {
 		target(ctx, in.Path)
 		p, err := c.person(ctx)
 		if err != nil {
@@ -230,12 +234,12 @@ func registerDrive(api huma.API, c Config) {
 		if err != nil {
 			return nil, driveErr(ctx, err)
 		}
-		out := &struct {
-			Body struct {
-				Items []drive.FileVersion `json:"items" doc:"Oldest first"`
-			}
-		}{}
-		out.Body.Items = items
+		keep, err := c.Drive.Retention()
+		if err != nil {
+			return nil, driveErr(ctx, err)
+		}
+		out := &driveVersions{}
+		out.Body.Items, out.Body.Keep = items, keep
 		return out, nil
 	})
 

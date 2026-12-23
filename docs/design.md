@@ -70,7 +70,7 @@ Each row maps to the issues that build it.
 | 6. Drive on your computer (was row 31) | #126: the mount, app passwords per device |
 | 7. Drive states (was row 32) | #124: locks, conflict copies, a folder that closed; #127: the states in the web app |
 
-Rows 1, 5 and 7 are built (#127); see [The Drive canvas](#the-drive-canvas) for them as built.
+Rows 1, 2, 5 and 7 are built (#127, #128); see [The Drive canvas](#the-drive-canvas) for them as built.
 Build the other rows from their frames on the canvas.
 
 ### The sidebar
@@ -507,17 +507,53 @@ downloads from a mounted drive.
 
 ![Drive row 1. On a phone](images/design/row-26-the-drive-on-a-phone.png)
 
+### 2. Versions (was row 27)
+
+Versions, in a file's preview or its More menu, turns the panel beside the list to the file's
+versions, newest first: who saved each (from the drive's note of the account) and when, its size,
+the current one tagged Current, and Download and Restore on the others. The first six show; Show N
+older versions shows the rest. The panel says how long versions stay, from the admin's rule.
+Restore asks first, with the version it puts back; the version then becomes the newest, tagged with
+the one it came from, and every other stays. A file someone has open keeps Download and says Restore
+waits until it is closed; in a folder you may only read the panel says so and offers Download alone.
+A file deleted while its versions are open comes back with the restore, and the message says so.
+On a phone the panel sits below the list.
+
+![Drive row 2. Versions](images/design/row-27-versions.png)
+
+![Drive row 2. Versions in dark](images/design/row-27-versions-in-dark.png)
+
+![Drive row 2. Restore](images/design/row-27-restore.png)
+
+![Drive row 2. Restore in dark](images/design/row-27-restore-in-dark.png)
+
+![Drive row 2. Restored](images/design/row-27-restored.png)
+
+![Drive row 2. Restored in dark](images/design/row-27-restored-in-dark.png)
+
+![Drive row 2. A locked file](images/design/row-27-versions-locked.png)
+
+![Drive row 2. A folder you may only read](images/design/row-27-versions-read-only.png)
+
+![Drive row 2. On a phone](images/design/row-27-versions-on-a-phone.png)
+
 ### 5. Admin: the drive (was row 30)
 
 The Admin page has a Drive section, loaded as a chunk of its own: the top-level folders with the
 groups that open each and whether links outside are allowed from it, New top-level folder and Edit
 for each; the folders of people who left, with Take it over; and the files locked now, with Break
-the lock. Links outside is kept per folder and takes effect with links (#130); how long versions
-stay is #128.
+the lock. Links outside is kept per folder and takes effect with links (#130). Versions sets how long
+versions stay (90 days to 10 years, default a year) and how many each file keeps (50, 100 or 500,
+default 100); a rule set from the CLI shows as its own choice. A longer rule saves at once; a
+shorter one asks first, since it removes what it no longer keeps at once and for good.
 
 ![Drive row 5. Admin](images/design/row-30-admin-the-drive.png)
 
 ![Drive row 5. Admin in dark](images/design/row-30-admin-the-drive-in-dark.png)
+
+![Drive row 5. Versions](images/design/row-30-admin-the-drive-versions.png)
+
+![Drive row 5. Versions in dark](images/design/row-30-admin-the-drive-versions-in-dark.png)
 
 ![Drive row 5. Locks](images/design/row-30-admin-the-drive-locks.png)
 
