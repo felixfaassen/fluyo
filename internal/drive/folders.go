@@ -209,8 +209,11 @@ func (d *Drive) DeleteFolder(name string) error {
 	if err := d.index.remove("/" + name); err != nil {
 		return err
 	}
-	// The versions of files deleted from the folder go with it: a folder made later under the same
-	// name, for other groups, starts without them.
+	// The versions and ids of files deleted from the folder go with it: a folder made later under the
+	// same name, for other groups, starts without them.
+	if err := d.index.dropIDs("/" + name); err != nil {
+		return err
+	}
 	d.verMu.Lock()
 	err = os.RemoveAll(filepath.Join(d.versions, name))
 	d.verMu.Unlock()

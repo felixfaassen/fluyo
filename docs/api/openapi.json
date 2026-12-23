@@ -973,6 +973,50 @@
         ],
         "type": "object"
       },
+      "EditorAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "accessToken": {
+            "description": "The access token for this file and this person; the form field access_token",
+            "type": "string"
+          },
+          "accessTokenTtl": {
+            "description": "When the token ends, in milliseconds since 1970 as WOPI counts it; the form field access_token_ttl",
+            "format": "int64",
+            "type": "integer"
+          },
+          "expires": {
+            "description": "When the token ends",
+            "format": "date-time",
+            "type": "string"
+          },
+          "fileId": {
+            "description": "The file's id, which stays the same through a rename or a move",
+            "type": "string"
+          },
+          "lockedBy": {
+            "description": "The account whose desktop program (Word) has the file open; absent when none has",
+            "type": "string"
+          },
+          "readOnly": {
+            "description": "true when the editor opens the file to read: a desktop program holds its lock, or you may not write in its folder",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "The editor's address for this file: post accessToken and accessTokenTtl to it as a form, in a frame",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId",
+          "url",
+          "accessToken",
+          "accessTokenTtl",
+          "expires",
+          "readOnly"
+        ],
+        "type": "object"
+      },
       "EmptyOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1361,6 +1405,10 @@
       "FileLock": {
         "additionalProperties": false,
         "properties": {
+          "browser": {
+            "description": "true when the editor in the browser holds the lock, for the people editing the document there",
+            "type": "boolean"
+          },
           "depth": {
             "description": "0: only this file or folder; infinity: a folder and everything in it",
             "enum": [
@@ -2930,6 +2978,21 @@
           "minutes",
           "until",
           "slots"
+        ],
+        "type": "object"
+      },
+      "Open-drive-documentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "The file: /Clients/Acme/offer.docx",
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
         ],
         "type": "object"
       },
@@ -6416,6 +6479,48 @@
           }
         },
         "summary": "List a folder of the drive",
+        "tags": [
+          "Drive"
+        ]
+      }
+    },
+    "/api/v1/drive/open": {
+      "post": {
+        "description": "Gives you an access token for the editor in the browser (Collabora Online) on one file, and the editor's address for it. The web app posts accessToken and accessTokenTtl as a form to url, in a frame. The token is yours and the file's alone and lasts ten hours, or until you sign out; from a bearer token it ends when that token does. On every call the editor makes, Fluyo checks your access to the folder again, so a person removed from its group loses the file at once. Every save is a new version with an audit entry (client documents); a save larger than the instance allows (fluyo serve --wopi-max-mb, 256 MiB by default) is refused. While a desktop program such as Word holds the file's lock, readOnly is true and lockedBy names who has it open; you also read only in a folder you may not write to. An agent gets no token (403): the editor is for people. Without an editor on this instance the answer is 501; a type it cannot open is 422.",
+        "operationId": "open-drive-document",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Open-drive-documentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open a file of the drive in the editor in the browser",
         "tags": [
           "Drive"
         ]

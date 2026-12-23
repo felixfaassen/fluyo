@@ -73,7 +73,10 @@ on the local instance): files, versions and the index database in `DIR`, WebDAV 
   an hour unless the program refreshes it. `fluyo admin drive locks` lists them and `unlock <path>`
   breaks the locks on a path, for a lock nobody can release. A write without the lock onto a locked
   file, such as one from `fluyo drive mount`, which ignores locks, is kept beside the file as
-  `name (conflict <user name> <date time> UTC).ext`; nothing is overwritten.
+  `name (conflict <user name> <date time> UTC).ext`; nothing is overwritten. The editor in the
+  browser takes its lock in the same table: while people edit a file there, Word opens it to read
+  and a write onto it over WebDAV answers 423, without a conflict copy; `locks` shows such a lock
+  with the owner `Documents in the browser`.
 - **Reading.** `fluyo drive list [path]` lists a folder (the root: your top-level folders and
   People) and `search <text>` finds names.
 - **Versions.** Every save keeps a version, also a save by rename (a temporary file moved over the

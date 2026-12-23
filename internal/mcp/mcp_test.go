@@ -248,6 +248,10 @@ func TestToolsCoverAPI(t *testing.T) {
 			if o.OperationID == "get-drive-upload" || o.OperationID == "put-drive-upload" {
 				continue
 			}
+			// The editor in the browser is for people: an agent gets no WOPI token.
+			if o.OperationID == "open-drive-document" {
+				continue
+			}
 			if slices.Contains(o.Tags, "Mail") || slices.Contains(o.Tags, "Triage") || slices.Contains(o.Tags, "Manage") ||
 				slices.Contains(o.Tags, "Calendar") || slices.Contains(o.Tags, "Contacts") || slices.Contains(o.Tags, "Booking") || slices.Contains(o.Tags, "Admin") ||
 				slices.Contains(o.Tags, "Drive") {
