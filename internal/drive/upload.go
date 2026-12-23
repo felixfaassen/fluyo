@@ -56,6 +56,10 @@ func WithClient(ctx context.Context, client string) context.Context {
 	return context.WithValue(ctx, clientKey{}, client)
 }
 
+// operationKey carries the operation a write through ServeHTTP is audited as ("dav-<method>"
+// without it): the WOPI host's saves are wopi-put-file.
+type operationKey struct{}
+
 func clientOf(ctx context.Context) string {
 	if c, ok := ctx.Value(clientKey{}).(string); ok && c != "" {
 		return c

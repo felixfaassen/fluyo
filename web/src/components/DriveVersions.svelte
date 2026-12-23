@@ -8,11 +8,12 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import Icon from "./Icon.svelte";
 
-  // Drive canvas row 2: the versions of a file beside the list, newest first, with who saved each and
-  // when, Download, and Restore, which makes the version the newest and keeps every other. A file a
-  // program holds locked, or a folder you may only read, keeps Download and explains why Restore is gone.
-  let { item, path, folder, canWrite, onclose, onrestored }: {
-    item: Item; path: string; folder: string; canWrite: boolean; onclose: () => void; onrestored: () => void;
+  // Drive canvas row 2: the versions of a file, inside the lightbox (DriveLightbox) that shows its name,
+  // newest first, with who saved each and when, Download, and Restore, which makes the version the
+  // newest and keeps every other. A file a program holds locked, or a folder you may only read, keeps
+  // Download and explains why Restore is gone.
+  let { item, path, folder, canWrite, onrestored }: {
+    item: Item; path: string; folder: string; canWrite: boolean; onrestored: () => void;
   } = $props();
 
   let versions = $state<FileVersion[] | null>(null);
@@ -45,13 +46,6 @@
     });
     return () => ctl?.abort();
   });
-  // On a phone the panel opens below the list, out of sight: bring it into view for each file.
-  let panelEl = $state<HTMLElement>();
-  $effect(() => {
-    void path;
-    panelEl?.scrollIntoView({ block: "nearest" });
-  });
-
   const first = 6;
   const shown = $derived(versions ? (all ? versions : versions.slice(0, first)) : []);
   const older = $derived(versions ? versions.length - shown.length : 0);
@@ -93,11 +87,8 @@
   });
 </script>
 
-<aside bind:this={panelEl} aria-labelledby="vr-h" class="panel card" data-testid="drive-versions">
-  <div class="head">
-    <span class="title"><span class="label t-small">Versions</span><h2 id="vr-h" class="name">{item.name}</h2></span>
-    <button type="button" class="icon-btn press focus" aria-label="Close the versions" onclick={onclose}><Icon name="close" /></button>
-  </div>
+<section aria-labelledby="vr-h" class="panel" data-testid="drive-versions">
+  <h3 id="vr-h" class="label t-small">Versions of {item.name}</h3>
 
   <p class="muted t-small">Every save keeps a version, also from Word and mounted drives.{keep ? ` ${keepText(keep)}` : ""}</p>
 
@@ -143,7 +134,7 @@
       <button type="button" class="btn btn-s press focus more" onclick={() => (all = true)}>Show {older} older version{older === 1 ? "" : "s"}</button>
     {/if}
   {/if}
-</aside>
+</section>
 
 {#if asking}
   {@const v = asking}
@@ -156,11 +147,8 @@
 {/if}
 
 <style>
-  .panel { flex: 1 1 var(--picker-width); min-width: 0; max-width: var(--header-text-basis); display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6); }
-  .head { display: flex; align-items: flex-start; gap: var(--space-3); }
-  .title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-  .label { font-weight: var(--ui-weight); color: var(--label); }
-  .name { margin: 0; font-size: var(--ui-size); font-weight: var(--body-strong-weight); overflow-wrap: anywhere; }
+  .panel { width: 100%; max-width: var(--today-max); margin: 0 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+  .label { margin: 0; font-weight: var(--ui-weight); color: var(--label); overflow-wrap: anywhere; }
   .icon-btn { width: var(--control-m); height: var(--control-m); flex: none; padding: 0; display: flex; align-items: center; justify-content: center; border: var(--hairline) solid transparent; border-radius: var(--radius-pill); background: transparent; color: var(--ink-2); cursor: pointer; }
   .note { margin: 0; display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-input); }
   .note.lock { background: var(--status-remind-bg); color: var(--status-remind-fg); }

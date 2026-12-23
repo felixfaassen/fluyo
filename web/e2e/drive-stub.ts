@@ -90,6 +90,8 @@ export class Drive {
     const path = u.searchParams.get("path")!;
     const size = Number(u.searchParams.get("size"));
     const got = this.parts.get(path) ?? 0;
+    // As the drive does: a name with one of : * ? " < > | or ending in a dot is refused.
+    if (/[:*?"<>|]|\.$/.test(path.split("/").at(-1) ?? "")) return json(r, { title: "Bad Request", status: 400, detail: "a name holds none of / \\ : * ? \" < > |" }, 400);
     if (r.request().method() === "GET") return json(r, { received: got });
     const offset = Number(u.searchParams.get("offset"));
     this.requests.push(`part ${path} ${offset}`);
@@ -148,6 +150,8 @@ export class Drive {
         return r.fulfill({ status: 201 });
       }
       case "DELETE":
+        // As the drive does: a folder stays while a file in it is locked.
+        if ([...this.nodes].some(([k, x]) => k.startsWith(path + "/") && x.lockedBy)) return r.fulfill({ status: 423 });
         for (const k of [...this.nodes.keys()]) if (k === path || k.startsWith(path + "/")) this.nodes.delete(k);
         return r.fulfill({ status: 204 });
       case "PUT":

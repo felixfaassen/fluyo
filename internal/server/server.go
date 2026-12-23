@@ -85,7 +85,7 @@ type Opener func(token string) Mailer
 
 type (
 	tokenKey  struct{}
-	cookieKey struct{} // the request authenticated with the web session cookie
+	cookieKey struct{} // the request authenticated with the web session cookie; its value is the session id
 )
 
 const prefix = "/api/v1/mail"
@@ -114,6 +114,12 @@ type Config struct {
 	// Documents is Collabora Online (`fluyo serve --documents-url`), which edits Office files in the
 	// browser; nil is browser editing off, and /auth/me says so.
 	Documents *documents.Collabora
+	// Editor is the document editor in the browser (Collabora Online); nil answers open-drive-document
+	// with 501. The WOPI host at /wopi/files/ is served whenever the drive is on.
+	Editor Editor
+	// WOPIURL is the origin the editor reaches fluyo serve on, for the WOPISrc of a file; empty uses
+	// the web app's public URL.
+	WOPIURL string
 	// Org names the organisation's groups deploy/install.sh makes (`fluyo serve --everyone-group`,
 	// --calendars-group); without them the calendar settings for everyone answer 409.
 	Org calendar.Org
@@ -170,7 +176,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 					_ = huma.WriteErr(api, ctx, http.StatusForbidden, HeaderClient+": web is required with the session cookie")
 					return
 				}
-				next(huma.WithValue(huma.WithValue(ctx, tokenKey{}, tok), cookieKey{}, true))
+				next(huma.WithValue(huma.WithValue(ctx, tokenKey{}, tok), cookieKey{}, c.Web.sessionID(r)))
 				return
 			}
 		}
@@ -194,6 +200,11 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	}
 	if c.Drive != nil {
 		mux.Handle("/dav/drive/", c.dav())
+		origin := ""
+		if c.Web != nil {
+			origin = c.Web.PublicURL
+		}
+		mux.Handle("/wopi/files/", c.Drive.WOPI(origin))
 	}
 	mux.HandleFunc("GET "+logoPath, c.serveLogo)
 	mux.HandleFunc("GET "+picturePath+"{id}", c.serveLogo)

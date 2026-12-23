@@ -218,9 +218,9 @@ func (d *Drive) renamed(oldName, newName string, dir bool, by string) error {
 
 // removed is called after the file or folder at name was deleted; its history stays at its path.
 // One exception: an editor that saves by renaming the original away (doc → backup), its new file
-// into place (temporary → doc) and then deleting the backup has moved the document's history to
-// the backup. When a file renamed away within savedAgain is deleted and a file now exists at the
-// name it came from, its history goes back there; by is the account that deleted it.
+// into place (temporary → doc) and then deleting the backup has moved the document's history and
+// its id to the backup. When a file renamed away within savedAgain is deleted and a file now exists at the
+// name it came from, its history and id go back there; by is the account that deleted it.
 func (d *Drive) removed(name, by string) error {
 	d.verMu.Lock()
 	defer d.verMu.Unlock()
@@ -236,6 +236,9 @@ func (d *Drive) removed(name, by string) error {
 		return nil
 	}
 	if err := d.moveVersions(name, m.from); err != nil {
+		return err
+	}
+	if err := d.index.moveID(name, m.from); err != nil {
 		return err
 	}
 	// The rename away may have kept the old content as a version newer than the new file's; the

@@ -18,7 +18,7 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] [--drive] [--documents|--no-documents]  install or upgrade the instance to this release; --drive switches the drive on, --documents browser editing (Collabora Online)
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR] [--documents-url URL]  run the Fluyo API, MCP server, drive and web app
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR] [--wopi-url URL] [--wopi-max-mb N] [--documents-url URL]  run the Fluyo API, MCP server, drive and web app
   drive <verb> [flags]          the organisation's drive: list, search, versions, and mount it; see fluyo drive --help
   app-password list|new|remove  app passwords for programs that cannot use this login (Office, DAVx5, the system's WebDAV mount); see fluyo app-password --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
@@ -1509,6 +1509,10 @@ Flags:
     	origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)
   -server url
     	Stalwart url (default: the server of the last fluyo login)
+  -wopi-max-mb int
+    	largest file in MiB the editor in the browser may save; a larger save answers 413 (env FLUYO_WOPI_MAX_MB) (default 256)
+  -wopi-url string
+    	origin the editor in the browser (Collabora) reaches this server on, for the WOPI host at /wopi/files/ (default: --public-url; env FLUYO_WOPI_URL)
 ```
 
 ## fluyo audit

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modal } from "../lib/modal";
   import { sheet } from "../lib/sheet";
   import Icon from "./Icon.svelte";
 
@@ -28,7 +29,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div role="dialog" aria-modal="true" aria-labelledby="keys-h" aria-describedby="keys-t" class="dialog card pop-in" data-testid="key-sheet">
+  <div role="dialog" aria-modal="true" use:modal aria-labelledby="keys-h" aria-describedby="keys-t" class="dialog card pop-in" data-testid="key-sheet">
     <div class="top">
       <div class="intro">
         <h2 id="keys-h" class="t-display-m">Keys</h2>

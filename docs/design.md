@@ -62,7 +62,7 @@ Each row maps to the issues that build it.
 
 | Row on the Drive canvas | Issues |
 | --- | --- |
-| 1. The drive in the browser (was row 26) | #127: All folders, a folder, upload, rename, move, delete, preview, Open in Word over WebDAV; a choice between an editor in the browser and the desktop program is #142 |
+| 1. The drive in the browser (was row 26) | #127: All folders, a folder, upload, rename, move, delete, preview, Open in Word over WebDAV; #146: upload and delete a folder, the preview as a lightbox with full screen; a choice between an editor in the browser and the desktop program is #142 |
 | 2. Versions (was row 27) | #128: every save a version, restore one |
 | 3. Tags, fields and search (was row 28) | #129: classification, tags and fields, and search over names, contents, tags and fields |
 | 4. Links outside Bakker Advies (was row 29) | #130: a link to a file or folder with an end date and an optional password, Shared links |
@@ -466,19 +466,28 @@ assistant and holds on the times are later.
 Drive in the sidebar opens All folders: the top-level folders open to you. Your folder opens
 `People/<you>`. A folder lists its folders first, then its files by name, each with when it changed
 and its size (or what a folder holds); the head says who opens it (Open to projects, Only you).
-Where you may write, New folder and Upload sit in the head, and the rows have checkboxes: the
-selection bar offers Download, Move, Rename and Delete, and each row's More menu the same. New
-folder and Rename work in place (↵ makes it, Esc stops). Upload takes files from the button or
-dropped on the list and sends each in parts, so a dropped connection carries on where it stopped;
-the tray shows each file's progress. Move picks a folder from the tree and says who gains and who
+Where you may write, New folder, Upload and Upload folder sit in the head, and the rows have
+checkboxes: the selection bar offers Download, Move, Rename and Delete, and each row's More menu the
+same. New folder and Rename work in place (↵ makes it, Esc stops). Upload takes files from the
+button or dropped on the list and sends each in parts, so a dropped connection carries on where it
+stopped; the tray shows each file's progress. A folder, dropped or picked with Upload folder, makes
+its tree in the current folder and sends its files the same way, with one row in the tray over all
+its files; a folder already there by that name takes the files in, and a file by the same name gets
+a new version, as with a single upload. A file the drive refuses (a name with `?` or `:`) is left out
+and the rest go on, and the row names what did not go in; a file in the way of one of its folders
+stops it. Move picks a folder from the tree and says who gains and who
 loses access before the items go; Undo brings them back. Delete asks first and names who loses the
-items. A click on a file opens the preview beside the list: a picture, the start of a text file, a
-PDF, or for an Office file Open in Word (Excel, PowerPoint), which opens it from the drive in the
-desktop program and saves back there. A folder of 10,000 files draws only the rows near the screen.
-j and k walk the rows.
+items; for a folder it counts what goes with it, all the way down, and a folder with a file open in
+a program below it stays, with a message naming the file and who has it open. A click on a file
+opens the preview as a lightbox over the dimmed list: a picture, the start of a text file, a PDF,
+or for an Office file Open in Word (Excel, PowerPoint), which opens it from the drive in the desktop
+program and saves back there. ← and → step through the files of the folder, F or the button
+toggles full screen, and Esc or a click outside closes it; on a phone it fills the screen and a
+swipe steps. Like every dialog, it keeps focus to itself while open, and on close focus goes to the
+row of the file shown last. A folder
+of 10,000 files draws only the rows near the screen. j and k walk the rows.
 
-Left out until their issues: Share link and Shared links (#130), the Versions tab and Details with
-tags and fields (#128, #129), and the search field in the head (#129). Download takes files; a folder
+Left out until their issues: Share link and Shared links (#130), Details with tags and fields (#129), and the search field in the head (#129). Download takes files; a folder
 downloads from a mounted drive.
 
 ![Drive row 1. All folders](images/design/row-26-the-drive-all-folders.png)
@@ -503,21 +512,38 @@ downloads from a mounted drive.
 
 ![Drive row 1. Delete](images/design/row-26-the-drive-delete.png)
 
+![Drive row 1. The preview as a lightbox](images/design/row-26-the-drive-lightbox.png)
+
+![Drive row 1. The lightbox in dark](images/design/row-26-the-drive-lightbox-in-dark.png)
+
+![Drive row 1. The lightbox full screen in dark](images/design/row-26-the-drive-lightbox-full-screen-in-dark.png)
+
+![Drive row 1. The lightbox on a phone](images/design/row-26-the-drive-lightbox-on-a-phone.png)
+
+![Drive row 1. The lightbox on a phone in dark](images/design/row-26-the-drive-lightbox-on-a-phone-in-dark.png)
+
+![Drive row 1. Uploading a folder](images/design/row-26-the-drive-folder-upload.png)
+
+![Drive row 1. Delete a folder in dark](images/design/row-26-the-drive-delete-a-folder-in-dark.png)
+
+![Drive row 1. A folder with a file open stays](images/design/row-26-the-drive-folder-stays.png)
+
 ![Drive row 1. Your folder](images/design/row-26-the-drive-your-folder.png)
 
 ![Drive row 1. On a phone](images/design/row-26-the-drive-on-a-phone.png)
 
 ### 2. Versions (was row 27)
 
-Versions, in a file's preview or its More menu, turns the panel beside the list to the file's
+Versions, in the lightbox's top bar or a file's More menu, turns the lightbox to the file's
 versions, newest first: who saved each (from the drive's note of the account) and when, its size,
 the current one tagged Current, and Download and Restore on the others. The first six show; Show N
-older versions shows the rest. The panel says how long versions stay, from the admin's rule.
+older versions shows the rest. The lightbox says how long versions stay, from the admin's rule.
 Restore asks first, with the version it puts back; the version then becomes the newest, tagged with
 the one it came from, and every other stays. A file someone has open keeps Download and says Restore
-waits until it is closed; in a folder you may only read the panel says so and offers Download alone.
+waits until it is closed; in a folder you may only read it says so and offers Download alone.
 A file deleted while its versions are open comes back with the restore, and the message says so.
-On a phone the panel sits below the list.
+Versions again turns back to the preview; ← and → keep the versions while they step. Esc over the
+Restore question closes the question alone. On a phone the versions fill the screen.
 
 ![Drive row 2. Versions](images/design/row-27-versions.png)
 
