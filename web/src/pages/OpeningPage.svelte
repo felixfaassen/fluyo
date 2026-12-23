@@ -116,6 +116,5 @@
   .link { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
   .hint, .note { margin: 0; display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-4); border-radius: var(--radius-input); background: var(--hint); border: var(--hairline) solid var(--hint-border); color: var(--ink-2); }
   .error { margin: 0; color: var(--status-error-fg); }
-  a { color: var(--accent); }
   p { margin: 0; }
 </style>

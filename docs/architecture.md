@@ -812,6 +812,35 @@ files, at `/wopi/files/<file id>` whenever the drive is on.
 - **Not checked.** WOPI proof keys (`X-WOPI-Proof`): the token is the credential, and Collabora's
   host allow-list names only Fluyo.
 
+### Opening a document
+
+A click on a Word, Excel or PowerPoint file in the web app opens it as its kind is set to: in the
+editor in the browser, in the desktop program over WebDAV, or after asking (the dialog of Drive
+row 8). The ⋯ menu of a file always offers both ways.
+
+- **Where files open is a setting.** Per kind (`word`, `excel`, `powerpoint`) a person's own
+  choice and the organisation's default are kept in the settings file (`audit.Settings`), with
+  who set the default and when. `GET`/`PUT /api/v1/settings/opening` read and change one's own
+  choice; an empty choice goes back to the default. `GET`/`PUT /api/v1/admin/documents` (admins,
+  MCP `org_documents` and `set_org_documents`) set the default and whether people may choose for
+  themselves; while they may not, a person's choice is kept but not used, and a `PUT` of one's
+  own answers 409. Both answers say whether the instance has an editor in the browser.
+- **The editor.** `fluyo serve --documents-url` makes Collabora the server's `Editor`: the edit
+  address per file type comes from its WOPI discovery, kept for an hour (a failed read for 30
+  seconds). The app's Content-Security-Policy then adds `frame-src` for the origin of those
+  addresses (Collabora's `server_name`), so the editor page may frame it; without an editor it has
+  no `frame-src` beyond `default-src 'self'`.
+- **The editor page** (`/document/<path>`, loaded on demand) asks for a token, posts it into a
+  frame on the editor's host and talks to Collabora over `postMessage`, accepting messages only
+  from that origin and frame. It shows the saved state, who else is in the document, Open in
+  Word, Versions and full screen (F, Esc). While Word holds the file the page opens it to read and
+  looks again every 15 seconds, then opens it to edit once the lock is gone. A conflict copy beside
+  the file shows as one line with Open the copy and Delete the copy.
+- **A phone** offers the editor in the browser or Download; "Always edit … in the browser on this
+  phone" is kept in that browser (`localStorage`), not in the settings file.
+- **A mail attachment** is saved to the drive first: the dialog suggests the folder that already
+  holds a file with a similar name, takes a free name, uploads it and then opens it.
+
 ## Releases and upstream independence
 
 Fluyo decides when an upstream change reaches its users.

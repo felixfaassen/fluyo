@@ -149,7 +149,11 @@ What the install sets up:
   WOPI), so switching it off loses nothing. The install sets `FLUYO_DOCUMENTS_URL` in ConfigMap
   `fluyo-instance` to `http://collabora:9980`, or empty with documents off, and `fluyo serve
   --documents-url` reads it: the API's start line ends in `documents on http://collabora:9980` or
-  `documents off`, and the web app offers editing in the browser only when it is on. Settings, in
+  `documents off`, and the web app offers editing in the browser only when it is on. Beside it,
+  `FLUYO_WOPI_URL` (`fluyo serve --wopi-url`) is `http://fluyo:8080`, the API as Collabora reaches
+  it, so every file's `WOPISrc` names the one host `aliasgroup1` accepts. The web app's
+  Content-Security-Policy frames the editor's origin from the WOPI discovery
+  (`http://127.0.0.1:31980`). Settings, in
   [`deploy/collabora/collabora.yaml`](../deploy/collabora/collabora.yaml):
   - `aliasgroup1=http://fluyo:8080`: the only WOPI host Collabora accepts is the API, as it reaches it
     on its Service; a file from any other host is refused.

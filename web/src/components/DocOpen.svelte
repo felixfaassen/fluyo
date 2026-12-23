@@ -252,6 +252,5 @@
   .strong { font-weight: var(--body-strong-weight); }
   .ink { color: var(--ink); font-weight: var(--body-strong-weight); }
   .ink-2 { color: var(--ink-2); }
-  a { color: var(--accent); }
   .btn { text-decoration: none; }
 </style>

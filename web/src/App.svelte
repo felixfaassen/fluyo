@@ -359,7 +359,8 @@
   <div class="shell">
     <div class="side desktop-only"><Sidebar {active} onlogout={logout} /></div>
     <main class="page" class:bare={view.page === "document"}>
-      <div class="corner desktop-only"><AppearanceMenu /></div>
+      <!-- The editor page's bar fills the top; the switch is on every other page. -->
+      {#if view.page !== "document"}<div class="corner desktop-only"><AppearanceMenu /></div>{/if}
       <div class="topbar phone-only">
         <span class="wordmark t-wordmark"><Icon name="wave" class="icon-l" />fluyo</span>
         <span class="tools">
