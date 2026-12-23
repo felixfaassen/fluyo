@@ -21,6 +21,7 @@ import (
 
 	"github.com/felixfaassen/fluyo/internal/audit"
 	"github.com/felixfaassen/fluyo/internal/calendar"
+	"github.com/felixfaassen/fluyo/internal/documents"
 	"github.com/felixfaassen/fluyo/internal/drive"
 	"github.com/felixfaassen/fluyo/internal/jmap"
 	"github.com/felixfaassen/fluyo/internal/mail"
@@ -110,6 +111,9 @@ type Config struct {
 	// Drive is the drive (`fluyo serve --drive-dir`), served over WebDAV at /dav/drive/; nil answers its
 	// operations with 501 and serves no WebDAV.
 	Drive *drive.Drive
+	// Documents is Collabora Online (`fluyo serve --documents-url`), which edits Office files in the
+	// browser; nil is browser editing off, and /auth/me says so.
+	Documents *documents.Collabora
 	// Editor is the document editor in the browser (Collabora Online); nil answers open-drive-document
 	// with 501. The WOPI host at /wopi/files/ is served whenever the drive is on.
 	Editor Editor
@@ -192,7 +196,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerDrive(api, c)
 	registerAppPasswords(api, c)
 	if c.Web != nil {
-		c.Web.Register(mux, c.isAdmin, c.signedIn)
+		c.Web.Register(mux, c.isAdmin, c.Documents != nil, c.signedIn)
 	}
 	if c.Drive != nil {
 		mux.Handle("/dav/drive/", c.dav())

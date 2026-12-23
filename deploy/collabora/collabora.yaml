@@ -1,0 +1,96 @@
+# Collabora Online (CODE), which edits Office files in the browser, with `fluyo serve` as its WOPI
+# host. Optional: deploy/install.sh applies this directory with --documents and deletes it with
+# --no-documents; it holds no data of its own, every save goes back to the drive over WOPI.
+# The namespace comes from deploy/collabora/kustomization.yaml. See docs/deploy.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: collabora-config
+data:
+  # The WOPI hosts Collabora accepts: only the API, as Collabora reaches it on its Service.
+  # A file whose WOPISrc names any other host is refused.
+  aliasgroup1: http://fluyo:8080
+  # The host:port browsers open the editor on (the NodePort below); the discovery's addresses carry it.
+  server_name: 127.0.0.1:31980
+  # Plain HTTP inside the instance, like the API on 31880. The web app on 127.0.0.1:31880 frames
+  # the editor. One spare document process instead of the default four, and no admin console.
+  # Each document's jail is linked or copied from the template (mount_jail_tree=false), so the pod
+  # runs without extra capabilities.
+  # Logging stays at warning, also during startup (default trace) and for a client's
+  # loggingleveloverride (default up to notice): coolwsd logs every save's WOPI URL, access_token
+  # included, at information level. Its error lines for a failed save still carry that URL.
+  extra_params: >-
+    --o:ssl.enable=false --o:ssl.termination=false
+    --o:net.frame_ancestors=127.0.0.1:31880
+    --o:num_prespawn_children=1
+    --o:admin_console.enable=false
+    --o:mount_jail_tree=false
+    --o:logging.level=warning
+    --o:logging.level_startup=warning
+    --o:logging.most_verbose_level_settable_from_client=warning
+  # ssl.enable is off, so no self-signed certificate is made at start.
+  DONT_GEN_SSL_CERT: "1"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collabora
+spec:
+  # One replica, no autoscaler: an open document lives in one process, and a second replica would
+  # need routing by document (the chart's HPA is on by default; this is not the chart).
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: collabora}
+  template:
+    metadata:
+      labels: {app: collabora}
+    spec:
+      # Time for open documents to save back over WOPI on a restart.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: collabora
+          # Pinned by digest (docs/research/2026-12-drive-documents-meet.md, decision 2).
+          image: docker.io/collabora/code:26.04.7.1.1@sha256:4bd55e0ce1d019bd491c661136c69eac51d8e2d0b273ce3d3da33f54f2fc798d
+          envFrom:
+            - configMapRef: {name: collabora-config}
+          ports:
+            - {name: http, containerPort: 9980}
+          # The start copies the document jail template; the first pull of the image takes longer.
+          startupProbe:
+            httpGet: {path: /hosting/discovery, port: http}
+            periodSeconds: 3
+            failureThreshold: 100
+          readinessProbe:
+            httpGet: {path: /hosting/discovery, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 30
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 30
+            failureThreshold: 4
+          # Sized for the local instance. The request covers the idle working set, 470Mi in CI's
+          # contract workflow, which measures it against COLLABORA_MEMORY_BUDGET_MIB. The limit
+          # allows about 150Mi for the first open document and 50Mi for each further one (forum
+          # figures in the research above). The EU cluster plans 2 vCPU and 3 GB for 25 people.
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 1536Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collabora
+spec:
+  type: NodePort
+  selector: {app: collabora}
+  # The API reaches it on collabora:9980 (FLUYO_DOCUMENTS_URL), the browser on 127.0.0.1:31980.
+  ports:
+    - {name: http, port: 9980, targetPort: http, nodePort: 31980}

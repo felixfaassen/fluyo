@@ -17,8 +17,8 @@ Commands:
   booking <verb> [flags]        your booking page: its hours, free times and bookings; see fluyo booking --help
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
-  upgrade [--context C] [--yes] [--drive]  install or upgrade the instance to this release; --drive switches the drive on
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR] [--wopi-url URL] [--wopi-max-mb N]  run the Fluyo API, MCP server, drive and web app
+  upgrade [--context C] [--yes] [--drive] [--documents|--no-documents]  install or upgrade the instance to this release; --drive switches the drive on, --documents browser editing (Collabora Online)
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR] [--wopi-url URL] [--wopi-max-mb N] [--documents-url URL]  run the Fluyo API, MCP server, drive and web app
   drive <verb> [flags]          the organisation's drive: list, search, versions, and mount it; see fluyo drive --help
   app-password list|new|remove  app passwords for programs that cannot use this login (Office, DAVx5, the system's WebDAV mount); see fluyo app-password --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
@@ -1473,8 +1473,12 @@ Usage: fluyo upgrade [flags]
 Flags:
   -context string
     	kubectl context of the cluster (default "rancher-desktop")
+  -documents
+    	switch browser editing on: Collabora Online in the instance; it stays on until --no-documents
   -drive
     	switch the drive on, with its volume fluyo-drive; it stays on once the volume exists
+  -no-documents
+    	switch browser editing off: remove Collabora Online (it keeps no files)
   -yes
     	apply without asking
 ```
@@ -1491,6 +1495,8 @@ Flags:
     	address of the Stalwart group of the admins, whose account holds the calendars shared with everyone (env FLUYO_CALENDARS_GROUP)
   -data string
     	directory of the audit log, agent grants, settings and scheduler keys (default: the config directory)
+  -documents-url url
+    	url this server reaches Collabora Online on, for its WOPI discovery at <url>/hosting/discovery; empty switches browser editing off (env FLUYO_DOCUMENTS_URL)
   -drive-dir string
     	directory of the drive: its files, versions and index, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)
   -everyone-group string
