@@ -94,8 +94,12 @@ check "Fluyo API on port $FLUYO_PORT" api_ok
 documents_ok() {
   curl -fsS "http://127.0.0.1:$DOCUMENTS_PORT/hosting/discovery" | grep -q 'ext="docx"'
 }
-editor=$(k get deploy collabora --ignore-not-found -o 'jsonpath={.metadata.name}')
-[ -z "$editor" ] || check "Collabora on port $DOCUMENTS_PORT" documents_ok
+# A failed lookup is a check of its own, so the summary still prints.
+if editor=$(k get deploy collabora --ignore-not-found -o 'jsonpath={.metadata.name}' 2>"$TMP/editor.err"); then
+  [ -z "$editor" ] || check "Collabora on port $DOCUMENTS_PORT" documents_ok
+else
+  check "deployment collabora readable" sh -c 'cat "$1"; exit 1' sh "$TMP/editor.err"
+fi
 
 [ "$fails" -eq 0 ] || { printf '%s check(s) failed\n' "$fails"; exit 1; }
 printf 'all checks passed\n'

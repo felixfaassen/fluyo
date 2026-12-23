@@ -27,6 +27,9 @@ permissions:
 env:
   # Budget: Stalwart's memory working set after the contract run, in MiB.
   STALWART_MEMORY_BUDGET_MIB: 400
+  # Budget: Collabora's idle memory working set after the documents contract test, in MiB; its
+  # memory request in deploy/collabora/collabora.yaml stands on this measurement.
+  COLLABORA_MEMORY_BUDGET_MIB: 384
 
 jobs:
   contract:
@@ -103,17 +106,26 @@ jobs:
           go test -tags contract -v -count=1 -run '^TestDocumentsContract$' ./contract
       # The container's cgroup gives the working set (usage minus inactive file cache, what
       # `kubectl top` reports) without installing metrics-server, which kind lacks.
+      # Collabora is idle here: started again by the step above, after which only the discovery was read.
       - name: Memory budget
         run: |
-          stat=$(kubectl --context kind-fluyo -n fluyo exec deploy/stalwart -- cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.stat)
-          usage=$(printf '%s\n' "$stat" | head -n 1)
-          inactive=$(printf '%s\n' "$stat" | awk '$1 == "inactive_file" {print $2}')
-          mib=$(( (usage - inactive) / 1048576 ))
-          echo "Stalwart working set: $mib MiB (budget STALWART_MEMORY_BUDGET_MIB=$STALWART_MEMORY_BUDGET_MIB)"
-          if [ "$mib" -gt "$STALWART_MEMORY_BUDGET_MIB" ]; then
-            echo "::error::budget STALWART_MEMORY_BUDGET_MIB exceeded: Stalwart uses $mib MiB, budget $STALWART_MEMORY_BUDGET_MIB MiB"
-            exit 1
-          fi
+          # budget DEPLOYMENT NAME BUDGET_VAR: fails when the container's working set exceeds the budget.
+          budget() {
+            stat=$(kubectl --context kind-fluyo -n fluyo exec "deploy/$1" -- cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.stat)
+            usage=$(printf '%s\n' "$stat" | head -n 1)
+            inactive=$(printf '%s\n' "$stat" | awk '$1 == "inactive_file" {print $2}')
+            mib=$(( (usage - inactive) / 1048576 ))
+            limit=$(printenv "$3")
+            echo "$2 working set: $mib MiB (budget $3=$limit)"
+            if [ "$mib" -gt "$limit" ]; then
+              echo "::error::budget $3 exceeded: $2 uses $mib MiB, budget $limit MiB"
+              return 1
+            fi
+          }
+          fails=0
+          budget stalwart Stalwart STALWART_MEMORY_BUDGET_MIB || fails=1
+          budget collabora Collabora COLLABORA_MEMORY_BUDGET_MIB || fails=1
+          exit "$fails"
       # shortcut: no memory budget for the API pod; its scratch image has no shell to read the cgroup with. Read it from the kind node when the API grows.
       - name: Stalwart log
         if: failure()

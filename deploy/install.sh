@@ -57,6 +57,7 @@ fi
 # no data, so switching it off loses nothing. As with the drive, only an answer from the cluster decides.
 EDITOR=$(k get deploy collabora --ignore-not-found -o 'jsonpath={.metadata.name}') ||
   die "cannot read deployment collabora; documents stay as they were"
+ASKED=$DOCUMENTS
 if [ "$DOCUMENTS" = keep ]; then
   if [ -n "$EDITOR" ]; then
     DOCUMENTS=yes
@@ -73,9 +74,11 @@ if [ "$DOCUMENTS" = yes ]; then
   case $out in *"configmap/collabora-config configured"*) k rollout restart deploy/collabora ;; esac
   # The Service as the API reaches it; fluyo serve reads the WOPI discovery there.
   DOCUMENTS_URL=http://collabora:9980
-elif [ -n "$EDITOR" ]; then
-  kubectl --context "$CONTEXT" delete -k "$(dirname "$0")/collabora"
-  printf 'changed: documents off\n'
+elif [ -n "$EDITOR" ] || [ "$ASKED" = no ]; then
+  # --ignore-not-found: also clears what is left after a Deployment removed by hand, and goes on
+  # when part of it is gone already.
+  kubectl --context "$CONTEXT" delete -k "$(dirname "$0")/collabora" --ignore-not-found
+  [ -z "$EDITOR" ] || printf 'changed: documents off\n'
 fi
 
 # 2. Secrets: generated once, never overwritten.

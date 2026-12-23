@@ -15,6 +15,11 @@ Run every command from the repository root in zsh.
   (below) and for `stalwart-cli`.
 - About 1 GiB of memory free for Stalwart: it requests 384Mi, its idle use, and may grow to a 1Gi
   limit, because it keeps about 11Mi per 1,000 messages and needs headroom for its nightly purge.
+  The API requests 32Mi and may grow to 256Mi.
+- With documents on (`--documents`), another 1.5 GiB for Collabora Online: it requests 384Mi and
+  may grow to a 1536Mi limit as documents open. The instance's limits then add up to about
+  2.8 GiB (requests about 800Mi); give the Rancher Desktop VM at least that much beside its own
+  system pods, or Collabora's pod stays Pending or is killed when it outgrows the node.
 - These NodePorts free on the cluster:
 
   | Port on 127.0.0.1 | Service |
