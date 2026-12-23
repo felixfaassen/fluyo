@@ -1,4 +1,4 @@
-// The drive in the browser (Drive canvas rows 1, 5 and 7): its listing and upload operations from the
+// The drive in the browser (Drive canvas rows 1, 2, 5 and 7): its listing and upload operations from the
 // API, its writes over WebDAV with the session cookie, and the words and shapes the page shows.
 // Only the drive's page chunk and the Admin page's drive section import it.
 
@@ -57,6 +57,21 @@ export interface FileLock {
   since?: string;
 }
 
+/** One kept content of a file, as list-drive-versions gives it. */
+export interface FileVersion {
+  id: string;
+  size: number;
+  time: string;
+  /** The account that saved it; absent when the drive does not know. */
+  by?: string;
+}
+
+/** How long the drive keeps versions: the admin's rule. */
+export interface Retention {
+  days: number;
+  max: number;
+}
+
 export interface Handed {
   folder: string;
   owner: string;
@@ -104,6 +119,37 @@ export function sorted(items: Item[]): Item[] {
 export function size(n: number): string {
   return n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : fileSize(n);
 }
+
+/** How long versions stay, in words: "a year", "3 years", "90 days". */
+export function keepFor(days: number): string {
+  if (days % 365 === 0) return days === 365 ? "a year" : `${days / 365} years`;
+  return days === 1 ? "a day" : `${days} days`;
+}
+
+/** What the rule keeps, as a sentence: "They stay for a year, at most 100 for each file." */
+export const keepText = (r: Retention) => `They stay for ${keepFor(r.days)}, at most ${r.max.toLocaleString("en-GB")} for each file.`;
+
+const clock = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+
+/** When a version was saved: "Today, 10:12", "Fri 12 Dec, 14:05", "Mon 8 Dec 2025, 15:12". */
+export function savedAt(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  if (sameDay(d, now)) return `Today, ${clock(d)}`;
+  const year = d.getFullYear() === now.getFullYear() ? "" : ` ${d.getFullYear()}`;
+  return `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })}${year}, ${clock(d)}`;
+}
+
+/** A version's time in a sentence: "12 Dec, 14:05", "today, 10:12". */
+export function savedShort(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  if (sameDay(d, now)) return `today, ${clock(d)}`;
+  const year = d.getFullYear() === now.getFullYear() ? "" : ` ${d.getFullYear()}`;
+  return `${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })}${year}, ${clock(d)}`;
+}
+
+/** Where the browser downloads one version of the file at path. */
+export const versionHref = (path: string, id: string) => `${base}/versions/${encodeURIComponent(id)}?${new URLSearchParams({ path })}`;
 
 /** "12 items", "1 item", "Empty". */
 export const itemCount = (n: number) => (n === 0 ? "Empty" : n === 1 ? "1 item" : `${n.toLocaleString("en-GB")} items`);
@@ -169,6 +215,12 @@ export function conflictOf(name: string): { original: string; by: string; at: Da
   return { original: m[1] + (m[6] ?? ""), by: m[2], at: new Date(`${m[3]}T${m[4]}:${m[5]}:00Z`) };
 }
 
+/** A person's name from their account: femke.hoogland@x.nl is Femke Hoogland. */
+export function personName(account: string): string {
+  const words = account.split("@")[0].split(/[._-]/).filter(Boolean);
+  return words.length ? words.map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") : account;
+}
+
 /** The group a link names, as people say it: projects@bakker.nl is projects. */
 export const groupName = (g: string) => g.split("@")[0];
 
@@ -208,6 +260,10 @@ export const drive = {
   breakLock: (path: string) => call<{ broken: number }>(`${admin}/locks?${new URLSearchParams({ path })}`, { method: "DELETE" }),
   leavers: () => call<{ items: Handed[] }>(`${admin}/people`).then((r) => r.items),
   handOver: (name: string) => call<{ folder: string }>(`${admin}/people/${encodeURIComponent(name)}/hand-over`, { method: "POST" }),
+  versions: (path: string, signal?: AbortSignal) => call<{ items: FileVersion[]; keep: Retention }>(`${base}/versions?${new URLSearchParams({ path })}`, { signal }),
+  restore: (path: string, id: string) => call<FileVersion>(`${base}/versions/${encodeURIComponent(id)}/restore?${new URLSearchParams({ path })}`, { method: "POST" }),
+  retention: () => call<Retention>(`${admin}/retention`),
+  setRetention: (r: Retention) => call<Retention>(`${admin}/retention`, { method: "PUT", body: JSON.stringify(r) }),
 };
 
 /** What a WebDAV write that failed says to the person. */

@@ -14,14 +14,16 @@ export function modal(node: HTMLElement) {
   const made: Element[] = [];
   for (let el: HTMLElement | null = node; el && el !== document.body; el = el.parentElement) {
     for (const sib of el.parentElement?.children ?? []) {
-      if (sib !== el && !sib.hasAttribute("inert") && sib.tagName !== "SCRIPT") {
+      // The app's status line (role=status) stays live: what a dialog did is said while it is open.
+      if (sib !== el && !sib.hasAttribute("inert") && sib.tagName !== "SCRIPT" && sib.getAttribute("role") !== "status") {
         sib.setAttribute("inert", "");
         made.push(sib);
       }
     }
   }
   function keydown(e: KeyboardEvent) {
-    if (e.key !== "Tab") return;
+    // A dialog inside this one (Restore this version? in the lightbox) has wrapped the Tab already.
+    if (e.key !== "Tab" || e.defaultPrevented) return;
     const all = stops(node);
     if (!all.length) return void e.preventDefault();
     const first = all[0], last = all[all.length - 1];

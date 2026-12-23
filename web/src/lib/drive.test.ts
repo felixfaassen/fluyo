@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { conflictOf, dav, href, kindOf, moveNotice, openInDesktop, partSize, rootOf, size, sorted, tally, trees, upload, type Access } from "./drive";
+import {
+  conflictOf, dav, href, keepFor, keepText, kindOf, moveNotice, openInDesktop, partSize, personName, rootOf, savedAt, savedShort, size, sorted, tally, trees,
+  upload, versionHref, type Access,
+} from "./drive";
 
 const item = (name: string, dir = false) => ({ name, dir, size: 0, modified: "2026-12-22T10:00:00Z" });
 
@@ -9,6 +12,20 @@ describe("drive", () => {
   it("lists folders first, then files by name as a person reads it", () => {
     const got = sorted([item("b10.pdf"), item("Zeta", true), item("b2.pdf"), item("alpha", true), item("A.pdf")]).map((i) => i.name);
     expect(got).toEqual(["alpha", "Zeta", "A.pdf", "b2.pdf", "b10.pdf"]);
+  });
+
+  it("says how long versions stay and when one was saved, as the versions panel shows it", () => {
+    expect([keepFor(365), keepFor(1095), keepFor(90), keepFor(1)]).toEqual(["a year", "3 years", "90 days", "a day"]);
+    expect(keepText({ days: 365, max: 100 })).toBe("They stay for a year, at most 100 for each file.");
+    const now = new Date(2026, 11, 22, 11, 0);
+    expect(savedAt(new Date(2026, 11, 22, 10, 12).toISOString(), now)).toBe("Today, 10:12");
+    expect(savedAt(new Date(2026, 11, 11, 14, 5).toISOString(), now)).toBe("Fri 11 Dec, 14:05");
+    expect(savedAt(new Date(2025, 11, 8, 15, 12).toISOString(), now)).toBe("Mon 8 Dec 2025, 15:12");
+    expect(savedShort(new Date(2026, 11, 12, 14, 5).toISOString(), now)).toBe("12 Dec, 14:05");
+    expect(savedShort(new Date(2026, 11, 22, 9, 47).toISOString(), now)).toBe("today, 09:47");
+    expect(personName("femke.hoogland@x.nl")).toBe("Femke Hoogland");
+    expect(personName("noor@x.test")).toBe("Noor");
+    expect(versionHref("/Projects/a b.docx", "17")).toBe("/api/v1/drive/versions/17?path=%2FProjects%2Fa+b.docx");
   });
 
   it("names a page and a WebDAV address per segment, so a space or # in a name survives", () => {

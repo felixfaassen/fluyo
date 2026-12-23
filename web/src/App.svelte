@@ -454,7 +454,7 @@
   .tools { display: flex; align-items: center; gap: var(--space-2); }
   .find { display: flex; align-items: center; justify-content: center; width: var(--control-l); height: var(--control-l); color: var(--ink-2); }
   .me { padding: var(--space-1); border: var(--hairline) solid transparent; border-radius: var(--radius-pill); background: transparent; cursor: pointer; }
-  .live { position: fixed; left: 50%; bottom: var(--status-bottom); transform: translateX(-50%); z-index: 6; width: max-content; max-width: calc(100% - var(--space-8)); }
+  .live { position: fixed; left: 50%; bottom: var(--status-bottom); transform: translateX(-50%); z-index: 9; width: max-content; max-width: calc(100% - var(--space-8)); }
   .status {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
     border-radius: var(--radius-card); background: var(--toast); color: var(--on-toast); box-shadow: var(--shadow-toast);

@@ -4,14 +4,16 @@
   import { ignored } from "../lib/keys";
   import { modal } from "../lib/modal";
   import DrivePreview from "./DrivePreview.svelte";
+  import DriveVersions from "./DriveVersions.svelte";
   import Icon from "./Icon.svelte";
 
   // Drive canvas row 1, the preview as a lightbox: the file over the dimmed list, ← → through the
   // files of the folder, full screen with the button or F, Esc or a click outside closes. The file
   // itself is DrivePreview, so what the preview shows grows inside the frame. On a phone a swipe steps.
-  let { files, name, path, where, who, onstep, onclose }: {
-    files: Item[]; name: string; path: string; where: string; who: (account: string) => string;
-    onstep: (name: string) => void; onclose: () => void;
+  // Versions in the top bar turns the body to the file's versions (row 2), and back.
+  let { files, name, path, where, folder, canWrite, who, panel = $bindable("preview"), onstep, onclose, onrestored }: {
+    files: Item[]; name: string; path: string; where: string; folder: string; canWrite: boolean; who: (account: string) => string;
+    panel?: "preview" | "versions"; onstep: (name: string) => void; onclose: () => void; onrestored: () => void;
   } = $props();
 
   let full = $state(false);
@@ -45,7 +47,7 @@
     from = e.pointerType === "mouse" || (e.target as Element).closest("pre, iframe, a, button") ? null : { x: e.clientX, y: e.clientY };
   }
   function up(e: PointerEvent) {
-    if (!from) return;
+    if (!from || asked()) return;
     const dx = e.clientX - from.x, dy = e.clientY - from.y;
     from = null;
     if (Math.abs(dx) >= swipe && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
@@ -59,7 +61,10 @@
     if (files.length < 2) return;
     onstep(files[(at + by + files.length) % files.length].name);
   }
+  // A dialog over the lightbox (Restore this version?) takes the keys first.
+  const asked = () => !!document.querySelector("[role=alertdialog]");
   function key(e: KeyboardEvent) {
+    if (asked()) return;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -89,6 +94,8 @@
             <button type="button" class="icon-btn press focus" aria-label="Previous file" aria-keyshortcuts="ArrowLeft" onclick={() => step(-1)}><Icon name="prev" /></button>
             <button type="button" class="icon-btn press focus" aria-label="Next file" aria-keyshortcuts="ArrowRight" onclick={() => step(1)}><Icon name="next" /></button>
           {/if}
+          <button type="button" class="btn btn-s press focus" class:on={panel === "versions"} aria-pressed={panel === "versions"} onclick={() => (panel = panel === "versions" ? "preview" : "versions")}
+            data-testid="open-versions"><Icon name="clock" />Versions</button>
           <button type="button" class="icon-btn press focus desktop-only" aria-label={full ? "Leave full screen" : "Full screen"} aria-pressed={full} aria-keyshortcuts="F"
             onclick={() => (full = !full)} data-testid="lightbox-full"><Icon name={full ? "minimize" : "maximize"} /></button>
           <button type="button" class="icon-btn press focus" aria-label="Close the preview" aria-keyshortcuts="Escape" onclick={onclose}><Icon name="close" /></button>
@@ -96,7 +103,11 @@
       </div>
       <div class="swipe" onpointerdown={down} onpointerup={up} onpointercancel={() => (from = null)} onpointerout={out} data-testid="lightbox-stage">
         {#key item.name}
-          <DrivePreview {item} path={join(path, item.name)} {where} {who} />
+          {#if panel === "versions"}
+            <DriveVersions {item} path={join(path, item.name)} {folder} {canWrite} {onrestored} />
+          {:else}
+            <DrivePreview {item} path={join(path, item.name)} {where} {who} />
+          {/if}
         {/key}
       </div>
       <span class="keys t-caption muted desktop-only"><kbd class="key">←</kbd><kbd class="key">→</kbd>other files<kbd class="key">F</kbd>full screen<kbd class="key">Esc</kbd>to close</span>
@@ -109,12 +120,13 @@
   .box { width: 100%; max-width: var(--decide-max); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6); box-shadow: var(--shadow-dialog); outline: none; }
   .full { padding: 0; }
   .full .box { max-width: none; border-radius: 0; border: 0; }
-  .swipe { flex: 1; min-height: 0; display: flex; touch-action: pan-y; }
+  .swipe { flex: 1; min-height: 0; display: flex; overflow: auto; touch-action: pan-y; }
   .head { display: flex; align-items: flex-start; gap: var(--space-3); }
   .title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
   .label { font-weight: var(--ui-weight); color: var(--label); }
   .name { margin: 0; font-size: var(--ui-size); font-weight: var(--body-strong-weight); overflow-wrap: anywhere; }
-  .tools { display: flex; gap: var(--space-1); }
+  .tools { display: flex; align-items: center; gap: var(--space-1); }
+  .tools .on { background: var(--accent-tint); color: var(--accent-ink); border-color: var(--accent-tint); }
   .icon-btn { width: var(--control-m); height: var(--control-m); padding: 0; display: flex; align-items: center; justify-content: center; border: var(--hairline) solid transparent; border-radius: var(--radius-pill); background: transparent; color: var(--ink-2); cursor: pointer; }
   .icon-btn:hover { background: var(--ground); }
   .keys { display: flex; align-items: center; gap: var(--space-2); }

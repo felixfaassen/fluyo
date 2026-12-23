@@ -8,10 +8,12 @@ export const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOStr
 
 interface Node { dir: boolean; size: number; modified: string; lockedBy?: string; lockedSince?: string; body?: string }
 type Group = { group: string; access: "read" | "write" };
+export interface Version { id: string; size: number; time: string; by?: string }
 
 /**
- * The drive stubbed in the browser: a tree in memory behind list-drive, the upload in parts and
- * WebDAV, so the page's writes show in its next listing. Folders under /Closed answer 403.
+ * The drive stubbed in the browser: a tree in memory behind list-drive, the upload in parts,
+ * WebDAV and a file's versions, so the page's writes show in its next listing. Folders under /Closed
+ * answer 403; a restore answers 423 on a locked file and 403 where the folder is read only.
  */
 export class Drive {
   nodes = new Map<string, Node>();
@@ -24,6 +26,9 @@ export class Drive {
   /** While set, every part waits for it: an upload stays in flight. */
   hold: Promise<void> | null = null;
   requests: string[] = [];
+  /** Each file's versions, oldest first. */
+  versions = new Map<string, Version[]>();
+  keep = { days: 365, max: 100 };
 
   constructor() {
     for (const d of ["/Projects", "/Projects/Havenkwartier", "/Projects/Havenkwartier/Drawings", "/Sales", "/Archive", "/People", `/People/${me}`]) this.dir(d, 600);
@@ -33,6 +38,12 @@ export class Drive {
     this.file("/Projects/Havenkwartier/notes.txt", 120, 300, { body: "Meeting notes\nThe quay wall goes first." });
     this.file("/Projects/Havenkwartier/facade.png", 412_000, 2000);
     this.file(`/People/${me}/budget.xlsx`, 18_000, 3000);
+    this.file("/Archive/handbook-2026.pdf", 640_000, 9000);
+    const by = ["noor@x.test", "noor@x.test", "daan.mulder@x.test", "noor@x.test", "femke.hoogland@x.test", "daan.mulder@x.test", "femke.hoogland@x.test", "femke.hoogland@x.test"];
+    this.versions.set("/Projects/Havenkwartier/site-plan.pdf", by.map((b, i) => ({ id: String(1000 + i), size: 2_000_000 + i * 50_000, time: ago(90 + (by.length - 1 - i) * 1440 * 3), by: b })));
+    this.versions.set("/Projects/Havenkwartier/offer-havenkwartier.docx", [{ id: "2000", size: 79_000, time: ago(4000), by: me }, { id: "2001", size: 86_000, time: ago(32), by: "daan@x.test" }]);
+    this.versions.set("/Projects/Havenkwartier/notes.txt", [{ id: "3000", size: 90, time: ago(2000), by: me }, { id: "3001", size: 120, time: ago(300), by: "daan@x.test" }]);
+    this.versions.set("/Archive/handbook-2026.pdf", [{ id: "4000", size: 600_000, time: ago(20000), by: "femke.hoogland@x.test" }, { id: "4001", size: 640_000, time: ago(9000) }]);
   }
   dir(p: string, min = 5) {
     this.nodes.set(p, { dir: true, size: 0, modified: ago(min) });
@@ -58,6 +69,7 @@ export class Drive {
     await page.route("**/api/v1/mail/folders", (r) => json(r, { items: [] }));
     await page.route("**/api/v1/drive/list?*", (r) => this.list(r));
     await page.route("**/api/v1/drive/upload?*", (r) => this.upload(r));
+    await page.route("**/api/v1/drive/versions**", (r) => this.version(r));
     await page.route("**/dav/drive/**", (r) => this.dav(r));
     await page.route("**/dav/drive", (r) => this.dav(r));
   }
@@ -92,6 +104,25 @@ export class Drive {
     this.parts.delete(path);
     this.file(path, size, 0);
     return json(r, { received: now, done: { path } });
+  }
+  version(r: Route) {
+    const req = r.request();
+    const u = new URL(req.url());
+    const path = u.searchParams.get("path") ?? "";
+    const vs = this.versions.get(path) ?? [];
+    const id = u.pathname.split("/")[5];
+    if (!id) return json(r, { items: vs, keep: this.keep });
+    const v = vs.find((x) => x.id === id);
+    if (!v) return json(r, { title: "Not Found", status: 404, detail: "not found" }, 404);
+    if (req.method() === "GET") return r.fulfill({ status: 200, contentType: "application/octet-stream", body: `version ${id}` });
+    this.requests.push(`restore ${path} ${id}`);
+    const n = this.nodes.get(path);
+    if (n?.lockedBy) return json(r, { title: "Locked", status: 423, detail: "a program has this file open and locked" }, 423);
+    if (!this.access(path.slice(0, path.lastIndexOf("/"))).write) return json(r, { title: "Forbidden", status: 403, detail: "no access to this folder" }, 403);
+    const made = { id: String(Number(vs.at(-1)!.id) + 1), size: v.size, time: new Date().toISOString(), by: me };
+    this.versions.set(path, [...vs, made]);
+    this.file(path, v.size, 0);
+    return json(r, made);
   }
   dav(r: Route) {
     const req = r.request();
