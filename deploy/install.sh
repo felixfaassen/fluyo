@@ -67,6 +67,7 @@ if [ "$DOCUMENTS" = keep ]; then
   fi
 fi
 DOCUMENTS_URL=
+WOPI_URL=
 if [ "$DOCUMENTS" = yes ]; then
   out=$(kubectl --context "$CONTEXT" apply -k "$(dirname "$0")/collabora")
   printf '%s\n' "$out"
@@ -74,6 +75,8 @@ if [ "$DOCUMENTS" = yes ]; then
   case $out in *"configmap/collabora-config configured"*) k rollout restart deploy/collabora ;; esac
   # The Service as the API reaches it; fluyo serve reads the WOPI discovery there.
   DOCUMENTS_URL=http://collabora:9980
+  # The API as Collabora reaches it, for every WOPISrc: aliasgroup1 in deploy/collabora/collabora.yaml.
+  WOPI_URL=http://fluyo:8080
 elif [ -n "$EDITOR" ] || [ "$ASKED" = no ]; then
   # --ignore-not-found: also clears what is left after a Deployment removed by hand, and goes on
   # when part of it is gone already.
@@ -112,10 +115,11 @@ printf '%s\n' "$cm"
 case $cm in *configured) k rollout restart deploy/stalwart ;; esac
 # The API reaches Stalwart's public host:port on the Service (see deploy/fluyo/fluyo.yaml).
 # The API finds the two groups by these addresses (fluyo serve --everyone-group, --calendars-group).
-# FLUYO_DOCUMENTS_URL is Collabora for fluyo serve --documents-url; empty with documents off.
+# FLUYO_DOCUMENTS_URL is Collabora for fluyo serve --documents-url, FLUYO_WOPI_URL the API as
+# Collabora reaches it (--wopi-url); both empty with documents off.
 cm=$(k create configmap fluyo-instance --from-literal=FLUYO_CONNECT="$PUBLIC_HOST:$HTTPS_PORT:stalwart:443" \
   --from-literal=FLUYO_EVERYONE_GROUP="$EVERYONE@$DOMAIN" --from-literal=FLUYO_CALENDARS_GROUP="$CALENDARS@$DOMAIN" \
-  --from-literal=FLUYO_DOCUMENTS_URL="$DOCUMENTS_URL" --dry-run=client -o yaml | k apply -f -)
+  --from-literal=FLUYO_DOCUMENTS_URL="$DOCUMENTS_URL" --from-literal=FLUYO_WOPI_URL="$WOPI_URL" --dry-run=client -o yaml | k apply -f -)
 printf '%s\n' "$cm"
 # Step 12 restarts the API once: two restarts within a second are refused by kubectl.
 RESTART_API=no

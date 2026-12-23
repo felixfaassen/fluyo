@@ -383,7 +383,15 @@ func (a *app) serve(args []string) error {
 		docs = "on " + c.Documents.URL
 	}
 	mux, api := apiserver.New(c)
-	mux.Handle("/", web.Handler(c.StyleDomains))
+	var editor func() string
+	if c.Documents != nil {
+		editor = func() string {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			return c.Documents.Origin(ctx)
+		}
+	}
+	mux.Handle("/", web.Handler(c.StyleDomains, editor))
 	if *mcpMode == "on" {
 		h, err := mcp.Handler(mcp.Config{API: api, Handler: mux, Who: c.Who, Enabled: c.MCPEnabled, Version: Version})
 		if err != nil {

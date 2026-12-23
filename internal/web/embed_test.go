@@ -10,7 +10,7 @@ import (
 func TestHandler(t *testing.T) {
 	_, err := fs.Stat(dist, "dist/index.html")
 	built := err == nil
-	h := Handler(func() []string { return []string{"cdn.example.com"} })
+	h := Handler(func() []string { return []string{"cdn.example.com"} }, nil)
 	get := func(path string) (int, string) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
@@ -35,7 +35,7 @@ func TestHandler(t *testing.T) {
 // for pictures and fonts and no inline styles; the app keeps its own; the preview may be framed by
 // the app and takes the sheet inline.
 func TestPublicCSP(t *testing.T) {
-	h := Handler(func() []string { return []string{"cdn.example.com"} })
+	h := Handler(func() []string { return []string{"cdn.example.com"} }, nil)
 	csp := func(path string) string {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
@@ -58,6 +58,16 @@ func TestPublicCSP(t *testing.T) {
 	}
 	if got := csp("/settings/booking"); got != appCSP {
 		t.Errorf("the app: %q", got)
+	}
+	// With browser editing on, the app frames the editor on its own host.
+	ed := Handler(nil, func() string { return "http://127.0.0.1:31980" })
+	rec := httptest.NewRecorder()
+	ed.ServeHTTP(rec, httptest.NewRequest("GET", "/document/People/a/offer.docx", nil))
+	if got := rec.Header().Get("Content-Security-Policy"); got != appCSP+"; frame-src 'self' http://127.0.0.1:31980" {
+		t.Errorf("the app with the editor: %q", got)
+	}
+	if got := AppCSP(func() string { return "" }); got != appCSP {
+		t.Errorf("the editor unread: %q", got)
 	}
 	if got := PublicCSP(nil, false); !strings.Contains(got, "img-src 'self' data:;") {
 		t.Errorf("no domains: %q", got)

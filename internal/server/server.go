@@ -132,6 +132,9 @@ type Config struct {
 func New(c Config) (*http.ServeMux, huma.API) {
 	c.follows = &followTimes{at: map[string]time.Time{}}
 	c.orgTimes = &followTimes{at: map[string]time.Time{}}
+	if c.Editor == nil && c.Documents != nil {
+		c.Editor = collabora{c.Documents}
+	}
 	cfg := huma.DefaultConfig("Fluyo API", "1.0.0")
 	cfg.Info.Description = "Mail for the Fluyo CLI, TUI, MCP server and web UI. " +
 		"Authenticate with a Stalwart OIDC access token, as `fluyo login` obtains. " +

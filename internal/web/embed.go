@@ -16,6 +16,20 @@ var dist embed.FS
 // appCSP is the app's own Content-Security-Policy.
 const appCSP = "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 
+// AppCSP is appCSP, with the origin of the editor in the browser (Collabora's server_name) as a
+// frame the app may load when editor gives one. form-action stays open: the sign-in form's redirect
+// goes on to Stalwart.
+func AppCSP(editor func() string) string {
+	if editor == nil {
+		return appCSP
+	}
+	o := editor()
+	if o == "" || strings.ContainsAny(o, " ;,'\"") {
+		return appCSP
+	}
+	return appCSP + "; frame-src 'self' " + o
+}
+
 // PublicCSP is the policy of the public booking and offer pages (/book/, /t/), which load an
 // organisation's or person's own style sheet: scripts and styles only from Fluyo itself and nothing
 // inline, pictures and fonts from Fluyo, data: URLs and the domains the admin allowed. The preview
@@ -42,7 +56,7 @@ func isPublic(path string) bool {
 // Handler serves the app at /. A path without a file (a route of the app) gets index.html;
 // paths of the API, MCP and login get a plain 404 instead. domains are the outside domains the public
 // pages may load pictures and fonts from (nil: none).
-func Handler(domains func() []string) http.Handler {
+func Handler(domains func() []string, editor func() string) http.Handler {
 	files, _ := fs.Sub(dist, "dist")
 	static := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +75,7 @@ func Handler(domains func() []string) http.Handler {
 			return
 		}
 		if _, err := fs.Stat(files, strings.TrimPrefix(p, "/")); err != nil || p == "/" || strings.HasSuffix(p, "/") {
-			csp := appCSP
+			csp := AppCSP(editor)
 			if isPublic(p) || p == "/book-preview" {
 				var ds []string
 				if domains != nil {
