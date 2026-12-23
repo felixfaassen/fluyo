@@ -49,6 +49,9 @@ type Config struct {
 	Now    func() time.Time
 	// Log receives an entry for every write over WebDAV; nil writes none.
 	Log *audit.Log
+	// MaxSave is the largest file, in bytes, the editor in the browser may save (WOPI PutFile);
+	// 0 is DefaultMaxSave.
+	MaxSave int64
 }
 
 // Drive serves the drive over WebDAV at /dav/drive/; its methods serve the JSON operations.
@@ -65,6 +68,8 @@ type Drive struct {
 	mu       sync.Mutex
 	sessions map[[32]byte]Session
 	handMu   sync.Mutex // one hand-over at a time, so two never pick the same name
+
+	maxSave int64
 
 	grantMu sync.Mutex
 	grants  map[[32]byte]grant // the editor's access tokens, by their SHA-256; lost on a restart
@@ -89,6 +94,9 @@ func Open(c Config) (*Drive, error) {
 	}
 	if d.now == nil {
 		d.now = time.Now
+	}
+	if d.maxSave = c.MaxSave; d.maxSave <= 0 {
+		d.maxSave = DefaultMaxSave
 	}
 	for _, dir := range []string{d.files, d.versions, d.tmp, filepath.Join(d.files, People)} {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -202,10 +210,14 @@ func (d *Drive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r.Body = errBody{r.Body, b}
 		ctx = contextWith(ctx, b)
 	}
+	ls := d.locks.For(s.Name, r.Method == "LOCK")
+	if r.Context().Value(wopiKey{}) != nil {
+		ls = d.locks.forWOPI(s.Name)
+	}
 	h := &webdav.Handler{
 		Prefix:     davPrefix,
 		FileSystem: userFS{d, v},
-		LockSystem: d.locks.For(s.Name, r.Method == "LOCK"),
+		LockSystem: ls,
 		Logger: func(r *http.Request, err error) {
 			if err != nil {
 				slog.Info("drive", "method", r.Method, "path", r.URL.Path, "user", s.User, "err", err, "request_id", rid)

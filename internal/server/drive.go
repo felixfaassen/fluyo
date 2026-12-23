@@ -304,9 +304,10 @@ func registerDrive(api huma.API, c Config) {
 		Summary: "Open a file of the drive in the editor in the browser", Tags: []string{"Drive"},
 		Description: "Gives you an access token for the editor in the browser (Collabora Online) on one file, and the editor's " +
 			"address for it. The web app posts accessToken and accessTokenTtl as a form to url, in a frame. The token is yours " +
-			"and the file's alone and lasts ten hours, or until you sign out; on every call the editor makes, Fluyo checks your " +
+			"and the file's alone and lasts ten hours, or until you sign out; from a bearer token it ends when that token does. On every call the editor makes, Fluyo checks your " +
 			"access to the folder again, so a person removed from its group loses the file at once. Every save is a new version " +
-			"with an audit entry (client documents). While a desktop program such as Word holds the file's lock, readOnly is " +
+			"with an audit entry (client documents); a save larger than the instance allows (fluyo serve --wopi-max-mb, 256 MiB " +
+			"by default) is refused. While a desktop program such as Word holds the file's lock, readOnly is " +
 			"true and lockedBy names who has it open; you also read only in a folder you may not write to. An agent gets no " +
 			"token (403): the editor is for people. Without an editor on this instance the answer is 501; a type it cannot " +
 			"open is 422.",
@@ -336,14 +337,17 @@ func registerDrive(api huma.API, c Config) {
 		}
 		tok := ctx.Value(tokenKey{}).(string)
 		cred := func(context.Context) (string, bool) { return "Bearer " + tok, true }
+		// A bearer token works until Stalwart's expiry for it, and so does the editor's token.
+		until := ctx.Value(identityKey{}).(Identity).Expires
 		if sid, _ := ctx.Value(cookieKey{}).(string); sid != "" && c.Web != nil {
+			until = time.Time{}
 			// The web session's token, refreshed as it ages; the editor stops saving once the person signs out.
 			cred = func(ctx context.Context) (string, bool) {
 				t, _, ok := c.Web.sessionToken(ctx, sid)
 				return "Bearer " + t, ok
 			}
 		}
-		ed, err := p.Edit(in.Body.Path, cred)
+		ed, err := p.Edit(in.Body.Path, cred, until)
 		if err != nil {
 			return nil, driveErr(ctx, err)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,7 +22,7 @@ func bearer(user string) Credential {
 // edit opens name in the editor as user.
 func (e *env) edit(user, name string) Editing {
 	e.t.Helper()
-	ed, err := e.as(user).Edit(name, bearer(user))
+	ed, err := e.as(user).Edit(name, bearer(user), time.Time{})
 	if err != nil {
 		e.t.Fatalf("edit %s as %s: %v", name, user, err)
 	}
@@ -231,14 +232,14 @@ func TestWOPITokenRefused(t *testing.T) {
 		t.Errorf("token in the header: %d", w.Code)
 	}
 
-	ended, err := e.as("anna").Edit("/Team/a.docx", func(context.Context) (string, bool) { return "", false })
+	ended, err := e.as("anna").Edit("/Team/a.docx", func(context.Context) (string, bool) { return "", false }, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w := e.wopi(ended, "GET", "contents", ""); w.Code != http.StatusUnauthorized {
 		t.Errorf("a token whose sign-in ended: %d", w.Code)
 	}
-	other, err := e.as("anna").Edit("/Team/a.docx", bearer("ben"))
+	other, err := e.as("anna").Edit("/Team/a.docx", bearer("ben"), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,13 +251,13 @@ func TestWOPITokenRefused(t *testing.T) {
 	if w := e.wopi(a, "GET", "contents", ""); w.Code != http.StatusUnauthorized {
 		t.Errorf("an expired token: %d", w.Code)
 	}
-	if _, err := e.as("anna").Edit("/Team", bearer("anna")); !errors.Is(err, ErrForbidden) {
+	if _, err := e.as("anna").Edit("/Team", bearer("anna"), time.Time{}); !errors.Is(err, ErrForbidden) {
 		t.Errorf("a top-level folder: %v", err)
 	}
-	if _, err := e.as("carl").Edit("/Team/a.docx", bearer("carl")); !errors.Is(err, ErrForbidden) {
+	if _, err := e.as("carl").Edit("/Team/a.docx", bearer("carl"), time.Time{}); !errors.Is(err, ErrForbidden) {
 		t.Errorf("carl outside the group: %v", err)
 	}
-	if _, err := e.as("anna").Edit("/Team/none.docx", bearer("anna")); !errors.Is(err, ErrNotFound) {
+	if _, err := e.as("anna").Edit("/Team/none.docx", bearer("anna"), time.Time{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a file that is not there: %v", err)
 	}
 }
@@ -369,5 +370,91 @@ func TestWOPIFileIDStable(t *testing.T) {
 	e.do("anna", "DELETE", "/dav/drive/Team/Clients/~backup.tmp", "")
 	if w := e.wopi(ed, "GET", "contents", ""); w.Code != http.StatusOK || w.Body.String() != "v2" {
 		t.Errorf("after Word's save: %d %q", w.Code, w.Body)
+	}
+}
+
+// A save larger than MaxSave answers 413 and leaves the file as it was, with or without a length.
+func TestWOPIPutFileTooLarge(t *testing.T) {
+	e := newEnv(t)
+	e.d.maxSave = 4
+	e.do("anna", "PUT", "/dav/drive/Team/a.docx", "v1")
+	ed := e.edit("anna", "/Team/a.docx")
+	e.wopi(ed, "POST", "", "", "X-WOPI-Override", "LOCK", "X-WOPI-Lock", "L")
+	if w := e.wopi(ed, "POST", "contents", "12345", "X-WOPI-Override", "PUT", "X-WOPI-Lock", "L"); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("a save with a length above the cap: %d", w.Code)
+	}
+	r := httptest.NewRequest("POST", "/wopi/files/"+ed.FileID+"/contents?access_token="+ed.Token, io.MultiReader(strings.NewReader("123"), strings.NewReader("45")))
+	r.ContentLength = -1
+	r.Header.Set("X-WOPI-Override", "PUT")
+	r.Header.Set("X-WOPI-Lock", "L")
+	w := httptest.NewRecorder()
+	e.d.WOPI("").ServeHTTP(w, r)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("a save without a length above the cap: %d", w.Code)
+	}
+	if got := e.do("anna", "GET", "/dav/drive/Team/a.docx", "").Body.String(); got != "v1" {
+		t.Errorf("the file reads %q", got)
+	}
+	if w := e.wopi(ed, "POST", "contents", "1234", "X-WOPI-Override", "PUT", "X-WOPI-Lock", "L"); w.Code != http.StatusOK {
+		t.Errorf("a save at the cap: %d", w.Code)
+	}
+}
+
+// A token ends with the credential it stands on, and one person holds at most maxGrants tokens.
+func TestWOPIGrantLimits(t *testing.T) {
+	e := newEnv(t)
+	e.do("anna", "PUT", "/dav/drive/Team/a.docx", "v1")
+	ed, err := e.as("anna").Edit("/Team/a.docx", bearer("anna"), e.now.Add(time.Hour))
+	if err != nil || !ed.Expires.Equal(e.now.Add(time.Hour)) {
+		t.Fatalf("edit with a credential ending in an hour: %+v %v", ed, err)
+	}
+	e.now = e.now.Add(time.Hour)
+	if w := e.wopi(ed, "GET", "contents", ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("after the credential ended: %d", w.Code)
+	}
+
+	first := e.edit("anna", "/Team/a.docx")
+	var last Editing
+	for range maxGrants {
+		e.now = e.now.Add(time.Second)
+		last = e.edit("anna", "/Team/a.docx")
+	}
+	ben := e.edit("ben", "/Team/a.docx")
+	if w := e.wopi(first, "GET", "contents", ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("the oldest of %d tokens: %d", maxGrants+1, w.Code)
+	}
+	for _, x := range []Editing{last, ben} {
+		if w := e.wopi(x, "GET", "contents", ""); w.Code != http.StatusOK {
+			t.Errorf("a newer token: %d", w.Code)
+		}
+	}
+	n := 0
+	for _, g := range e.d.grants {
+		if g.user == "anna@fluyo.test" {
+			n++
+		}
+	}
+	if n != maxGrants {
+		t.Errorf("anna holds %d tokens, want %d", n, maxGrants)
+	}
+}
+
+// A WebDAV client that names the editor's lock token still cannot write through it.
+func TestWOPILockTokenOnlyForTheHost(t *testing.T) {
+	e := newEnv(t)
+	e.do("anna", "PUT", "/dav/drive/Team/a.docx", "v1")
+	ed := e.edit("anna", "/Team/a.docx")
+	e.wopi(ed, "POST", "", "", "X-WOPI-Override", "LOCK", "X-WOPI-Lock", "L")
+	tok, err := e.d.locks.WOPIToken("/Team/a.docx", "L")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []string{"anna", "ben"} {
+		if w := e.do(user, "PUT", "/dav/drive/Team/a.docx", user+"'s", "If", "(<"+tok+">)"); w.Code < 400 {
+			t.Errorf("%s's WebDAV PUT with the editor's token: %d", user, w.Code)
+		}
+	}
+	if got := e.do("anna", "GET", "/dav/drive/Team/a.docx", "").Body.String(); got != "v1" {
+		t.Errorf("the file reads %q", got)
 	}
 }

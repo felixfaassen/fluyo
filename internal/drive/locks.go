@@ -69,12 +69,21 @@ func NewLocks(db *bolt.DB) (*Locks, error) {
 
 // For returns the lock system as user sees it in one request; client is true for a LOCK request,
 // whose lock is stored, and false for the request's own lock, which stays in memory.
-func (l *Locks) For(user string, client bool) webdav.LockSystem { return userLocks{l, user, client} }
+func (l *Locks) For(user string, client bool) webdav.LockSystem {
+	return userLocks{l: l, user: user, client: client}
+}
+
+// forWOPI is the lock system of the WOPI host's own write (PutFile): only it may name the editor's
+// lock token.
+func (l *Locks) forWOPI(user string) webdav.LockSystem {
+	return userLocks{l: l, user: user, wopi: true}
+}
 
 type userLocks struct {
 	l      *Locks
 	user   string
 	client bool
+	wopi   bool // the request is the WOPI host's own write
 }
 
 // all returns the unexpired locks by token and deletes the expired ones. The caller holds mu.
@@ -223,9 +232,14 @@ func (u userLocks) Confirm(now time.Time, name0, name1 string, conditions ...web
 	find := func(name string) (string, bool) {
 		for _, c := range conditions {
 			x, ok := locks[c.Token]
-			// The token of the editor's lock never leaves the server: only the WOPI host's own
-			// write (PutFile) names it, for whichever person in the document saved.
-			if ok && (x.User == u.user || x.WOPI != "") && !u.l.held[c.Token] && covers(x, clean(name)) {
+			// The editor's lock is confirmed only for the WOPI host's own write (PutFile), for
+			// whichever person in the document saved; a WebDAV client never writes through it, even
+			// one that learned its token. A client's lock is confirmed only for its owner.
+			mine := x.User == u.user && x.WOPI == ""
+			if x.WOPI != "" {
+				mine = u.wopi
+			}
+			if ok && mine && !u.l.held[c.Token] && covers(x, clean(name)) {
 				return c.Token, true
 			}
 		}

@@ -312,8 +312,19 @@ func TestOpenDriveDocument(t *testing.T) {
 	}
 
 	// With a bearer token; a type the editor cannot open; a folder.
-	if rec := do("POST", "/api/v1/drive/open", "tok", `{"path":"/Clients/offer.docx"}`); rec.Code != http.StatusOK {
-		t.Errorf("open with a bearer token: %d %s", rec.Code, rec.Body)
+	// With a bearer token the editor's token ends when the bearer token does.
+	ends := time.Now().Add(5 * time.Minute).Truncate(time.Millisecond)
+	who := c.Who
+	c.Who = func(ctx context.Context, tok string) (Identity, error) {
+		id, err := who(ctx, tok)
+		id.Expires = ends
+		return id, err
+	}
+	mux, _ = New(c)
+	rec = do("POST", "/api/v1/drive/open", "tok", `{"path":"/Clients/offer.docx"}`)
+	var bearerOut editorAccess
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &bearerOut) != nil || !bearerOut.Expires.Equal(ends) || bearerOut.AccessTokenTTL != ends.UnixMilli() {
+		t.Errorf("open with a bearer token: %d %s, want it to end at %s", rec.Code, rec.Body, ends)
 	}
 	if rec := do("POST", "/api/v1/drive/open", "tok", `{"path":"/Clients/notes.txt"}`); rec.Code != 422 {
 		t.Errorf("a .txt: %d", rec.Code)

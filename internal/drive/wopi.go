@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,15 +40,51 @@ const EditorTTL = 10 * time.Hour
 // maxLockID bounds the lock id the editor sends; WOPI's own limit is 1024 characters.
 const maxLockID = 1024
 
+// DefaultMaxSave is the largest file the editor may save when Config.MaxSave is unset: 256 MiB,
+// well above an Office document, so a leaked token cannot fill the disk in one request.
+const DefaultMaxSave = 256 << 20
+
+// wopiKey marks the WOPI host's own write through ServeHTTP: only it may name the editor's lock.
+type wopiKey struct{}
+
+// capped reads at most max bytes; beyond them it fails, and over says so.
+type capped struct {
+	r    io.Reader
+	left int64
+	over bool
+}
+
+func (c *capped) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		var one [1]byte
+		if n, _ := c.r.Read(one[:]); n > 0 {
+			c.over = true
+			return 0, errors.New("drive: the save is larger than the editor may write")
+		}
+		return 0, io.EOF
+	}
+	if int64(len(p)) > c.left {
+		p = p[:c.left]
+	}
+	n, err := c.r.Read(p)
+	c.left -= int64(n)
+	return n, err
+}
+
 // Credential returns the Authorization header of the person who opened a file in the editor, as it
 // stands now (the web session refreshes its token); ok is false once that sign-in has ended.
 type Credential func(ctx context.Context) (authorization string, ok bool)
+
+// maxGrants is how many live access tokens one person holds; opening one more drops the oldest,
+// so a client that opens in a loop cannot grow the table.
+const maxGrants = 100
 
 // grant is one access token for the editor.
 type grant struct {
 	file    string // the file's id
 	user    string // Session.Name of the person
 	cred    Credential
+	made    time.Time
 	expires time.Time
 }
 
@@ -65,8 +102,9 @@ type Editing struct {
 }
 
 // Edit gives the person an access token for the editor on the file at name. cred is how each WOPI
-// call gets the person's credential.
-func (p *Person) Edit(name string, cred Credential) (Editing, error) {
+// call gets the person's credential; until, when set, is when that credential ends (a bearer token's
+// expiry), and the token ends then too, if before EditorTTL.
+func (p *Person) Edit(name string, cred Credential, until time.Time) (Editing, error) {
 	if err := checkPath(name); err != nil {
 		return Editing{}, err
 	}
@@ -101,13 +139,26 @@ func (p *Person) Edit(name string, cred Credential) (Editing, error) {
 	e.Token = base64.RawURLEncoding.EncodeToString(b)
 	now := p.d.now()
 	e.Expires = now.Add(EditorTTL)
+	if !until.IsZero() && until.Before(e.Expires) {
+		e.Expires = until
+	}
 	p.d.grantMu.Lock()
+	var mine [][32]byte
 	for k, g := range p.d.grants {
-		if !now.Before(g.expires) {
+		switch {
+		case !now.Before(g.expires):
+			delete(p.d.grants, k)
+		case g.user == p.v.s.Name:
+			mine = append(mine, k)
+		}
+	}
+	if len(mine) >= maxGrants {
+		slices.SortFunc(mine, func(a, b [32]byte) int { return p.d.grants[a].made.Compare(p.d.grants[b].made) })
+		for _, k := range mine[:len(mine)-maxGrants+1] {
 			delete(p.d.grants, k)
 		}
 	}
-	p.d.grants[sha256.Sum256([]byte(e.Token))] = grant{file: id, user: p.v.s.Name, cred: cred, expires: e.Expires}
+	p.d.grants[sha256.Sum256([]byte(e.Token))] = grant{file: id, user: p.v.s.Name, cred: cred, made: now, expires: e.Expires}
 	p.d.grantMu.Unlock()
 	return e, nil
 }
@@ -365,6 +416,7 @@ func (d *Drive) lockOp(w http.ResponseWriter, r *http.Request, c wopiCall, overr
 // putFile answers WOPI's PutFile: the new content goes in place through the WebDAV handler, as a
 // PUT with the editor's lock does, so it keeps a version and gets an audit entry. The editor must
 // hold the file's lock; an unlocked file takes a save only while it is empty, as WOPI prescribes.
+// A save larger than Config.MaxSave answers 413 and leaves the file as it was.
 // A save based on content someone else replaced since (Collabora's X-COOL-WOPI-Timestamp) is
 // refused with Collabora's status 1010, so the editor asks the person instead of overwriting.
 func (d *Drive) putFile(w http.ResponseWriter, r *http.Request, c wopiCall) {
@@ -409,8 +461,14 @@ func (d *Drive) putFile(w http.ResponseWriter, r *http.Request, c wopiCall) {
 			return
 		}
 	}
+	if r.ContentLength > d.maxSave {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		return
+	}
+	body := &capped{r: r.Body, left: d.maxSave}
 	ctx := context.WithValue(WithClient(r.Context(), "documents"), operationKey{}, "wopi-put-file")
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, davPrefix+(&url.URL{Path: c.name}).EscapedPath(), r.Body)
+	ctx = context.WithValue(ctx, wopiKey{}, true)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, davPrefix+(&url.URL{Path: c.name}).EscapedPath(), body)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -422,6 +480,10 @@ func (d *Drive) putFile(w http.ResponseWriter, r *http.Request, c wopiCall) {
 	}
 	cw := &captured{header: http.Header{}}
 	d.ServeHTTP(cw, req)
+	if body.over {
+		w.WriteHeader(http.StatusRequestEntityTooLarge) // the file stayed as it was
+		return
+	}
 	switch cw.status {
 	case http.StatusOK, http.StatusCreated, http.StatusNoContent:
 	case http.StatusLocked:

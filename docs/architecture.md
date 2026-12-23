@@ -780,8 +780,9 @@ files, at `/wopi/files/<file id>` whenever the drive is on.
   hours; a restart of `fluyo serve` ends it, as it ends web sessions. It carries no credential of
   its own: it points at the person's sign-in. From the web app that is the web session, whose
   access token Fluyo refreshes as it ages, so signing out ends the editor's access; from a bearer
-  token it is that token, until it expires. An agent gets no token (403), and there is no MCP tool:
-  the editor is for people.
+  token it is that token, and the editor's token ends when that one does. One person holds at most
+  100 live tokens; opening one more drops the oldest. An agent gets no token (403), and there is no
+  MCP tool: the editor is for people.
 - **Every call is checked.** Each WOPI request resolves the person's credential, asks Stalwart's
   JMAP session for their groups without the drive's 30-second cache, and checks the folder access
   again, so a person removed from a group loses the file on the editor's next call. A wrong,
@@ -800,7 +801,10 @@ files, at `/wopi/files/<file id>` whenever the drive is on.
   onto it answers 423 without a conflict copy.
 - **A save is a drive write.** `PutFile` goes through the WebDAV handler as a `PUT` with the
   editor's lock token, so it keeps a version, gets an audit entry (client `documents`, operation
-  `wopi-put-file`) and follows the lock rules. Without the editor's lock only an empty file takes a
+  `wopi-put-file`) and follows the lock rules. Only that write may name the editor's lock token: a
+  WebDAV request that names it is refused, so no client writes through the editor's lock even if it
+  learned the token. A save larger than `fluyo serve --wopi-max-mb` (env `FLUYO_WOPI_MAX_MB`,
+  256 MiB by default) answers 413 and leaves the file as it was. Without the editor's lock only an empty file takes a
   save, as WOPI prescribes. A save based on content replaced since (Collabora's
   `X-COOL-WOPI-Timestamp` against the file's modification time) answers 409 with
   `COOLStatusCode` 1010, so the editor asks the person instead of overwriting.

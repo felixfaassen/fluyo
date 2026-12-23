@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,7 +51,7 @@ Commands:
   doctor [--json]               what the CLI found on this machine and what is missing
   version [--json]              this release and the engine images it installs
   upgrade [--context C] [--yes] [--drive]  install or upgrade the instance to this release; --drive switches the drive on
-  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR] [--wopi-url URL]  run the Fluyo API, MCP server, drive and web app
+  serve [--listen ADDR] [--server <url>] [--data DIR] [--mcp on|off] [--public-url URL] [--admins A,B] [--everyone-group ADDR --calendars-group ADDR] [--drive-dir DIR] [--wopi-url URL] [--wopi-max-mb N]  run the Fluyo API, MCP server, drive and web app
   drive <verb> [flags]          the organisation's drive: list, search, versions, and mount it; see fluyo drive --help
   app-password list|new|remove  app passwords for programs that cannot use this login (Office, DAVx5, the system's WebDAV mount); see fluyo app-password --help
   audit [--since T] [--until T] [--agent A] [--operation OP] [--json]  your audit log
@@ -321,6 +322,7 @@ func (a *app) serve(args []string) error {
 	public := fs.String("public-url", "", "origin browsers reach this server on, for the web login's callback (default: http://<listen address>, with 127.0.0.1 for an empty host)")
 	driveDir := fs.String("drive-dir", os.Getenv("FLUYO_DRIVE_DIR"), "directory of the drive: its files, versions and index, served over WebDAV at /dav/drive/; empty switches the drive off (env FLUYO_DRIVE_DIR)")
 	wopi := fs.String("wopi-url", os.Getenv("FLUYO_WOPI_URL"), "origin the editor in the browser (Collabora) reaches this server on, for the WOPI host at /wopi/files/ (default: --public-url; env FLUYO_WOPI_URL)")
+	maxSave := fs.Int64("wopi-max-mb", envInt64("FLUYO_WOPI_MAX_MB", drive.DefaultMaxSave>>20), "largest file in MiB the editor in the browser may save; a larger save answers 413 (env FLUYO_WOPI_MAX_MB)")
 	everyone := fs.String("everyone-group", os.Getenv("FLUYO_EVERYONE_GROUP"), "address of the Stalwart group of every person, which deploy/install.sh makes; with --calendars-group it turns on the calendar settings for everyone (env FLUYO_EVERYONE_GROUP)")
 	calendars := fs.String("calendars-group", os.Getenv("FLUYO_CALENDARS_GROUP"), "address of the Stalwart group of the admins, whose account holds the calendars shared with everyone (env FLUYO_CALENDARS_GROUP)")
 	if err := parseFlags(fs, args); err != nil {
@@ -362,7 +364,11 @@ func (a *app) serve(args []string) error {
 		}
 	}
 	if *driveDir != "" {
-		d, err := drive.Open(drive.Config{Dir: *driveDir, Server: s, HTTP: a.http, Now: a.now, Log: c.Log})
+		if *maxSave < 1 {
+			_, _ = fmt.Fprintln(a.errOut, "fluyo serve: --wopi-max-mb is at least 1")
+			return errUsage
+		}
+		d, err := drive.Open(drive.Config{Dir: *driveDir, Server: s, HTTP: a.http, Now: a.now, Log: c.Log, MaxSave: *maxSave << 20})
 		if err != nil {
 			return err
 		}
@@ -536,4 +542,12 @@ func openBrowser(url string) {
 		cmd = exec.Command("xdg-open", url) //nolint:gosec // G204: as above
 	}
 	_ = cmd.Start() // the printed link is the fallback
+}
+
+// envInt64 is the integer in the environment variable name, or def when it is unset or no integer.
+func envInt64(name string, def int64) int64 {
+	if n, err := strconv.ParseInt(os.Getenv(name), 10, 64); err == nil {
+		return n
+	}
+	return def
 }
