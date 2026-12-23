@@ -62,12 +62,12 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 30
             failureThreshold: 4
-          # Sized for the local instance. The request is the idle working set, which CI's contract
-          # workflow measures against COLLABORA_MEMORY_BUDGET_MIB. The limit allows about 150Mi for
-          # the first open document and 50Mi for each further one (forum figures in the research
-          # above). The EU cluster plans 2 vCPU and 3 GB for 25 people.
+          # Sized for the local instance. The request covers the idle working set, 470Mi in CI's
+          # contract workflow, which measures it against COLLABORA_MEMORY_BUDGET_MIB. The limit
+          # allows about 150Mi for the first open document and 50Mi for each further one (forum
+          # figures in the research above). The EU cluster plans 2 vCPU and 3 GB for 25 people.
           resources:
-            requests: {cpu: 100m, memory: 384Mi}
+            requests: {cpu: 100m, memory: 512Mi}
             limits: {memory: 1536Mi}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}

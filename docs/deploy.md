@@ -16,9 +16,9 @@ Run every command from the repository root in zsh.
 - About 1 GiB of memory free for Stalwart: it requests 384Mi, its idle use, and may grow to a 1Gi
   limit, because it keeps about 11Mi per 1,000 messages and needs headroom for its nightly purge.
   The API requests 32Mi and may grow to 256Mi.
-- With documents on (`--documents`), another 1.5 GiB for Collabora Online: it requests 384Mi and
-  may grow to a 1536Mi limit as documents open. The instance's limits then add up to about
-  2.8 GiB (requests about 800Mi); give the Rancher Desktop VM at least that much beside its own
+- With documents on (`--documents`), another 1.5 GiB for Collabora Online: it requests 512Mi (its
+  idle use, 470Mi measured in CI) and may grow to a 1536Mi limit as documents open. The instance's
+  limits then add up to about 2.8 GiB (requests about 930Mi); give the Rancher Desktop VM at least that much beside its own
   system pods, or Collabora's pod stays Pending or is killed when it outgrows the node.
 - These NodePorts free on the cluster:
 
@@ -157,8 +157,9 @@ What the install sets up:
     editor. Change both together with `--public-url` in `deploy/fluyo/fluyo.yaml`.
   - Plain HTTP, as for the API on 31880; one spare document process
     (`--o:num_prespawn_children=1`) and no admin console.
-  - Memory: requests 384Mi, limit 1536Mi, an estimate for the local instance: about 300Mi idle,
-    then about 150Mi for the first open document and 50Mi for each further one. Check the node's
+  - Memory: requests 512Mi and limit 1536Mi. Idle it uses about 470Mi, measured in CI's
+    `contract` workflow against `COLLABORA_MEMORY_BUDGET_MIB`; the limit allows about 150Mi for the
+    first open document and 50Mi for each further one (an estimate from forum figures). Check the node's
     free memory before switching it on: `kubectl -n fluyo top pod`.
   The first start pulls a large image and copies Collabora's document template; the install waits
   up to ten minutes for it.

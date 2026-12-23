@@ -29,7 +29,7 @@ env:
   STALWART_MEMORY_BUDGET_MIB: 400
   # Budget: Collabora's idle memory working set after the documents contract test, in MiB; its
   # memory request in deploy/collabora/collabora.yaml stands on this measurement.
-  COLLABORA_MEMORY_BUDGET_MIB: 384
+  COLLABORA_MEMORY_BUDGET_MIB: 512
 
 jobs:
   contract:
@@ -109,18 +109,19 @@ jobs:
       # Collabora is idle here: started again by the step above, after which only the discovery was read.
       - name: Memory budget
         run: |
-          # budget DEPLOYMENT NAME BUDGET_VAR: fails when the container's working set exceeds the budget.
+          # The runtime's working set per container (what `kubectl top` reports), read on the kind
+          # node: the Collabora and API images have no shell or cat to read their own cgroup with.
+          stats=$(docker exec fluyo-control-plane crictl stats -o json)
+          printf '%s' "$stats" | jq -r '.stats[] | "\(.attributes.labels["io.kubernetes.pod.namespace"])/\(.attributes.labels["io.kubernetes.container.name"]): \((.memory.workingSetBytes.value // "0" | tonumber) / 1048576 | floor) MiB"'
+          # budget CONTAINER NAME BUDGET_VAR: fails when the container's working set exceeds the budget.
           budget() {
-            stat=$(kubectl --context kind-fluyo -n fluyo exec "deploy/$1" -- cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.stat)
-            usage=$(printf '%s\n' "$stat" | head -n 1)
-            inactive=$(printf '%s\n' "$stat" | awk '$1 == "inactive_file" {print $2}')
-            anon=$(printf '%s\n' "$stat" | awk '$1 == "anon" {print $2}')
-            mib=$(( (usage - inactive) / 1048576 ))
+            mib=$(printf '%s' "$stats" | jq --arg c "$1" '[.stats[] | select(.attributes.labels["io.kubernetes.pod.namespace"] == "fluyo" and
+              .attributes.labels["io.kubernetes.container.name"] == $c) | .memory.workingSetBytes.value // "0" | tonumber] | add // 0 | . / 1048576 | floor')
             limit=$(printenv "$3")
-            echo "$2 working set: $mib MiB (budget $3=$limit; memory.current $usage, inactive_file $inactive, anon $anon)"
-            # A process always holds memory: no figure means the cgroup read measured nothing.
+            echo "$2 working set: $mib MiB (budget $3=$limit)"
+            # A running process always holds memory: no figure means nothing was measured.
             if [ "$mib" -le 0 ]; then
-              echo "::error::$2: no working set read from its cgroup"
+              echo "::error::$2: no working set for container $1"
               return 1
             fi
             if [ "$mib" -gt "$limit" ]; then
@@ -128,15 +129,11 @@ jobs:
               return 1
             fi
           }
-          # The runtime's own figures per container, from the kind node, beside the cgroup reads.
-          docker exec fluyo-control-plane crictl stats -o json |
-            jq -r '.stats[] | "\(.attributes.labels["io.kubernetes.container.name"]): working set \((.memory.workingSetBytes.value // "0" | tonumber) / 1048576 | floor) MiB (crictl)"' ||
-            echo "crictl stats unavailable"
           fails=0
           budget stalwart Stalwart STALWART_MEMORY_BUDGET_MIB || fails=1
           budget collabora Collabora COLLABORA_MEMORY_BUDGET_MIB || fails=1
           exit "$fails"
-      # shortcut: no memory budget for the API pod; its scratch image has no shell to read the cgroup with. Read it from the kind node when the API grows.
+      # shortcut: the API's working set is printed above but has no budget yet; add one when the API grows.
       - name: Stalwart log
         if: failure()
         run: kubectl --context kind-fluyo -n fluyo logs deploy/stalwart --tail=200
