@@ -112,16 +112,17 @@ func (w *Web) setCookie(rw http.ResponseWriter, name, value, path string, maxAge
 	})
 }
 
-// Register adds the /auth routes to mux; admin says whether a person is a Fluyo admin, for /auth/me;
-// signedIn, when set, runs after each sign-in with the new token, off the request.
-func (w *Web) Register(mux *http.ServeMux, admin func(user string) bool, signedIn func(ctx context.Context, token, user string)) {
+// Register adds the /auth routes to mux; admin says whether a person is a Fluyo admin and documents
+// whether browser editing is on, for /auth/me; signedIn, when set, runs after each sign-in with
+// the new token, off the request.
+func (w *Web) Register(mux *http.ServeMux, admin func(user string) bool, documents bool, signedIn func(ctx context.Context, token, user string)) {
 	if w.sessions == nil {
 		w.pending, w.sessions = map[string]pendingLogin{}, map[string]*session{}
 	}
 	mux.HandleFunc("GET /auth/login", w.login)
 	mux.HandleFunc("GET /auth/callback", func(rw http.ResponseWriter, r *http.Request) { w.callback(rw, r, signedIn) })
 	mux.HandleFunc("POST /auth/logout", w.logout)
-	mux.HandleFunc("GET /auth/me", func(rw http.ResponseWriter, r *http.Request) { w.me(rw, r, admin) })
+	mux.HandleFunc("GET /auth/me", func(rw http.ResponseWriter, r *http.Request) { w.me(rw, r, admin, documents) })
 }
 
 func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
@@ -264,7 +265,7 @@ func (w *Web) sessionToken(ctx context.Context, sid string) (string, string, boo
 	return s.tok.AccessToken, s.user, true
 }
 
-func (w *Web) me(rw http.ResponseWriter, r *http.Request, admin func(string) bool) {
+func (w *Web) me(rw http.ResponseWriter, r *http.Request, admin func(string) bool, documents bool) {
 	_, user, ok := w.token(r)
 	if !ok {
 		http.Error(rw, "not signed in", http.StatusUnauthorized)
@@ -272,7 +273,12 @@ func (w *Web) me(rw http.ResponseWriter, r *http.Request, admin func(string) boo
 	}
 	rw.Header().Set("Content-Type", "application/json")
 	// admin only decides whether the web app shows the Admin page; every admin operation checks again.
-	_ = json.NewEncoder(rw).Encode(map[string]any{"user": user, "admin": admin != nil && admin(user)})
+	// documents decides whether it offers Open in browser (Collabora Online) beside the desktop app.
+	docs := "off"
+	if documents {
+		docs = "on"
+	}
+	_ = json.NewEncoder(rw).Encode(map[string]any{"user": user, "admin": admin != nil && admin(user), "documents": docs})
 }
 
 func (w *Web) logout(rw http.ResponseWriter, r *http.Request) {

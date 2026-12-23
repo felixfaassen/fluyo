@@ -1,0 +1,8 @@
+# Browser editing: Collabora Online in the instance's namespace. Not part of deploy/kustomization.yaml;
+# deploy/install.sh applies it with --documents, keeps it while Deployment collabora exists, and
+# deletes it with --no-documents. See docs/deploy.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fluyo
+resources:
+  - collabora.yaml

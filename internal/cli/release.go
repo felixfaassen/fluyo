@@ -97,8 +97,14 @@ func (a *app) upgrade(ctx context.Context, args []string) error {
 	kctx := fs.String("context", envOr("FLUYO_CONTEXT", "rancher-desktop"), "kubectl context of the cluster")
 	yes := fs.Bool("yes", false, "apply without asking")
 	withDrive := fs.Bool("drive", false, "switch the drive on, with its volume fluyo-drive; it stays on once the volume exists")
+	withDocs := fs.Bool("documents", false, "switch browser editing on: Collabora Online in the instance; it stays on until --no-documents")
+	noDocs := fs.Bool("no-documents", false, "switch browser editing off: remove Collabora Online (it keeps no files)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
+	}
+	if *withDocs && *noDocs {
+		_, _ = fmt.Fprintln(a.errOut, "fluyo upgrade: --documents and --no-documents exclude each other")
+		return errUsage
 	}
 	targets, err := engines()
 	if err != nil {
@@ -158,6 +164,12 @@ func (a *app) upgrade(ctx context.Context, args []string) error {
 		args := []string{filepath.Join(dir, script), "--context", *kctx}
 		if *withDrive {
 			args = append(args, "--drive")
+		}
+		switch {
+		case *withDocs:
+			args = append(args, "--documents")
+		case *noDocs:
+			args = append(args, "--no-documents")
 		}
 		cmd := exec.CommandContext(ctx, "sh", args...) //nolint:gosec // G204: fixed scripts from this binary
 		cmd.Stdout, cmd.Stderr = a.out, a.errOut

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/felixfaassen/fluyo/internal/documents"
 	"github.com/felixfaassen/fluyo/internal/oidc"
 )
 
@@ -144,7 +145,8 @@ func TestWebLogin(t *testing.T) {
 		t.Fatalf("token request %v", tokReq)
 	}
 	if rec := b.do("GET", "/auth/me", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"user":"bob@x.test"`) ||
-		!strings.Contains(rec.Body.String(), `"admin":false`) || strings.Contains(rec.Body.String(), "tok-") {
+		!strings.Contains(rec.Body.String(), `"admin":false`) || !strings.Contains(rec.Body.String(), `"documents":"off"`) ||
+		strings.Contains(rec.Body.String(), "tok-") {
 		t.Fatalf("me: %d %s", rec.Code, rec.Body)
 	}
 	// The cookie authenticates the API, and the entry names the client web.
@@ -158,6 +160,24 @@ func TestWebLogin(t *testing.T) {
 	signIn(t, b, "good")
 	if s.registers != 1 {
 		t.Fatalf("registered %d clients", s.registers)
+	}
+}
+
+// With Collabora configured (fluyo serve --documents-url), /auth/me says documents on, so the web
+// app offers Open in browser.
+func TestWebMeDocuments(t *testing.T) {
+	s := newStalwart(t)
+	c := config(t, &fake{})
+	c.Documents = documents.New("http://collabora:9980", nil)
+	c.Web = &Web{
+		HTTP: s.Client(), Server: s.URL, PublicURL: "https://fluyo.test", ClientFile: filepath.Join(t.TempDir(), "web-client.json"),
+		Who: c.Who, Now: time.Now,
+	}
+	mux, _ := New(c)
+	b := &browser{h: mux, cookies: map[string]*http.Cookie{}}
+	signIn(t, b, "good")
+	if rec := b.do("GET", "/auth/me", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"documents":"on"`) {
+		t.Fatalf("me: %d %s", rec.Code, rec.Body)
 	}
 }
 

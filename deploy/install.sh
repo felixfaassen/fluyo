@@ -52,6 +52,35 @@ else
   kubectl --context "$CONTEXT" apply -k "$(dirname "$0")"
 fi
 
+# 1b. Browser editing: Collabora Online from deploy/collabora/, on with --documents, removed with
+# --no-documents; without either it stays as it is, on while Deployment collabora exists. It keeps
+# no data, so switching it off loses nothing. As with the drive, only an answer from the cluster decides.
+EDITOR=$(k get deploy collabora --ignore-not-found -o 'jsonpath={.metadata.name}') ||
+  die "cannot read deployment collabora; documents stay as they were"
+ASKED=$DOCUMENTS
+if [ "$DOCUMENTS" = keep ]; then
+  if [ -n "$EDITOR" ]; then
+    DOCUMENTS=yes
+    printf 'unchanged: documents on (deployment collabora exists)\n'
+  else
+    DOCUMENTS=no
+  fi
+fi
+DOCUMENTS_URL=
+if [ "$DOCUMENTS" = yes ]; then
+  out=$(kubectl --context "$CONTEXT" apply -k "$(dirname "$0")/collabora")
+  printf '%s\n' "$out"
+  # Collabora reads its settings at start: a change restarts it.
+  case $out in *"configmap/collabora-config configured"*) k rollout restart deploy/collabora ;; esac
+  # The Service as the API reaches it; fluyo serve reads the WOPI discovery there.
+  DOCUMENTS_URL=http://collabora:9980
+elif [ -n "$EDITOR" ] || [ "$ASKED" = no ]; then
+  # --ignore-not-found: also clears what is left after a Deployment removed by hand, and goes on
+  # when part of it is gone already.
+  kubectl --context "$CONTEXT" delete -k "$(dirname "$0")/collabora" --ignore-not-found
+  [ -z "$EDITOR" ] || printf 'changed: documents off\n'
+fi
+
 # 2. Secrets: generated once, never overwritten.
 ensure_secret stalwart-admin admin
 # The recovery admin only bootstraps the regular admin and is unset again below. Its key is the
@@ -83,11 +112,14 @@ printf '%s\n' "$cm"
 case $cm in *configured) k rollout restart deploy/stalwart ;; esac
 # The API reaches Stalwart's public host:port on the Service (see deploy/fluyo/fluyo.yaml).
 # The API finds the two groups by these addresses (fluyo serve --everyone-group, --calendars-group).
+# FLUYO_DOCUMENTS_URL is Collabora for fluyo serve --documents-url; empty with documents off.
 cm=$(k create configmap fluyo-instance --from-literal=FLUYO_CONNECT="$PUBLIC_HOST:$HTTPS_PORT:stalwart:443" \
   --from-literal=FLUYO_EVERYONE_GROUP="$EVERYONE@$DOMAIN" --from-literal=FLUYO_CALENDARS_GROUP="$CALENDARS@$DOMAIN" \
-  --dry-run=client -o yaml | k apply -f -)
+  --from-literal=FLUYO_DOCUMENTS_URL="$DOCUMENTS_URL" --dry-run=client -o yaml | k apply -f -)
 printf '%s\n' "$cm"
-case $cm in *configured) k rollout restart deploy/fluyo ;; esac
+# Step 12 restarts the API once: two restarts within a second are refused by kubectl.
+RESTART_API=no
+case $cm in *configured) RESTART_API=yes ;; esac
 wait_ready
 
 # 4. Credentials: the regular admin when it can log in, else the recovery admin (first run).
@@ -278,7 +310,7 @@ fi
 # The CA certificate is public: the CLI reads it from here (`fluyo login`), the API mounts it.
 cm=$(k create configmap fluyo-ca --from-file=ca.crt="$TMP/ca.crt" --dry-run=client -o yaml | k apply -f -)
 printf '%s\n' "$cm"
-case $cm in *configured) k rollout restart deploy/fluyo ;; esac
+case $cm in *configured) RESTART_API=yes ;; esac
 certs=$(jmap "$TMP/stalwart-admin.netrc" '[["x:Certificate/get",{},"0"],
   ["x:SystemSettings/get",{"ids":["singleton"],"properties":["defaultCertificateId"]},"1"]]')
 cert_id=$(printf '%s' "$certs" | jq -r --rawfile c "$TMP/tls.crt" '.methodResponses[0][1].list[] |
@@ -331,8 +363,15 @@ once() { # once KEY COMMAND...: runs COMMAND unless KEY is recorded as done
 once stalwart-v1-2-2-spam-rules jmap "$TMP/stalwart-admin.netrc" \
   '[["x:Task/set",{"create":{"t":{"@type":"SpamFilterMaintenance","maintenanceType":"updateRules"}}},"0"]]'
 
-# 12. The Fluyo API. A dev image keeps its tag across rebuilds, so restart to run the latest one.
-case $IMAGE in *:dev) k rollout restart deploy/fluyo ;; esac
+# 12. The Fluyo API, restarted once when its configmaps changed above. A dev image keeps its tag
+# across rebuilds, so restart it to run the latest one.
+case $IMAGE in *:dev) RESTART_API=yes ;; esac
+[ "$RESTART_API" = no ] || k rollout restart deploy/fluyo
 wait_fluyo
+# Collabora's first start pulls a large image and copies its document template.
+if [ "$DOCUMENTS" = yes ]; then
+  k rollout status deploy/collabora --timeout=600s >/dev/null ||
+    die "Collabora not ready; see: kubectl --context $CONTEXT -n $NS logs deploy/collabora"
+fi
 
 printf 'ready: %s, API %s (admin password: secret/stalwart-admin in namespace %s)\n' "$PUBLIC_URL" "$FLUYO_API" "$NS"

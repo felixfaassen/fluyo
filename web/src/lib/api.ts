@@ -554,7 +554,8 @@ async function pileOne(pile: Pile, id: string, on = true, at?: Date): Promise<Ma
 
 export const api = {
   /** Who is signed in; admin decides whether the Admin page shows (every admin operation checks again). */
-  me: () => call<{ user: string; admin?: boolean }>("/auth/me"),
+  // documents: browser editing (Collabora Online) is on for this instance.
+  me: () => call<{ user: string; admin?: boolean; documents?: "on" | "off" }>("/auth/me"),
   logout: () => call<void>("/auth/logout", { method: "POST" }),
   list: async (stream: Stream, limit = 50) =>
     (await call<{ items: Summary[] }>(`${mail}/streams/${stream}?limit=${limit}`)).items,

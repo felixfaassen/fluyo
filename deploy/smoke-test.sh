@@ -1,5 +1,6 @@
 #!/bin/sh
-# Proves a local Fluyo instance works: SMTP in, IMAP and JMAP out, OIDC discovery, the Fluyo API.
+# Proves a local Fluyo instance works: SMTP in, IMAP and JMAP out, OIDC discovery, the Fluyo API,
+# and Collabora Online when documents are on.
 # Prints one line per check; exits 0 only when every check passes. Runbook: docs/deploy.md.
 set -eu
 # shellcheck source=deploy/common.sh
@@ -88,6 +89,17 @@ api_ok() {
     [ "$(curl -sS -o /dev/null -w '%{http_code}' "$FLUYO_API/api/v1/audit")" = 401 ]
 }
 check "Fluyo API on port $FLUYO_PORT" api_ok
+
+# Browser editing, when on (deploy/collabora/): Collabora's WOPI discovery offers Word files.
+documents_ok() {
+  curl -fsS "http://127.0.0.1:$DOCUMENTS_PORT/hosting/discovery" | grep -q 'ext="docx"'
+}
+# A failed lookup is a check of its own, so the summary still prints.
+if editor=$(k get deploy collabora --ignore-not-found -o 'jsonpath={.metadata.name}' 2>"$TMP/editor.err"); then
+  [ -z "$editor" ] || check "Collabora on port $DOCUMENTS_PORT" documents_ok
+else
+  check "deployment collabora readable" sh -c 'cat "$1"; exit 1' sh "$TMP/editor.err"
+fi
 
 [ "$fails" -eq 0 ] || { printf '%s check(s) failed\n' "$fails"; exit 1; }
 printf 'all checks passed\n'
