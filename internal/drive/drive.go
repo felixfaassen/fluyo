@@ -190,6 +190,17 @@ func (d *Drive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		dst = clean(strings.TrimPrefix(u.Path, davPrefix))
 	}
+	if r.Method == http.MethodDelete {
+		// The lock system refuses the same (ForDelete); this check names the locked file in the answer.
+		if held, err := d.lockBelow(name); err != nil {
+			slog.Error("drive: reading the locks", "err", err, "request_id", rid)
+			http.Error(w, "drive error", http.StatusInternalServerError)
+			return
+		} else if held != "" {
+			http.Error(w, held+" is open in a program; delete the folder once it is closed", http.StatusLocked)
+			return
+		}
+	}
 	if r.Method == "LOCK" {
 		capTimeout(r)
 	}
@@ -210,7 +221,7 @@ func (d *Drive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r.Body = errBody{r.Body, b}
 		ctx = contextWith(ctx, b)
 	}
-	ls := d.locks.For(s.Name, r.Method == "LOCK")
+	ls := lockSystem(d.locks, s.Name, r.Method)
 	if r.Context().Value(wopiKey{}) != nil {
 		ls = d.locks.forWOPI(s.Name)
 	}
@@ -247,6 +258,25 @@ func (d *Drive) audit(e audit.Entry) {
 	if err := d.log.Append(e); err != nil {
 		slog.Error("AUDIT ENTRY NOT WRITTEN; the drive refuses every write until it restarts", "err", err, "entry", e)
 	}
+}
+
+// lockSystem is the lock system for one request: a LOCK stores its lock, a DELETE locks the whole tree
+// it removes, and every other request locks its target alone.
+func lockSystem(l *Locks, user, method string) webdav.LockSystem {
+	if method == http.MethodDelete {
+		return l.ForDelete(user)
+	}
+	return l.For(user, method == "LOCK")
+}
+
+// lockBelow returns the path of a locked file or folder inside the folder name, or "" when name is
+// a file or nothing in it is locked.
+func (d *Drive) lockBelow(name string) (string, error) {
+	fi, err := os.Stat(filepath.Join(d.files, filepath.FromSlash(clean(name)))) //nolint:gosec // G703: the name is clean, so it stays under files/
+	if err != nil || !fi.IsDir() {
+		return "", nil
+	}
+	return d.locks.below(name)
 }
 
 // capTimeout rewrites a LOCK's Timeout header to at most MaxLock, so the answer tells the client

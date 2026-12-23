@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modal } from "../lib/modal";
   import { untrack } from "svelte";
   import { ApiError } from "../lib/api";
   import { drive, join, moveNotice, People, segments, sorted, type Access } from "../lib/drive";
@@ -85,7 +86,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && oncancel()}>
-  <div role="dialog" aria-modal="true" aria-labelledby="mv-h" class="dialog card pop-in" data-testid="move-dialog">
+  <div role="dialog" aria-modal="true" use:modal aria-labelledby="mv-h" class="dialog card pop-in" data-testid="move-dialog">
     <div class="intro">
       <h2 id="mv-h" class="t-display-m">Move {what}</h2>
       <p class="ink-2 t-small">{names.length > 1 ? `${names.join(", ")}. ` : ""}Pick where {names.length === 1 ? "it goes" : "they go"}.</p>

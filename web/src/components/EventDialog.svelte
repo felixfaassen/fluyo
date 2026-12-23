@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modal } from "../lib/modal";
   import { untrack } from "svelte";
   import { api, type Address, type CalEvent, type EventChange, type NewEvent } from "../lib/api";
   import { at, clock, dateValue, zone } from "../lib/calendar";
@@ -124,7 +125,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(ev) => ev.target === ev.currentTarget && onclose()} onkeydown={key}>
-  <div role="dialog" aria-modal="true" aria-labelledby="ev-dialog-h" class="dialog pop-in" data-testid="event-dialog">
+  <div role="dialog" aria-modal="true" use:modal aria-labelledby="ev-dialog-h" class="dialog pop-in" data-testid="event-dialog">
   <form class="form" onsubmit={(ev) => { ev.preventDefault(); void save(); }}>
     <div class="top">
       <h2 id="ev-dialog-h" class="t-ui muted strong">{editing ? "Edit event" : "New event"}</h2>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modal } from "../lib/modal";
   import { untrack } from "svelte";
   import { api, type Contact } from "../lib/api";
   import { isAddress } from "../lib/compose";
@@ -42,7 +43,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div role="dialog" aria-modal="true" aria-labelledby="ct-dialog-h" class="dialog card pop-in" data-testid="contact-dialog">
+  <div role="dialog" aria-modal="true" use:modal aria-labelledby="ct-dialog-h" class="dialog card pop-in" data-testid="contact-dialog">
   <form class="form" onsubmit={(e) => { e.preventDefault(); void save(); }}>
     <div class="top">
       <h2 id="ct-dialog-h" class="t-display-s">{was ? `Edit ${was.name}` : "New contact"}</h2>
