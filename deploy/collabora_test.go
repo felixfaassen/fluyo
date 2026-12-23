@@ -43,6 +43,10 @@ func TestCollabora(t *testing.T) {
 		{"fluyo.yaml", "- --public-url=http://127.0.0.1:31880\n", api},
 		// One replica, no second WOPI host or alias.
 		{"collabora.yaml", "replicas: 1\n", c},
+		// Information level and below print WOPI URLs with their access_token.
+		{"collabora.yaml", "--o:logging.level=warning\n", c},
+		{"collabora.yaml", "--o:logging.level_startup=warning\n", c},
+		{"collabora.yaml", "--o:logging.most_verbose_level_settable_from_client=warning\n", c},
 	} {
 		if !strings.Contains(want.in, want.text) {
 			t.Errorf("%s lacks %q", want.file, want.text)

@@ -157,6 +157,12 @@ What the install sets up:
     editor. Change both together with `--public-url` in `deploy/fluyo/fluyo.yaml`.
   - Plain HTTP, as for the API on 31880; one spare document process
     (`--o:num_prespawn_children=1`) and no admin console.
+  - Log level `warning`, also during startup (`logging.level_startup`, default `trace`) and as the
+    most a client may ask for (`logging.most_verbose_level_settable_from_client`, default
+    `notice`). Collabora puts the `access_token` in its WOPI URLs and logs every save's URL at
+    `information` level, so `kubectl logs deploy/collabora` shows no token while saves succeed. A
+    failed save still logs its URL, token included, at `error` level; `deploy/collabora_test.go`
+    pins the three settings.
   - Memory: requests 512Mi and limit 1536Mi. Idle it uses about 470Mi, measured in CI's
     `contract` workflow against `COLLABORA_MEMORY_BUDGET_MIB`; the limit allows about 150Mi for the
     first open document and 50Mi for each further one (an estimate from forum figures). Check the node's

@@ -14,11 +14,17 @@ data:
   server_name: 127.0.0.1:31980
   # Plain HTTP inside the instance, like the API on 31880. The web app on 127.0.0.1:31880 frames
   # the editor. One spare document process instead of the default four, and no admin console.
+  # Logging stays at warning, also during startup (default trace) and for a client's
+  # loggingleveloverride (default up to notice): coolwsd logs every save's WOPI URL, access_token
+  # included, at information level. Its error lines for a failed save still carry that URL.
   extra_params: >-
     --o:ssl.enable=false --o:ssl.termination=false
     --o:net.frame_ancestors=127.0.0.1:31880
     --o:num_prespawn_children=1
     --o:admin_console.enable=false
+    --o:logging.level=warning
+    --o:logging.level_startup=warning
+    --o:logging.most_verbose_level_settable_from_client=warning
   # ssl.enable is off, so no self-signed certificate is made at start.
   DONT_GEN_SSL_CERT: "1"
 ---
