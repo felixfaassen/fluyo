@@ -2,11 +2,14 @@
   import { untrack } from "svelte";
   import { listTime } from "../lib/format";
   import { baseName, dav, office, openInDesktop, previewOf, size, type Item } from "../lib/drive";
+  import { editorHref } from "../lib/opening";
+  import { nav } from "../lib/state.svelte";
   import Icon from "./Icon.svelte";
 
   // Drive canvas row 1, Preview and A Word file; row 7, a locked file: what a file is, where it is
   // and Download, inside the lightbox (DriveLightbox). An Office file opens in its desktop program over WebDAV.
-  let { item, path, where, who }: { item: Item; path: string; where: string; who: (account: string) => string } = $props();
+  // With the editor in the browser on this instance, an Office file also offers Edit in the browser (row 8).
+  let { item, path, where, who, editor = false }: { item: Item; path: string; where: string; who: (account: string) => string; editor?: boolean } = $props();
 
   const kind = $derived(previewOf(item.name));
   const app = $derived(office(item.name));
@@ -47,7 +50,10 @@
       <div class="office card">
         <span class="what"><span class="tile t-caption" aria-hidden="true">{app.scheme === "ms-word" ? "DOC" : app.scheme === "ms-excel" ? "XLS" : "PPT"}</span>
           <span class="row-text"><span class="t-ui">{app.what}</span><span class="muted t-small">{size(item.size)}</span></span></span>
-        <a href={openInDesktop(path)} class="btn btn-primary btn-l press focus open" data-testid="open-in-office">Open in {app.app}</a>
+        <span class="opens">
+          {#if editor}<a href={editorHref(path)} onclick={(e) => nav(e, editorHref(path))} class="btn btn-primary btn-l press focus open" data-testid="edit-in-browser">Edit in the browser</a>{/if}
+          <a href={openInDesktop(path)} class="btn btn-l press focus open" class:btn-primary={!editor} data-testid="open-in-office">Open in {app.app}</a>
+        </span>
         <span class="muted t-small">{app.app} opens it from the drive and saves back here; each save keeps a version. The first time, {app.app} asks you to sign in to the drive.</span>
       </div>
     {:else}
@@ -86,6 +92,7 @@
   .what { display: flex; align-items: center; gap: var(--space-3); }
   .tile { width: var(--avatar-xl); height: var(--avatar-xl); flex: none; border-radius: var(--radius-input); display: flex; align-items: center; justify-content: center; background: var(--accent-tint); color: var(--accent-ink); font-weight: var(--body-strong-weight); }
   .row-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+  .opens { display: flex; flex-direction: column; gap: var(--space-2); }
   .open { justify-content: center; text-decoration: none; }
   .lock { display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-input); background: var(--status-remind-bg); color: var(--status-remind-fg); }
   .lock strong { font-weight: var(--body-strong-weight); }

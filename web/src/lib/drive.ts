@@ -16,6 +16,8 @@ export interface Item {
   /** The account whose program has the file open, such as Word. */
   lockedBy?: string;
   lockedSince?: string;
+  /** The lock is the editor in the browser's: lockedBy is editing it there, and others can join. */
+  inBrowser?: boolean;
 }
 
 export interface GroupLink {
@@ -197,8 +199,8 @@ export function office(name: string): { app: string; scheme: string; what: strin
 
 /**
  * Where "Open in Word" (or Excel, PowerPoint) goes: the program opens the file from the drive over WebDAV
- * and saves back there. This is the one place that decides how an Office file opens; a choice between an
- * editor in the browser and the desktop program goes here.
+ * and saves back there. Whether a click opens the file here or in the editor in the browser is
+ * lib/opening.ts's decide.
  */
 export function openInDesktop(path: string, origin = location.origin): string | null {
   const o = office(baseName(path));
@@ -253,6 +255,7 @@ export function moveNotice(from: Access, to: Access, toName: string): string | n
 
 export const drive = {
   list: (path: string, signal?: AbortSignal) => call<Listing>(`${base}/list?${new URLSearchParams({ path })}`, { signal }),
+  search: (q: string, limit = 10) => call<{ items: string[] }>(`${base}/search?${new URLSearchParams({ q, limit: String(limit) })}`).then((r) => r.items),
   folders: () => call<{ items: TopFolder[] }>(`${admin}/folders`).then((r) => r.items),
   putFolder: (name: string, groups: GroupLink[], links: boolean) =>
     call<TopFolder>(`${admin}/folders/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ groups, links }) }),

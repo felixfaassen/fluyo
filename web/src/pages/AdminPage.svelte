@@ -95,6 +95,7 @@
       <a href="#adm-style" class="jump-link press focus">Booking page look</a>
       <a href="#adm-sig" class="jump-link press focus">Signature for everyone</a>
       <a href="#adm-drive" class="jump-link press focus">Drive</a>
+      <a href="#adm-docs" class="jump-link press focus">Documents</a>
     </nav>
 
     <!-- The calendar settings for everyone load as a chunk of their own. -->
@@ -159,6 +160,9 @@
 
     <!-- The drive's folders, leavers and locks load as a chunk of their own. -->
     {#await import("../components/DriveAdmin.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
+
+    <!-- Where Office files open for everyone loads as a chunk of its own. -->
+    {#await import("../components/DocumentsAdmin.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
 
     <p class="muted t-small">Changes apply to everyone at once. Every change is in your audit log.</p>
   {/if}

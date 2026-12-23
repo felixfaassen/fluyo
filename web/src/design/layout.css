@@ -13,6 +13,8 @@
   .phone-only { display: flex; }
   :root { --status-bottom: calc(var(--space-16) * 1.5); }
   .page { padding: var(--space-3) var(--space-4) calc(var(--space-16) * 2); }
+  /* The editor in the browser fills the screen, above the tab bar. */
+  .doc-page { position: fixed; inset: 0; z-index: 7; }
   /* The drive's lightbox fills the screen. */
   .lightbox.lightbox[data-testid="drive-lightbox"] { padding: 0; }
   .lightbox.lightbox[data-testid="drive-lightbox"] > .box { max-width: none; border-radius: 0; border: 0; padding: var(--space-4); }

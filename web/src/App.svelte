@@ -61,6 +61,10 @@
     if (route.path === "/drafts") return { page: "drafts" as const };
     // Files is Attachments now; its old address lands there (an effect below rewrites it).
     if (route.path === "/attachments" || route.path === "/files") return { page: "files" as const };
+    // The editor in the browser for one file of the drive: /document/Projects/Havenkwartier/offer.docx.
+    const doc = route.path.match(/^\/document(\/.+)$/);
+    if (doc) return { page: "document" as const, path: drivePath(doc[1]) };
+    if (route.path === "/settings/documents") return { page: "opening" as const };
     const drive = route.path.match(/^\/drive(\/.*)?$/);
     if (drive) return { page: "drive" as const, path: drivePath(drive[1] ?? "") };
     if (route.path === "/calendar") return { page: "calendar" as const };
@@ -91,9 +95,9 @@
     : view.page === "story" ? "updates"
     : view.page === "sender" ? "newsenders" : view.page === "drafts" || view.page === "compose" || view.page === "calendar" || view.page === "contacts" ? view.page
     : view.page === "files" ? "attachments"
-    : view.page === "drive" ? (ownFolder(view.path) ? "drive-mine" : "drive")
+    : view.page === "drive" || view.page === "document" ? (ownFolder(view.path) ? "drive-mine" : "drive")
     : view.page === "plan" ? "calendar" : view.page.startsWith("admin") ? "admin"
-    : view.page.startsWith("signature") || view.page === "booking" ? "settings" : "",
+    : view.page.startsWith("signature") || view.page === "booking" || view.page === "opening" ? "settings" : "",
   );
   // The list a selection bar acts on, and which actions it offers there.
   const selectable = $derived(
@@ -110,7 +114,7 @@
     view.page === "stream" ? nameOf(view.stream)
     : view.page === "folder" ? (folders.items.find((f) => f.id === view.id)?.name ?? "Folder")
     : view.page === "story" ? "Updates"
-    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : view.page === "files" ? "Attachments" : view.page === "drive" ? "Drive"
+    : view.page === "sender" ? "New senders" : view.page === "search" ? "Search" : view.page === "drafts" ? "Drafts" : view.page === "files" ? "Attachments" : view.page === "drive" || view.page === "document" ? "Drive"
     : view.page === "calendar" || view.page === "plan" ? "Calendar" : view.page === "contacts" ? "Contacts" : "Conversation",
   );
 
@@ -354,7 +358,7 @@
 {:else if session.user}
   <div class="shell">
     <div class="side desktop-only"><Sidebar {active} onlogout={logout} /></div>
-    <main class="page">
+    <main class="page" class:bare={view.page === "document"}>
       <div class="corner desktop-only"><AppearanceMenu /></div>
       <div class="topbar phone-only">
         <span class="wordmark t-wordmark"><Icon name="wave" class="icon-l" />fluyo</span>
@@ -377,6 +381,11 @@
       <!-- The drive loads as a chunk of its own, on the first visit: the Inbox load stays in budget. -->
       {:else if view.page === "drive"}
         {#await import("./pages/DrivePage.svelte") then m}<m.default path={view.path} />{:catch}{@render unloaded()}{/await}
+      <!-- The editor in the browser and Settings › Opening documents load as chunks of their own. -->
+      {:else if view.page === "document"}
+        {#key view.path}{#await import("./pages/DocumentPage.svelte") then m}<m.default path={view.path} />{:catch}{@render unloaded()}{/await}{/key}
+      {:else if view.page === "opening"}
+        {#await import("./pages/OpeningPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
       <!-- Calendar, Plan a meeting and Contacts load as chunks of their own, on the first visit: the Inbox load stays in budget. -->
       {:else if view.page === "calendar"}
         {#await import("./pages/CalendarPage.svelte") then m}<m.default />{:catch}{@render unloaded()}{/await}
@@ -445,6 +454,8 @@
   .shell { min-height: 100vh; display: flex; align-items: stretch; }
   .side { flex: 0 0 var(--sidebar-width); }
   .page { position: relative; }
+  /* The editor in the browser takes the whole page beside the sidebar. */
+  .page.bare { padding: 0; }
   .corner { position: absolute; top: var(--space-2); right: var(--space-4); z-index: 5; }
   .selection { position: sticky; top: var(--space-4); z-index: 5; max-width: var(--content-max); margin: 0 auto; }
   .selection:not(:empty) { margin-bottom: var(--space-6); }

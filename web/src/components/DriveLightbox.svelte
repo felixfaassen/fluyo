@@ -11,8 +11,8 @@
   // files of the folder, full screen with the button or F, Esc or a click outside closes. The file
   // itself is DrivePreview, so what the preview shows grows inside the frame. On a phone a swipe steps.
   // Versions in the top bar turns the body to the file's versions (row 2), and back.
-  let { files, name, path, where, folder, canWrite, who, panel = $bindable("preview"), onstep, onclose, onrestored }: {
-    files: Item[]; name: string; path: string; where: string; folder: string; canWrite: boolean; who: (account: string) => string;
+  let { files, name, path, where, folder, canWrite, who, editor = false, panel = $bindable("preview"), onstep, onclose, onrestored }: {
+    files: Item[]; name: string; path: string; where: string; folder: string; canWrite: boolean; who: (account: string) => string; editor?: boolean;
     panel?: "preview" | "versions"; onstep: (name: string) => void; onclose: () => void; onrestored: () => void;
   } = $props();
 
@@ -106,7 +106,7 @@
           {#if panel === "versions"}
             <DriveVersions {item} path={join(path, item.name)} {folder} {canWrite} {onrestored} />
           {:else}
-            <DrivePreview {item} path={join(path, item.name)} {where} {who} />
+            <DrivePreview {item} path={join(path, item.name)} {where} {who} {editor} />
           {/if}
         {/key}
       </div>

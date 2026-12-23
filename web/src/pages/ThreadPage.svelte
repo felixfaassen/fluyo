@@ -18,6 +18,9 @@
   import { act, announce, go, handle, here, lists, load, markSeen, nameOf, refresh, remindFailed, route, session, undo } from "../lib/state.svelte";
 
   /** An invitation travels as a text/calendar part (or an .ics file) in the mail. */
+  // An Office attachment opens after it is saved to the drive (Drive canvas row 8); the dialog loads as a chunk of its own.
+  const office = /\.(docx?|odt|rtf|xlsx?|ods|pptx?|odp)$/i;
+  let attaching = $state<{ file: Attachment; subject: string } | null>(null);
   const isInvite = (a: Attachment) => a.type.toLowerCase().startsWith("text/calendar") || /\.ics$/i.test(a.name);
 
   // focus is the focused reply mode of To reply: one message at a time with the reply box open;
@@ -559,10 +562,14 @@
     </MailArticle>
     <!-- keyed by place: a blobId names the content, so the same file attached twice repeats it -->
     {#if m.attachments?.length}
-      <div class="files">{#each m.attachments as f, i (i)}<a href={api.fileHref(f)} download={f.name} class="file t-small press focus" aria-label={`Download ${f.name}`}><Icon name="attach" />{f.name}</a>{/each}</div>
+      <div class="files">{#each m.attachments as f, i (i)}<span class="att"><a href={api.fileHref(f)} download={f.name} class="file t-small press focus" aria-label={`Download ${f.name}`}><Icon name="attach" />{f.name}</a>{#if office.test(f.name)}<button type="button" class="file t-small press focus" onclick={() => (attaching = { file: f, subject: m.subject ?? "" })} aria-label={`Open ${f.name}`} data-testid="attachment-open">Open</button>{/if}</span>{/each}</div>
     {/if}
   </article>
 {/snippet}
+
+{#if attaching}
+  {#await import("../components/OpenAttachment.svelte") then m}<m.default file={attaching.file} subject={attaching.subject} onclose={() => (attaching = null)} />{/await}
+{/if}
 
 <style>
   .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
@@ -599,6 +606,8 @@
   .who { display: flex; flex-direction: column; min-width: 0; }
   .text { max-width: var(--measure-body); white-space: pre-wrap; overflow-wrap: anywhere; }
   .files { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .att { display: inline-flex; gap: var(--space-1); }
+  button.file { font: inherit; cursor: pointer; }
   .file { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-s); padding: 0 var(--space-3); border-radius: var(--radius-pill); background: var(--surface-chip); color: var(--ink-2); border: var(--hairline) solid transparent; text-decoration: none; }
   @media (hover: hover) { .file:hover { border-color: var(--border-control); color: var(--ink); } }
   .prompt {
