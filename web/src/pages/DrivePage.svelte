@@ -2,23 +2,23 @@
   import { tick, untrack } from "svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import DriveMove from "../components/DriveMove.svelte";
-  import DrivePreview from "../components/DrivePreview.svelte";
-  import DriveVersions from "../components/DriveVersions.svelte";
+  import DriveLightbox from "../components/DriveLightbox.svelte";
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
   import States from "../components/States.svelte";
   import { ApiError } from "../lib/api";
   import {
-    baseName, conflictOf, dav, drive, href, itemCount, join, kindOf, mkdir, move, openTo, People, remove, segments, size, sorted,
-    tiles, upload, type Access, type Item, type Listing,
+    baseName, conflictOf, dav, drive, ensureDir, href, itemCount, join, kindOf, mkdir, move, openTo, People, readEntries, remove, segments, size,
+    sorted, tally, tiles, trees, upload, type Access, type Entry, type Item, type Listing, type Tally, type Tree,
   } from "../lib/drive";
   import { andList, firstName, listTime } from "../lib/format";
   import { announce, cursor, go, nav, session } from "../lib/state.svelte";
 
-  // Drive canvas rows 1, 2 and 7: All folders, a folder with its files, upload by button or by dropping,
-  // a new folder and a rename in place, move with who gains and loses access, delete after asking,
-  // the preview or the versions of a file beside the list, and the states: a locked file, a conflict copy, a folder closed to
-  // you, empty and not loaded. Writes go over WebDAV with the session cookie.
+  // Drive canvas rows 1, 2 and 7: All folders, a folder with its files, upload of files and folders by
+  // button or by dropping, a new folder and a rename in place, move with who gains and loses access,
+  // delete after asking (a folder with what is in it), the preview or the versions of a file as a
+  // lightbox over the list, and the states: a locked file, a conflict copy, a folder closed to you,
+  // empty and not loaded. Writes go over WebDAV with the session cookie.
   let { path }: { path: string } = $props();
 
   const own = $derived(`/${People}/${session.user.toLowerCase()}`);
@@ -35,6 +35,7 @@
   let fresh = $state<string[]>([]);
   let dragging = $state(0);
   let picker = $state<HTMLInputElement>();
+  let folderPicker = $state<HTMLInputElement>();
 
   let ctl: AbortController | null = null;
   async function load(quiet = false) {
@@ -123,11 +124,7 @@
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
     if (it.dir) go(href(join(path, it.name)));
-    else if (preview === it.name && panel === "versions") panel = "preview";
-    else [preview, panel] = [preview === it.name ? "" : it.name, "preview"];
-  }
-  function showVersions(name: string) {
-    [preview, panel] = [name, "versions"];
+    else [preview, panel] = [it.name, "preview"];
   }
 
   // The list draws only the rows near the screen once it is long: a folder of 10,000 files scrolls as one list.
@@ -254,6 +251,40 @@
     });
   }
 
+  // A folder's delete names what goes with it, counted all the way down before the dialog asks.
+  let tallies = $state<Record<string, Tally | null>>({});
+  let tallyCtl: AbortController | null = null;
+  function countDoomed() {
+    tallyCtl?.abort();
+    const c = (tallyCtl = new AbortController());
+    const dirs = doomed.filter((n) => byName(n)?.dir);
+    tallies = Object.fromEntries(dirs.map((n) => [n, null]));
+    for (const n of dirs) {
+      tally(join(path, n), c.signal).then(
+        (t) => !c.signal.aborted && (tallies[n] = t),
+        () => !c.signal.aborted && (tallies[n] = { items: byName(n)?.items ?? 0 }),
+      );
+    }
+  }
+  const counting = $derived(Object.values(tallies).some((t) => t === null));
+  // Keep it, a finished delete or another folder ends the count: a deep folder stops listing.
+  $effect(() => {
+    if (dialog !== "delete") tallyCtl?.abort();
+  });
+
+  /**
+   * What a refused delete says: a folder with a file open below names the file and who has it. The count
+   * notes locks on files only; a folder below locked as a whole (depth infinity) gets the general words.
+   */
+  function refusal(name: string, e: ApiError): ApiError {
+    if (e.status !== 423 || !byName(name)?.dir) return e;
+    const l = tallies[name]?.locked;
+    const msg = l
+      ? `${name} stays: ${firstName(l.by)} has ${baseName(l.path)} open in it. Delete the folder once that file is closed.`
+      : `${name} stays: a file in it is open in a program on someone's computer. Delete the folder once that file is closed.`;
+    return new ApiError(e.status, msg, e.requestId);
+  }
+
   async function deleteNow() {
     busy = true;
     const names = [...doomed];
@@ -262,7 +293,7 @@
       try {
         await remove(join(path, n));
       } catch (e) {
-        failed = e as ApiError;
+        failed = refusal(n, e as ApiError);
       }
     }
     busy = false;
@@ -274,8 +305,10 @@
   }
   const deleteText = $derived.by(() => {
     const parts = doomed.map((n) => {
-      const it = byName(n);
-      return it?.dir && it.items ? `${n}, with the ${itemCount(it.items).toLowerCase()} in it,` : n;
+      if (!byName(n)?.dir) return n;
+      const t = tallies[n];
+      if (t === null) return `${n}, with everything in it,`;
+      return t?.items ? `${n}, with the ${itemCount(t.items).toLowerCase()} in it,` : n;
     });
     const whom = access.own ? "disappear from your folder" : `disappear for everyone in ${andList(groups) || title}`;
     return `${andList(parts)} ${whom} and from every computer where the drive is mounted. You can't bring ${doomed.length === 1 ? "it" : "them"} back from here.`;
@@ -284,6 +317,7 @@
   function ask(kind: "move" | "delete", names: string[]) {
     doomed = names;
     dialog = kind;
+    if (kind === "delete") countDoomed();
   }
 
   function download(names: string[]) {
@@ -297,41 +331,85 @@
     }
   }
 
-  // Upload: by the button or dropped on the list; one file after another, each in parts.
-  interface Up { name: string; dir: string; size: number; sent: number; state: "waiting" | "uploading" | "paused" | "done" | "failed"; error?: string }
+  // Upload: by the buttons or dropped on the list; one file after another, each in parts. A folder makes
+  // its tree in the folder it went to (MKCOL per folder) and has one row in the tray over all its files.
+  interface Up {
+    id: number; name: string; dir: string; size: number; sent: number; state: "waiting" | "uploading" | "paused" | "done" | "failed"; error?: string;
+    /** For a folder: how many files it holds, how many it has tried and how many of those did not go in. */
+    files?: number; done?: number; missed?: number;
+  }
+  type Job = { id: number; dir: string; file: File } | { id: number; dir: string; tree: Tree };
   let ups = $state<Up[]>([]);
   let trayOpen = $state(false);
   let running = false;
-  function add(files: FileList | File[] | null) {
-    const list = [...(files ?? [])];
-    if (!list.length || !canWrite) return;
+  let nextId = 0;
+  function enqueue(jobs: Job[], rows: Up[]) {
+    if (!jobs.length || !canWrite) return;
     if (ups.every((u) => u.state === "done" || u.state === "failed")) ups = [];
-    const dir = path;
-    const queue = list.map((f) => ({ file: f, dir, up: { name: f.name, dir, size: f.size, sent: 0, state: "waiting" as const } }));
-    ups = [...ups, ...queue.map((q) => q.up)];
+    ups = [...ups, ...rows];
     trayOpen = true;
-    void run(queue);
+    void run(jobs);
   }
-  let pending: { file: File; dir: string; up: Up }[] = [];
-  async function run(queue: { file: File; dir: string; up: Up }[]) {
+  function add(files: FileList | File[] | null) {
+    const dir = path;
+    const list = [...(files ?? [])].map((file) => ({ id: nextId++, dir, file }));
+    enqueue(list, list.map(({ id, file }) => ({ id, name: file.name, dir, size: file.size, sent: 0, state: "waiting" })));
+  }
+  function addFolders(entries: Entry[]) {
+    const dir = path;
+    const list = trees(entries).map((tree) => ({ id: nextId++, dir, tree }));
+    enqueue(list, list.map(({ id, tree }) => ({ id, name: tree.name, dir, size: tree.size, sent: 0, state: "waiting", files: tree.files.length, done: 0 })));
+  }
+  let pending: Job[] = [];
+  async function run(queue: Job[]) {
     pending.push(...queue);
     if (running) return;
     running = true;
     while (pending.length) {
-      const { file, dir } = pending.shift()!;
-      const i = ups.findIndex((u) => u.name === file.name && u.dir === dir && u.state === "waiting");
-      const set = (patch: Partial<Up>) => { if (i >= 0) ups[i] = { ...ups[i], ...patch }; };
+      const job = pending.shift()!;
+      const set = (patch: Partial<Up>) => {
+        const i = ups.findIndex((u) => u.id === job.id);
+        if (i >= 0) ups[i] = { ...ups[i], ...patch };
+      };
       set({ state: "uploading" });
       try {
-        const put = await upload(file, join(dir, file.name), (p) => set({ sent: p.sent, state: p.waiting ? "paused" : "uploading" }));
-        set({ state: "done", sent: file.size });
-        if (dir === path) {
-          fresh = [...fresh, baseName(put.path)];
-          await load(true);
+        if ("file" in job) {
+          const put = await upload(job.file, join(job.dir, job.file.name), (p) => set({ sent: p.sent, state: p.waiting ? "paused" : "uploading" }));
+          set({ state: "done", sent: job.file.size });
+          if (job.dir === path) {
+            fresh = [...fresh, baseName(put.path)];
+            await load(true);
+          }
+          if (put.conflictOf) announce(`Someone has ${baseName(put.conflictOf)} open. Your upload is kept beside it as ${baseName(put.path)}.`);
+        } else {
+          const { tree, dir } = job;
+          for (const d of tree.dirs) await ensureDir(join(dir, d));
+          if (dir === path) {
+            if (!fresh.includes(tree.name)) fresh = [...fresh, tree.name];
+            await load(true);
+          }
+          // A file that fails is noted and the rest carry on; only a folder that can't be made stops the upload.
+          let before = 0;
+          const copies: string[] = [];
+          const missed: string[] = [];
+          for (const [n, f] of tree.files.entries()) {
+            try {
+              const put = await upload(f.file, join(dir, f.rel), (p) => set({ sent: before + p.sent, state: p.waiting ? "paused" : "uploading" }));
+              if (put.conflictOf) copies.push(baseName(put.path));
+            } catch {
+              missed.push(baseName(f.rel));
+            }
+            before += f.file.size;
+            set({ sent: before, done: n + 1, missed: missed.length });
+          }
+          const shown = missed.slice(0, 3).join(", ") + (missed.length > 3 ? ", …" : "");
+          set(missed.length ? { state: "failed", error: `${missed.length} of ${tree.files.length} files did not go in: ${shown}` } : { state: "done" });
+          if (dir === path) await load(true);
+          if (copies.length) announce(`Someone had ${copies.length === 1 ? "a file" : `${copies.length} files`} in ${tree.name} open. Your upload is kept beside ${copies.length === 1 ? "it" : "them"} as a conflict copy.`);
         }
-        if (put.conflictOf) announce(`Someone has ${baseName(put.conflictOf)} open. Your upload is kept beside it as ${baseName(put.path)}.`);
       } catch (e) {
         set({ state: "failed", error: (e as ApiError).message });
+        if (job.dir === path) await load(true);
       }
     }
     running = false;
@@ -339,15 +417,17 @@
   const several = $derived(new Set(ups.map((u) => u.dir)).size > 1);
   const upTitle = $derived.by(() => {
     const left = ups.filter((u) => u.state !== "done" && u.state !== "failed").length;
-    const n = ups.length === 1 ? "1 file" : `${ups.length} files`;
+    const folders = ups.filter((u) => u.files !== undefined).length, files = ups.length - folders;
+    const n = andList([files ? (files === 1 ? "1 file" : `${files} files`) : "", folders ? (folders === 1 ? "1 folder" : `${folders} folders`) : ""].filter(Boolean));
     const dirs = [...new Set(ups.map((u) => u.dir))];
     const to = dirs.length === 1 ? label(dirs[0]) : `${dirs.length} folders`;
     return left ? `Uploading ${n} to ${to}` : ups.some((u) => u.state === "failed") ? `Uploaded ${ups.filter((u) => u.state === "done").length} of ${n}` : `Uploaded ${n} to ${to}`;
   });
   const upState = (u: Up) =>
-    u.state === "done" ? "Done" : u.state === "failed" ? "Failed" : u.state === "waiting" ? "Waiting" : u.state === "paused" ? "Connection lost, carrying on…" : `${size(u.sent)} of ${size(u.size)}`;
+    u.state === "done" ? "Done" : u.state === "failed" ? (u.files !== undefined && u.missed ? `${u.files - u.missed} of ${u.files} files in` : "Failed") : u.state === "waiting" ? "Waiting" : u.state === "paused" ? "Connection lost, carrying on…"
+    : u.files !== undefined ? `${u.done} of ${u.files} files · ${size(u.sent)} of ${size(u.size)}` : `${size(u.sent)} of ${size(u.size)}`;
 
-  // Files dragged over the list.
+  // Files and folders dragged over the list.
   const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
   function dragenter(e: DragEvent) {
     if (!canWrite || !hasFiles(e)) return;
@@ -364,14 +444,24 @@
     if (!canWrite || !hasFiles(e)) return;
     e.preventDefault();
     dragging = 0;
-    const entries = [...(e.dataTransfer?.items ?? [])].map((i) => i.webkitGetAsEntry?.());
-    if (entries.some((x) => x?.isDirectory)) announce("Folders can't be dropped. Make the folder with New folder, then drop its files in it.");
+    // The entries go with the drop event: read them now, the folders' contents after.
+    const entries = [...(e.dataTransfer?.items ?? [])].map((i) => i.webkitGetAsEntry?.() ?? null);
+    const folders = entries.filter((x): x is FileSystemEntry => !!x?.isDirectory);
     add([...(e.dataTransfer?.files ?? [])].filter((_, i) => !entries[i]?.isDirectory));
+    if (folders.length) {
+      readEntries(folders).then(addFolders, () => announce("Fluyo could not read the dropped folder. Try Upload folder instead."));
+    }
+  }
+  function pickedFolder(input: HTMLInputElement) {
+    addFolders([...(input.files ?? [])].map((file) => ({ rel: file.webkitRelativePath || file.name, file })));
+    input.value = "";
   }
   let dropCount = $state(0);
 
   const errorKind = $derived(error?.status === 403 ? "closed" : error?.status === 404 ? "gone" : error?.status === 501 ? "off" : error ? "error" : "");
-  const panelItem = $derived(preview ? byName(preview) : undefined);
+  // The lightbox steps through the files of the folder, in the list's order.
+  const previewable = $derived(items.filter((i) => !i.dir));
+  const previewed = $derived(!!preview && previewable.some((i) => i.name === preview));
 </script>
 
 <svelte:window onscroll={onscroll} onresize={onscroll} />
@@ -395,7 +485,9 @@
         <div class="tools">
           <button type="button" class="btn btn-l press focus" onclick={startNew} data-testid="new-folder"><Icon name="new-folder" />New folder</button>
           <button type="button" class="btn btn-primary btn-l press focus" onclick={() => picker?.click()} data-testid="upload"><Icon name="upload" />Upload</button>
+          <button type="button" class="btn btn-l press focus" onclick={() => folderPicker?.click()} data-testid="upload-folder"><Icon name="folder" />Upload folder</button>
           <input bind:this={picker} type="file" multiple class="sr" tabindex="-1" aria-hidden="true" onchange={(e) => { add((e.currentTarget as HTMLInputElement).files); (e.currentTarget as HTMLInputElement).value = ""; }} data-testid="upload-input" />
+          <input bind:this={folderPicker} type="file" {...{ webkitdirectory: true }} class="sr" tabindex="-1" aria-hidden="true" onchange={(e) => pickedFolder(e.currentTarget as HTMLInputElement)} data-testid="upload-folder-input" />
         </div>
       {/if}
     </div>
@@ -446,89 +538,82 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="empty" class:over={dragging} ondragenter={dragenter} ondragover={dragover} ondragleave={() => (dragging = Math.max(0, dragging - 1))} ondrop={drop}>
           {#if canWrite}
-            <States title={`Nothing in ${title} yet`} text={`Drop files here, or use Upload. ${audience}`} action="Upload files" onaction={() => picker?.click()} />
+            <States title={`Nothing in ${title} yet`} text={`Drop files or folders here, or use Upload. ${audience}`} action="Upload files" onaction={() => picker?.click()} />
           {:else}
             <States title={`Nothing in ${title} yet`} text="Nobody has put anything here yet." />
           {/if}
         </div>
       {/if}
     {:else}
-      <div class="split">
-        <section aria-labelledby="dl-h" class="listing" ondragenter={dragenter} ondragover={dragover} ondragleave={() => (dragging = Math.max(0, dragging - 1))} ondrop={drop}>
-          <h2 id="dl-h" class="section-title">{windowed ? `${items.length.toLocaleString("en-GB")} items` : atRoot ? "Top-level folders by name" : "Folders first, then files by name"}</h2>
-          <div class="card list" bind:this={listEl} data-testid="drive-list">
-            <div class="row headrow t-small">
-              <span>{#if canWrite}<input type="checkbox" class="check" checked={allPicked} onchange={() => (picked = allPicked ? [] : items.map((i) => i.name))} aria-label="Select all" />{/if}</span>
-              <span></span><span>Name</span><span class="desktop-only">Changed</span><span class="desktop-only right">Size</span><span></span>
-            </div>
-            {#if editing?.kind === "new"}
-              <div class="row" data-testid="new-folder-row">
-                <span></span>
-                <span class="tile folder" aria-hidden="true"><Icon name="folder" /></span>
-                <span class="text">{@render field("Name of the new folder", "to make it")}</span>
-                <span class="desktop-only"></span><span class="desktop-only"></span><span></span>
-              </div>
-            {/if}
-            {#if windowed}<div bind:this={topEl} style="height: {start * rowH}px" aria-hidden="true"></div>{/if}
-            {#each visible as it (it.name)}
-              {@const full = join(path, it.name)}
-              {@const kind = kindOf(it)}
-              {@const copy = conflictOf(it.name)}
-              {@const on = picked.includes(it.name)}
-              <div class="row" class:on class:row-sel={cursor.id === it.name} class:hi={!!copy} data-row={it.name}
-                data-label={`${it.name}, ${it.dir ? `folder, ${itemCount(it.items ?? 0)}` : size(it.size)}`} data-testid="drive-row">
-                <span>{#if canWrite}<input type="checkbox" class="check" checked={on} onchange={() => tickRow(it.name)} aria-label={`Select ${it.name}`} />{/if}</span>
-                <span class="tile t-caption {kind}" aria-hidden="true">{#if it.dir}<Icon name="folder" />{:else}{tiles[kind]}{/if}</span>
-                <span class="text">
-                  {#if editing?.kind === "rename" && editing.name === it.name}
-                    {@render field("New name", "to rename")}
-                  {:else}
-                    <a href={it.dir ? href(full) : dav(full)} onclick={(e) => open(e, it)} class="name focus" aria-current={preview === it.name ? "true" : undefined}>{it.name}</a>
-                    {#if it.lockedBy || copy || fresh.includes(it.name)}
-                      <span class="badges">
-                        {#if it.lockedBy}<span class="chip lock t-caption"><Icon name="lock" class="icon-s" />{firstName(it.lockedBy)} has it open</span>{/if}
-                        {#if copy}<span class="chip lock t-caption">Conflict copy</span>{/if}
-                        {#if fresh.includes(it.name)}<span class="chip new t-caption">New</span>{/if}
-                      </span>
-                    {/if}
-                    <span class="phone-only t-small muted">{changed(it.modified)} · {it.dir ? itemCount(it.items ?? 0) : size(it.size)}</span>
-                  {/if}
-                </span>
-                <span class="desktop-only t-small when">{changed(it.modified)}</span>
-                <span class="desktop-only t-small muted right">{it.dir ? itemCount(it.items ?? 0) : size(it.size)}</span>
-                <details class="more">
-                  <summary class="icon-btn press focus" aria-label={`More for ${it.name}`}><Icon name="more" /></summary>
-                  <div role="menu" class="menu card">
-                    {#if it.dir}<a role="menuitem" href={href(full)} onclick={(e) => nav(e, href(full))} class="item focus"><Icon name="folder" />Open</a>
-                    {:else}<button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); [preview, panel] = [it.name, "preview"]; }}><Icon name="image" />Preview</button>
-                      <a role="menuitem" href={dav(full)} download={it.name} class="item focus"><Icon name="download" />Download</a>
-                      <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); showVersions(it.name); }}><Icon name="clock" />Versions</button>{/if}
-                    {#if canWrite}
-                      <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); void startRename(it.name); }}><Icon name="write" />Rename</button>
-                      <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); ask("move", [it.name]); }}><Icon name="move" />Move</button>
-                      <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); ask("delete", [it.name]); }}><Icon name="trash" />Delete</button>
-                    {/if}
-                  </div>
-                </details>
-              </div>
-            {/each}
-            {#if windowed}<div style="height: {(items.length - end) * rowH}px" aria-hidden="true"></div>{/if}
-            {#if onScreen}<p class="foot t-small muted" data-testid="drive-range">Showing {onScreen.from} to {onScreen.to} of {items.length.toLocaleString("en-GB")}.</p>{/if}
+      <section aria-labelledby="dl-h" class="listing" ondragenter={dragenter} ondragover={dragover} ondragleave={() => (dragging = Math.max(0, dragging - 1))} ondrop={drop}>
+        <h2 id="dl-h" class="section-title">{windowed ? `${items.length.toLocaleString("en-GB")} items` : atRoot ? "Top-level folders by name" : "Folders first, then files by name"}</h2>
+        <div class="card list" bind:this={listEl} data-testid="drive-list">
+          <div class="row headrow t-small">
+            <span>{#if canWrite}<input type="checkbox" class="check" checked={allPicked} onchange={() => (picked = allPicked ? [] : items.map((i) => i.name))} aria-label="Select all" />{/if}</span>
+            <span></span><span>Name</span><span class="desktop-only">Changed</span><span class="desktop-only right">Size</span><span></span>
           </div>
-          {#if dragging}
-            <div class="drop" data-testid="drop-overlay">
-              <span class="drop-mark" aria-hidden="true"><Icon name="upload" class="icon-l" /></span>
-              <strong class="t-display-s">Drop to upload {dropCount ? `${dropCount} files` : "files"} to {title}</strong>
-              <span class="t-small ink-2">{audience.replace("what you put here", "them")} A file with the same name gets a new version.</span>
+          {#if editing?.kind === "new"}
+            <div class="row" data-testid="new-folder-row">
+              <span></span>
+              <span class="tile folder" aria-hidden="true"><Icon name="folder" /></span>
+              <span class="text">{@render field("Name of the new folder", "to make it")}</span>
+              <span class="desktop-only"></span><span class="desktop-only"></span><span></span>
             </div>
           {/if}
-        </section>
-        {#if panelItem && panel === "versions"}
-          <DriveVersions item={panelItem} path={join(path, panelItem.name)} folder={title} {canWrite} onclose={() => (preview = "")} onrestored={() => load(true)} />
-        {:else if panelItem}
-          <DrivePreview item={panelItem} path={join(path, panelItem.name)} where={where(path)} who={firstName} onclose={() => (preview = "")} onversions={() => (panel = "versions")} />
+          {#if windowed}<div bind:this={topEl} style="height: {start * rowH}px" aria-hidden="true"></div>{/if}
+          {#each visible as it (it.name)}
+            {@const full = join(path, it.name)}
+            {@const kind = kindOf(it)}
+            {@const copy = conflictOf(it.name)}
+            {@const on = picked.includes(it.name)}
+            <div class="row" class:on class:row-sel={cursor.id === it.name} class:hi={!!copy} data-row={it.name}
+              data-label={`${it.name}, ${it.dir ? `folder, ${itemCount(it.items ?? 0)}` : size(it.size)}`} data-testid="drive-row">
+              <span>{#if canWrite}<input type="checkbox" class="check" checked={on} onchange={() => tickRow(it.name)} aria-label={`Select ${it.name}`} />{/if}</span>
+              <span class="tile t-caption {kind}" aria-hidden="true">{#if it.dir}<Icon name="folder" />{:else}{tiles[kind]}{/if}</span>
+              <span class="text">
+                {#if editing?.kind === "rename" && editing.name === it.name}
+                  {@render field("New name", "to rename")}
+                {:else}
+                  <a href={it.dir ? href(full) : dav(full)} onclick={(e) => open(e, it)} class="name focus" aria-current={preview === it.name ? "true" : undefined}>{it.name}</a>
+                  {#if it.lockedBy || copy || fresh.includes(it.name)}
+                    <span class="badges">
+                      {#if it.lockedBy}<span class="chip lock t-caption"><Icon name="lock" class="icon-s" />{firstName(it.lockedBy)} has it open</span>{/if}
+                      {#if copy}<span class="chip lock t-caption">Conflict copy</span>{/if}
+                      {#if fresh.includes(it.name)}<span class="chip new t-caption">New</span>{/if}
+                    </span>
+                  {/if}
+                  <span class="phone-only t-small muted">{changed(it.modified)} · {it.dir ? itemCount(it.items ?? 0) : size(it.size)}</span>
+                {/if}
+              </span>
+              <span class="desktop-only t-small when">{changed(it.modified)}</span>
+              <span class="desktop-only t-small muted right">{it.dir ? itemCount(it.items ?? 0) : size(it.size)}</span>
+              <details class="more">
+                <summary class="icon-btn press focus" aria-label={`More for ${it.name}`}><Icon name="more" /></summary>
+                <div role="menu" class="menu card">
+                  {#if it.dir}<a role="menuitem" href={href(full)} onclick={(e) => nav(e, href(full))} class="item focus"><Icon name="folder" />Open</a>
+                  {:else}<button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); [preview, panel] = [it.name, "preview"]; }}><Icon name="image" />Preview</button>
+                    <a role="menuitem" href={dav(full)} download={it.name} class="item focus"><Icon name="download" />Download</a>
+                    <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); [preview, panel] = [it.name, "versions"]; }}><Icon name="clock" />Versions</button>{/if}
+                  {#if canWrite}
+                    <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); void startRename(it.name); }}><Icon name="write" />Rename</button>
+                    <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); ask("move", [it.name]); }}><Icon name="move" />Move</button>
+                    <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); ask("delete", [it.name]); }}><Icon name="trash" />Delete</button>
+                  {/if}
+                </div>
+              </details>
+            </div>
+          {/each}
+          {#if windowed}<div style="height: {(items.length - end) * rowH}px" aria-hidden="true"></div>{/if}
+          {#if onScreen}<p class="foot t-small muted" data-testid="drive-range">Showing {onScreen.from} to {onScreen.to} of {items.length.toLocaleString("en-GB")}.</p>{/if}
+        </div>
+        {#if dragging}
+          <div class="drop" data-testid="drop-overlay">
+            <span class="drop-mark" aria-hidden="true"><Icon name="upload" class="icon-l" /></span>
+            <strong class="t-display-s">Drop to upload {dropCount ? `${dropCount} files` : "files"} to {title}</strong>
+            <span class="t-small ink-2">{audience.replace("what you put here", "them")} A file with the same name gets a new version.</span>
+          </div>
         {/if}
-      </div>
+      </section>
     {/if}
   {/if}
 </div>
@@ -558,11 +643,16 @@
   </section>
 {/if}
 
+{#if previewed}
+  <DriveLightbox files={previewable} name={preview} {path} where={where(path)} folder={title} {canWrite} who={firstName} bind:panel
+    onstep={(n) => (preview = n)} onclose={() => (preview = "")} onrestored={() => load(true)} />
+{/if}
+
 {#if dialog === "move"}
   <DriveMove names={doomed} from={path} {access} {own} label={where} onmove={moveTo} oncancel={() => (dialog = null)} />
 {:else if dialog === "delete"}
   <ConfirmDialog title={`Delete ${doomed.length === 1 ? doomed[0] : `${doomed.length} items`}?`} text={deleteText} confirm="Delete" cancel={doomed.length === 1 ? "Keep it" : "Keep them"}
-    {busy} onconfirm={deleteNow} oncancel={() => (dialog = null)} />
+    busy={busy || counting} onconfirm={deleteNow} oncancel={() => (dialog = null)} />
 {/if}
 
 <style>
@@ -588,8 +678,7 @@
   .selbar .clear { margin-left: auto; }
   .empty { border: calc(var(--hairline) * 2) dashed var(--border-dashed); border-radius: var(--radius-card); }
   .empty.over { border-color: var(--accent); background: var(--accent-tint); }
-  .split { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
-  .listing { flex: 999 1 var(--page-basis); min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); position: relative; }
+  .listing { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); position: relative; }
   .list { display: flex; flex-direction: column; }
   .row {
     display: grid; grid-template-columns: var(--space-6) var(--avatar-xl) minmax(0, 1fr) calc(var(--step-basis) * 0.75) calc(var(--space-16) * 1.25) var(--control-m);

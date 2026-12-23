@@ -66,12 +66,23 @@ func NewLocks(db *bolt.DB) (*Locks, error) {
 
 // For returns the lock system as user sees it in one request; client is true for a LOCK request,
 // whose lock is stored, and false for the request's own lock, which stays in memory.
-func (l *Locks) For(user string, client bool) webdav.LockSystem { return userLocks{l, user, client} }
+func (l *Locks) For(user string, client bool) webdav.LockSystem {
+	return userLocks{l: l, user: user, client: client}
+}
+
+// ForDelete is the lock system of a DELETE. x/net/webdav takes the request's own lock on the target
+// alone (depth 0); here it takes the whole tree, so a folder goes only while nothing in it is locked,
+// and a LOCK below waits until the delete is done. Checking and locking happen under one mutex, so
+// no LOCK slips in between.
+func (l *Locks) ForDelete(user string) webdav.LockSystem {
+	return userLocks{l: l, user: user, tree: true}
+}
 
 type userLocks struct {
 	l      *Locks
 	user   string
 	client bool
+	tree   bool // the request's own lock covers everything under its root (ForDelete)
 }
 
 // all returns the unexpired locks by token and deletes the expired ones. The caller holds mu.
@@ -148,6 +159,26 @@ func (l *Locks) Locked(name string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// below returns the path of a lock taken on something inside the folder name, by a client or by a
+// request in flight, and "" when there is none. A lock on the folder itself or above it is the
+// lock system's to judge.
+func (l *Locks) below(name string) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	locks, err := l.all(time.Now())
+	if err != nil {
+		return "", err
+	}
+	pre := strings.TrimSuffix(clean(name), "/") + "/"
+	out := ""
+	for _, x := range locks {
+		if r := x.Details.Root; strings.HasPrefix(r, pre) && (out == "" || r < out) {
+			out = r
+		}
+	}
+	return out, nil
 }
 
 // FileLock is a client's lock as the admin sees it.
@@ -259,6 +290,9 @@ func (u userLocks) Create(now time.Time, d webdav.LockDetails) (string, error) {
 		return "", err
 	}
 	d.Root = clean(d.Root)
+	if u.tree && !u.client {
+		d.ZeroDepth = false
+	}
 	for _, x := range locks {
 		if covers(x, d.Root) || !d.ZeroDepth && covers(lock{Details: webdav.LockDetails{Root: d.Root}}, x.Details.Root) {
 			return "", webdav.ErrLocked

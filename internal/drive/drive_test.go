@@ -778,6 +778,41 @@ func TestRetentionPrunes(t *testing.T) {
 
 const lockBody = `<?xml version="1.0"?><D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype><D:owner>anna</D:owner></D:lockinfo>`
 
+// A folder goes with DELETE only when nothing in it is locked, whoever holds the lock; a folder whose
+// name merely starts the same goes as usual.
+func TestDeleteFolderRefusedWhileSomethingBelowIsLocked(t *testing.T) {
+	e := newEnv(t)
+	e.do("anna", "MKCOL", "/dav/drive/Team/Plans", "")
+	e.do("anna", "MKCOL", "/dav/drive/Team/Plans/2027", "")
+	e.do("anna", "PUT", "/dav/drive/Team/Plans/2027/a.docx", "v1")
+	e.do("anna", "MKCOL", "/dav/drive/Team/Plan", "")
+	w := e.do("anna", "LOCK", "/dav/drive/Team/Plans/2027/a.docx", lockBody, "Timeout", "Second-600")
+	tok := w.Header().Get("Lock-Token")
+	if w.Code != http.StatusOK || tok == "" {
+		t.Fatalf("LOCK: %d %s", w.Code, w.Body)
+	}
+	for _, who := range []string{"ben", "anna"} {
+		if w := e.do(who, "DELETE", "/dav/drive/Team/Plans", ""); w.Code != http.StatusLocked || !strings.Contains(w.Body.String(), "/Team/Plans/2027/a.docx") {
+			t.Errorf("%s DELETE Plans: %d %q, want 423 naming the file", who, w.Code, w.Body)
+		}
+	}
+	if w := e.do("ben", "GET", "/dav/drive/Team/Plans/2027/a.docx", ""); w.Body.String() != "v1" {
+		t.Errorf("the file reads %q after the refused delete", w.Body)
+	}
+	if w := e.do("ben", "DELETE", "/dav/drive/Team/Plan", ""); w.Code != http.StatusNoContent {
+		t.Errorf("DELETE Plan beside it: %d", w.Code)
+	}
+	if w := e.do("anna", "UNLOCK", "/dav/drive/Team/Plans/2027/a.docx", "", "Lock-Token", tok); w.Code != http.StatusNoContent {
+		t.Fatalf("UNLOCK: %d", w.Code)
+	}
+	if w := e.do("ben", "DELETE", "/dav/drive/Team/Plans", ""); w.Code != http.StatusNoContent {
+		t.Errorf("ben DELETE Plans once closed: %d", w.Code)
+	}
+	if w := e.do("ben", "GET", "/dav/drive/Team/Plans/2027/a.docx", ""); w.Code != http.StatusNotFound {
+		t.Errorf("the file after the delete: %d", w.Code)
+	}
+}
+
 func TestLockRefusesOtherUser(t *testing.T) {
 	e := newEnv(t)
 	e.do("anna", "PUT", "/dav/drive/Team/a.docx", "v1")
@@ -938,6 +973,43 @@ func TestLockCapAndBreak(t *testing.T) {
 	}
 	if lockDuration("Second-60, Infinite") != time.Minute || lockDuration("Second-0") != MaxLock || lockDuration("") != MaxLock {
 		t.Error("lockDuration")
+	}
+}
+
+// The request's own lock of a DELETE covers its whole tree: it cannot be taken while something below
+// is locked, and while it is held no LOCK below can be taken. Checking and locking are one step.
+func TestDeleteLockCoversTheTree(t *testing.T) {
+	db, err := bolt.Open(t.TempDir()+"/index.db", 0o600, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	l, err := NewLocks(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	held, err := l.ForDelete("ben").Create(now, webdav.LockDetails{Root: "/Team/Plans", Duration: -1, ZeroDepth: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.For("anna", true).Create(now, webdav.LockDetails{Root: "/Team/Plans/2027/a.docx", Duration: time.Hour, ZeroDepth: true}); !errors.Is(err, webdav.ErrLocked) {
+		t.Errorf("LOCK below a folder being deleted: %v, want ErrLocked", err)
+	}
+	if _, err := l.For("anna", true).Create(now, webdav.LockDetails{Root: "/Team/Plan/a.docx", Duration: time.Hour, ZeroDepth: true}); err != nil {
+		t.Errorf("LOCK in a folder beside it: %v", err)
+	}
+	if err := l.For("ben", false).Unlock(now, held); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.For("anna", true).Create(now, webdav.LockDetails{Root: "/Team/Plans/2027/a.docx", Duration: time.Hour, ZeroDepth: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.ForDelete("ben").Create(now, webdav.LockDetails{Root: "/Team/Plans", Duration: -1, ZeroDepth: true}); !errors.Is(err, webdav.ErrLocked) {
+		t.Errorf("DELETE lock over a locked file: %v, want ErrLocked", err)
+	}
+	if _, err := l.For("ben", false).Create(now, webdav.LockDetails{Root: "/Team/Plans", Duration: -1, ZeroDepth: true}); err != nil {
+		t.Errorf("a depth-0 request lock beside the file's lock: %v", err)
 	}
 }
 

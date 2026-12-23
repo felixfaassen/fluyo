@@ -1,5 +1,34 @@
 import { expect, test, type Page } from "@playwright/test";
-import { Drive } from "./drive-stub";
+import { ago, Drive } from "./drive-stub";
+
+type Tree = { name: string; children?: Tree[]; body?: string };
+
+/** Drops a folder on the list as the browser's directory entries give it, and a loose file beside it when named. */
+async function dropFolder(page: Page, tree: Tree, loose?: string) {
+  await page.getByTestId("drive-list").evaluate((el, [tree, loose]) => {
+    const entry = (n: Tree, at: string): unknown => {
+      const fullPath = `${at}/${n.name}`;
+      if (!n.children) return { isFile: true, isDirectory: false, name: n.name, fullPath, file: (ok: (f: File) => void) => ok(new File([n.body ?? ""], n.name)) };
+      let read = false;
+      return {
+        isFile: false, isDirectory: true, name: n.name, fullPath,
+        createReader: () => ({ readEntries: (ok: (es: unknown[]) => void) => { ok(read ? [] : n.children!.map((c) => entry(c, fullPath))); read = true; } }),
+      };
+    };
+    const items: unknown[] = [{ webkitGetAsEntry: () => entry(tree, "") }];
+    const files = [new File([], tree.name)];
+    if (loose) {
+      items.push({ webkitGetAsEntry: () => ({ isFile: true, isDirectory: false, name: loose, fullPath: `/${loose}` }) });
+      files.push(new File(["z"], loose));
+    }
+    const dataTransfer = { types: ["Files"], items, files, dropEffect: "none" };
+    for (const type of ["dragenter", "drop"]) {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "dataTransfer", { value: dataTransfer });
+      el.dispatchEvent(ev);
+    }
+  }, [tree, loose] as const);
+}
 
 async function open(page: Page, path = "/drive") {
   const d = new Drive();
@@ -35,12 +64,13 @@ test("Drive: a folder shows its groups, a lock and a conflict copy; a click open
 
   await names.filter({ hasText: /^notes\.txt$/ }).click();
   await expect(page.getByTestId("text-preview")).toContainText("The quay wall goes first.");
+  await page.keyboard.press("Escape");
   await names.filter({ hasText: /^offer-havenkwartier\.docx$/ }).click();
   const pv = page.getByTestId("drive-preview");
   await expect(pv.getByTestId("open-in-office")).toHaveText("Open in Word");
   await expect(pv.getByTestId("open-in-office")).toHaveAttribute("href", /^ms-word:ofe\|u\|http:\/\/[^/]+\/dav\/drive\/Projects\/Havenkwartier\/offer-havenkwartier\.docx$/);
   await expect(pv).toContainText("Daan has it open");
-  await pv.getByRole("button", { name: "Close the preview" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close the preview" }).click();
   await expect(pv).toHaveCount(0);
 
   await names.filter({ hasText: "Drawings" }).click();
@@ -211,4 +241,159 @@ test("Drive: the states — a folder closed to you, a missing folder, an error w
   await page.goto("/drive/Broken");
   await expect(page.getByRole("heading", { name: "Broken did not load" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+test("Drive: the preview opens as a lightbox, steps with the arrows, goes full screen with F and closes with Esc or outside", async ({ page }) => {
+  await open(page, "/drive/Projects/Havenkwartier");
+  const names = page.getByTestId("drive-list").locator("a.name");
+  await names.filter({ hasText: /^notes\.txt$/ }).click();
+  const lb = page.getByRole("dialog");
+  await expect(lb.getByRole("heading", { name: "notes.txt" })).toBeVisible();
+  await expect(lb).toContainText("2 of 5 in Projects › Havenkwartier");
+  await expect(page.getByTestId("text-preview")).toContainText("The quay wall goes first.");
+
+  await page.keyboard.press("ArrowRight");
+  await expect(lb.getByRole("heading")).toHaveText("offer-havenkwartier (conflict ben@x.test 2026-12-22 10.31 UTC).docx");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(lb.getByRole("heading")).toHaveText("facade.png");
+  await lb.getByRole("button", { name: "Next file" }).click();
+  await expect(lb.getByRole("heading")).toHaveText("notes.txt");
+
+  await page.keyboard.press("f");
+  await expect(lb).toHaveAttribute("data-full", "");
+  await expect(lb.getByTestId("lightbox-full")).toHaveAttribute("aria-pressed", "true");
+  const box = await lb.boundingBox();
+  expect(box?.width).toBe(page.viewportSize()?.width);
+  await lb.getByTestId("lightbox-full").click();
+  await expect(lb).not.toHaveAttribute("data-full", "");
+
+  // Tab stays inside: the page behind is inert while the lightbox is open.
+  const inside = () => page.evaluate(() => !!document.activeElement?.closest("[role=dialog]"));
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press("Tab");
+    expect(await inside()).toBe(true);
+  }
+  await page.keyboard.press("Shift+Tab");
+  expect(await inside()).toBe(true);
+  expect(await page.getByTestId("drive-list").evaluate((el) => !!el.closest("[inert]"))).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(lb).toHaveCount(0);
+  await expect(names.filter({ hasText: /^notes\.txt$/ })).toBeFocused();
+  expect(await page.getByTestId("drive-list").evaluate((el) => !!el.closest("[inert]"))).toBe(false);
+
+  // Opened from the More menu and stepped on, it gives focus to the row of the file shown last.
+  await page.getByLabel("More for notes.txt").click();
+  await page.getByRole("menuitem", { name: "Preview" }).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(lb.getByRole("heading")).toHaveText(/^offer-havenkwartier \(conflict/);
+  await page.keyboard.press("Escape");
+  await expect(names.filter({ hasText: /^offer-havenkwartier \(conflict/ })).toBeFocused();
+
+  await names.filter({ hasText: /^facade\.png$/ }).click();
+  await page.getByTestId("drive-lightbox").click({ position: { x: 5, y: 5 } });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Drive: a dropped folder makes its tree in the folder and uploads its files, with one row in the tray", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  await expect(page.getByTestId("drive-list")).toBeVisible();
+  // A drop of the folder Permits with a subfolder, an empty folder and a file beside it, as the browser's directory entries give it.
+  await dropFolder(page, { name: "Permits", children: [{ name: "2027", children: [{ name: "plan.txt", body: "plan" }] }, { name: "empty", children: [] }, { name: "a.txt", body: "aa" }] }, "loose.txt");
+  const tray = page.getByTestId("upload-tray");
+  await expect(tray.getByRole("status")).toHaveText("Uploaded 1 file and 1 folder to Havenkwartier");
+  await expect(tray).toContainText("Permits");
+  for (const p of ["/Permits", "/Permits/2027", "/Permits/empty"]) expect(d.nodes.get("/Projects/Havenkwartier" + p)?.dir).toBe(true);
+  expect(d.nodes.get("/Projects/Havenkwartier/Permits/2027/plan.txt")?.size).toBe(4);
+  expect(d.nodes.get("/Projects/Havenkwartier/Permits/a.txt")?.size).toBe(2);
+  expect(d.nodes.has("/Projects/Havenkwartier/loose.txt")).toBe(true);
+  await expect(page.getByTestId("drive-list").locator(".row", { hasText: "Permits" }).locator(".chip.new")).toBeVisible();
+});
+
+test("Drive: Upload folder takes a picked folder into the current folder, onto a folder by that name as onto a file", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  // The folder Drawings with Facades/north.txt (5 bytes) and index.txt (3 bytes).
+  await page.getByTestId("upload-folder-input").setInputFiles("e2e/fixtures/Drawings");
+  await expect(page.getByTestId("upload-tray").getByRole("status")).toHaveText("Uploaded 1 folder to Havenkwartier");
+  // Drawings was there: its tree is used as it is, and the files go in.
+  expect(d.requests).toContain("MKCOL /Projects/Havenkwartier/Drawings");
+  expect(d.nodes.get("/Projects/Havenkwartier/Drawings/Facades/north.txt")?.size).toBe(5);
+  expect(d.nodes.get("/Projects/Havenkwartier/Drawings/index.txt")?.size).toBe(3);
+});
+
+test("Drive: a folder goes after a confirmation that counts what is in it, and stays while a file in it is open", async ({ page }) => {
+  const d = new Drive();
+  d.dir("/Projects/Havenkwartier/Drawings/Old");
+  d.file("/Projects/Havenkwartier/Drawings/Old/v1.pdf", 10);
+  d.file("/Projects/Havenkwartier/Drawings/plan.pdf", 10);
+  d.dir("/Projects/Havenkwartier/Permits");
+  d.file("/Projects/Havenkwartier/Permits/permit.docx", 10, 5, { lockedBy: "daan@x.test", lockedSince: ago(5) });
+  await d.install(page);
+  await page.goto("/drive/Projects/Havenkwartier");
+
+  await page.getByLabel("More for Drawings").click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const dlg = page.getByRole("alertdialog");
+  await expect(dlg).toContainText("Drawings, with the 3 items in it, disappear for everyone in projects");
+  // The shared modal helper: Tab wraps between Delete and Keep it.
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest("[role=alertdialog]"))).toBe(true);
+  }
+  await dlg.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Deleted Drawings." })).toBeVisible();
+  expect([...d.nodes.keys()].some((k) => k.startsWith("/Projects/Havenkwartier/Drawings"))).toBe(false);
+
+  await page.getByLabel("More for Permits").click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Permits, with the 1 item in it,");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Permits stays" })).toContainText("Permits stays: Daan has permit.docx open in it. Delete the folder once that file is closed.");
+  expect(d.nodes.has("/Projects/Havenkwartier/Permits/permit.docx")).toBe(true);
+  await expect(page.getByTestId("drive-list").locator("a.name", { hasText: "Permits" })).toBeVisible();
+});
+
+test("Drive: a folder upload carries on past a file the drive refuses, and stops when a file is in the way of a folder", async ({ page }) => {
+  const d = await open(page, "/drive/Projects/Havenkwartier");
+  await expect(page.getByTestId("drive-list")).toBeVisible();
+  await dropFolder(page, { name: "Survey", children: [{ name: "What now?.pdf", body: "q" }, { name: "Notes 10:00.txt", body: "n" }, { name: "north.txt", body: "north" }] });
+  const tray = page.getByTestId("upload-tray");
+  await expect(tray).toContainText("1 of 3 files in");
+  await expect(tray).toContainText("2 of 3 files did not go in: What now?.pdf, Notes 10:00.txt");
+  expect(d.nodes.get("/Projects/Havenkwartier/Survey/north.txt")?.size).toBe(5);
+
+  d.file("/Projects/Havenkwartier/Permits", 10);
+  await dropFolder(page, { name: "Permits", children: [{ name: "a.txt", body: "a" }] });
+  await expect(tray).toContainText("A file named Permits is already in Havenkwartier, so the folder can't be made there.");
+  expect(d.requests.some((r) => r.startsWith("part /Projects/Havenkwartier/Permits/"))).toBe(false);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("Drive: a swipe across the lightbox steps through the files; a vertical move and a text file do not", async ({ page }) => {
+    await open(page, "/drive/Projects/Havenkwartier");
+    await page.getByTestId("drive-list").locator("a.name", { hasText: /^facade\.png$/ }).click();
+    const lb = page.getByRole("dialog");
+    await expect(lb.getByRole("heading")).toHaveText("facade.png");
+    const swipe = (dx: number, dy: number) =>
+      page.getByTestId("lightbox-stage").evaluate((el, [dx, dy]) => {
+        const at = (type: string, x: number, y: number) => el.dispatchEvent(new PointerEvent(type, { pointerType: "touch", clientX: x, clientY: y, bubbles: true }));
+        at("pointerdown", 200, 300);
+        at("pointerup", 200 + dx, 300 + dy);
+      }, [dx, dy] as const);
+    await swipe(-120, 10);
+    await expect(lb.getByRole("heading")).toHaveText("notes.txt");
+    // On the text the swipe is the text's own.
+    await page.getByTestId("text-preview").evaluate((el) => {
+      el.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", clientX: 300, clientY: 300, bubbles: true }));
+      el.dispatchEvent(new PointerEvent("pointerup", { pointerType: "touch", clientX: 100, clientY: 300, bubbles: true }));
+    });
+    await expect(lb.getByRole("heading")).toHaveText("notes.txt");
+    await swipe(120, -5);
+    await expect(lb.getByRole("heading")).toHaveText("facade.png");
+    await swipe(-60, 140);
+    await expect(lb.getByRole("heading")).toHaveText("facade.png");
+  });
 });

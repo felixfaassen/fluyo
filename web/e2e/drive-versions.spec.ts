@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Drive, me } from "./drive-stub";
 
-// Drive canvas row 2: the versions of a file beside the list, restore as the newest version, and the
+// Drive canvas row 2: the versions of a file in the lightbox, restore as the newest version, and the
 // states: a locked file, a folder you may only read, a deleted file brought back.
 
 async function open(page: Page, path = "/drive/Projects/Havenkwartier") {
@@ -15,7 +15,7 @@ const name = (page: Page, n: string) => page.getByTestId("drive-list").locator("
 test("Versions: newest first with who saved it, when and its size; Download each; older ones on request", async ({ page }) => {
   await open(page);
   await name(page, "site-plan.pdf").click();
-  await page.getByTestId("drive-preview").getByTestId("open-versions").click();
+  await page.getByTestId("drive-lightbox").getByTestId("open-versions").click();
   const vr = page.getByTestId("drive-versions");
   await expect(vr.getByRole("heading", { name: "site-plan.pdf" })).toBeVisible();
   await expect(vr).toContainText("Every save keeps a version, also from Word and mounted drives. They stay for a year, at most 100 for each file.");
@@ -28,10 +28,16 @@ test("Versions: newest first with who saved it, when and its size; Download each
   await vr.getByRole("button", { name: "Show 2 older versions" }).click();
   await expect(rows).toHaveCount(8);
   await expect(rows.last()).toContainText("Noor · 2.0 MB");
-  // A click on the file's row turns the panel back to the preview.
-  await name(page, "site-plan.pdf").click();
+  // Versions in the lightbox's top bar turns it back to the preview; the arrows keep the versions.
+  const versions = page.getByTestId("drive-lightbox").getByTestId("open-versions");
+  await expect(versions).toHaveAttribute("aria-pressed", "true");
+  await versions.click();
   await expect(page.getByTestId("drive-preview")).toBeVisible();
   await expect(vr).toHaveCount(0);
+  await versions.click();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByTestId("drive-lightbox").getByRole("heading", { level: 2 })).not.toHaveText("site-plan.pdf");
+  await expect(vr).toBeVisible();
 });
 
 test("Versions: Restore asks first, then puts the version on top as the newest and keeps every other", async ({ page }) => {
@@ -47,11 +53,22 @@ test("Versions: Restore asks first, then puts the version on top as the newest a
   await expect(dlg.getByTestId("restore-version")).toContainText("Femke Hoogland · 2.2 MB");
   await dlg.getByRole("button", { name: "Cancel" }).click();
   await expect(dlg).toHaveCount(0);
+  // Over the lightbox, Esc closes the question and leaves the versions open; Tab stays in the question.
+  await rows.nth(3).getByRole("button", { name: /^Restore/ }).click();
+  await expect(dlg.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(dlg.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  await expect(vr).toBeVisible();
   expect(d.requests.filter((r) => r.startsWith("restore"))).toEqual([]);
 
   await rows.nth(3).getByRole("button", { name: /^Restore/ }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Restore" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Restored" })).toHaveText(/^Restored the version of \d+ \w+, \d\d:\d\d\.\s*$/);
+  // The status line stays live and in sight over the lightbox.
+  expect(await page.getByTestId("status-line").evaluate((el) => el.closest("[inert]") === null)).toBe(true);
   expect(d.requests).toContain("restore /Projects/Havenkwartier/site-plan.pdf 1004");
   await expect(rows.first()).toContainText(/Current · restored from \d+ \w+, \d\d:\d\d/);
   await expect(rows.first()).toContainText("Noor · 2.2 MB");
@@ -105,7 +122,7 @@ test("Versions: a file deleted while its versions are open comes back with the v
   await expect(vr.getByTestId("version")).toHaveCount(3);
 });
 
-test("Versions on a phone: the panel opens below the list and comes into view", async ({ page }) => {
+test("Versions on a phone: the versions fill the screen in the lightbox", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const d = new Drive();
   for (let i = 1; i <= 20; i++) d.file(`/Projects/Havenkwartier/a-note-${String(i).padStart(2, "0")}.txt`, 2_000, i);
