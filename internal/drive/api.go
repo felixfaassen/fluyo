@@ -29,6 +29,9 @@ type Item struct {
 	// LockedBy is the account whose program has the file open, such as Word; absent when no lock covers it.
 	LockedBy    string    `json:"lockedBy,omitempty" doc:"The account whose program holds a lock on it, such as Word with the document open; a save by anyone else lands beside it as a conflict copy"`
 	LockedSince time.Time `json:"lockedSince,omitzero" doc:"When that lock was taken"`
+	// InBrowser is true when the editor in the browser holds that lock: people edit it there, and a
+	// desktop program opens it to read.
+	InBrowser bool `json:"inBrowser,omitempty" doc:"true when the lock is the editor in the browser's: lockedBy is editing it there, others can join, and Word opens it to read"`
 }
 
 // FolderAccess is what the person may do in a folder, and who else opens it.
@@ -109,7 +112,7 @@ func (p *Person) List(name string) ([]Item, error) {
 		} else {
 			for _, l := range locks {
 				if l.Covers(full) {
-					it.LockedBy, it.LockedSince = l.User, l.Since
+					it.LockedBy, it.LockedSince, it.InBrowser = l.User, l.Since, l.Browser
 					break
 				}
 			}

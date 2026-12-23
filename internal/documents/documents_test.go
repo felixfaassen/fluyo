@@ -77,3 +77,44 @@ func TestNewEmpty(t *testing.T) {
 		t.Error("empty URL gave a Collabora")
 	}
 }
+
+// TestEditor: the edit address per type from one discovery kept for an hour, the origin the
+// browser frames, and a Collabora that is down asked again only after a while.
+func TestEditor(t *testing.T) {
+	calls, down := 0, false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if down {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		_, _ = w.Write([]byte(discovery))
+	}))
+	defer srv.Close()
+	c := New(srv.URL, srv.Client())
+	ctx := context.Background()
+	if u, ok, err := c.Editor(ctx, "docx"); err != nil || !ok || u != "http://127.0.0.1:31980/browser/abc/cool.html?" {
+		t.Fatalf("docx: %q %v %v", u, ok, err)
+	}
+	if _, ok, err := c.Editor(ctx, "mpp"); err != nil || ok {
+		t.Fatalf("mpp: %v %v", ok, err)
+	}
+	if o := c.Origin(ctx); o != "http://127.0.0.1:31980" {
+		t.Fatalf("origin %q", o)
+	}
+	if calls != 1 {
+		t.Fatalf("%d discovery reads, want 1", calls)
+	}
+
+	d := New(srv.URL, srv.Client())
+	down = true
+	if _, _, err := d.Editor(ctx, "docx"); err == nil {
+		t.Fatal("no error from a Collabora that is down")
+	}
+	if o := d.Origin(ctx); o != "" {
+		t.Fatalf("origin while down: %q", o)
+	}
+	if calls != 2 {
+		t.Fatalf("%d discovery reads, want the failure kept", calls)
+	}
+}

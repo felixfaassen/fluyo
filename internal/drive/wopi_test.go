@@ -320,7 +320,7 @@ func TestWOPIBrowserHoldsTheLock(t *testing.T) {
 		t.Errorf("locks: %+v", ls)
 	}
 	items, _ := e.as("anna").List("/Team")
-	if len(items) != 1 || items[0].LockedBy != "ben@fluyo.test" {
+	if len(items) != 1 || items[0].LockedBy != "ben@fluyo.test" || !items[0].InBrowser {
 		t.Errorf("listing: %+v", items)
 	}
 

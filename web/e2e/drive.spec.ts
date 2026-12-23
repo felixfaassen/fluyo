@@ -65,7 +65,10 @@ test("Drive: a folder shows its groups, a lock and a conflict copy; a click open
   await names.filter({ hasText: /^notes\.txt$/ }).click();
   await expect(page.getByTestId("text-preview")).toContainText("The quay wall goes first.");
   await page.keyboard.press("Escape");
-  await names.filter({ hasText: /^offer-havenkwartier\.docx$/ }).click();
+  // An Office file opens as its kind is set to (documents.spec.ts); Preview in its ⋯ menu shows it here.
+  const offerRow = page.getByTestId("drive-row").filter({ has: page.locator("a.name", { hasText: /^offer-havenkwartier\.docx$/ }) });
+  await offerRow.locator("summary").click();
+  await offerRow.getByRole("menuitem", { name: "Preview" }).click();
   const pv = page.getByTestId("drive-preview");
   await expect(pv.getByTestId("open-in-office")).toHaveText("Open in Word");
   await expect(pv.getByTestId("open-in-office")).toHaveAttribute("href", /^ms-word:ofe\|u\|http:\/\/[^/]+\/dav\/drive\/Projects\/Havenkwartier\/offer-havenkwartier\.docx$/);

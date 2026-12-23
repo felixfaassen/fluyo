@@ -652,6 +652,26 @@ read-only. Read how long the drive keeps versions: the days and the most per fil
 
 No arguments.
 
+## org_documents
+
+read-only. Read where Word, Excel and PowerPoint files open for everyone in the user's organisation: per kind ask, browser (the editor in the browser) or desktop, whether people may choose for themselves and how many did, and whether the instance has the editor in the browser. Only an admin may; for anyone else it fails.
+
+No arguments.
+
+## set_org_documents
+
+makes changes. Set where Word, Excel and PowerPoint files open for everyone in the user's organisation, and whether people may choose for themselves. It replaces all of it, so read org_documents first and send it back with only what the user asked to change. Only an admin may, and only when the user asked for it.
+
+| Argument | Type | Required | Values | Description |
+| --- | --- | --- | --- | --- |
+| `choose` | boolean | yes |  | Whether people may choose for themselves under Settings |
+| `chosen` | integer | yes |  | How many people chose their own for at least one kind; ignored when set |
+| `editor` | boolean | yes |  | Whether this instance has the editor in the browser; ignored when set |
+| `excel` | string | yes | `ask`, `browser`, `desktop` | Where Excel sheets open for everyone |
+| `powerpoint` | string | yes | `ask`, `browser`, `desktop` | Where PowerPoint presentations open for everyone |
+| `setBy` | string | no |  | The admin who last set it; ignored when set |
+| `word` | string | yes | `ask`, `browser`, `desktop` | Where Word documents open for everyone |
+
 ## set_drive_retention
 
 makes changes. Set how long the drive keeps versions, for everyone in the user's organisation: days (1 to 3650) and max per file (1 to 10000). Versions the new rule no longer keeps are removed for good at once, so read drive_retention first and tell the user what goes. Only an admin may, and only when the user asked for it.

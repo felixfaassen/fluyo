@@ -6,7 +6,7 @@ const json = (route: Route, body: unknown, status = 200) =>
 export const me = "noor@x.test";
 export const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
-interface Node { dir: boolean; size: number; modified: string; lockedBy?: string; lockedSince?: string; body?: string }
+interface Node { dir: boolean; size: number; modified: string; lockedBy?: string; lockedSince?: string; inBrowser?: boolean; body?: string }
 type Group = { group: string; access: "read" | "write" };
 export interface Version { id: string; size: number; time: string; by?: string }
 
@@ -70,6 +70,10 @@ export class Drive {
     await page.route("**/api/v1/drive/list?*", (r) => this.list(r));
     await page.route("**/api/v1/drive/upload?*", (r) => this.upload(r));
     await page.route("**/api/v1/drive/versions**", (r) => this.version(r));
+    await page.route("**/api/v1/drive/search?*", (r) => {
+      const q = (new URL(r.request().url()).searchParams.get("q") ?? "").toLowerCase();
+      return json(r, { items: [...this.nodes.keys()].filter((k) => (k.split("/").at(-1) ?? "").toLowerCase().includes(q)).sort() });
+    });
     await page.route("**/dav/drive/**", (r) => this.dav(r));
     await page.route("**/dav/drive", (r) => this.dav(r));
   }
@@ -80,7 +84,7 @@ export class Drive {
     if (!this.nodes.has(p) && p !== "/") return json(r, { title: "Not Found", status: 404, detail: "not found" }, 404);
     const items = this.children(p).map((k) => {
       const n = this.nodes.get(k)!;
-      return { name: k.split("/").at(-1), dir: n.dir, size: n.size, modified: n.modified, items: n.dir ? this.children(k).length : undefined, lockedBy: n.lockedBy, lockedSince: n.lockedSince };
+      return { name: k.split("/").at(-1), dir: n.dir, size: n.size, modified: n.modified, items: n.dir ? this.children(k).length : undefined, lockedBy: n.lockedBy, lockedSince: n.lockedSince, inBrowser: n.inBrowser };
     });
     return json(r, { items, access: this.access(p) });
   }
@@ -155,7 +159,7 @@ export class Drive {
         for (const k of [...this.nodes.keys()]) if (k === path || k.startsWith(path + "/")) this.nodes.delete(k);
         return r.fulfill({ status: 204 });
       case "PUT":
-        this.file(path, 0, 0);
+        this.file(path, req.postDataBuffer()?.length ?? 0, 0);
         return r.fulfill({ status: 201 });
     }
     return r.fulfill({ status: 405 });

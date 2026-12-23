@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import DriveMove from "../components/DriveMove.svelte";
+  import DocOpen from "../components/DocOpen.svelte";
   import DriveLightbox from "../components/DriveLightbox.svelte";
   import Icon from "../components/Icon.svelte";
   import Skeleton from "../components/Skeleton.svelte";
@@ -12,6 +13,7 @@
     sorted, tally, tiles, trees, upload, type Access, type Entry, type Item, type Listing, type Tally, type Tree,
   } from "../lib/drive";
   import { andList, firstName, listTime } from "../lib/format";
+  import { decide, desktopApp, desktopHref, deviceChoice, editorHref, isPhone, kindInfo, officeKind, opening, type Opening, type Stage } from "../lib/opening";
   import { announce, cursor, go, nav, session } from "../lib/state.svelte";
 
   // Drive canvas rows 1, 2 and 7: All folders, a folder with its files, upload of files and folders by
@@ -120,10 +122,34 @@
   }
   const allPicked = $derived(items.length > 0 && picked.length === items.length);
 
+  // Where Office files open (row 8): the person's choice per kind, read once with the drive.
+  let settings = $state<Opening | null>(null);
+  $effect(() => untrack(() => void opening.get().then((o) => (settings = o), () => {})));
+  let asking = $state<{ name: string; stage: Stage; phone: boolean } | null>(null);
+  const askedItem = $derived(asking ? byName(asking.name) : undefined);
+
+  /** Has the desktop program open the file from the drive: the computer hands the address to Word. */
+  function launch(name: string) {
+    const to = desktopHref(join(path, name));
+    if (!to) return;
+    const a = document.createElement("a");
+    a.href = to;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    const k = officeKind(name);
+    announce(`${k ? kindInfo[k].app : (desktopApp(name)?.app ?? "The program")} is opening ${name} from the drive.`);
+  }
+
   function open(e: MouseEvent, it: Item) {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
-    if (it.dir) go(href(join(path, it.name)));
+    if (it.dir) return go(href(join(path, it.name)));
+    const phone = isPhone();
+    const d = decide(it, settings, session.user, phone, deviceChoice());
+    if (d.act === "browser") go(editorHref(join(path, it.name)));
+    else if (d.act === "desktop") launch(it.name);
+    else if (d.act === "ask") asking = { name: it.name, stage: d.stage, phone };
     else [preview, panel] = [it.name, "preview"];
   }
 
@@ -591,7 +617,10 @@
                 <summary class="icon-btn press focus" aria-label={`More for ${it.name}`}><Icon name="more" /></summary>
                 <div role="menu" class="menu card">
                   {#if it.dir}<a role="menuitem" href={href(full)} onclick={(e) => nav(e, href(full))} class="item focus"><Icon name="folder" />Open</a>
-                  {:else}<button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); [preview, panel] = [it.name, "preview"]; }}><Icon name="image" />Preview</button>
+                  {:else}
+                    {#if officeKind(it.name) && settings?.editor}<a role="menuitem" href={editorHref(full)} onclick={(e) => nav(e, editorHref(full))} class="item focus" data-testid="menu-edit-browser"><Icon name="write" />Edit in the browser</a>{/if}
+                    {#if desktopHref(full)}<a role="menuitem" href={desktopHref(full)} class="item focus desktop-only" onclick={(e) => (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open")} data-testid="menu-open-desktop"><Icon name="external" />Open in {officeKind(it.name) ? kindInfo[officeKind(it.name)!].app : desktopApp(it.name)?.app}</a>{/if}
+                    <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); [preview, panel] = [it.name, "preview"]; }}><Icon name="image" />Preview</button>
                     <a role="menuitem" href={dav(full)} download={it.name} class="item focus"><Icon name="download" />Download</a>
                     <button type="button" role="menuitem" class="item focus" onclick={(e) => { (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open"); [preview, panel] = [it.name, "versions"]; }}><Icon name="clock" />Versions</button>{/if}
                   {#if canWrite}
@@ -643,8 +672,12 @@
   </section>
 {/if}
 
+{#if asking && askedItem}
+  <DocOpen item={askedItem} path={join(path, asking?.name ?? "")} stage={asking?.stage ?? "choice"} {settings} phone={!!asking?.phone} onclose={() => { asking = null; void opening.get().then((o) => (settings = o), () => {}); }} />
+{/if}
+
 {#if previewed}
-  <DriveLightbox files={previewable} name={preview} {path} where={where(path)} folder={title} {canWrite} who={firstName} bind:panel
+  <DriveLightbox files={previewable} name={preview} {path} where={where(path)} folder={title} {canWrite} who={firstName} editor={!!settings?.editor} bind:panel
     onstep={(n) => (preview = n)} onclose={() => (preview = "")} onrestored={() => load(true)} />
 {/if}
 

@@ -9,7 +9,8 @@ approved; build each screen from its frame.
     numbers stay the same.
   - **Fluyo flows: Calendar**: rows 1 to 7, the calendar, contacts, booking and Admin screens. They
     were rows 19 to 25 of the mail canvas.
-  - **Fluyo flows: Drive**: rows 1 to 7, the drive. They were rows 26 to 32 of the mail canvas.
+  - **Fluyo flows: Drive**: rows 1 to 8, the drive. Rows 1 to 7 were rows 26 to 32 of the mail
+    canvas; row 8 takes number 33 in its file names.
 
   A row that moved keeps its old number in its title, as "(was row N)".
 - **Fluyo Design System** in Claude Design: the tokens, the principles, the voice and one card per
@@ -69,8 +70,9 @@ Each row maps to the issues that build it.
 | 5. Admin: the drive (was row 30) | #124: top-level folders and their groups, own folders, locks; #127: the section on the Admin page; #128: how long versions stay; #130: the link policy |
 | 6. Drive on your computer (was row 31) | #126: the mount, app passwords per device |
 | 7. Drive states (was row 32) | #124: locks, conflict copies, a folder that closed; #127: the states in the web app |
+| 8. Opening a document | #153: the choice between the browser and Word, the editor page, Settings › Opening documents, Admin › Documents, and the states (locked in Word, no editor, a type the browser can't edit, a mail attachment, the phone); #155: Collabora in the deployment |
 
-Rows 1, 2, 5 and 7 are built (#127, #128); see [The Drive canvas](#the-drive-canvas) for them as built.
+Rows 1, 2, 5, 7 and 8 are built (#127, #128, #153); see [The Drive canvas](#the-drive-canvas) for them as built.
 Build the other rows from their frames on the canvas.
 
 ### The sidebar
@@ -599,6 +601,60 @@ that did not load offers Try again with the request id.
 ![Drive row 7. A folder closed to you in dark](images/design/row-32-drive-states-closed-in-dark.png)
 
 ![Drive row 7. Not loaded](images/design/row-32-drive-states-error.png)
+
+### 8. Opening a document
+
+A click on a Word, Excel or PowerPoint file asks where to work on it: Edit in the browser, with
+whoever is in it now, or Open in Word on this computer, which says what Word asks the first time
+(the user name and an app password). "Always open … this way" keeps the answer, which Settings ›
+Opening documents changes per kind; Admin › Documents sets the default for everyone and whether
+people may choose. The ⋯ menu of a file keeps both ways. The editor page is one slim bar above
+Collabora: back, the file and its folder, the saved state, who is in it, Open in Word, Versions and
+full screen (F, Esc). A file open in Word opens to read and switches to editing once Word lets go;
+a conflict copy beside it is one line. Without the editor in the browser a file opens in Word or
+downloads; a Project, Visio, Publisher or Access file opens in its own program. A Word attachment
+in a mail is saved to the drive first, in the folder Alma suggests. A phone offers the browser or
+Download and remembers the browser per phone.
+
+Left out, marked "Later" on the canvas: a notice when a locked file is free, comparing a conflict
+copy side by side, editing an attachment without saving it, and desktop apps on a phone. Share link
+in the bar waits for #130. The editor in these pictures is a stand-in for Collabora.
+
+![Drive row 8. The choice](images/design/row-33-opening-a-document-the-choice.png)
+
+![Drive row 8. The choice in dark](images/design/row-33-opening-a-document-the-choice-in-dark.png)
+
+![Drive row 8. Open in Word, the first time](images/design/row-33-opening-a-document-open-in-word.png)
+
+![Drive row 8. The editor page](images/design/row-33-opening-a-document-the-editor.png)
+
+![Drive row 8. The editor page in dark](images/design/row-33-opening-a-document-the-editor-in-dark.png)
+
+![Drive row 8. Full screen](images/design/row-33-opening-a-document-full-screen.png)
+
+![Drive row 8. Open in Word by someone else](images/design/row-33-opening-a-document-locked-in-word.png)
+
+![Drive row 8. Read only while Word has it](images/design/row-33-opening-a-document-read-only.png)
+
+![Drive row 8. A conflict copy](images/design/row-33-opening-a-document-conflict-copy.png)
+
+![Drive row 8. Settings › Opening documents](images/design/row-33-opening-a-document-settings.png)
+
+![Drive row 8. Admin › Documents](images/design/row-33-opening-a-document-admin.png)
+
+![Drive row 8. No editing in the browser](images/design/row-33-opening-a-document-no-editor.png)
+
+![Drive row 8. A type the browser can't edit](images/design/row-33-opening-a-document-cant-edit.png)
+
+![Drive row 8. A mail attachment](images/design/row-33-opening-a-document-mail-attachment.png)
+
+![Drive row 8. On a phone](images/design/row-33-opening-a-document-on-a-phone.png)
+
+![Drive row 8. On a phone in dark](images/design/row-33-opening-a-document-on-a-phone-in-dark.png)
+
+![Drive row 8. The editor on a phone](images/design/row-33-opening-a-document-the-editor-on-a-phone.png)
+
+![Drive row 8. The editor on a phone in dark](images/design/row-33-opening-a-document-the-editor-on-a-phone-in-dark.png)
 
 ## Tokens: one source
 

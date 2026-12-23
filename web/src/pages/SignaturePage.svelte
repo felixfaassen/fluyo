@@ -128,6 +128,8 @@
       {#if s.admin}<a href="/admin#adm-sig" onclick={(e) => nav(e, "/admin#adm-sig")} class="focus">Change the signature for everyone on the Admin page</a>{/if}</p>
     <p class="t-small"><a href="/settings/booking" onclick={(e) => nav(e, "/settings/booking")} class="focus" data-testid="booking-settings-link">Your booking link</a>
       <span class="muted">{s.booking ? "On: people pick a time from your free hours." : "Let people pick a time from your free hours."}</span></p>
+    <p class="t-small"><a href="/settings/documents" onclick={(e) => nav(e, "/settings/documents")} class="focus" data-testid="opening-settings-link">Opening documents</a>
+      <span class="muted">Where Word, Excel and PowerPoint files open: in the browser or in the desktop app.</span></p>
   {/if}
   <!-- The avatar opens this page on phone, so Sign out shows here whatever the page's state. -->
   <p class="phone-only"><button type="button" class="btn btn-ghost btn-l press focus" onclick={onlogout}>Sign out</button></p>

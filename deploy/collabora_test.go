@@ -38,6 +38,9 @@ func TestCollabora(t *testing.T) {
 		{"collabora.yaml", "- {name: http, port: 9980, targetPort: http, nodePort: 31980}", c},
 		{"common.sh", "DOCUMENTS_PORT=31980\n", common},
 		{"install.sh", "DOCUMENTS_URL=http://collabora:9980\n", install},
+		// Every WOPISrc names the API by its Service, the one host aliasgroup1 accepts.
+		{"install.sh", "WOPI_URL=http://fluyo:8080\n", install},
+		{"install.sh", `--from-literal=FLUYO_WOPI_URL="$WOPI_URL"`, install},
 		// The web app, at the API's public URL, may frame the editor.
 		{"collabora.yaml", "--o:net.frame_ancestors=127.0.0.1:31880\n", c},
 		{"fluyo.yaml", "- --public-url=http://127.0.0.1:31880\n", api},

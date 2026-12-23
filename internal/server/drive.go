@@ -17,6 +17,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/felixfaassen/fluyo/internal/audit"
+	"github.com/felixfaassen/fluyo/internal/documents"
 	"github.com/felixfaassen/fluyo/internal/drive"
 )
 
@@ -637,6 +638,13 @@ type Editor interface {
 	// URL is the editor's address for a file with the extension ext (lower case, without the dot),
 	// the urlsrc of its edit action; ok is false for a type it cannot open.
 	URL(ctx context.Context, ext string) (u string, ok bool, err error)
+}
+
+// collabora is Collabora Online (fluyo serve --documents-url) as the editor in the browser.
+type collabora struct{ c *documents.Collabora }
+
+func (e collabora) URL(ctx context.Context, ext string) (string, bool, error) {
+	return e.c.Editor(ctx, ext)
 }
 
 // editorAccess is what open-drive-document gives the web app.

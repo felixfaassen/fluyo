@@ -225,6 +225,14 @@ var tools = []tool{
 		"for that file and that version."},
 	{name: "drive_retention", ops: []string{"get-drive-retention"}, readOnly: true, desc: "Read how long the drive keeps versions: " +
 		"the days and the most per file. Only an admin may; for anyone else it fails, and drive_versions gives the same rule in keep."},
+	{name: "org_documents", ops: []string{"get-admin-documents"}, readOnly: true, desc: "Read where Word, Excel and PowerPoint " +
+		"files open for everyone in the user's organisation: per kind ask, browser (the editor in the browser) or desktop, whether " +
+		"people may choose for themselves and how many did, and whether the instance has the editor in the browser. Only an admin " +
+		"may; for anyone else it fails."},
+	{name: "set_org_documents", ops: []string{"set-admin-documents"}, desc: "Set where Word, Excel and PowerPoint files open for " +
+		"everyone in the user's organisation, and whether people may choose for themselves. It replaces all of it, so read " +
+		"org_documents first and send it back with only what the user asked to change. Only an admin may, and only when the user " +
+		"asked for it."},
 	{name: "set_drive_retention", ops: []string{"set-drive-retention"}, desc: "Set how long the drive keeps versions, for everyone in " +
 		"the user's organisation: days (1 to 3650) and max per file (1 to 10000). Versions the new rule no longer keeps are removed for " +
 		"good at once, so read drive_retention first and tell the user what goes. Only an admin may, and only when the user asked for it."},
