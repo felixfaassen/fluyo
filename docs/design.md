@@ -487,8 +487,7 @@ swipe steps. Like every dialog, it keeps focus to itself while open, and on clos
 row of the file shown last. A folder
 of 10,000 files draws only the rows near the screen. j and k walk the rows.
 
-Left out until their issues: Share link and Shared links (#130), the Versions tab and Details with
-tags and fields (#128, #129), and the search field in the head (#129). Download takes files; a folder
+Left out until their issues: Share link and Shared links (#130), Details with tags and fields (#129), and the search field in the head (#129). Download takes files; a folder
 downloads from a mounted drive.
 
 ![Drive row 1. All folders](images/design/row-26-the-drive-all-folders.png)
@@ -535,15 +534,16 @@ downloads from a mounted drive.
 
 ### 2. Versions (was row 27)
 
-Versions, in a file's preview or its More menu, turns the panel beside the list to the file's
+Versions, in the lightbox's top bar or a file's More menu, turns the lightbox to the file's
 versions, newest first: who saved each (from the drive's note of the account) and when, its size,
 the current one tagged Current, and Download and Restore on the others. The first six show; Show N
-older versions shows the rest. The panel says how long versions stay, from the admin's rule.
+older versions shows the rest. The lightbox says how long versions stay, from the admin's rule.
 Restore asks first, with the version it puts back; the version then becomes the newest, tagged with
 the one it came from, and every other stays. A file someone has open keeps Download and says Restore
-waits until it is closed; in a folder you may only read the panel says so and offers Download alone.
+waits until it is closed; in a folder you may only read it says so and offers Download alone.
 A file deleted while its versions are open comes back with the restore, and the message says so.
-On a phone the panel sits below the list.
+Versions again turns back to the preview; ← and → keep the versions while they step. Esc over the
+Restore question closes the question alone. On a phone the versions fill the screen.
 
 ![Drive row 2. Versions](images/design/row-27-versions.png)
 
