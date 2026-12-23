@@ -7,6 +7,7 @@ import (
 	"os"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/felixfaassen/fluyo/internal/calendar"
 	"github.com/felixfaassen/fluyo/internal/mail"
@@ -48,6 +49,20 @@ type Setting struct {
 	OrgCalendar *OrgCalendar `json:"orgCalendar,omitempty"`
 	// OrgShare is the OrgCalendar version Fluyo last applied to this person's default calendar.
 	OrgShare *OrgShare `json:"orgShare,omitempty"`
+	// Open is where each kind of Office file opens (#153), by kind (word, excel, powerpoint): a
+	// person's own choice, or in the Org entry the default for everyone.
+	Open map[string]OpenChoice `json:"open,omitempty"`
+	// OpenFixed, in the Org entry only: people may not choose for themselves, so everyone opens files
+	// the way the default says.
+	OpenFixed bool `json:"openFixed,omitempty"`
+}
+
+// OpenChoice is where one kind of Office file opens: ask (each time), browser (the editor in the
+// browser) or desktop (the desktop program over WebDAV), with when it was chosen and by whom.
+type OpenChoice struct {
+	How string    `json:"how"`
+	At  time.Time `json:"at"`
+	By  string    `json:"by,omitempty"`
 }
 
 // OrgCalendar is the organisation's choice of what colleagues see by default.
@@ -163,6 +178,19 @@ func (s *Settings) People() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// OpenChosen counts the people who chose for themselves where a kind of Office file opens.
+func (s *Settings) OpenChosen() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for p, v := range s.all {
+		if p != Org && len(v.Open) > 0 {
+			n++
+		}
+	}
+	return n
 }
 
 // OrgShares counts the people whose default calendar has the OrgCalendar version applied, and those

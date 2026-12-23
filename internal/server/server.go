@@ -187,6 +187,7 @@ func New(c Config) (*http.ServeMux, huma.API) {
 	registerBooking(api, c)
 	registerOffers(api, c)
 	registerAdmin(api, c)
+	registerOpening(api, c)
 	registerStyle(api, c)
 	registerOrg(api, c)
 	registerDrive(api, c)

@@ -1931,6 +1931,10 @@
             "description": "true for a folder",
             "type": "boolean"
           },
+          "inBrowser": {
+            "description": "true when the lock is the editor in the browser's: lockedBy is editing it there, others can join, and Word opens it to read",
+            "type": "boolean"
+          },
           "items": {
             "description": "For a folder: the files and folders directly in it",
             "format": "int64",
@@ -2996,6 +3000,81 @@
         ],
         "type": "object"
       },
+      "OpenKind": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When how was chosen: the person's choice, or the admin's default; absent for the built-in default",
+            "format": "date-time",
+            "type": "string"
+          },
+          "default": {
+            "description": "The organisation's default for this kind",
+            "enum": [
+              "ask",
+              "browser",
+              "desktop"
+            ],
+            "type": "string"
+          },
+          "how": {
+            "description": "Where the file opens: ask (each time), browser (the editor in the browser) or desktop (Word, Excel or PowerPoint over WebDAV)",
+            "enum": [
+              "ask",
+              "browser",
+              "desktop"
+            ],
+            "type": "string"
+          },
+          "own": {
+            "description": "true when how is the person's own choice; false when it is the default",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "how",
+          "default",
+          "own"
+        ],
+        "type": "object"
+      },
+      "Opening": {
+        "additionalProperties": false,
+        "properties": {
+          "choose": {
+            "description": "Whether the person may choose for themselves; false: everyone opens files the way the default says",
+            "type": "boolean"
+          },
+          "editor": {
+            "description": "Whether this instance has the editor in the browser; without it a file set to browser opens in the desktop program",
+            "type": "boolean"
+          },
+          "excel": {
+            "$ref": "#/components/schemas/OpenKind",
+            "description": "Excel sheets: .xlsx, .xls, .ods"
+          },
+          "powerpoint": {
+            "$ref": "#/components/schemas/OpenKind",
+            "description": "PowerPoint presentations: .pptx, .ppt, .odp"
+          },
+          "setBy": {
+            "description": "The admin who last set the default",
+            "type": "string"
+          },
+          "word": {
+            "$ref": "#/components/schemas/OpenKind",
+            "description": "Word documents: .docx, .doc, .odt, .rtf"
+          }
+        },
+        "required": [
+          "word",
+          "excel",
+          "powerpoint",
+          "choose",
+          "editor"
+        ],
+        "type": "object"
+      },
       "Option": {
         "additionalProperties": false,
         "properties": {
@@ -3018,6 +3097,67 @@
           "start",
           "end",
           "free"
+        ],
+        "type": "object"
+      },
+      "OrgOpening": {
+        "additionalProperties": false,
+        "properties": {
+          "choose": {
+            "description": "Whether people may choose for themselves under Settings",
+            "type": "boolean"
+          },
+          "chosen": {
+            "description": "How many people chose their own for at least one kind; ignored when set",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "editor": {
+            "description": "Whether this instance has the editor in the browser; ignored when set",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "excel": {
+            "description": "Where Excel sheets open for everyone",
+            "enum": [
+              "ask",
+              "browser",
+              "desktop"
+            ],
+            "type": "string"
+          },
+          "powerpoint": {
+            "description": "Where PowerPoint presentations open for everyone",
+            "enum": [
+              "ask",
+              "browser",
+              "desktop"
+            ],
+            "type": "string"
+          },
+          "setBy": {
+            "description": "The admin who last set it; ignored when set",
+            "readOnly": true,
+            "type": "string"
+          },
+          "word": {
+            "description": "Where Word documents open for everyone",
+            "enum": [
+              "ask",
+              "browser",
+              "desktop"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "word",
+          "excel",
+          "powerpoint",
+          "choose",
+          "chosen",
+          "editor"
         ],
         "type": "object"
       },
@@ -3358,6 +3498,35 @@
         },
         "required": [
           "css"
+        ],
+        "type": "object"
+      },
+      "Put-settings-openingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "how": {
+            "description": "Where it opens; empty for the organisation's default",
+            "enum": [
+              "ask",
+              "browser",
+              "desktop",
+              ""
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of file",
+            "enum": [
+              "word",
+              "excel",
+              "powerpoint"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "how"
         ],
         "type": "object"
       },
@@ -4709,6 +4878,78 @@
           }
         },
         "summary": "Share an organisation calendar with everyone, or stop (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/documents": {
+      "get": {
+        "description": "The default for each kind of Office file (ask, browser or desktop), whether people may choose for themselves, how many did, and whether this instance has the editor in the browser. Only the accounts fluyo serve names in --admins may read it; anyone else gets 403.",
+        "operationId": "get-admin-documents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgOpening"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Where Office files open for everyone (admins only)",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "put": {
+        "description": "Replaces the default for each kind and whether people may choose for themselves. With choose false everyone opens files the way the default says; the choices people made are kept and apply again once choose is back on. Only the accounts fluyo serve names in --admins may set it; anyone else gets 403.",
+        "operationId": "set-admin-documents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrgOpening"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgOpening"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set where Office files open for everyone (admins only)",
         "tags": [
           "Admin"
         ]
@@ -9786,6 +10027,78 @@
           }
         },
         "summary": "Let AI tools use your mail through MCP, or stop them",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/settings/opening": {
+      "get": {
+        "description": "For each kind of Office file: whether it opens in the editor in the browser, in the desktop program, or asks each time, and whether that is your own choice or the organisation's default. Until an admin sets a default, each kind asks. With choose false the admin decided for everyone and your own choices do not apply.",
+        "operationId": "get-settings-opening",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Opening"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Where your Word, Excel and PowerPoint files open",
+        "tags": [
+          "Settings"
+        ]
+      },
+      "put": {
+        "description": "Sets your own choice for one kind of file; how empty goes back to the organisation's default. When the admin does not let people choose for themselves the answer is 409.",
+        "operationId": "put-settings-opening",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Put-settings-openingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Opening"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Choose where one kind of Office file opens for you",
         "tags": [
           "Settings"
         ]
