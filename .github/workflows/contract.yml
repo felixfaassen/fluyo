@@ -114,14 +114,24 @@ jobs:
             stat=$(kubectl --context kind-fluyo -n fluyo exec "deploy/$1" -- cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.stat)
             usage=$(printf '%s\n' "$stat" | head -n 1)
             inactive=$(printf '%s\n' "$stat" | awk '$1 == "inactive_file" {print $2}')
+            anon=$(printf '%s\n' "$stat" | awk '$1 == "anon" {print $2}')
             mib=$(( (usage - inactive) / 1048576 ))
             limit=$(printenv "$3")
-            echo "$2 working set: $mib MiB (budget $3=$limit)"
+            echo "$2 working set: $mib MiB (budget $3=$limit; memory.current $usage, inactive_file $inactive, anon $anon)"
+            # A process always holds memory: no figure means the cgroup read measured nothing.
+            if [ "$mib" -le 0 ]; then
+              echo "::error::$2: no working set read from its cgroup"
+              return 1
+            fi
             if [ "$mib" -gt "$limit" ]; then
               echo "::error::budget $3 exceeded: $2 uses $mib MiB, budget $limit MiB"
               return 1
             fi
           }
+          # The runtime's own figures per container, from the kind node, beside the cgroup reads.
+          docker exec fluyo-control-plane crictl stats -o json |
+            jq -r '.stats[] | "\(.attributes.labels["io.kubernetes.container.name"]): working set \((.memory.workingSetBytes.value // "0" | tonumber) / 1048576 | floor) MiB (crictl)"' ||
+            echo "crictl stats unavailable"
           fails=0
           budget stalwart Stalwart STALWART_MEMORY_BUDGET_MIB || fails=1
           budget collabora Collabora COLLABORA_MEMORY_BUDGET_MIB || fails=1
