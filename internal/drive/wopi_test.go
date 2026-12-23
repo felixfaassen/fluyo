@@ -323,6 +323,22 @@ func TestWOPIBrowserHoldsTheLock(t *testing.T) {
 	if len(items) != 1 || items[0].LockedBy != "ben@fluyo.test" {
 		t.Errorf("listing: %+v", items)
 	}
+
+	// A folder above a file the editor holds stays, and the answer names the file.
+	e.do("anna", "MKCOL", "/dav/drive/Team/Sales", "")
+	e.do("anna", "PUT", "/dav/drive/Team/Sales/offer.docx", "v1")
+	sales := e.edit("ben", "/Team/Sales/offer.docx")
+	if w := e.wopi(sales, "POST", "", "", "X-WOPI-Override", "LOCK", "X-WOPI-Lock", "S"); w.Code != http.StatusOK {
+		t.Fatalf("Lock offer.docx: %d", w.Code)
+	}
+	for _, who := range []string{"anna", "ben"} {
+		if w := e.do(who, "DELETE", "/dav/drive/Team/Sales", ""); w.Code != http.StatusLocked || !strings.Contains(w.Body.String(), "/Team/Sales/offer.docx") {
+			t.Errorf("%s DELETE Sales: %d %q, want 423 naming the file", who, w.Code, w.Body)
+		}
+	}
+	if w := e.do("anna", "GET", "/dav/drive/Team/Sales/offer.docx", ""); w.Body.String() != "v1" {
+		t.Errorf("offer.docx reads %q after the refused delete", w.Body)
+	}
 }
 
 // A reader opens the file to read and can neither lock nor save it.
