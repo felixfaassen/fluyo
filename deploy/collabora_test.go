@@ -43,6 +43,8 @@ func TestCollabora(t *testing.T) {
 		{"fluyo.yaml", "- --public-url=http://127.0.0.1:31880\n", api},
 		// One replica, no second WOPI host or alias.
 		{"collabora.yaml", "replicas: 1\n", c},
+		// Jails by copying, as the pod gets no extra capabilities.
+		{"collabora.yaml", "--o:mount_jail_tree=false\n", c},
 		// Information level and below print WOPI URLs with their access_token.
 		{"collabora.yaml", "--o:logging.level=warning\n", c},
 		{"collabora.yaml", "--o:logging.level_startup=warning\n", c},

@@ -117,7 +117,9 @@ cm=$(k create configmap fluyo-instance --from-literal=FLUYO_CONNECT="$PUBLIC_HOS
   --from-literal=FLUYO_EVERYONE_GROUP="$EVERYONE@$DOMAIN" --from-literal=FLUYO_CALENDARS_GROUP="$CALENDARS@$DOMAIN" \
   --from-literal=FLUYO_DOCUMENTS_URL="$DOCUMENTS_URL" --dry-run=client -o yaml | k apply -f -)
 printf '%s\n' "$cm"
-case $cm in *configured) k rollout restart deploy/fluyo ;; esac
+# Step 12 restarts the API once: two restarts within a second are refused by kubectl.
+RESTART_API=no
+case $cm in *configured) RESTART_API=yes ;; esac
 wait_ready
 
 # 4. Credentials: the regular admin when it can log in, else the recovery admin (first run).
@@ -308,7 +310,7 @@ fi
 # The CA certificate is public: the CLI reads it from here (`fluyo login`), the API mounts it.
 cm=$(k create configmap fluyo-ca --from-file=ca.crt="$TMP/ca.crt" --dry-run=client -o yaml | k apply -f -)
 printf '%s\n' "$cm"
-case $cm in *configured) k rollout restart deploy/fluyo ;; esac
+case $cm in *configured) RESTART_API=yes ;; esac
 certs=$(jmap "$TMP/stalwart-admin.netrc" '[["x:Certificate/get",{},"0"],
   ["x:SystemSettings/get",{"ids":["singleton"],"properties":["defaultCertificateId"]},"1"]]')
 cert_id=$(printf '%s' "$certs" | jq -r --rawfile c "$TMP/tls.crt" '.methodResponses[0][1].list[] |
@@ -361,8 +363,10 @@ once() { # once KEY COMMAND...: runs COMMAND unless KEY is recorded as done
 once stalwart-v1-2-2-spam-rules jmap "$TMP/stalwart-admin.netrc" \
   '[["x:Task/set",{"create":{"t":{"@type":"SpamFilterMaintenance","maintenanceType":"updateRules"}}},"0"]]'
 
-# 12. The Fluyo API. A dev image keeps its tag across rebuilds, so restart to run the latest one.
-case $IMAGE in *:dev) k rollout restart deploy/fluyo ;; esac
+# 12. The Fluyo API, restarted once when its configmaps changed above. A dev image keeps its tag
+# across rebuilds, so restart it to run the latest one.
+case $IMAGE in *:dev) RESTART_API=yes ;; esac
+[ "$RESTART_API" = no ] || k rollout restart deploy/fluyo
 wait_fluyo
 # Collabora's first start pulls a large image and copies its document template.
 if [ "$DOCUMENTS" = yes ]; then

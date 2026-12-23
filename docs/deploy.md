@@ -62,7 +62,8 @@ make image
 `k8s.io`) image store directly; on a kind context the script runs `kind load docker-image`. On
 k3s, import it into the cluster's runtime as root (`docker save ghcr.io/felixfaassen/fluyo:dev |
 sudo k3s ctr images import -`); the script then finds it in the node's image list. Each
-install restarts the API with a dev image, so a rebuilt image takes effect.
+install restarts the API with a dev image, so a rebuilt image takes effect. It restarts the API
+once, at the end, also when its ConfigMaps `fluyo-instance` or `fluyo-ca` changed.
 
 The script applies the manifests with `kubectl apply -k deploy/`, waits for the rollout and
 configures Stalwart through its JMAP admin API. It prints one line per resource or setting with
@@ -157,6 +158,9 @@ What the install sets up:
     editor. Change both together with `--public-url` in `deploy/fluyo/fluyo.yaml`.
   - Plain HTTP, as for the API on 31880; one spare document process
     (`--o:num_prespawn_children=1`) and no admin console.
+  - Jails by copying: `--o:mount_jail_tree=false` makes Collabora link or copy its template into
+    each document's jail, so the pod runs without extra capabilities (no `SYS_ADMIN` or
+    `MKNOD`). Whether a document opens and saves this way is verified in #153.
   - Log level `warning`, also during startup (`logging.level_startup`, default `trace`) and as the
     most a client may ask for (`logging.most_verbose_level_settable_from_client`, default
     `notice`). Collabora puts the `access_token` in its WOPI URLs and logs every save's URL at
