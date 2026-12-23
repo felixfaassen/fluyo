@@ -83,7 +83,7 @@ func (u userFS) RemoveAll(ctx context.Context, name string) error {
 	if err := u.d.index.remove(clean(name)); err != nil {
 		return err
 	}
-	return u.d.removed(clean(name))
+	return u.d.removed(clean(name), u.v.s.Name)
 }
 
 // Rename moves a file or folder, and its history along (Drive.renamed).
@@ -101,7 +101,7 @@ func (u userFS) Rename(ctx context.Context, oldName, newName string) error {
 	if err := u.d.index.rename(clean(oldName), clean(newName)); err != nil {
 		return err
 	}
-	return u.d.renamed(clean(oldName), clean(newName), fi.IsDir())
+	return u.d.renamed(clean(oldName), clean(newName), fi.IsDir(), u.v.s.Name)
 }
 
 func (u userFS) Stat(ctx context.Context, name string) (os.FileInfo, error) {
@@ -149,5 +149,5 @@ func (f *newFile) Close() error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	return errors.Join(f.u.d.index.add(f.name), f.u.d.saved(f.name))
+	return errors.Join(f.u.d.index.add(f.name), f.u.d.saved(f.name, f.u.v.s.Name))
 }

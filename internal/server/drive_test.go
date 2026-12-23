@@ -127,9 +127,12 @@ func TestDriveOperations(t *testing.T) {
 	if rec := do("GET", "/api/v1/drive/search?q=OFFER", "tok", ""); !strings.Contains(rec.Body.String(), `"/Clients/offer.docx"`) {
 		t.Fatalf("search: %s", rec.Body)
 	}
-	var vs struct{ Items []drive.FileVersion }
+	var vs struct {
+		Items []drive.FileVersion
+		Keep  drive.Retention
+	}
 	_ = json.Unmarshal(do("GET", "/api/v1/drive/versions?path=/Clients/offer.docx", "tok", "").Body.Bytes(), &vs)
-	if len(vs.Items) != 2 {
+	if len(vs.Items) != 2 || vs.Items[0].By != "bob@x.test" || vs.Keep != drive.DefaultRetention {
 		t.Fatalf("versions: %+v", vs)
 	}
 	rec := do("GET", "/api/v1/drive/versions/"+vs.Items[0].ID+"?path=/Clients/offer.docx", "tok", "")
@@ -177,7 +180,7 @@ func TestDriveOperations(t *testing.T) {
 		t.Fatalf("set the rule: %d %s", rec.Code, rec.Body)
 	}
 	_ = json.Unmarshal(do("GET", "/api/v1/drive/versions?path=/Clients/offer.docx", "tok", "").Body.Bytes(), &vs)
-	if len(vs.Items) != 2 || vs.Items[1].ID != restored.ID {
+	if len(vs.Items) != 2 || vs.Items[1].ID != restored.ID || vs.Keep != (drive.Retention{Days: 30, Max: 2}) {
 		t.Fatalf("versions after the rule of 2: %+v", vs)
 	}
 

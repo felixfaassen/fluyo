@@ -58,7 +58,7 @@ func fileInfo(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
 
 func TestWOPIOperations(t *testing.T) {
 	e := newEnv(t)
-	e.do("anna", "PUT", "/dav/drive/Team/offer.docx", "v1")
+	e.do("ben", "PUT", "/dav/drive/Team/offer.docx", "v1") // ben saved it last; anna saves in the editor
 	ed := e.edit("anna", "/Team/offer.docx")
 	if ed.ReadOnly || ed.FileID == "" || !ed.Expires.Equal(e.now.Add(EditorTTL)) {
 		t.Fatalf("edit: %+v", ed)
@@ -107,7 +107,10 @@ func TestWOPIOperations(t *testing.T) {
 	}
 	after, _ := e.d.Versions("/Team/offer.docx")
 	if len(after) != len(before)+1 {
-		t.Errorf("versions: %d before, %d after", len(before), len(after))
+		t.Fatalf("versions: %d before, %d after", len(before), len(after))
+	}
+	if by := after[len(after)-1].By; by != "anna@fluyo.test" {
+		t.Errorf("the editor's version is by %q, want anna@fluyo.test", by)
 	}
 	puts, _ := e.log.Entries(func(x audit.Entry) bool { return x.Operation == "wopi-put-file" })
 	if len(puts) != 1 || puts[0].Client != "documents" || puts[0].Actor != "anna@fluyo.test" || puts[0].Targets[0] != "/Team/offer.docx" || puts[0].Status != http.StatusCreated {
